@@ -1,0 +1,518 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE_DIR="$HOME/opencode"
+CONFIG="$BASE_DIR/config.json"
+RUN_DIR="$BASE_DIR/run"
+LOG_DIR="$BASE_DIR/logs"
+PROXY_PID_FILE="$RUN_DIR/proxy.pid"
+CF_PID_FILE="$RUN_DIR/cloudflared.pid"
+RUNID_FILE="$RUN_DIR/runid"
+PORT_FILE="$RUN_DIR/port"
+TUNNEL_URL_FILE="$RUN_DIR/tunnel_url"
+
+mkdir -p "$BASE_DIR" "$RUN_DIR" "$LOG_DIR"
+
+# ---------- config helpers ----------
+
+ensure_config() {
+  if [[ ! -f "$CONFIG" ]]; then
+    printf '{}\n' > "$CONFIG"
+    chmod 600 "$CONFIG"
+  fi
+}
+
+cfg_get() {
+  python3 - "$CONFIG" "$1" <<'PY'
+import json, sys
+path, key = sys.argv[1], sys.argv[2]
+try:
+    with open(path) as f:
+        c = json.load(f)
+except Exception:
+    c = {}
+print(c.get(key, ''))
+PY
+}
+
+cfg_set() {
+  python3 - "$CONFIG" "$1" "$2" <<'PY'
+import json, sys
+path, key, val = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    with open(path) as f:
+        c = json.load(f)
+except Exception:
+    c = {}
+c[key] = val
+with open(path, 'w') as f:
+    json.dump(c, f, indent=2)
+    f.write('\n')
+PY
+  chmod 600 "$CONFIG"
+}
+
+token_key() {
+  case "$1" in
+    opencode) echo "opencode_api_key" ;;
+    session)  echo "session_id" ;;
+    cursor)   echo "cursor_token" ;;
+    *) echo "" ;;
+  esac
+}
+
+mask() {
+  local v="$1"
+  if [[ -z "$v" ]]; then echo "(not set)"; return; fi
+  local n=${#v}
+  if (( n <= 6 )); then echo "****"; return; fi
+  echo "${v:0:3}...${v:n-4:4}"
+}
+
+is_alive() {
+  local pid="$1"
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+find_free_port() {
+  python3 - <<'PY'
+import socket
+s = socket.socket()
+s.bind(('', 0))
+print(s.getsockname()[1])
+s.close()
+PY
+}
+
+latest_log() {
+  ls -t "$LOG_DIR"/*.txt 2>/dev/null | head -n1
+}
+
+# ---------- commands ----------
+
+cmd_help() {
+  cat <<'EOF'
+ocproxy - OpenCode Go proxy manager for Cursor
+
+Usage:
+  ocproxy                      Show this help
+  ocproxy help                 Show this help
+
+  ocproxy start [options]      Start proxy (+ cloudflared by default)
+    --log-level LEVEL           debug|info|warn|error (default: info)
+    --port PORT                 Use a specific port (default: auto)
+    --no-cloudflared            Do not start cloudflared
+    --install-deps              Auto-install cloudflared if missing
+
+  ocproxy stop                 Stop proxy and cloudflared
+  ocproxy status               Show running state
+  ocproxy logs [run-id]        Show last 100 lines (latest run if no id)
+  ocproxy logs --follow [id]   Follow log output
+
+  ocproxy deps check           Check node/python3/cloudflared (alias: doctor)
+  ocproxy deps install         Install cloudflared globally (npm/pnpm/brew)
+
+  ocproxy token set NAME [VAL] Store a token (opencode|session|cursor)
+  ocproxy token get NAME        Show a token (masked; use --reveal)
+  ocproxy token get NAME --reveal
+                              Print the full token
+
+Tokens:
+  opencode   OpenCode API key (oc_sk_...) used upstream
+  session    x-opencode-session value sent to OpenCode Go
+  cursor     Secret token Cursor must send as Bearer to the proxy
+
+Examples:
+  ocproxy token set opencode oc_sk_abc...
+  ocproxy token set cursor my-cursor-secret
+  ocproxy start --log-level debug
+  ocproxy logs --follow
+  ocproxy stop
+EOF
+}
+
+cmd_token() {
+  ensure_config
+  case "${1:-}" in
+    set)
+      local name="${2:-}" value="${3:-}"
+      local key
+      key="$(token_key "$name")"
+      if [[ -z "$key" ]]; then
+        echo "Unknown token name: $name (use opencode|session|cursor)"; exit 1
+      fi
+      if [[ -z "$value" ]]; then
+        read -rsp "Enter $name token: " value
+        echo
+      fi
+      if [[ -z "$value" ]]; then
+        echo "Empty token, aborting"; exit 1
+      fi
+      # auto-generate session id if requested as 'auto'
+      if [[ "$name" == "session" && "$value" == "auto" ]]; then
+        value="ses_$(python3 -c "import uuid;print(uuid.uuid4().hex)")"
+      fi
+      cfg_set "$key" "$value"
+      echo "Saved $name token: $(mask "$value")"
+      ;;
+    get)
+      local name="${2:-}" reveal=0
+      if [[ "${3:-}" == "--reveal" ]]; then reveal=1; fi
+      local key
+      key="$(token_key "$name")"
+      if [[ -z "$key" ]]; then
+        echo "Unknown token name: $name (use opencode|session|cursor)"; exit 1
+      fi
+      local v
+      v="$(cfg_get "$key")"
+      if [[ "$reveal" -eq 1 ]]; then
+        echo "$v"
+      else
+        echo "$(mask "$v")"
+      fi
+      ;;
+    *)
+      echo "Usage: ocproxy token set|get <opencode|session|cursor> [value] [--reveal]"
+      exit 1
+      ;;
+  esac
+}
+
+cmd_start() {
+  ensure_config
+
+  local log_level="info"
+  local port=""
+  local no_cf=0
+  local install_deps=0
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --log-level) log_level="${2:-info}"; shift 2 ;;
+      --port) port="${2:-}"; shift 2 ;;
+      --no-cloudflared) no_cf=1; shift ;;
+      --install-deps) install_deps=1; shift ;;
+      *) echo "Unknown option: $1"; exit 1 ;;
+    esac
+  done
+
+  # validate opencode key
+  local oc_key
+  oc_key="$(cfg_get opencode_api_key)"
+  if [[ -z "$oc_key" ]]; then
+    echo "No opencode token set. Run: ocproxy token set opencode <oc_sk_...>"
+    exit 1
+  fi
+
+  # session id auto-generate if missing
+  local sid
+  sid="$(cfg_get session_id)"
+  if [[ -z "$sid" ]]; then
+    sid="ses_$(python3 -c "import uuid;print(uuid.uuid4().hex)")"
+    cfg_set session_id "$sid"
+    echo "Generated session id: $sid"
+  fi
+
+  # already running?
+  if [[ -f "$PROXY_PID_FILE" ]]; then
+    local pid
+    pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
+    if is_alive "$pid"; then
+      echo "Proxy already running (pid $pid). Stop first: ocproxy stop"
+      exit 1
+    else
+      rm -f "$PROXY_PID_FILE"
+    fi
+  fi
+
+  if [[ -z "$port" ]]; then
+    port="$(find_free_port)"
+  fi
+
+  local run_id="run-$(date +%Y%m%d-%H%M%S)-$$"
+  local log_file="$LOG_DIR/${run_id}.txt"
+
+  echo "Starting proxy on port $port (log-level=$log_level)..."
+  CONFIG="$CONFIG" PORT="$port" LOG_LEVEL="$log_level" \
+    nohup node "$BASE_DIR/proxy.mjs" >"$log_file" 2>&1 &
+  local proxy_pid=$!
+  echo "$proxy_pid" > "$PROXY_PID_FILE"
+  echo "$run_id" > "$RUNID_FILE"
+  echo "$port" > "$PORT_FILE"
+
+  # wait for health
+  local ready=0
+  for _ in $(seq 1 40); do
+    if python3 - "$port" <<'PY' >/dev/null 2>&1
+import sys, urllib.request
+port=sys.argv[1]
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1).read()
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+PY
+    then ready=1; break; fi
+    sleep 0.25
+  done
+
+  if [[ "$ready" -ne 1 ]]; then
+    echo "Proxy failed to start. Check log: $log_file"
+    # cleanup
+    kill "$proxy_pid" 2>/dev/null || true
+    rm -f "$PROXY_PID_FILE"
+    exit 1
+  fi
+
+  echo "Proxy started (pid $proxy_pid). Log: $log_file"
+
+  # cloudflared
+  if [[ "$no_cf" -eq 0 ]]; then
+    if ! command -v cloudflared >/dev/null 2>&1; then
+      if [[ "$install_deps" -eq 1 ]]; then
+        cmd_deps_install || true
+      else
+        echo "cloudflared not found. Run: ocproxy deps install (or start --install-deps)"
+      fi
+    fi
+
+    if command -v cloudflared >/dev/null 2>&1; then
+      echo "Starting cloudflared tunnel..."
+      nohup cloudflared tunnel --url "http://127.0.0.1:$port" >>"$log_file" 2>&1 &
+      local cf_pid=$!
+      echo "$cf_pid" > "$CF_PID_FILE"
+
+      local tunnel_url=""
+      for _ in $(seq 1 60); do
+        tunnel_url="$(grep -oE 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' "$log_file" 2>/dev/null | head -n1 || true)"
+        if [[ -n "$tunnel_url" ]]; then break; fi
+        if ! is_alive "$cf_pid"; then break; fi
+        sleep 0.5
+      done
+
+      if [[ -n "$tunnel_url" ]]; then
+        echo "$tunnel_url" > "$TUNNEL_URL_FILE"
+        echo "Tunnel URL: $tunnel_url"
+        echo "Cursor base URL: ${tunnel_url}/openai/v1"
+      else
+        echo "cloudflared started (pid $cf_pid) but URL not detected yet. Check log: $log_file"
+      fi
+    else
+      echo "Continuing without tunnel. Local URL: http://127.0.0.1:$port/openai/v1"
+    fi
+  fi
+
+  echo ""
+  echo "Local Cursor base URL: http://127.0.0.1:$port/openai/v1"
+  echo "Use cursor token: $(mask "$(cfg_get cursor_token)")"
+}
+
+cmd_stop() {
+  local stopped=0
+  if [[ -f "$CF_PID_FILE" ]]; then
+    local pid
+    pid="$(cat "$CF_PID_FILE" 2>/dev/null || true)"
+    if is_alive "$pid"; then
+      kill "$pid" 2>/dev/null || true
+      for _ in $(seq 1 20); do is_alive "$pid" || break; sleep 0.25; done
+      is_alive "$pid" && kill -9 "$pid" 2>/dev/null || true
+      stopped=1
+    fi
+    rm -f "$CF_PID_FILE"
+  fi
+
+  if [[ -f "$PROXY_PID_FILE" ]]; then
+    local pid
+    pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
+    if is_alive "$pid"; then
+      kill "$pid" 2>/dev/null || true
+      for _ in $(seq 1 20); do is_alive "$pid" || break; sleep 0.25; done
+      is_alive "$pid" && kill -9 "$pid" 2>/dev/null || true
+      stopped=1
+    fi
+    rm -f "$PROXY_PID_FILE"
+  fi
+
+  rm -f "$RUNID_FILE" "$PORT_FILE" "$TUNNEL_URL_FILE"
+  if [[ "$stopped" -eq 1 ]]; then
+    echo "Stopped proxy and cloudflared."
+  else
+    echo "Nothing was running."
+  fi
+}
+
+cmd_status() {
+  local proxy_pid="" cf_pid=""
+  [[ -f "$PROXY_PID_FILE" ]] && proxy_pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
+  [[ -f "$CF_PID_FILE" ]] && cf_pid="$(cat "$CF_PID_FILE" 2>/dev/null || true)"
+
+  if is_alive "$proxy_pid"; then
+    echo "Proxy: RUNNING (pid $proxy_pid)"
+    [[ -f "$PORT_FILE" ]] && echo "Port: $(cat "$PORT_FILE")"
+    [[ -f "$RUNID_FILE" ]] && echo "Run: $(cat "$RUNID_FILE")"
+    if [[ -f "$TUNNEL_URL_FILE" ]]; then
+      local u
+      u="$(cat "$TUNNEL_URL_FILE")"
+      echo "Tunnel: $u"
+      echo "Cursor base URL: ${u}/openai/v1"
+    else
+      local p
+      p="$(cat "$PORT_FILE" 2>/dev/null || echo 8080)"
+      echo "Cursor base URL: http://127.0.0.1:${p}/openai/v1"
+    fi
+  else
+    echo "Proxy: STOPPED"
+  fi
+
+  if is_alive "$cf_pid"; then
+    echo "Cloudflared: RUNNING (pid $cf_pid)"
+  else
+    echo "Cloudflared: STOPPED"
+  fi
+
+  echo "Config: $CONFIG"
+  echo "OpenCode key: $(mask "$(cfg_get opencode_api_key)")"
+  echo "Session id:   $(cfg_get session_id)"
+  echo "Cursor token: $(mask "$(cfg_get cursor_token)")"
+}
+
+cmd_logs() {
+  local follow=0
+  if [[ "${1:-}" == "--follow" ]]; then follow=1; shift; fi
+  local run_id="${1:-}"
+  local log_file=""
+  if [[ -n "$run_id" ]]; then
+    log_file="$LOG_DIR/${run_id}.txt"
+  else
+    if [[ -f "$RUNID_FILE" ]]; then
+      log_file="$LOG_DIR/$(cat "$RUNID_FILE").txt"
+    else
+      log_file="$(latest_log)"
+    fi
+  fi
+  if [[ -z "$log_file" || ! -f "$log_file" ]]; then
+    echo "No log file found."; exit 1
+  fi
+  echo "Log: $log_file"
+  if [[ "$follow" -eq 1 ]]; then
+    tail -n 100 -f "$log_file"
+  else
+    tail -n 100 "$log_file"
+  fi
+}
+
+# ---------- dependency layer ----------
+# cloudflared is treated like node/python: an external tool on PATH.
+
+cmd_deps_check() {
+  local missing=0
+  printf "%-14s %-10s %s\n" "DEPENDENCY" "STATUS" "DETAIL"
+
+  if command -v node >/dev/null 2>&1; then
+    local v major
+    v="$(node -v 2>/dev/null || echo '?')"
+    major="${v#v}"; major="${major%%.*}"
+    if [[ "$major" =~ ^[0-9]+$ ]] && (( major >= 18 )); then
+      printf "%-14s %-10s %s\n" node OK "$v"
+    else
+      printf "%-14s %-10s %s\n" node OLD "$v (need >=18)"
+      missing=1
+    fi
+  else
+    printf "%-14s %-10s %s\n" node MISSING "install Node.js 18+"
+    missing=1
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    printf "%-14s %-10s %s\n" python3 OK "$(python3 --version 2>&1)"
+  else
+    printf "%-14s %-10s %s\n" python3 MISSING "needed for config + health check"
+    missing=1
+  fi
+
+  if command -v cloudflared >/dev/null 2>&1; then
+    printf "%-14s %-10s %s\n" cloudflared OK "$(command -v cloudflared)"
+  else
+    printf "%-14s %-10s %s\n" cloudflared MISSING "run: ocproxy deps install"
+    missing=1
+  fi
+
+  echo ""
+  echo "Config: $CONFIG"
+  echo "Logs:   $LOG_DIR"
+  if [[ "$missing" -eq 1 ]]; then
+    echo ""
+    echo "Some dependencies are missing. Run: ocproxy deps install"
+    exit 1
+  fi
+}
+
+cmd_deps_install() {
+  if command -v cloudflared >/dev/null 2>&1; then
+    echo "cloudflared already installed: $(command -v cloudflared)"
+    return 0
+  fi
+
+  if command -v npm >/dev/null 2>&1; then
+    echo "Installing cloudflared globally with npm..."
+    if ! npm install -g cloudflared; then
+      echo "npm install failed."
+    fi
+  elif command -v pnpm >/dev/null 2>&1; then
+    echo "Installing cloudflared globally with pnpm..."
+    if ! pnpm add -g cloudflared; then
+      echo "pnpm install failed."
+    fi
+  elif command -v brew >/dev/null 2>&1; then
+    echo "npm/pnpm not found. Installing with brew..."
+    if ! brew install cloudflared; then
+      echo "brew install failed."
+    fi
+  else
+    cat <<'EOF'
+npm, pnpm and brew are not available, so I can't install it for you.
+
+Please install cloudflared yourself, then make sure it is on your PATH:
+
+  Linux (Debian/Ubuntu):
+    curl -L https://pkg.cloudflare.com/cloudflared.gpg | sudo gpg --dearmor -o /usr/share/keyrings/cloudflare-main.gpg
+    echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+    sudo apt update && sudo apt install cloudflared
+
+  macOS:
+    brew install cloudflared
+
+  Manual binary:
+    https://github.com/cloudflare/cloudflared/releases/latest
+
+Then verify:
+    cloudflared --version
+    ocproxy deps check
+EOF
+    return 1
+  fi
+
+  if command -v cloudflared >/dev/null 2>&1; then
+    echo "cloudflared installed: $(command -v cloudflared)"
+    cloudflared --version || true
+  else
+    echo "Install finished but cloudflared is still not on PATH."
+    echo "Find its bin directory and add it to PATH, e.g.:"
+    echo "  npm config get prefix   # then add <prefix>/bin to PATH"
+    return 1
+  fi
+}
+
+# ---------- dispatch ----------
+
+case "${1:-}" in
+  ""|help|--help|-h) cmd_help ;;
+  start) shift; cmd_start "$@" ;;
+  stop) cmd_stop ;;
+  status) cmd_status ;;
+  logs) shift; cmd_logs "$@" ;;
+  token) shift; cmd_token "$@" ;;
+  deps) shift; case "${1:-check}" in check) cmd_deps_check ;; install) cmd_deps_install ;; *) echo "Usage: ocproxy deps check|install"; exit 1 ;; esac ;;
+  doctor) cmd_deps_check ;;
+  *) echo "Unknown command: $1"; echo; cmd_help; exit 1 ;;
+esac

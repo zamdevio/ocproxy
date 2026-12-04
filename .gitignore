@@ -1,0 +1,6 @@
+config.json
+logs/
+run/
+*.log
+.DS_Store
+node_modules/
