@@ -12,13 +12,13 @@
 | Client tokens | [`client-tokens.md`](./client-tokens.md) | **Shipped** | Conventional commit below |
 | Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | **Shipped** | Conventional commit below |
 | Policies + logging | [`policies-logging.md`](./policies-logging.md) | **Shipped** | Conventional commit below |
-| Models discovery | [`models-discovery.md`](./models-discovery.md) | **Active** | This phase |
-| UI | [`ui.md`](./ui.md) | Queued | After models |
+| Models discovery | [`models-discovery.md`](./models-discovery.md) | **Shipped** | Conventional commit below |
+| UI | [`ui.md`](./ui.md) | **Active** | This phase |
 
-## Current focus — models discovery
+## Current focus — UI
 
-Rate limits, allowlists, and split structured logs are live. Next: a live
-`ocproxy models` command backed by upstream catalogs.
+`ocproxy models` is live with live upstream catalogs, 6-hour cache, `--json`,
+and `--refresh`. Next: a lightweight local UI.
 
 ## Rules
 

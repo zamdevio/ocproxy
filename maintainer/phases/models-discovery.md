@@ -1,6 +1,6 @@
 # Models discovery
 
-**Status:** active
+**Status:** shipped
 
 ## Goal
 Add `ocproxy models` backed by live upstream catalogs.
