@@ -50,11 +50,16 @@ PY
 
   local named_tunnel
   named_tunnel="$(tunnel_name)"
-  if [[ -n "$named_tunnel" ]] && ! cf_logged_in; then
-    sty_err "Named tunnel '$named_tunnel' is configured but cloudflared is not logged in."
-    echo "  Run: ocproxy tunnel login"
-    echo "  Then: ocproxy tunnel check && ocproxy tunnel route"
-    exit 1
+  if [[ -n "$named_tunnel" ]]; then
+    local cf_status
+    cf_status="$(cf_cached_status 0 2>/dev/null || true)"
+    if ! cf_cert_exists || [[ "$cf_status" == "2" ]]; then
+      sty_err "Named tunnel '$named_tunnel' is configured but cloudflared login is invalid."
+      echo "  Run: ocproxy tunnel login"
+      echo "  Then: ocproxy tunnel check && ocproxy tunnel route"
+      exit 1
+    fi
+    [[ "$cf_status" == "3" ]] && sty_warn "Cloudflare API rate-limited; continuing with cached login state."
   fi
 
   [[ -n "$port" ]] || port="$(find_free_port)"

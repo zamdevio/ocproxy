@@ -133,7 +133,7 @@ Usage:
   ocproxy tunnel set NAME --hostname https://host.example.com
   ocproxy tunnel clear
   ocproxy tunnel status|get
-  ocproxy tunnel login        browser login; writes ~/.cloudflared/cert.pem
+  ocproxy tunnel login [--force]  browser login; replaces invalid cert
   ocproxy tunnel check        verify cert, list tunnels, inspect configured one
   ocproxy tunnel route        create proxied CNAME DNS record for hostname
 Named tunnels require a domain managed by the logged-in Cloudflare account.
@@ -167,9 +167,13 @@ EOF
 }
 
 if [[ $# -gt 1 ]]; then
-  case "$2" in
-    -h|--help) cmd_sub_help "$1"; exit 0 ;;
-  esac
+  ocproxy_help_flag=0
+  for ocproxy_arg in "${@:2}"; do
+    case "$ocproxy_arg" in
+      -h|--help) ocproxy_help_flag=1 ;;
+    esac
+  done
+  if [[ "$ocproxy_help_flag" -eq 1 ]]; then cmd_sub_help "$1"; exit 0; fi
 fi
 
 case "${1:-}" in
