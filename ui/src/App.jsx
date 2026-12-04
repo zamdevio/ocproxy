@@ -15,7 +15,11 @@ const Pill = ({ on, children }) => (
 
 export default function App() {
   const [state, setState] = useState(null);
-  const [tab, setTab] = useState('overview');
+  const routeTab = () => {
+    const name = window.location.pathname.replace(/^\/+/, '');
+    return TABS.includes(name) ? name : 'overview';
+  };
+  const [tab, setTab] = useState(routeTab);
   const [toast, setToast] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('ocproxy-theme') || 'dark');
@@ -43,8 +47,21 @@ export default function App() {
   useEffect(() => {
     refresh();
     const timer = setInterval(refresh, 10000);
-    return () => clearInterval(timer);
+    const onPop = () => setTab(routeTab());
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    window.addEventListener('popstate', onPop);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('popstate', onPop);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [refresh]);
+
+  const goTab = (name) => {
+    setTab(name);
+    window.history.pushState({}, '', `/${name}`);
+  };
 
   const control = async (action) => {
     const r = await api('/api/control', jsonOpts('POST', { action }));
@@ -97,20 +114,26 @@ export default function App() {
 
         <nav className="tabs">
           {TABS.map((name) => (
-            <button key={name} className={`tab ${tab === name ? 'active' : ''}`} onClick={() => setTab(name)}>
+            <button key={name} className={`tab ${tab === name ? 'active' : ''}`} onClick={() => goTab(name)}>
               {name[0].toUpperCase() + name.slice(1)}
             </button>
           ))}
         </nav>
 
-        {tab === 'overview' && <Overview />}
-        {tab === 'clients' && <Clients />}
-        {tab === 'upstreams' && <Upstreams />}
-        {tab === 'policies' && <Policies />}
-        {tab === 'tunnel' && <Tunnel />}
-        {tab === 'logs' && <Logs />}
-        {tab === 'models' && <Models />}
-        {tab === 'settings' && <Settings />}
+        {!state ? (
+          <div className="card muted">Loading state…</div>
+        ) : (
+          <>
+            {tab === 'overview' && <Overview />}
+            {tab === 'clients' && <Clients />}
+            {tab === 'upstreams' && <Upstreams />}
+            {tab === 'policies' && <Policies />}
+            {tab === 'tunnel' && <Tunnel />}
+            {tab === 'logs' && <Logs />}
+            {tab === 'models' && <Models />}
+            {tab === 'settings' && <Settings />}
+          </>
+        )}
       </main>
 
       {toast && <div className={`toast show ${toast.error ? 'error' : ''}`}>{toast.message}</div>}

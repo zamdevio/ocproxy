@@ -37,6 +37,7 @@ Usage:
     --upstream NAME               Select upstream (informational)
 
   ocproxy stop                  Stop proxy + cloudflared
+  ocproxy restart [options]     Stop, then start again
   ocproxy status                Show running state
   ocproxy logs [--follow] [--client N] [--upstream N] [--json] [--cloudflared] [id]
   ocproxy logs delete [--run N] [--file F] [--client N] [--upstream N]
@@ -47,7 +48,7 @@ Usage:
   ocproxy upstream list|add|set|remove|default
   ocproxy policy client|upstream NAME [--rpm N] [--allow m,m] [--deny m,m]
                      [--max-body N] [--concurrency N]
-  ocproxy tunnel list|use|create|set|clear|status|get|login|check|route
+  ocproxy tunnel list|use|create|set|clear|status|get|login|check|dns|route
   ocproxy models [--upstream NAME] [--json] [--refresh]
   ocproxy ui [--port PORT]       Start UI in the background
   ocproxy ui status | stop
@@ -77,6 +78,12 @@ EOF
     stop) cat <<'EOF'
 ocproxy stop — stop proxy and cloudflared
 Usage: ocproxy stop [-h|--help]
+EOF
+      ;;
+    restart) cat <<'EOF'
+ocproxy restart — stop, then start proxy and cloudflared
+Usage: ocproxy restart [start options]
+Accepts the same options as: ocproxy start --help
 EOF
       ;;
     status) cat <<'EOF'
@@ -142,6 +149,7 @@ Usage:
   ocproxy tunnel status|get
   ocproxy tunnel login [--force]   browser login; replaces invalid cert
   ocproxy tunnel check [NAME] [--force]
+  ocproxy tunnel dns               check hostname CNAME against tunnel ID
   ocproxy tunnel route [NAME] [--hostname URL] [--no-save]
 If a tunnel name does not exist, use/create will create it automatically.
 Named tunnels require a domain managed by the logged-in Cloudflare account.
@@ -188,6 +196,7 @@ case "${1:-}" in
   ""|help|--help|-h) cmd_help ;;
   start) shift; cmd_start "$@" ;;
   stop) cmd_stop ;;
+  restart) shift; cmd_restart "$@" ;;
   status) cmd_status ;;
   logs) shift; cmd_logs "$@" ;;
   token) shift; cmd_token "$@" ;;

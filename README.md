@@ -86,7 +86,9 @@ per-client / per-upstream files.
 ocproxy start [--log-level LEVEL] [--port N] [--no-cloudflared]
               [--install-deps] [--tunnel NAME] [--hostname URL]
               [--client NAME] [--upstream NAME]
-ocproxy stop | status
+ocproxy stop
+ocproxy restart [start options]
+ocproxy status
 
 ocproxy logs [--follow] [--client NAME] [--upstream NAME] [--json]
              [--cloudflared] [run-id]
@@ -101,7 +103,7 @@ ocproxy upstream list|add|set|remove|default
 ocproxy policy client NAME [--rpm N] [--allow m,m] [--deny m,m] [--max-body N]
 ocproxy policy upstream NAME [--rpm N] [--concurrency N]
 
-ocproxy tunnel list|use|create|set|clear|status|get|login|check|route
+ocproxy tunnel list|use|create|set|clear|status|get|login|check|dns|route
 ocproxy models [--upstream NAME] [--client NAME] [--json] [--refresh]
 
 ocproxy ui [--port 8787] | status | stop
@@ -170,6 +172,7 @@ managed by the Cloudflare account that `cloudflared` is logged into.
 ocproxy tunnel login                       # browser login; writes ~/.cloudflared/cert.pem
 ocproxy tunnel check                       # verify cert, list tunnels, inspect configured one
 ocproxy tunnel list                        # show tunnels in this account
+ocproxy tunnel dns                         # check hostname CNAME vs tunnel ID
 ocproxy tunnel use oc-proxy --hostname https://oc.example.com
 ocproxy tunnel route                       # create the proxied CNAME DNS record
 ocproxy start
@@ -180,6 +183,19 @@ ocproxy tunnel clear                       # back to quick tunnels
 `ocproxy tunnel use NAME` creates the tunnel automatically if it does not exist in the
 account (`--no-create` disables that). `ocproxy start` refuses to launch a configured
 named tunnel when `cloudflared` is not logged in, and prints the recovery commands.
+
+Cloudflare **error 1033** on the hostname means the DNS record points to a tunnel that
+is not currently connected, or the CNAME is wrong. Check both with:
+
+```bash
+ocproxy tunnel check
+ocproxy tunnel dns
+ocproxy status        # cloudflared must show RUNNING
+```
+
+A `config.yml` is not needed for a single hostname with `cloudflared tunnel run NAME`;
+the login certificate plus the DNS route is enough. A config file is only useful for
+advanced ingress rules.
 DNS is **not** created automatically by `cloudflared tunnel run` — use
 `ocproxy tunnel route`, or create a proxied `CNAME` to `<tunnel-id>.cfargotunnel.com`
 yourself.
@@ -199,6 +215,8 @@ ocproxy ui token set|get|remove [VALUE]
   cookie, and redirects to `/` so the token leaves the address bar.
 - Generated and user-set UI tokens always get the `ui_` prefix (`ocproxy token set ui ...`
   or `ocproxy ui token set ...`).
+- Real URL routes (`/overview`, `/clients`, `/upstreams`, `/policies`, `/tunnel`,
+  `/logs`, `/models`, `/settings`) so reload and browser back/forward keep the page.
 - Smooth dark/light theme toggle, persisted in localStorage.
 - Full CRUD from the browser for clients and upstreams (create, edit, delete with
   confirmation), policies, tunnel create/use/list/route/login/check, UI token, and

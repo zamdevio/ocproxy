@@ -6,7 +6,7 @@ const escClass = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '_');
 
 export function Overview() {
   const { state } = useApp();
-  const base = state?.tunnel ? `${state.tunnel}/openai/v1` : (state?.port ? `http://127.0.0.1:${state.port}/openai/v1` : '—');
+  const base = state?.tunnel ? `${state.tunnel}/openai/v1` : (state?.port ? `http://127.0.0.1:${state.port}/openai/v1` : 'unknown — check logs/run or restart');
   return (
     <div className="grid">
       <div className="card"><div className="card-label">Proxy</div><div className="card-value">{state?.proxy ? 'RUNNING' : 'STOPPED'}</div></div>

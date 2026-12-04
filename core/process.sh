@@ -198,6 +198,11 @@ cmd_stop() {
   if [[ "$stopped" -eq 1 ]]; then sty_ok "Stopped proxy and cloudflared."; else sty_dim "Nothing was running."; fi
 }
 
+cmd_restart() {
+  cmd_stop >/dev/null 2>&1 || true
+  cmd_start "$@"
+}
+
 cmd_status() {
   local proxy_pid="" cf_pid=""
   [[ -f "$PROXY_PID_FILE" ]] && proxy_pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"

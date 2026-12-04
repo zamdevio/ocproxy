@@ -43,6 +43,44 @@ cf_tunnel_exists() {
   ! grep -qiE 'neither the ID nor the name|error parsing tunnel ID|not found' <<<"$out"
 }
 
+cf_dns_target() {
+  local host="$1"
+  if command -v dig >/dev/null 2>&1; then
+    dig +short "$host" CNAME 2>/dev/null | head -n1
+  elif command -v host >/dev/null 2>&1; then
+    host -t CNAME "$host" 2>/dev/null | awk '/alias for/ {print $NF; exit}'
+  elif command -v nslookup >/dev/null 2>&1; then
+    nslookup -type=CNAME "$host" 2>/dev/null | awk '/canonical name/ {print $NF; exit}'
+  else
+    python3 - "$host" <<'PY'
+import socket, sys
+try:
+    print(sorted({i[4][0] for i in socket.getaddrinfo(sys.argv[1], None)})[0])
+except Exception as e:
+    print('')
+PY
+  fi
+}
+
+cf_dns_report() {
+  local host expected target
+  host="$(normalize_host "${1:-$(tunnel_host)}")"
+  [[ -n "$host" ]] || { sty_dim "No hostname configured."; return 0; }
+  local id
+  id="$(cfg_get cloudflared id)"
+  expected="${id}.cfargotunnel.com"
+  target="$(cf_dns_target "$host")"
+  if [[ -z "$target" ]]; then
+    sty_warn "DNS: '$host' does not resolve. Create the proxied CNAME record."
+    echo "  Expected target: $expected"
+  elif [[ "$target" == "$expected" || "$target" == "${expected}." ]]; then
+    sty_ok "DNS: $host -> $target"
+  else
+    sty_warn "DNS: $host -> $target (expected $expected)"
+    echo "  Run: ocproxy tunnel route"
+  fi
+}
+
 cf_create_tunnel() {
   local name="$1" out id
   out="$(cloudflared tunnel create "$name" 2>&1)" || { echo "$out"; return 1; }
@@ -139,6 +177,7 @@ cmd_tunnel() {
         sty_kv "mode" "named"
         sty_kv "tunnel" "$t"
         [[ -n "$h" ]] && sty_kv "hostname" "$(normalize_host "$h")"
+        cf_dns_report "$h"
         if cf_cert_exists; then
           status="$(cf_cached_status 0 2>/dev/null || true)"
           case "$status" in
@@ -209,6 +248,7 @@ cmd_tunnel() {
       if command -v openssl >/dev/null 2>&1; then
         openssl x509 -in "$(cf_cert)" -noout -subject 2>/dev/null | sed 's/^/  /' || true
       fi
+      cf_dns_report "$(tunnel_host)"
       local status out
       status="$(cf_cached_status "$force" 2>/dev/null || true)"
       out="$(cat "$RUN_DIR/cf-check.out" 2>/dev/null || true)"
@@ -231,6 +271,10 @@ cmd_tunnel() {
         3) sty_warn "Cloudflare rate-limited (429). Wait ~60s, then: ocproxy tunnel check --force"; exit 1 ;;
         *) sty_err "Could not verify cloudflared login."; echo "$out" | sed 's/^/  /'; exit 1 ;;
       esac
+      ;;
+    dns)
+      ensure_config
+      cf_dns_report "$(tunnel_host)"
       ;;
     route)
       command -v cloudflared >/dev/null 2>&1 || { sty_err "cloudflared not found. Run: ocproxy deps install"; exit 1; }
@@ -267,7 +311,7 @@ cmd_tunnel() {
       sty_ok "DNS route requested for $hostname"
       ;;
     *)
-      echo "Usage: ocproxy tunnel list|set|use|clear|status|get|login|check|route"
+      echo "Usage: ocproxy tunnel list|set|use|clear|status|get|login|check|dns|route"
       exit 1
       ;;
   esac

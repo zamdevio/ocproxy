@@ -2,7 +2,7 @@
 complete -c ocproxy -f
 
 # Top-level commands
-for c in start stop status logs token upstream policy tunnel models ui deps doctor help
+for c in start stop restart status logs token upstream policy tunnel models ui deps doctor help
     complete -c ocproxy -n '__fish_use_subcommand' -a "$c"
 end
 
@@ -29,7 +29,7 @@ complete -c ocproxy -n '__fish_seen_subcommand_from upstream; and __fish_seen_su
 for c in client upstream
     complete -c ocproxy -n '__fish_seen_subcommand_from policy; and not __fish_seen_subcommand_from client upstream' -a "$c"
 end
-for c in list use create set clear status get login check route
+for c in list use create set clear status get login check dns route
     complete -c ocproxy -n '__fish_seen_subcommand_from tunnel; and not __fish_seen_subcommand_from list use create set clear status get login check route' -a "$c"
 end
 complete -c ocproxy -n '__fish_seen_subcommand_from tunnel' -l no-create -d 'Do not create the tunnel if missing'

@@ -17,3 +17,5 @@
 | Subcommand help, logs delete ranges, full UI CRUD + theme | 4e37ea5 |
 
 | Tunnel create/use/list, React UI, UI token prefix, start overrides | 393cf5f |
+
+| Restart CLI, tunnel DNS check, UI routes, resilient state | 633115a |

@@ -4,6 +4,7 @@ _ocproxy() {
   commands=(
     'start:Start proxy and cloudflared'
     'stop:Stop proxy and cloudflared'
+    'restart:Stop then start proxy and cloudflared'
     'status:Show running state'
     'logs:Show or follow logs'
     'token:Manage client tokens'
@@ -64,7 +65,7 @@ _ocproxy() {
           [[ $words[2] == client ]] && _values 'client' $clients
           [[ $words[2] == upstream ]] && _values 'upstream' $upstreams
           ;;
-        tunnel) _values 'tunnel action' 'list' 'use' 'create' 'set' 'clear' 'status' 'get' 'login' 'check' 'route' '--hostname' '--no-create' '--no-save' '--force' ;;
+        tunnel) _values 'tunnel action' 'list' 'use' 'create' 'set' 'clear' 'status' 'get' 'login' 'check' 'dns' 'route' '--hostname' '--no-create' '--no-save' '--force' ;;
         deps) _values 'deps action' 'check' 'install' ;;
         logs)
           if [[ $words[2] == delete ]]; then

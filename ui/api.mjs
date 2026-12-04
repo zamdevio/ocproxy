@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 
 const mask = (v) => !v ? '(not set)' : (String(v).length <= 6 ? '****' : `${String(v).slice(0, 3)}...${String(v).slice(-4)}`);
 
@@ -15,6 +15,34 @@ function runCli(cli, root, args) {
 const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
 const readRun = (dir, name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8').trim(); } catch { return ''; } };
 const normalizeHost = (v) => String(v || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+
+function processPort() {
+  try {
+    const out = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8', timeout: 2000 });
+    const m = out.match(/cloudflared[^\n]*--url\s+http:\/\/127\.0\.0\.1:(\d+)/);
+    if (m) return m[1];
+    const p = out.match(/proxy\.mjs[^\n]*--port[=\s]+(\d+)/);
+    return p ? p[1] : '';
+  } catch { return ''; }
+}
+
+function latestRunDir(logsDir) {
+  try {
+    return fs.readdirSync(logsDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name.startsWith('run_'))
+      .map((e) => e.name).sort().reverse()[0] || '';
+  } catch { return ''; }
+}
+
+function logTunnel(logsDir, run) {
+  if (!run) return '';
+  const file = path.join(logsDir, run, 'cloudflared.log');
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    const m = text.match(/https:\/\/[a-zA-Z0-9-]+\.trycloudflare\.com/);
+    return m ? m[0] : '';
+  } catch { return ''; }
+}
 
 export function createApi(ctx) {
   const { root, configPath, runDir, logsDir, cli, loadConfig } = ctx;
@@ -40,14 +68,19 @@ export function createApi(ctx) {
     const runs = fs.existsSync(logsDir)
       ? fs.readdirSync(logsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith('run_')).map((e) => e.name).sort().reverse()
       : [];
+    const run = readRun(runDir, 'runid') || latestRunDir(logsDir);
+    const port = readRun(runDir, 'port') || processPort();
+    const tunnel = readRun(runDir, 'tunnel_url')
+      || normalizeHost(c.cloudflared?.hostname || '')
+      || logTunnel(logsDir, run);
     return {
       proxy: alive(ppid),
       cloudflared: alive(cpid),
       ui: alive(upid),
-      port: readRun(runDir, 'port'),
+      port,
       uiPort: readRun(runDir, 'ui.port'),
-      tunnel: readRun(runDir, 'tunnel_url'),
-      runDir: readRun(runDir, 'runid'),
+      tunnel,
+      runDir: run,
       runs,
       certFound: fs.existsSync(cert),
       clients: Object.entries(c.clients || {}).map(([name, v]) => ({

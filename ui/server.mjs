@@ -60,7 +60,7 @@ const server = http.createServer(async (req, res) => {
   if (url.searchParams.has('token')) {
     if (url.searchParams.get('token') === token) {
       setSessionCookie(res, token);
-      res.writeHead(302, { Location: '/' });
+      res.writeHead(302, { Location: url.pathname === '/' ? '/' : url.pathname });
       res.end();
       return;
     }

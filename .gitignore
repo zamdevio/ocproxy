@@ -8,3 +8,5 @@ maintainer/temp/
 cache/
 ui/node_modules/
 ui/dist/
+ui/pnpm-lock.yaml
+ui/pnpm-workspace.yaml
