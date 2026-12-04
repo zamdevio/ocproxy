@@ -89,6 +89,8 @@ ocproxy stop | status
 
 ocproxy logs [--follow] [--client NAME] [--upstream NAME] [--json]
              [--cloudflared] [run-id]
+ocproxy logs delete [--run N] [--file F] [--client N] [--upstream N]
+                    [--all] [--truncate] [--yes]
 
 ocproxy token add|list|get|remove|rename NAME [VALUE]
               [--upstream N] [--protocol P] [--reveal]
@@ -98,7 +100,7 @@ ocproxy upstream list|add|set|remove|default
 ocproxy policy client NAME [--rpm N] [--allow m,m] [--deny m,m] [--max-body N]
 ocproxy policy upstream NAME [--rpm N] [--concurrency N]
 
-ocproxy tunnel set NAME [--hostname https://...] | clear | status
+ocproxy tunnel set|clear|status|get|login|check|route
 ocproxy models [--upstream NAME] [--client NAME] [--json] [--refresh]
 
 ocproxy ui [--port 8787] | status | stop
@@ -158,30 +160,47 @@ ZDR / TRAINS / Global flags, and budgeting rules.
 
 ### Tunnels
 
-Quick tunnels are the default and get a random URL. A stable URL requires a Cloudflare
-named tunnel with DNS:
+Quick tunnels are the default and get a random `*.trycloudflare.com` URL. You **cannot
+choose** that random name, and Cloudflare does not offer custom `trycloudflare.com`
+subdomains. A stable custom URL requires a named tunnel plus a hostname in a domain
+managed by the Cloudflare account that `cloudflared` is logged into.
 
 ```bash
-ocproxy tunnel set my-tunnel --hostname https://proxy.example.com
+ocproxy tunnel login                       # browser login; writes ~/.cloudflared/cert.pem
+ocproxy tunnel check                       # verify cert, list tunnels, inspect this one
+ocproxy tunnel set oc-proxy --hostname https://oc.example.com
+ocproxy tunnel route                       # create the proxied CNAME DNS record
 ocproxy start
-ocproxy tunnel clear   # back to quick tunnels
+ocproxy tunnel clear                       # back to quick tunnels
 ```
+
+`ocproxy start` refuses to launch a configured named tunnel when `cloudflared` is not
+logged in, and prints the recovery commands. DNS is **not** created automatically by
+`cloudflared tunnel run` — use `ocproxy tunnel route`, or create a proxied `CNAME` to
+`<tunnel-id>.cfargotunnel.com` yourself.
 
 ## UI
 
 ```bash
-ocproxy ui --port 8787     # starts in background and returns the shell
-ocproxy ui status
-ocproxy ui stop
+ocproxy ui                 # unique port, background, shell returns immediately
+ocproxy ui --port 8787     # pin a port
+ocproxy ui status | stop | restart
+ocproxy ui token set|get|remove [VALUE]
 ```
 
-- Binds to `127.0.0.1` by default.
+- Binds to `127.0.0.1` by default; picks a free port unless `--port` is given.
 - On first run a UI token is generated automatically.
 - Open the printed `?token=...` URL once: the server verifies it, sets an HttpOnly
   cookie, and redirects to `/` so the token leaves the address bar.
-- Tabs for overview, clients, upstreams, tunnel, logs, and live model catalog.
+- Smooth dark/light theme toggle, persisted in localStorage.
+- Full CRUD from the browser for clients and upstreams (create, edit, delete with
+  confirmation), policies, tunnel mode / login / check / DNS route, UI token, and
+  start / stop / restart of the proxy.
+- Logs panel filters by run, file, client, and upstream, with **clear/delete**
+  actions that ask for confirmation.
+- Live model catalog with cache refresh.
 - No npm packages, no build step, no `node_modules` — just `ui/index.html`,
-  `ui/app.css`, `ui/app.js`, and small server modules.
+  `ui/app.css`, `ui/app.js`, and small server modules (`server.mjs`, `auth.mjs`, `api.mjs`).
 
 ## Security
 

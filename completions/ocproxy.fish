@@ -29,8 +29,8 @@ complete -c ocproxy -n '__fish_seen_subcommand_from upstream; and __fish_seen_su
 for c in client upstream
     complete -c ocproxy -n '__fish_seen_subcommand_from policy; and not __fish_seen_subcommand_from client upstream' -a "$c"
 end
-for c in set clear status
-    complete -c ocproxy -n '__fish_seen_subcommand_from tunnel; and not __fish_seen_subcommand_from set clear status' -a "$c"
+for c in set clear status get login check route
+    complete -c ocproxy -n '__fish_seen_subcommand_from tunnel; and not __fish_seen_subcommand_from set clear status get login check route' -a "$c"
 end
 for c in check install
     complete -c ocproxy -n '__fish_seen_subcommand_from deps; and not __fish_seen_subcommand_from check install' -a "$c"
@@ -43,6 +43,17 @@ for c in set get remove
 end
 
 # Shared options
+for c in delete
+    complete -c ocproxy -n '__fish_seen_subcommand_from logs; and not __fish_seen_subcommand_from delete' -a "$c"
+end
+complete -c ocproxy -n '__fish_seen_subcommand_from logs; and __fish_seen_subcommand_from delete' -l run -r -d 'Run id'
+complete -c ocproxy -n '__fish_seen_subcommand_from logs; and __fish_seen_subcommand_from delete' -l file -r -d 'Log file'
+complete -c ocproxy -n '__fish_seen_subcommand_from logs; and __fish_seen_subcommand_from delete' -l client -r -a '(ocproxy token list --names 2>/dev/null)'
+complete -c ocproxy -n '__fish_seen_subcommand_from logs; and __fish_seen_subcommand_from delete' -l upstream -r -a '(ocproxy upstream list --names 2>/dev/null)'
+complete -c ocproxy -n '__fish_seen_subcommand_from logs; and __fish_seen_subcommand_from delete' -l all -d 'All files in run'
+complete -c ocproxy -n '__fish_seen_subcommand_from logs; and __fish_seen_subcommand_from delete' -l truncate -d 'Empty instead of delete'
+complete -c ocproxy -n '__fish_seen_subcommand_from logs; and __fish_seen_subcommand_from delete' -l yes -d 'Skip confirmation'
+
 complete -c ocproxy -l log-level -r -a 'debug info warn error' -d 'Log level'
 complete -c ocproxy -l port -r -d 'Specific port'
 complete -c ocproxy -l no-cloudflared -d 'Skip tunnel'

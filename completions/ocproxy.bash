@@ -35,9 +35,12 @@ _ocproxy() {
       [[ "$prev" == "upstream" ]] && { COMPREPLY=( $(compgen -W "$upstreams" -- "$cur") ); return 0; }
       COMPREPLY=( $(compgen -W "client upstream" -- "$cur") ); return 0 ;;
     tunnel)
-      COMPREPLY=( $(compgen -W "set clear status --hostname" -- "$cur") ); return 0 ;;
+      COMPREPLY=( $(compgen -W "set clear status get login check route --hostname" -- "$cur") ); return 0 ;;
     logs)
-      COMPREPLY=( $(compgen -W "$options $clients $upstreams" -- "$cur") ); return 0 ;;
+      if [[ "${COMP_WORDS[2]:-}" == "delete" ]]; then
+        COMPREPLY=( $(compgen -W "--run --file --client --upstream --all --truncate --yes" -- "$cur") ); return 0
+      fi
+      COMPREPLY=( $(compgen -W "delete $options $clients $upstreams" -- "$cur") ); return 0 ;;
     models)
       COMPREPLY=( $(compgen -W "$upstreams $options" -- "$cur") ); return 0 ;;
     deps)

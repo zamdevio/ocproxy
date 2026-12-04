@@ -63,9 +63,15 @@ _ocproxy() {
           [[ $words[2] == client ]] && _values 'client' $clients
           [[ $words[2] == upstream ]] && _values 'upstream' $upstreams
           ;;
-        tunnel) _values 'tunnel action' 'set' 'clear' 'status' '--hostname' ;;
+        tunnel) _values 'tunnel action' 'set' 'clear' 'status' 'get' 'login' 'check' 'route' '--hostname' ;;
         deps) _values 'deps action' 'check' 'install' ;;
-        logs) _values 'log option' $options $clients $upstreams ;;
+        logs)
+          if [[ $words[2] == delete ]]; then
+            _values 'delete option' '--run' '--file' '--client' '--upstream' '--all' '--truncate' '--yes'
+          else
+            _values 'log option' 'delete' $options $clients $upstreams
+          fi
+          ;;
         models) _values 'upstream' $upstreams ;;
         ui) _values 'ui action' 'status' 'stop' 'token' 'set' 'get' 'remove' '--port' ;;
       esac

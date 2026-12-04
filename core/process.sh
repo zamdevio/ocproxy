@@ -48,6 +48,15 @@ PY
     fi
   fi
 
+  local named_tunnel
+  named_tunnel="$(tunnel_name)"
+  if [[ -n "$named_tunnel" ]] && ! cf_logged_in; then
+    sty_err "Named tunnel '$named_tunnel' is configured but cloudflared is not logged in."
+    echo "  Run: ocproxy tunnel login"
+    echo "  Then: ocproxy tunnel check && ocproxy tunnel route"
+    exit 1
+  fi
+
   [[ -n "$port" ]] || port="$(find_free_port)"
 
   local run_id="run_$(date +%Y%m%d_%H%M%S)_$$"
@@ -109,20 +118,36 @@ PY
       local cf_pid=$!
       echo "$cf_pid" > "$CF_PID_FILE"
 
-      local tunnel_url="$hostname"
-      if [[ -z "$tunnel_url" ]]; then
-        for _ in $(seq 1 60); do
-          tunnel_url="$(grep -oE 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' "$cf_log" 2>/dev/null | head -n1 || true)"
-          [[ -n "$tunnel_url" ]] && break
-          is_alive "$cf_pid" || break
-          sleep 0.5
-        done
+      if [[ -n "$tunnel_name" ]]; then
+        sleep 2
+        if ! is_alive "$cf_pid"; then
+          sty_err "Named tunnel '$tunnel_name' exited. See logs/$run_id/cloudflared.log"
+          echo "  Check: ocproxy tunnel check"
+          echo "  Route: ocproxy tunnel route"
+          rm -f "$CF_PID_FILE"
+        fi
       fi
+
+      local tunnel_url=""
+      if is_alive "$cf_pid"; then
+        if [[ -n "$tunnel_name" ]]; then
+          tunnel_url="$hostname"
+          [[ -n "$tunnel_url" ]] || { sleep 2; tunnel_url="$(grep -oE 'https://[-a-zA-Z0-9.]+' "$cf_log" 2>/dev/null | tail -n1 || true)"; }
+        else
+          for _ in $(seq 1 60); do
+            tunnel_url="$(grep -oE 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' "$cf_log" 2>/dev/null | head -n1 || true)"
+            [[ -n "$tunnel_url" ]] && break
+            is_alive "$cf_pid" || break
+            sleep 0.5
+          done
+        fi
+      fi
+
       if [[ -n "$tunnel_url" ]]; then
         echo "$tunnel_url" > "$TUNNEL_URL_FILE"
         sty_ok "Tunnel: $tunnel_url"
       else
-        sty_warn "cloudflared started (pid $cf_pid) but no URL detected yet."
+        sty_warn "No tunnel URL available. Local URL: http://127.0.0.1:$port/openai/v1"
       fi
     else
       sty_warn "Continuing without tunnel. Local URL: http://127.0.0.1:$port/openai/v1"

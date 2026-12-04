@@ -11,6 +11,11 @@ cmd_ui() {
     return 0
   fi
 
+  if [[ "${1:-}" == "restart" ]]; then
+    cmd_ui stop >/dev/null 2>&1 || true
+    shift
+  fi
+
   if [[ "${1:-}" == "stop" ]]; then
     if [[ -f "$UI_PID_FILE" ]]; then
       local pid; pid="$(cat "$UI_PID_FILE" 2>/dev/null || true)"
@@ -46,7 +51,7 @@ cmd_ui() {
     return 0
   fi
 
-  local port=8787
+  local port=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --port) port="${2:-8787}"; shift 2 ;;
@@ -54,6 +59,7 @@ cmd_ui() {
       *) echo "Unknown option: $1"; exit 1 ;;
     esac
   done
+  [[ -n "$port" ]] || port="$(find_free_port)"
 
   # Already running: do not fail, just report status.
   if [[ -f "$UI_PID_FILE" ]]; then

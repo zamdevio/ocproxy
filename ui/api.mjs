@@ -13,69 +13,109 @@ function runCli(cli, root, args) {
 }
 
 const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
-const readRun = (runDir, name) => { try { return fs.readFileSync(path.join(runDir, name), 'utf8').trim(); } catch { return ''; } };
+const readRun = (dir, name) => { try { return fs.readFileSync(path.join(dir, name), 'utf8').trim(); } catch { return ''; } };
+const normalizeHost = (v) => String(v || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 
 export function createApi(ctx) {
   const { root, configPath, runDir, logsDir, cli, loadConfig } = ctx;
 
-  async function state() {
+  async function bodyJson(req) {
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    try { return JSON.parse(raw || '{}'); } catch { return {}; }
+  }
+
+  function send(res, data, status = 200) {
+    res.statusCode = status;
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify(data));
+  }
+
+  function state() {
     const c = loadConfig();
     const ppid = readRun(runDir, 'proxy.pid');
     const cpid = readRun(runDir, 'cloudflared.pid');
+    const upid = readRun(runDir, 'ui.pid');
+    const cert = process.env.CLOUDFLARED_CERT || path.join(process.env.HOME || '', '.cloudflared/cert.pem');
+    const runs = fs.existsSync(logsDir)
+      ? fs.readdirSync(logsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith('run_')).map((e) => e.name).sort().reverse()
+      : [];
     return {
       proxy: alive(ppid),
       cloudflared: alive(cpid),
+      ui: alive(upid),
       port: readRun(runDir, 'port'),
+      uiPort: readRun(runDir, 'ui.port'),
       tunnel: readRun(runDir, 'tunnel_url'),
       runDir: readRun(runDir, 'runid'),
+      runs,
+      certFound: fs.existsSync(cert),
       clients: Object.entries(c.clients || {}).map(([name, v]) => ({
         name,
         token: mask(v.token),
         upstream: v.upstream || '',
         protocol: v.protocol || '',
         rpm: v.rate_limit?.requests_per_minute || null,
+        allowed: v.allowed_models || [],
+        denied: v.denied_models || [],
+        maxBody: v.max_body_bytes || null,
       })),
       upstreams: Object.entries(c.upstreams || {}).map(([name, v]) => ({
         name,
         type: v.type || '',
         key: mask(v.api_key),
         baseUrl: v.base_url || '',
+        rpm: v.rate_limit?.requests_per_minute || null,
+        concurrency: v.concurrency || null,
       })),
       tunnelMode: c.cloudflared?.tunnel || 'quick',
       tunnelName: c.cloudflared?.tunnel || '',
-      hostname: c.cloudflared?.hostname || '',
+      hostname: normalizeHost(c.cloudflared?.hostname || ''),
+      uiToken: mask(c.ui?.token || ''),
     };
   }
 
-  function logs(url) {
-    const client = url.searchParams.get('client') || '';
-    const upstream = url.searchParams.get('upstream') || '';
-    const runId = readRun(runDir, 'runid');
-    const file = path.join(logsDir, runId || '', 'proxy.jsonl');
-    let lines = [];
-    if (fs.existsSync(file)) {
-      lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).filter((line) => {
-        try {
-          const r = JSON.parse(line);
-          if (client && r.client !== client) return false;
-          if (upstream && r.upstream !== upstream) return false;
-          return true;
-        } catch { return false; }
-      }).slice(-150).map((line) => {
-        try {
-          const r = JSON.parse(line);
-          return { ts: r.ts, level: r.level, msg: r.msg, client: r.client || '', upstream: r.upstream || '', id: r.id };
-        } catch { return { ts: '', level: 'info', msg: line, client: '', upstream: '', id: '' }; }
-      });
+  function logFiles(run) {
+    const dir = path.join(logsDir, run || '');
+    if (!run || !run.startsWith('run_') || !fs.existsSync(dir)) return [];
+    const out = [];
+    for (const name of ['proxy.jsonl', 'proxy.log', 'cloudflared.log', 'errors.log']) {
+      if (fs.existsSync(path.join(dir, name))) out.push(name);
     }
-    return lines;
+    for (const sub of ['clients', 'upstreams']) {
+      const p = path.join(dir, sub);
+      if (fs.existsSync(p)) {
+        for (const f of fs.readdirSync(p)) if (f.endsWith('.log')) out.push(`${sub}/${f}`);
+      }
+    }
+    return out;
   }
 
-  function cloudflaredLogs() {
-    const runId = readRun(runDir, 'runid');
-    const file = path.join(logsDir, runId || '', 'cloudflared.log');
-    if (!fs.existsSync(file)) return [];
-    return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-150);
+  function logLines(url) {
+    const run = url.searchParams.get('run') || readRun(runDir, 'runid');
+    const file = url.searchParams.get('file') || 'proxy.jsonl';
+    const kind = url.searchParams.get('kind') || 'proxy';
+    const target = kind === 'cloudflared' ? 'cloudflared.log' : file;
+    if (!run.startsWith('run_')) return [];
+    const full = path.join(logsDir, run, target);
+    if (!full.startsWith(path.join(logsDir, run)) || !fs.existsSync(full)) return [];
+    const client = url.searchParams.get('client') || '';
+    const upstream = url.searchParams.get('upstream') || '';
+    const rows = fs.readFileSync(full, 'utf8').split('\n').filter(Boolean).filter((line) => {
+      if (kind === 'cloudflared' || target.endsWith('.log') && !target.endsWith('.jsonl')) return true;
+      try {
+        const r = JSON.parse(line);
+        if (client && r.client !== client) return false;
+        if (upstream && r.upstream !== upstream) return false;
+        return true;
+      } catch { return false; }
+    }).slice(-200);
+    return rows.map((line) => {
+      try {
+        const r = JSON.parse(line);
+        return { ts: r.ts, level: r.level, msg: r.msg, client: r.client || '', upstream: r.upstream || '', id: r.id };
+      } catch { return { ts: '', level: 'info', msg: line, client: '', upstream: '', id: '' }; }
+    });
   }
 
   async function models(url) {
@@ -84,54 +124,137 @@ export function createApi(ctx) {
     const args = ['models', '--json'];
     if (upstream) args.push('--upstream', upstream);
     if (refresh) args.push('--refresh');
-    const result = await runCli(cli, root, args);
-    return result.output;
+    return (await runCli(cli, root, args)).output;
   }
 
-  async function bodyJson(req) {
-    let raw = '';
-    for await (const chunk of req) raw += chunk;
-    try { return JSON.parse(raw || '{}'); } catch { return {}; }
+  async function clientAction(name, data) {
+    const results = [];
+    if (data.token) {
+      const args = ['token', 'add', name, data.token];
+      if (data.upstream) args.push('--upstream', data.upstream);
+      if (data.protocol) args.push('--protocol', data.protocol);
+      results.push(await runCli(cli, root, args));
+    }
+    const policy = ['policy', 'client', name];
+    if (data.rpm) policy.push('--rpm', String(data.rpm));
+    if (data.maxBody) policy.push('--max-body', String(data.maxBody));
+    if (data.allowed) policy.push('--allow', String(data.allowed));
+    if (data.denied) policy.push('--deny', String(data.denied));
+    if (policy.length > 3) results.push(await runCli(cli, root, policy));
+    return { ok: results.every((r) => r.ok), output: results.map((r) => r.output).join('\n') };
+  }
+
+  async function upstreamAction(name, data, update = false) {
+    if (update) {
+      const results = [];
+      for (const [field, value] of Object.entries(data)) {
+        if (!value) continue;
+        results.push(await runCli(cli, root, ['upstream', 'set', name, field, String(value)]));
+      }
+      return { ok: results.every((r) => r.ok), output: results.map((r) => r.output).join('\n') };
+    }
+    const args = ['upstream', 'add', name, '--type', data.type || 'openai-compatible'];
+    if (data.baseUrl) args.push('--base-url', data.baseUrl);
+    if (data.apiKey) args.push('--api-key', data.apiKey);
+    if (data.session) args.push('--session', data.session);
+    if (data.noSession) args.push('--no-session');
+    return runCli(cli, root, args);
   }
 
   return async function handleApi(req, res, url) {
-    res.setHeader('content-type', 'application/json');
+    const p = url.pathname;
+    const method = req.method;
 
-    if (url.pathname === '/api/state') return res.end(JSON.stringify(await state()));
+    if (p === '/api/state') return send(res, state());
 
-    if (url.pathname === '/api/logs') {
-      const kind = url.searchParams.get('kind') || 'proxy';
-      return res.end(JSON.stringify({ lines: kind === 'cloudflared' ? cloudflaredLogs() : logs(url) }));
+    if (p === '/api/logs' && method === 'GET') {
+      const run = url.searchParams.get('run') || readRun(runDir, 'runid');
+      return send(res, { lines: logLines(url), files: logFiles(run), runs: state().runs });
     }
 
-    if (url.pathname === '/api/models') return res.end(JSON.stringify({ output: await models(url) }));
-
-    if (req.method === 'POST' && url.pathname === '/api/control') {
+    if (p === '/api/logs' && method === 'DELETE') {
       const data = await bodyJson(req);
-      const action = data.action === 'start' ? 'start' : 'stop';
-      const result = await runCli(cli, root, [action, '--log-level', 'info']);
-      return res.end(JSON.stringify({ ok: result.ok, output: result.output }));
+      const run = String(data.run || '');
+      const file = String(data.file || '');
+      const full = path.join(logsDir, run, file);
+      const allowed = ['proxy.jsonl', 'proxy.log', 'cloudflared.log', 'errors.log',
+        'clients/x.log', 'upstreams/x.log'];
+      const safe = allowed.includes(file) || /^(clients|upstreams)\/[A-Za-z0-9._-]+\.log$/.test(file);
+      if (!run.startsWith('run_') || !safe || !full.startsWith(path.join(logsDir, run)) || !fs.existsSync(full)) {
+        return send(res, { ok: false, error: 'Invalid log target' }, 400);
+      }
+      if (data.truncate) fs.writeFileSync(full, ''); else fs.unlinkSync(full);
+      return send(res, { ok: true, output: `Cleared ${run}/${file}` });
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/token') {
+    if (p === '/api/models') {
+      const raw = await models(url);
+      return send(res, { output: raw });
+    }
+
+    if (p === '/api/control' && method === 'POST') {
       const data = await bodyJson(req);
-      const args = ['token', 'add', String(data.name || ''), String(data.token || '')];
-      if (data.upstream) args.push('--upstream', data.upstream);
-      if (data.protocol) args.push('--protocol', data.protocol);
+      const action = ['start', 'stop', 'restart'].includes(data.action) ? data.action : 'status';
+      const result = await runCli(cli, root, [action, '--log-level', 'info'].filter((x, i) => !(action === 'status' && i === 1)));
+      return send(res, { ok: result.ok, output: result.output });
+    }
+
+    if (p === '/api/client' && method === 'POST') {
+      const data = await bodyJson(req);
+      return send(res, await clientAction(String(data.name || ''), data));
+    }
+
+    if (p.startsWith('/api/client/')) {
+      const name = decodeURIComponent(p.slice('/api/client/'.length));
+      if (method === 'PUT') return send(res, await clientAction(name, await bodyJson(req)));
+      if (method === 'DELETE') return send(res, await runCli(cli, root, ['token', 'remove', name]));
+    }
+
+    if (p === '/api/upstream' && method === 'POST') {
+      const data = await bodyJson(req);
+      return send(res, await upstreamAction(String(data.name || ''), data));
+    }
+
+    if (p.startsWith('/api/upstream/')) {
+      const name = decodeURIComponent(p.slice('/api/upstream/'.length));
+      if (method === 'PUT') return send(res, await upstreamAction(name, await bodyJson(req), true));
+      if (method === 'DELETE') return send(res, await runCli(cli, root, ['upstream', 'remove', name]));
+    }
+
+    if (p.startsWith('/api/policy/') && method === 'PUT') {
+      const parts = p.split('/').filter(Boolean);
+      const scope = parts[1], name = decodeURIComponent(parts[2] || '');
+      const data = await bodyJson(req);
+      const args = ['policy', scope, name];
+      if (data.rpm) args.push('--rpm', String(data.rpm));
+      if (data.concurrency) args.push('--concurrency', String(data.concurrency));
+      if (data.maxBody) args.push('--max-body', String(data.maxBody));
+      if (data.allowed) args.push('--allow', String(data.allowed));
+      if (data.denied) args.push('--deny', String(data.denied));
       const result = await runCli(cli, root, args);
-      return res.end(JSON.stringify({ ok: result.ok, output: result.output }));
+      return send(res, { ok: result.ok, output: result.output });
     }
 
-    if (req.method === 'POST' && url.pathname === '/api/tunnel') {
+    if (p === '/api/tunnel' && method === 'POST') {
       const data = await bodyJson(req);
-      const args = data.clear
-        ? ['tunnel', 'clear']
-        : ['tunnel', 'set', String(data.name || ''), '--hostname', String(data.hostname || '')];
+      const action = data.action || 'status';
+      let args = ['tunnel', action];
+      if (action === 'set') args = ['tunnel', 'set', String(data.name || ''), '--hostname', String(data.hostname || '')];
+      if (action === 'route') args = ['tunnel', 'route'];
       const result = await runCli(cli, root, args);
-      return res.end(JSON.stringify({ ok: result.ok, output: result.output }));
+      return send(res, { ok: result.ok, output: result.output });
     }
 
-    res.writeHead(404);
-    return res.end(JSON.stringify({ error: 'Not found' }));
+    if (p === '/api/ui-token' && method === 'POST') {
+      const data = await bodyJson(req);
+      const result = await runCli(cli, root, data.clear ? ['ui', 'token', 'remove'] : ['ui', 'token', 'set', String(data.token || '')]);
+      return send(res, { ok: result.ok, output: result.output });
+    }
+    if (p === '/api/ui-token' && method === 'DELETE') {
+      const result = await runCli(cli, root, ['ui', 'token', 'remove']);
+      return send(res, { ok: result.ok, output: result.output });
+    }
+
+    return send(res, { error: 'Not found' }, 404);
   };
 }

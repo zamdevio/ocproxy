@@ -37,12 +37,15 @@ Usage:
   ocproxy stop                  Stop proxy + cloudflared
   ocproxy status                Show running state
   ocproxy logs [--follow] [--client N] [--upstream N] [--json] [--cloudflared] [id]
+  ocproxy logs delete [--run N] [--file F] [--client N] [--upstream N]
+                      [--all] [--truncate] [--yes]
+  <command> -h|--help       show command help
 
   ocproxy token add|list|get|remove|rename NAME [VALUE]
   ocproxy upstream list|add|set|remove|default
   ocproxy policy client|upstream NAME [--rpm N] [--allow m,m] [--deny m,m]
                      [--max-body N] [--concurrency N]
-  ocproxy tunnel set|clear|status
+  ocproxy tunnel set|clear|status|get|login|check|route
   ocproxy models [--upstream NAME] [--json] [--refresh]
   ocproxy ui [--port PORT]       Start UI in the background
   ocproxy ui status | stop
@@ -51,6 +54,123 @@ Usage:
   ocproxy deps check|install      (alias: ocproxy doctor)
 EOF
 }
+
+cmd_sub_help() {
+  case "$1" in
+    start) cat <<'EOF'
+ocproxy start — start proxy and cloudflared
+Usage: ocproxy start [options]
+  --log-level LEVEL   debug|info|warn|error (default info)
+  --port N            use a specific port (default auto)
+  --no-cloudflared    do not start a tunnel
+  --install-deps      install cloudflared if missing
+  --client NAME       informational client selector
+  --upstream NAME     informational upstream selector
+  -h, --help          show this help
+If already running, prints status and exits successfully.
+EOF
+      ;;
+    stop) cat <<'EOF'
+ocproxy stop — stop proxy and cloudflared
+Usage: ocproxy stop [-h|--help]
+EOF
+      ;;
+    status) cat <<'EOF'
+ocproxy status — show proxy/tunnel/run state
+Usage: ocproxy status [-h|--help]
+EOF
+      ;;
+    logs) cat <<'EOF'
+ocproxy logs — read or delete logs
+Usage:
+  ocproxy logs [--follow] [--client N] [--upstream N] [--json]
+               [--cloudflared] [run-id]
+  ocproxy logs delete [options]
+
+Delete options:
+  --run RUN           run id (default current)
+  --file NAME         proxy.jsonl|proxy.log|cloudflared.log|errors.log|clients/N.log|upstreams/N.log
+  --client NAME       delete that client's log
+  --upstream NAME     delete that upstream's log
+  --all               delete all files in the selected run
+  --truncate          empty files instead of deleting them
+  --yes               skip confirmation
+  -h, --help          show this help
+EOF
+      ;;
+    token) cat <<'EOF'
+ocproxy token — manage client tokens
+Usage:
+  ocproxy token add|set NAME VALUE [--upstream N] [--protocol P]
+  ocproxy token list [--names]
+  ocproxy token get NAME [--reveal]
+  ocproxy token remove NAME
+  ocproxy token rename OLD NEW
+Aliases: set opencode|session|cursor|ui targets upstream/UI secrets.
+EOF
+      ;;
+    upstream) cat <<'EOF'
+ocproxy upstream — manage upstreams
+Usage:
+  ocproxy upstream list [--names]
+  ocproxy upstream add NAME --type TYPE [--base-url URL] [--api-key KEY]
+                            [--session SES] [--no-session]
+  ocproxy upstream set NAME FIELD VALUE
+  ocproxy upstream remove NAME
+  ocproxy upstream default NAME
+EOF
+      ;;
+    policy) cat <<'EOF'
+ocproxy policy — limits and allowlists
+Usage:
+  ocproxy policy client NAME [--rpm N] [--allow m,m] [--deny m,m] [--max-body N]
+  ocproxy policy upstream NAME [--rpm N] [--concurrency N]
+EOF
+      ;;
+    tunnel) cat <<'EOF'
+ocproxy tunnel — cloudflared tunnel configuration
+Usage:
+  ocproxy tunnel set NAME --hostname https://host.example.com
+  ocproxy tunnel clear
+  ocproxy tunnel status|get
+  ocproxy tunnel login        browser login; writes ~/.cloudflared/cert.pem
+  ocproxy tunnel check        verify cert, list tunnels, inspect configured one
+  ocproxy tunnel route        create proxied CNAME DNS record for hostname
+Named tunnels require a domain managed by the logged-in Cloudflare account.
+Quick trycloudflare.com URLs are random and cannot be custom-named.
+EOF
+      ;;
+    models) cat <<'EOF'
+ocproxy models — list models from upstream catalogs
+Usage: ocproxy models [--upstream NAME] [--client NAME] [--json] [--refresh]
+Cache expires after 6 hours; --refresh forces a live fetch.
+EOF
+      ;;
+    ui) cat <<'EOF'
+ocproxy ui — local dashboard
+Usage:
+  ocproxy ui [--port N]       start in background (port auto if omitted)
+  ocproxy ui status | stop | restart
+  ocproxy ui token set|get|remove [VALUE]
+The ?token= URL is consumed once and replaced with an HttpOnly cookie.
+EOF
+      ;;
+    deps) cat <<'EOF'
+ocproxy deps — dependency management
+Usage: ocproxy deps check|install
+Checks node>=18, python3, cloudflared. Install uses npm -> pnpm -> brew.
+EOF
+      ;;
+    doctor) echo "Alias for: ocproxy deps check";;
+    *) cmd_help ;;
+  esac
+}
+
+if [[ $# -gt 1 ]]; then
+  case "$2" in
+    -h|--help) cmd_sub_help "$1"; exit 0 ;;
+  esac
+fi
 
 case "${1:-}" in
   ""|help|--help|-h) cmd_help ;;
