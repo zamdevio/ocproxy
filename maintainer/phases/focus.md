@@ -10,16 +10,16 @@
 | Hardening | [`hardening.md`](./hardening.md) | **Shipped** | Conventional commit below |
 | Core layout | [`core-layout.md`](./core-layout.md) | **Shipped** | Conventional commit below |
 | Client tokens | [`client-tokens.md`](./client-tokens.md) | **Shipped** | Conventional commit below |
-| Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | **Active** | This phase |
-| Policies + logging | [`policies-logging.md`](./policies-logging.md) | Queued | After upstreams |
+| Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | **Shipped** | Conventional commit below |
+| Policies + logging | [`policies-logging.md`](./policies-logging.md) | **Active** | This phase |
 | Models discovery | [`models-discovery.md`](./models-discovery.md) | Queued | After policies |
 | UI | [`ui.md`](./ui.md) | Queued | After models |
 
-## Current focus — upstreams and protocols
+## Current focus — policies and logging
 
-Named client tokens are live. Config migrates legacy `cursor_token`,
-`opencode_api_key`, and `session_id` into `clients` and `upstreams.go`
-without data loss. Next: generalize upstreams and protocol pass-through.
+Upstreams and native protocol pass-through are live, with self-URL and
+`x-ocproxy-hop` loop detection. Next: rate limits, allowlists, and structured
+per-client/per-upstream logs.
 
 ## Rules
 

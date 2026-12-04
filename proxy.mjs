@@ -121,6 +121,54 @@ const findClient = (config, token) => {
   return null;
 };
 
+const INSTANCE_ID = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+const DEFAULT_BASE_URL = {
+  'opencode-go': 'https://opencode.ai/inference/go',
+  'opencode-console': 'https://opencode.ai/inference',
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com/v1',
+  google: 'https://generativelanguage.googleapis.com/v1beta',
+};
+
+function upstreamUrlFor(type, protocol, base, incoming) {
+  const root = String(base || DEFAULT_BASE_URL[type] || '').replace(/\/+$/, '');
+  let pathPart = incoming;
+  if (type !== 'opencode-go' && type !== 'opencode-console') {
+    const prefix = { openai: '/openai', anthropic: '/anthropic', google: '/google' }[protocol];
+    if (prefix && pathPart.startsWith(`${prefix}/`)) pathPart = pathPart.slice(prefix.length);
+  }
+  return new URL(root + pathPart);
+}
+
+function applyUpstreamAuth(type, key, headers) {
+  if (type === 'anthropic') {
+    delete headers.authorization;
+    headers['x-api-key'] = key;
+    headers['anthropic-version'] = '2023-06-01';
+  } else if (type === 'google') {
+    delete headers.authorization;
+    headers['x-goog-api-key'] = key;
+  } else {
+    headers.authorization = `Bearer ${key}`;
+  }
+}
+
+function selfOrigins() {
+  const origins = [`http://127.0.0.1:${PORT}`];
+  const env = process.env.SELF_URLS || '';
+  for (const u of env.split(',').map((s) => s.trim()).filter(Boolean)) {
+    try { origins.push(new URL(u).origin); } catch { /* ignore */ }
+  }
+  try {
+    const tunnel = fs.readFileSync(path.join(__dirname, 'run', 'tunnel_url'), 'utf8').trim();
+    if (tunnel) origins.push(new URL(tunnel).origin);
+  } catch { /* no tunnel yet */ }
+  return new Set(origins);
+}
+
+const isSelfUrl = (url) => selfOrigins().has(new URL(url).origin);
+
 const server = http.createServer((req, res) => {
   const id = nextRequestId();
   const config = loadConfig(id);
@@ -128,6 +176,14 @@ const server = http.createServer((req, res) => {
   // Deliberately minimal: nothing about the deployment or session leaves the proxy.
   if (req.method === 'GET' && req.url === '/health') {
     sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  const hop = String(req.headers['x-ocproxy-hop'] || '');
+  const hopIds = hop.split(',').map((s) => s.trim()).filter(Boolean);
+  if (hopIds.includes(INSTANCE_ID)) {
+    log('warn', id, 'Loop detected: request already passed through this proxy');
+    sendJson(res, 508, { error: 'Loop detected' });
     return;
   }
 
@@ -147,13 +203,26 @@ const server = http.createServer((req, res) => {
     sendJson(res, 500, { error: 'Unknown upstream for client' });
     return;
   }
-  const opencodeKey = upstreamCfg.api_key;
-  const sessionId = upstreamCfg.requires_session ? upstreamCfg.session : null;
-  if (!opencodeKey) {
+  const upstreamType = upstreamCfg.type || 'openai-compatible';
+  const protocol = client.protocol || config.defaults?.protocol || 'openai';
+  const baseUrl = upstreamCfg.base_url || DEFAULT_BASE_URL[upstreamType];
+  if (!baseUrl) {
+    log('error', id, `Upstream '${upstreamName}' has no base URL`);
+    sendJson(res, 500, { error: 'Upstream has no base URL' });
+    return;
+  }
+  if (isSelfUrl(baseUrl)) {
+    log('warn', id, `Loop detected: upstream '${upstreamName}' points back at this proxy`);
+    sendJson(res, 508, { error: 'Loop detected: upstream is this proxy' });
+    return;
+  }
+  const upstreamKey = upstreamCfg.api_key;
+  if (!upstreamKey) {
     log('error', id, `Upstream '${upstreamName}' has no API key`);
     sendJson(res, 500, { error: 'Upstream has no API key' });
     return;
   }
+  const sessionId = upstreamCfg.requires_session ? upstreamCfg.session : null;
 
   const chunks = [];
   let bodySize = 0;
@@ -205,18 +274,19 @@ const server = http.createServer((req, res) => {
       }
     }
 
-    const upstreamUrl = new URL(TARGET + req.url);
+    const upstreamUrl = upstreamUrlFor(upstreamType, protocol, baseUrl, req.url);
     const headers = { ...req.headers };
     for (const key of Object.keys(headers)) {
       if (HOP_BY_HOP.has(key.toLowerCase())) delete headers[key];
     }
-    headers.host = new URL(TARGET).host;
+    headers.host = upstreamUrl.host;
     headers['content-length'] = String(body.length);
-    headers.authorization = `Bearer ${opencodeKey}`;
+    applyUpstreamAuth(upstreamType, upstreamKey, headers);
     if (sessionId) headers['x-opencode-session'] = sessionId;
     headers['user-agent'] = headers['user-agent'] || 'cursor-opencode-proxy/1.0';
+    headers['x-ocproxy-hop'] = [...hopIds, INSTANCE_ID].join(',');
 
-    log('debug', id, `client=${client.name} upstream=${upstreamName}`, '->', req.method, req.url);
+    log('debug', id, `client=${client.name} upstream=${upstreamName} type=${upstreamType} protocol=${protocol}`, '->', req.method, upstreamUrl.pathname);
 
     proxyReq = https.request(upstreamUrl, { method: req.method, headers }, (proxyRes) => {
       log('info', id, `client=${client.name} upstream=${upstreamName}`, req.method, req.url, '->', proxyRes.statusCode);
