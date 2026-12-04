@@ -1,47 +1,84 @@
-# ocproxy
+<div align="center">
+  <img src="./assets/ocproxy.svg" width="72" height="72" alt="ocproxy mark" />
 
-A small, portable proxy that lets Cursor and other coding agents use OpenCode Go,
-OpenCode Console, or any OpenAI/Anthropic/Gemini-compatible upstream. The real
-upstream API key stays on this machine; clients only know a per-client token.
+  <h1>ocproxy</h1>
 
-## Layout
+  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+  [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+  [![Bash](https://img.shields.io/badge/shell-Bash-89E051?logo=gnu-bash&logoColor=white)](https://www.gnu.org/software/bash/)
+  [![Cloudflared](https://img.shields.io/badge/tunnel-cloudflared-184FA4?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+  [![No UI deps](https://img.shields.io/badge/UI-vanilla-FFD43B?logo=javascript&logoColor=black)](./ui/)
 
-```text
-ocproxy.sh     thin entry point (symlinked as `ocproxy`)
-lib/*.sh       shared helpers: globals, format, lock, util, json
-core/*.sh      command modules + style
-proxy.mjs      HTTP data plane (Node 18+)
-ui/            dependency-free web app: HTML/CSS/JS + secure server modules
-install.sh     PATH symlink + shell completions + uninstall
-config.json    secrets, chmod 600, gitignored
-logs/<run_id>/ structured proxy.log, cloudflared.log, proxy.jsonl, per-client/upstream
-cache/         model catalog cache, gitignored
-models.md      curated OpenCode Go model / allowance guide
-maintainer/    phase docs and engineering maps
-```
+  <p><strong>Proxy · clients · upstreams · policies · models · UI</strong></p>
+  <p>
+    A tiny routing proxy that lets Cursor and other coding agents use OpenCode Go,
+    OpenCode Console, or any OpenAI / Anthropic / Gemini-compatible upstream —
+    with per-client tokens, rate limits, structured logs, and a dependency-free dashboard.
+  </p>
+  <p>
+    <a href="#install">Install</a> ·
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#commands">Commands</a> ·
+    <a href="#configuration">Configuration</a> ·
+    <a href="#repository-layout">Layout</a> ·
+    <a href="#maintainer-docs">Maintainer docs</a>
+  </p>
+</div>
+
+---
+
+The upstream API key never leaves this machine. Clients authenticate with their own
+named token; the proxy rewrites auth, injects the OpenCode Go session header, normalizes
+empty message content from agent tool loops, and forwards natively in the client's API family.
+
+| Surface | Path | Role |
+|---------|------|------|
+| **CLI** | [`ocproxy.sh`](./ocproxy.sh) | Start/stop, tokens, upstreams, policies, models, UI |
+| **Proxy** | [`proxy.mjs`](./proxy.mjs) | HTTP data plane: auth, rewrite, limits, logging |
+| **UI** | [`ui/`](./ui/) | Vanilla HTML/CSS/JS dashboard with a small secure server |
+| **Completions** | [`completions/`](./completions/) | Bash, zsh, and fish completions |
+| **Model guide** | [`models.md`](./models.md) | Curated OpenCode Go caps, max output, privacy flags |
+| **Maintainer** | [`maintainer/`](./maintainer/) | Phase plans, engineering maps, agent rules |
 
 ## Install
 
+Requires **Node.js >= 18**, **python3**, and **cloudflared**.
+
 ```bash
-./install.sh                 # symlink + bash/zsh/fish completions
-./install.sh --uninstall
-ocproxy --help
+git clone <your-fork> ~/Tools/ocproxy
+cd ~/Tools/ocproxy
+
+./install.sh                 # symlink ocproxy into PATH + shell completions
+./install.sh --uninstall     # remove symlink, completions, and rc snippets
+./install.sh --no-completion # command only
+
+ocproxy deps check
+ocproxy deps install         # global cloudflared: npm -> pnpm -> brew -> manual hint
 ```
+
+`install.sh` detects the active shell from `$SHELL`, copies the tracked files in
+[`completions/`](./completions/) into the user-level completion directories, and edits
+`.bashrc` / `.zshrc` only inside a guarded block. Fish completions are copied directly.
 
 ## Quick start
 
 ```bash
-ocproxy deps check
-ocproxy deps install          # global cloudflared via npm -> pnpm -> brew
-
 ocproxy upstream add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
 
 ocproxy start --log-level info
-# use the printed base URL in Cursor:
-#   OpenAI API Key   = my-cursor-secret
-#   OpenAI Base URL  = https://<tunnel>.trycloudflare.com/openai/v1
 ```
+
+Point Cursor at the printed base URL:
+
+```text
+OpenAI API Key   = my-cursor-secret
+OpenAI Base URL  = https://<tunnel>.trycloudflare.com/openai/v1
+```
+
+Running `ocproxy start` again does not fail — it prints `ocproxy status` and returns success.
+Logs live in `logs/<run_id>/` with `proxy.log`, `cloudflared.log`, `proxy.jsonl`, and
+per-client / per-upstream files.
 
 ## Commands
 
@@ -49,48 +86,151 @@ ocproxy start --log-level info
 ocproxy start [--log-level LEVEL] [--port N] [--no-cloudflared]
               [--install-deps] [--client NAME] [--upstream NAME]
 ocproxy stop | status
-ocproxy logs [--follow] [--client NAME] [--upstream NAME] [--json] [--cloudflared] [run-id]
 
-ocproxy token add|list|get|remove|rename NAME [VALUE] [--upstream N] [--protocol P]
+ocproxy logs [--follow] [--client NAME] [--upstream NAME] [--json]
+             [--cloudflared] [run-id]
+
+ocproxy token add|list|get|remove|rename NAME [VALUE]
+              [--upstream N] [--protocol P] [--reveal]
+ocproxy token set ui <value>          # or: ocproxy ui token set <value>
+
 ocproxy upstream list|add|set|remove|default
 ocproxy policy client NAME [--rpm N] [--allow m,m] [--deny m,m] [--max-body N]
 ocproxy policy upstream NAME [--rpm N] [--concurrency N]
 
-ocproxy tunnel set|clear|status
+ocproxy tunnel set NAME [--hostname https://...] | clear | status
 ocproxy models [--upstream NAME] [--client NAME] [--json] [--refresh]
-ocproxy ui [--port 8787]
+
+ocproxy ui [--port 8787] | status | stop
 ocproxy ui token set|get|remove [VALUE]
 
-ocproxy deps check|install   (alias: ocproxy doctor)
+ocproxy deps check|install      (alias: ocproxy doctor)
 ```
 
-Legacy `token set opencode|session|cursor` still works and migrates into the
-`go` upstream / `cursor` client.
+Legacy `token set opencode|session|cursor` still works and migrates into the `go`
+upstream / `cursor` client. `token set ui` sets the dashboard token.
 
-## Upstream types
+## Configuration
 
-| Type | Base URL |
-|------|----------|
-| `opencode-go` | `https://opencode.ai/inference/go` |
-| `opencode-console` | `https://opencode.ai/inference` |
-| `openai` | `https://api.openai.com/v1` |
-| `anthropic` | `https://api.anthropic.com/v1` |
-| `google` | `https://generativelanguage.googleapis.com/v1beta` |
-| `openai-compatible` | user-supplied `--base-url` |
+`config.json` is `chmod 600` and gitignored. It is written through a lock so the CLI and
+UI never race.
 
-OpenCode free-tier models are client-gated (`403` outside OpenCode) and are not
-a valid third-party fallback. See `models.md` for Go caps, max output tokens,
-and privacy flags.
+```json
+{
+  "upstreams": {
+    "go": {
+      "type": "opencode-go",
+      "base_url": "https://opencode.ai/inference/go",
+      "api_key": "oc_sk_...",
+      "session": "ses_...",
+      "requires_session": true
+    }
+  },
+  "clients": {
+    "cursor": {
+      "token": "my-cursor-secret",
+      "upstream": "go",
+      "protocol": "openai",
+      "rate_limit": { "requests_per_minute": 60 },
+      "allowed_models": ["beam-contributor", "glm-5.3"]
+    }
+  },
+  "defaults": { "upstream": "go", "protocol": "openai", "log_level": "info" },
+  "ui": { "token": "ui_..." },
+  "cloudflared": { "tunnel": "my-tunnel", "hostname": "https://proxy.example.com" }
+}
+```
+
+### Upstream types
+
+| Type | Base URL | Notes |
+|------|----------|-------|
+| `opencode-go` | `https://opencode.ai/inference/go` | Go / Go Plus / Go Teams |
+| `opencode-console` | `https://opencode.ai/inference` | Pay-as-you-go credits |
+| `openai` | `https://api.openai.com/v1` | Native |
+| `anthropic` | `https://api.anthropic.com/v1` | Native Messages |
+| `google` | `https://generativelanguage.googleapis.com/v1beta` | Native Gemini |
+| `openai-compatible` | user-supplied `--base-url` | Catch-all |
+
+OpenCode free-tier models are client-gated (`403` outside OpenCode) and are **not** a
+third-party fallback. See [`models.md`](./models.md) for Go caps, max output tokens,
+ZDR / TRAINS / Global flags, and budgeting rules.
+
+### Tunnels
+
+Quick tunnels are the default and get a random URL. A stable URL requires a Cloudflare
+named tunnel with DNS:
+
+```bash
+ocproxy tunnel set my-tunnel --hostname https://proxy.example.com
+ocproxy start
+ocproxy tunnel clear   # back to quick tunnels
+```
+
+## UI
+
+```bash
+ocproxy ui --port 8787     # starts in background and returns the shell
+ocproxy ui status
+ocproxy ui stop
+```
+
+- Binds to `127.0.0.1` by default.
+- On first run a UI token is generated automatically.
+- Open the printed `?token=...` URL once: the server verifies it, sets an HttpOnly
+  cookie, and redirects to `/` so the token leaves the address bar.
+- Tabs for overview, clients, upstreams, tunnel, logs, and live model catalog.
+- No npm packages, no build step, no `node_modules` — just `ui/index.html`,
+  `ui/app.css`, `ui/app.js`, and small server modules.
 
 ## Security
 
-- `/health` returns only `{"ok":true}`
-- startup fails with no client tokens or no upstreams
-- 32 MB default body cap, per-client override
-- hop-by-hop headers stripped, idle timeouts, disconnect propagation
-- self-URL and `x-ocproxy-hop` loop detection (508)
-- structured logs never contain token values
+- `/health` returns only `{"ok":true}`.
+- Startup fails when there are no client tokens or no upstreams.
+- 32 MB default body cap, per-client override.
+- Hop-by-hop headers stripped; idle timeouts; client-disconnect propagation.
+- Self-URL and `x-ocproxy-hop` loop detection returns `508`.
+- Structured logs never contain token values or API keys.
+- UI token is HttpOnly; `?token=` is consumed once and cleared by redirect.
 
-`ocproxy ui` binds to `127.0.0.1` by default. Set `ocproxy ui token set <value>`
-to require a token. Open the printed `?token=...` URL once: the server verifies
-it, sets an HttpOnly cookie, and redirects to `/` so the token leaves the URL.
+## Repository layout
+
+```text
+ocproxy.sh          thin entry point
+install.sh          PATH symlink + completions
+completions/        ocproxy.bash, _ocproxy, ocproxy.fish
+lib/
+  globals.sh        paths and state files
+  runtime.sh        process, port, lock helpers
+  json.sh           config read/write + migration
+core/
+  style.sh          colors, icons, mask, tables
+  tokens.sh         client tokens
+  upstreams.sh      upstream registry
+  policy.sh         limits and allowlists
+  tunnel.sh         cloudflared tunnel mode
+  deps.sh           dependency check/install
+  process.sh        start / stop / status
+  logs.sh           structured log reader
+  models.sh         live model discovery
+  ui.sh             UI background lifecycle
+proxy.mjs           HTTP data plane
+ui/
+  server.mjs        HTTP server + auth + static
+  auth.mjs          token/cookie handling
+  api.mjs           API handlers
+  index.html app.css app.js
+models.md           curated Go model guide
+maintainer/         phases, systems, agents, shipped receipts
+config.json logs/ run/ cache/   gitignored local state
+```
+
+## Maintainer docs
+
+Contributor-only docs live in [`maintainer/`](./maintainer/). Start at
+[`maintainer/phases/focus.md`](./maintainer/phases/focus.md) for the current phase and
+[`maintainer/systems/`](./maintainer/systems/) for durable engineering maps.
+
+## License
+
+[MIT](./LICENSE) © 2026 zamdevio

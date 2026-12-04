@@ -11,4 +11,5 @@
 | Slice | Receipt | Notes |
 |-------|---------|-------|
 | lib split + style + clean run logs | `61da405` | `lib/`, `core/style.sh`, `logs/<run_id>/`, underscore IDs, separate cloudflared log |
-| Dependency-free UI rebuild | `ef667b8` | token-in-URL login, HttpOnly cookie, tabs, separate server modules |
+| Dependency-free UI rebuild | `ef667b8` |
+| Tightened helpers, completions, UI lifecycle, docs | eaa466b | token-in-URL login, HttpOnly cookie, tabs, separate server modules |

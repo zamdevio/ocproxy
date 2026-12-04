@@ -14,6 +14,17 @@ cmd_upstream() {
   ensure_config
   case "${1:-list}" in
     list)
+      if [[ "${2:-}" == "--names" ]]; then
+        python3 - "$CONFIG" <<'PY'
+import json, sys
+try:
+    c = json.load(open(sys.argv[1]))
+except Exception:
+    c = {}
+for name in sorted((c.get('upstreams') or {}).keys()): print(name)
+PY
+        return 0
+      fi
       sty_title "Upstreams"
       python3 - "$CONFIG" <<'PY'
 import json, sys

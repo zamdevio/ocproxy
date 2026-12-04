@@ -59,6 +59,11 @@ cmd_token() {
       [[ -n "$name" ]] || { echo "Usage: ocproxy token add NAME [VALUE] [--upstream N] [--protocol P]"; exit 1; }
       # Legacy aliases keep old muscle memory working.
       case "$name" in
+        ui)
+          [[ -n "$value" ]] || value="ui_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"
+          cfg_set ui token "$value"
+          echo "Saved UI token: $(mask "$value")"; return 0
+          ;;
         opencode)
           [[ -n "$value" ]] || { read -rsp "Enter opencode key: " value; echo; }
           cfg_set upstreams go api_key "$value"
@@ -83,6 +88,7 @@ cmd_token() {
       echo "Saved client '$name': $(mask "$value") (upstream=$up, protocol=$proto)"
       ;;
     list)
+      if [[ "${2:-}" == "--names" ]]; then _client_names; return 0; fi
       sty_title "Clients"
       python3 - "$CONFIG" <<'PY'
 import json, sys
@@ -103,6 +109,12 @@ PY
       local name="${2:-}" reveal=0
       [[ "${3:-}" == "--reveal" ]] && reveal=1
       [[ -n "$name" ]] || { echo "Usage: ocproxy token get NAME [--reveal]"; exit 1; }
+      if [[ "$name" == "ui" ]]; then
+        local uv; uv="$(cfg_get ui token)"
+        [[ -n "$uv" ]] || { echo "No UI token set"; exit 1; }
+        if [[ "$reveal" -eq 1 ]]; then echo "$uv"; else echo "$(mask "$uv")"; fi
+        return 0
+      fi
       local v; v="$(_client_field "$name" token)"
       [[ -n "$v" ]] || { echo "Unknown client: $name"; exit 1; }
       if [[ "$reveal" -eq 1 ]]; then echo "$v"; else echo "$(mask "$v")"; fi

@@ -1,5 +1,6 @@
 cmd_ui() {
   ensure_config
+
   if [[ "${1:-}" == "token" ]]; then
     case "${2:-}" in
       set) cfg_set ui token "${3:-}"; echo "UI token saved: $(mask "${3:-}")" ;;
@@ -7,6 +8,41 @@ cmd_ui() {
       remove) cfg_remove ui token; echo "UI token removed" ;;
       *) echo "Usage: ocproxy ui token set|get|remove [VALUE]"; exit 1 ;;
     esac
+    return 0
+  fi
+
+  if [[ "${1:-}" == "stop" ]]; then
+    if [[ -f "$UI_PID_FILE" ]]; then
+      local pid; pid="$(cat "$UI_PID_FILE" 2>/dev/null || true)"
+      if is_alive "$pid"; then
+        kill "$pid" 2>/dev/null || true
+        for _ in $(seq 1 20); do is_alive "$pid" || break; sleep 0.25; done
+        is_alive "$pid" && kill -9 "$pid" 2>/dev/null || true
+        sty_ok "UI stopped"
+      else
+        sty_dim "UI was not running"
+      fi
+      rm -f "$UI_PID_FILE"
+    else
+      sty_dim "UI was not running"
+    fi
+    return 0
+  fi
+
+  if [[ "${1:-}" == "status" ]]; then
+    local pid=""
+    [[ -f "$UI_PID_FILE" ]] && pid="$(cat "$UI_PID_FILE" 2>/dev/null || true)"
+    sty_title "ocproxy UI"
+    if is_alive "$pid"; then
+      sty_ok "UI: RUNNING (pid $pid)"
+      local t p
+      t="$(cfg_get ui token)"
+      p="$(cat "$RUN_DIR/ui.port" 2>/dev/null || echo 8787)"
+      if [[ -n "$t" ]]; then sty_kv "open" "http://127.0.0.1:${p}/?token=${t}"; else sty_kv "open" "http://127.0.0.1:${p}/"; fi
+    else
+      sty_warn "UI: STOPPED"
+    fi
+    sty_kv "log" "logs/ui.log"
     return 0
   fi
 
@@ -19,15 +55,56 @@ cmd_ui() {
     esac
   done
 
+  # Already running: do not fail, just report status.
+  if [[ -f "$UI_PID_FILE" ]]; then
+    local pid; pid="$(cat "$UI_PID_FILE" 2>/dev/null || true)"
+    if is_alive "$pid"; then
+      sty_dim "UI is already running — showing current status."
+      cmd_ui status
+      return 0
+    else
+      rm -f "$UI_PID_FILE"
+    fi
+  fi
+
   local ui_token
   ui_token="$(cfg_get ui token)"
-  if [[ -n "$ui_token" ]]; then
-    sty_title "ocproxy UI"
-    sty_kv "open" "http://127.0.0.1:${port}/?token=${ui_token}"
-    sty_dim "The token is consumed on first visit and removed from the URL."
-  else
-    sty_title "ocproxy UI"
-    sty_kv "open" "http://127.0.0.1:${port}/"
+  if [[ -z "$ui_token" ]]; then
+    ui_token="ui_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"
+    cfg_set ui token "$ui_token"
+    sty_dim "Generated UI token: $ui_token"
   fi
-  exec node "$BASE_DIR/ui/server.mjs" --port "$port" --host 127.0.0.1
+
+  nohup node "$BASE_DIR/ui/server.mjs" --port "$port" --host 127.0.0.1 >"$UI_LOG_FILE" 2>&1 &
+  local ui_pid=$!
+  echo "$ui_pid" > "$UI_PID_FILE"
+  echo "$port" > "$RUN_DIR/ui.port"
+
+  local ready=0
+  for _ in $(seq 1 40); do
+    if python3 - "$port" <<'PY' >/dev/null 2>&1
+import sys, urllib.request
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:{sys.argv[1]}/api/ping", timeout=1).read()
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+PY
+    then ready=1; break; fi
+    is_alive "$ui_pid" || break
+    sleep 0.25
+  done
+
+  if [[ "$ready" -ne 1 ]]; then
+    sty_err "UI failed to start. See logs/ui.log"
+    kill "$ui_pid" 2>/dev/null || true
+    rm -f "$UI_PID_FILE" "$RUN_DIR/ui.port"
+    exit 1
+  fi
+
+  sty_title "ocproxy UI"
+  sty_ok "UI started (pid $ui_pid)"
+  sty_kv "open" "http://127.0.0.1:${port}/?token=${ui_token}"
+  sty_dim "The token is consumed on first visit and removed from the URL."
+  sty_kv "log" "logs/ui.log"
 }

@@ -39,7 +39,13 @@ PY
 
   if [[ -f "$PROXY_PID_FILE" ]]; then
     local pid; pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
-    if is_alive "$pid"; then sty_err "Proxy already running (pid $pid). Stop first: ocproxy stop"; exit 1; else rm -f "$PROXY_PID_FILE"; fi
+    if is_alive "$pid"; then
+      sty_dim "Proxy is already running — showing current status."
+      cmd_status
+      return 0
+    else
+      rm -f "$PROXY_PID_FILE"
+    fi
   fi
 
   [[ -n "$port" ]] || port="$(find_free_port)"

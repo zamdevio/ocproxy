@@ -9,7 +9,7 @@ while [[ -L "$SOURCE" ]]; do
 done
 BASE_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
 
-for helper in globals format lock util json; do
+for helper in globals runtime json; do
   # shellcheck source=/dev/null
   source "$BASE_DIR/lib/$helper.sh"
 done
@@ -44,7 +44,8 @@ Usage:
                      [--max-body N] [--concurrency N]
   ocproxy tunnel set|clear|status
   ocproxy models [--upstream NAME] [--json] [--refresh]
-  ocproxy ui [--port PORT]
+  ocproxy ui [--port PORT]       Start UI in the background
+  ocproxy ui status | stop
   ocproxy ui token set|get|remove [VALUE]
 
   ocproxy deps check|install      (alias: ocproxy doctor)

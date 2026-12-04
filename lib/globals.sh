@@ -9,6 +9,8 @@ CF_PID_FILE="$RUN_DIR/cloudflared.pid"
 RUNID_FILE="$RUN_DIR/runid"
 PORT_FILE="$RUN_DIR/port"
 TUNNEL_URL_FILE="$RUN_DIR/tunnel_url"
+UI_PID_FILE="$RUN_DIR/ui.pid"
+UI_LOG_FILE="$LOG_DIR/ui.log"
 LOCK_DIR="$RUN_DIR/config.lock"
 
 mkdir -p "$BASE_DIR" "$RUN_DIR" "$LOG_DIR" "$CACHE_DIR"

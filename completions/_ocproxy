@@ -1,0 +1,75 @@
+#compdef ocproxy
+_ocproxy() {
+  local -a commands options clients upstreams levels
+  commands=(
+    'start:Start proxy and cloudflared'
+    'stop:Stop proxy and cloudflared'
+    'status:Show running state'
+    'logs:Show or follow logs'
+    'token:Manage client tokens'
+    'upstream:Manage upstreams'
+    'policy:Rate limits and allowlists'
+    'tunnel:Configure cloudflared tunnel'
+    'models:List available models'
+    'ui:Open local UI'
+    'deps:Check or install dependencies'
+    'doctor:Alias for deps check'
+    'help:Show help'
+  )
+  options=(
+    '--log-level[Log level]:level:(debug info warn error)'
+    '--port[Specific port]:port:'
+    '--no-cloudflared[Skip tunnel]'
+    '--install-deps[Install cloudflared if missing]'
+    '--client[Select client]:client:'
+    '--upstream[Select upstream]:upstream:'
+    '--follow[Follow logs]'
+    '--json[JSON output]'
+    '--cloudflared[Cloudflared logs]'
+    '--refresh[Refresh model cache]'
+    '--reveal[Show full token]'
+    '--rpm[Requests per minute]:n:'
+    '--allow[Allowed models]:list:'
+    '--deny[Denied models]:list:'
+    '--max-body[Max body bytes]:n:'
+    '--concurrency[Concurrency]:n:'
+    '--hostname[Tunnel hostname]:url:'
+    '--help[Show help]'
+  )
+  clients=(${(f)"$(ocproxy token list --names 2>/dev/null)"})
+  upstreams=(${(f)"$(ocproxy upstream list --names 2>/dev/null)"})
+
+  _arguments -s \
+    "$options[@]" \
+    '1:command:->command' \
+    '*::arg:->args'
+
+  case "$state" in
+    command) _describe 'command' commands ;;
+    args)
+      case $words[1] in
+        token)
+          _values 'token action' 'add' 'list' 'get' 'remove' 'rename' 'set'
+          [[ $words[2] == (get|remove|rename) ]] && _values 'client' $clients
+          [[ $words[2] == (add|set) ]] && _values 'client or option' $clients '--upstream' '--protocol'
+          ;;
+        upstream)
+          _values 'upstream action' 'list' 'add' 'set' 'remove' 'default'
+          [[ $words[2] == (set|remove|default) ]] && _values 'upstream' $upstreams
+          [[ $words[2] == add ]] && _values 'option' '--type' '--base-url' '--api-key' '--session'
+          ;;
+        policy)
+          _values 'scope' 'client' 'upstream'
+          [[ $words[2] == client ]] && _values 'client' $clients
+          [[ $words[2] == upstream ]] && _values 'upstream' $upstreams
+          ;;
+        tunnel) _values 'tunnel action' 'set' 'clear' 'status' '--hostname' ;;
+        deps) _values 'deps action' 'check' 'install' ;;
+        logs) _values 'log option' $options $clients $upstreams ;;
+        models) _values 'upstream' $upstreams ;;
+        ui) _values 'ui action' 'status' 'stop' 'token' 'set' 'get' 'remove' '--port' ;;
+      esac
+      ;;
+  esac
+}
+compdef _ocproxy ocproxy

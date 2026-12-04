@@ -42,6 +42,12 @@ function serveStatic(res, name) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${host}:${port}`);
 
+  if (url.pathname === '/api/ping') {
+    res.setHeader('content-type', 'application/json');
+    res.end('{"ok":true}');
+    return;
+  }
+
   // Consume a token from the URL once, set an HttpOnly cookie, then strip the
   // token from the address bar with a redirect.
   if (url.searchParams.has('token')) {
