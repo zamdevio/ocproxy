@@ -105,21 +105,25 @@ function normalizeMessages(messages) {
 
 // Fail fast: a public tunnel with no auth is not acceptable.
 const bootConfig = loadConfig('-');
-if (!bootConfig.cursor_token) {
-  console.error('[FATAL] No client token configured. Run: ocproxy token set cursor <value>');
+if (Object.keys(bootConfig.clients || {}).length === 0) {
+  console.error('[FATAL] No client tokens configured. Run: ocproxy token add cursor <value>');
   process.exit(1);
 }
-if (!bootConfig.opencode_api_key) {
-  console.error('[FATAL] No OpenCode API key configured. Run: ocproxy token set opencode oc_sk_...');
+if (Object.keys(bootConfig.upstreams || {}).length === 0) {
+  console.error('[FATAL] No upstreams configured. Run: ocproxy upstream add go --type opencode-go --api-key oc_sk_...');
   process.exit(1);
 }
+
+const findClient = (config, token) => {
+  for (const [name, client] of Object.entries(config.clients || {})) {
+    if (client && client.token === token) return { name, ...client };
+  }
+  return null;
+};
 
 const server = http.createServer((req, res) => {
   const id = nextRequestId();
   const config = loadConfig(id);
-  const cursorToken = config.cursor_token;
-  const opencodeKey = config.opencode_api_key;
-  const sessionId = config.session_id;
 
   // Deliberately minimal: nothing about the deployment or session leaves the proxy.
   if (req.method === 'GET' && req.url === '/health') {
@@ -127,23 +131,27 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (!cursorToken) {
-    log('error', id, 'No client token configured');
-    sendJson(res, 500, { error: 'Proxy has no client token configured' });
-    return;
-  }
-
   const auth = req.headers.authorization || '';
   const m = auth.match(/^Bearer\s+(.+)$/i);
-  if (!m || m[1] !== cursorToken) {
-    log('warn', id, 'Rejected request: bad or missing token');
+  const client = m ? findClient(config, m[1]) : null;
+  if (!client) {
+    log('warn', id, 'Rejected request: unknown or missing client token');
     sendJson(res, 401, { error: 'Invalid or missing token' });
     return;
   }
 
+  const upstreamName = client.upstream || config.defaults?.upstream || 'go';
+  const upstreamCfg = (config.upstreams || {})[upstreamName];
+  if (!upstreamCfg) {
+    log('error', id, `Unknown upstream '${upstreamName}' for client '${client.name}'`);
+    sendJson(res, 500, { error: 'Unknown upstream for client' });
+    return;
+  }
+  const opencodeKey = upstreamCfg.api_key;
+  const sessionId = upstreamCfg.requires_session ? upstreamCfg.session : null;
   if (!opencodeKey) {
-    log('error', id, 'No OpenCode API key configured');
-    sendJson(res, 500, { error: 'Proxy has no upstream key configured' });
+    log('error', id, `Upstream '${upstreamName}' has no API key`);
+    sendJson(res, 500, { error: 'Upstream has no API key' });
     return;
   }
 
@@ -188,7 +196,7 @@ const server = http.createServer((req, res) => {
           const result = normalizeMessages(json.messages);
           json.messages = result.messages;
           if (result.changes.length) {
-            log('warn', id, 'Normalized empty message content:', result.changes.join('; '));
+            log('warn', id, `client=${client.name}`, 'Normalized empty message content:', result.changes.join('; '));
           }
           body = Buffer.from(JSON.stringify(json));
         }
@@ -208,10 +216,10 @@ const server = http.createServer((req, res) => {
     if (sessionId) headers['x-opencode-session'] = sessionId;
     headers['user-agent'] = headers['user-agent'] || 'cursor-opencode-proxy/1.0';
 
-    log('debug', id, '->', req.method, req.url);
+    log('debug', id, `client=${client.name} upstream=${upstreamName}`, '->', req.method, req.url);
 
     proxyReq = https.request(upstreamUrl, { method: req.method, headers }, (proxyRes) => {
-      log('info', id, req.method, req.url, '->', proxyRes.statusCode);
+      log('info', id, `client=${client.name} upstream=${upstreamName}`, req.method, req.url, '->', proxyRes.statusCode);
       res.writeHead(proxyRes.statusCode, proxyRes.headers);
       proxyRes.pipe(res);
     });

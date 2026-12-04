@@ -1,38 +1,122 @@
-# Token commands (legacy schema; Phase 03 replaces with named clients).
-token_key() {
-  case "$1" in
-    opencode) echo "opencode_api_key" ;;
-    session)  echo "session_id" ;;
-    cursor)   echo "cursor_token" ;;
-    *) echo "" ;;
-  esac
+# Named client tokens.
+_client_names() {
+  python3 - "$CONFIG" <<'PY'
+import json, sys
+try:
+    c = json.load(open(sys.argv[1]))
+except Exception:
+    c = {}
+for name in sorted((c.get('clients') or {}).keys()):
+    print(name)
+PY
+}
+
+_client_field() {
+  python3 - "$CONFIG" "$1" "$2" <<'PY'
+import json, sys
+path, name, field = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    c = json.load(open(path))
+except Exception:
+    c = {}
+client = (c.get('clients') or {}).get(name, {})
+v = client.get(field, '')
+print('' if v is None else v)
+PY
+}
+
+_set_client_field() {
+  python3 - "$CONFIG" "$@" <<'PY'
+import json, sys
+path, name, field, val = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+try:
+    c = json.load(open(path))
+except Exception:
+    c = {}
+c.setdefault('clients', {}).setdefault(name, {})[field] = val
+with open(path, 'w') as f:
+    json.dump(c, f, indent=2)
+    f.write('\n')
+PY
+  chmod 600 "$CONFIG" 2>/dev/null || true
 }
 
 cmd_token() {
   ensure_config
   case "${1:-}" in
-    set)
-      local name="${2:-}" value="${3:-}" key
-      key="$(token_key "$name")"
-      [[ -n "$key" ]] || { echo "Unknown token: $name (opencode|session|cursor)"; exit 1; }
-      [[ -n "$value" ]] || { read -rsp "Enter $name token: " value; echo; }
+    add|set)
+      local name="${2:-}" value="${3:-}"
+      [[ -n "$name" ]] || { echo "Usage: ocproxy token add NAME [VALUE]"; exit 1; }
+      # Legacy aliases keep old muscle memory working.
+      case "$name" in
+        opencode)
+          [[ -n "$value" ]] || { read -rsp "Enter opencode key: " value; echo; }
+          cfg_set upstreams go api_key "$value"
+          echo "Saved upstream go api_key: $(mask "$value")"; return 0
+          ;;
+        session)
+          [[ "$value" == "auto" ]] && value="ses_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"
+          [[ -n "$value" ]] || { read -rsp "Enter session id: " value; echo; }
+          cfg_set upstreams go session "$value"
+          echo "Saved upstream go session: $value"; return 0
+          ;;
+      esac
+      [[ -n "$value" ]] || { read -rsp "Enter token for $name: " value; echo; }
       [[ -n "$value" ]] || { echo "Empty token"; exit 1; }
-      if [[ "$name" == "session" && "$value" == "auto" ]]; then
-        value="ses_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"
-      fi
-      cfg_set "$key" "$value"
-      echo "Saved $name token: $(mask "$value")"
+      local up proto
+      up="$(cfg_get defaults upstream)"; up="${up:-go}"
+      proto="$(cfg_get defaults protocol)"; proto="${proto:-openai}"
+      _set_client_field "$name" token "$value"
+      _set_client_field "$name" upstream "$up"
+      _set_client_field "$name" protocol "$proto"
+      echo "Saved client '$name': $(mask "$value") (upstream=$up, protocol=$proto)"
+      ;;
+    list)
+      python3 - "$CONFIG" <<'PY'
+import json, sys
+try:
+    c = json.load(open(sys.argv[1]))
+except Exception:
+    c = {}
+clients = c.get('clients') or {}
+print(f"{'NAME':<18} {'TOKEN':<16} {'UPSTREAM':<14} PROTOCOL")
+for name in sorted(clients):
+    v = clients[name].get('token', '')
+    m = '*' * 4 if len(v) <= 6 else v[:3] + '...' + v[-4:]
+    print(f"{name:<18} {m:<16} {clients[name].get('upstream',''):<14} {clients[name].get('protocol','')}")
+PY
       ;;
     get)
-      local name="${2:-}" reveal=0 key v
+      local name="${2:-}" reveal=0
       [[ "${3:-}" == "--reveal" ]] && reveal=1
-      key="$(token_key "$name")"
-      [[ -n "$key" ]] || { echo "Unknown token: $name"; exit 1; }
-      v="$(cfg_get "$key")"
+      [[ -n "$name" ]] || { echo "Usage: ocproxy token get NAME [--reveal]"; exit 1; }
+      local v; v="$(_client_field "$name" token)"
+      [[ -n "$v" ]] || { echo "Unknown client: $name"; exit 1; }
       if [[ "$reveal" -eq 1 ]]; then echo "$v"; else echo "$(mask "$v")"; fi
       ;;
+    remove|rm)
+      local name="${2:-}"
+      [[ -n "$(_client_field "$name" token)" ]] || { echo "Unknown client: $name"; exit 1; }
+      cfg_remove clients "$name"
+      echo "Removed client '$name'"
+      ;;
+    rename)
+      local old="${2:-}" new="${3:-}"
+      [[ -n "$(_client_field "$old" token)" ]] || { echo "Unknown client: $old"; exit 1; }
+      python3 - "$CONFIG" "$old" "$new" <<'PY'
+import json, sys
+path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
+c = json.load(open(path))
+c['clients'][new] = c['clients'].pop(old)
+with open(path, 'w') as f:
+    json.dump(c, f, indent=2)
+    f.write('\n')
+PY
+      chmod 600 "$CONFIG" 2>/dev/null || true
+      echo "Renamed '$old' to '$new'"
+      ;;
     *)
-      echo "Usage: ocproxy token set|get <opencode|session|cursor> [value] [--reveal]"
+      echo "Usage: ocproxy token add|list|get|remove|rename NAME [VALUE] [--reveal]"
       exit 1
       ;;
   esac

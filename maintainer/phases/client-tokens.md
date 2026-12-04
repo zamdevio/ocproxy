@@ -1,6 +1,6 @@
 # Client tokens
 
-**Status:** active
+**Status:** shipped
 
 ## Goal
 Replace the single `cursor_token` with named client tokens.

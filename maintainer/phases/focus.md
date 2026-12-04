@@ -9,17 +9,17 @@
 | Relocation + installer | [`relocation.md`](./relocation.md) | **Shipped** | `2a3960b` → conventional rewrite |
 | Hardening | [`hardening.md`](./hardening.md) | **Shipped** | Conventional commit below |
 | Core layout | [`core-layout.md`](./core-layout.md) | **Shipped** | Conventional commit below |
-| Client tokens | [`client-tokens.md`](./client-tokens.md) | **Active** | This phase |
-| Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | Queued | After client tokens |
+| Client tokens | [`client-tokens.md`](./client-tokens.md) | **Shipped** | Conventional commit below |
+| Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | **Active** | This phase |
 | Policies + logging | [`policies-logging.md`](./policies-logging.md) | Queued | After upstreams |
 | Models discovery | [`models-discovery.md`](./models-discovery.md) | Queued | After policies |
 | UI | [`ui.md`](./ui.md) | Queued | After models |
 
-## Current focus — client tokens
+## Current focus — upstreams and protocols
 
-The manager is now split into `core/*.sh` behind the thin `ocproxy.sh` entry.
-Next: replace the legacy `cursor_token` with named client tokens and migrate
-existing config without data loss.
+Named client tokens are live. Config migrates legacy `cursor_token`,
+`opencode_api_key`, and `session_id` into `clients` and `upstreams.go`
+without data loss. Next: generalize upstreams and protocol pass-through.
 
 ## Rules
 

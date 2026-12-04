@@ -13,12 +13,29 @@ cmd_start() {
     esac
   done
 
-  [[ -n "$(cfg_get opencode_api_key)" ]] || { echo "No opencode token set. Run: ocproxy token set opencode <oc_sk_...>"; exit 1; }
-  [[ -n "$(cfg_get cursor_token)" ]] || { echo "No client token set. Run: ocproxy token set cursor <value>"; exit 1; }
+  local client_count upstream_count
+  client_count="$(python3 - "$CONFIG" <<'PY'
+import json, sys
+try: print(len(json.load(open(sys.argv[1])).get('clients') or {}))
+except Exception: print(0)
+PY
+)"
+  upstream_count="$(python3 - "$CONFIG" <<'PY'
+import json, sys
+try: print(len(json.load(open(sys.argv[1])).get('upstreams') or {}))
+except Exception: print(0)
+PY
+)"
+  [[ "$client_count" -gt 0 ]] || { echo "No client tokens configured. Run: ocproxy token add cursor <value>"; exit 1; }
+  [[ "$upstream_count" -gt 0 ]] || { echo "No upstreams configured. Run: ocproxy upstream add go --type opencode-go --api-key oc_sk_..."; exit 1; }
 
   local sid
-  sid="$(cfg_get session_id)"
-  [[ -n "$sid" ]] || { sid="ses_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"; cfg_set session_id "$sid"; echo "Generated session id: $sid"; }
+  sid="$(cfg_get upstreams go session)"
+  if [[ -z "$sid" ]]; then
+    sid="ses_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"
+    cfg_set upstreams go session "$sid"
+    echo "Generated session id: $sid"
+  fi
 
   if [[ -f "$PROXY_PID_FILE" ]]; then
     local pid; pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
@@ -87,7 +104,7 @@ PY
   fi
   echo ""
   echo "Local base URL: http://127.0.0.1:$port/openai/v1"
-  echo "Client token: $(mask "$(cfg_get cursor_token)")"
+  echo "Clients: $(_client_names | tr '\n' ' ')"
 }
 
 cmd_stop() {

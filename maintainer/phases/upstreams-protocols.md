@@ -1,6 +1,6 @@
 # Upstreams and protocols
 
-**Status:** queued
+**Status:** active
 
 ## Goal
 Generalize beyond OpenCode Go.
