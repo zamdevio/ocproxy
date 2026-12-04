@@ -9,11 +9,11 @@ else
 fi
 
 sty_title() { printf '%s%s%s\n' "$C_BOLD$C_CYAN" "$*" "$C_RESET"; }
-sty_ok()    { printf '%s✓%s %s\n' "$C_GREEN" "$C_RESET" "$*" >&2; }
+sty_ok()    { printf '%s✓%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
 sty_warn()  { printf '%s!%s %s\n' "$C_YELLOW" "$C_RESET" "$*" >&2; }
 sty_err()   { printf '%s✗%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
-sty_dim()   { printf '%s%s%s\n' "$C_DIM" "$*" "$C_RESET" >&2; }
-sty_kv()    { printf '  %-18s %s\n' "$1" "$2" >&2; }
+sty_dim()   { printf '%s%s%s\n' "$C_DIM" "$*" "$C_RESET"; }
+sty_kv()    { printf '  %-18s %s\n' "$1" "$2"; }
 
 mask() {
   local v="$1"
@@ -25,4 +25,9 @@ mask() {
 
 safe_name() {
   echo "$1" | tr -c '[:alnum:]._-' '_'
+}
+
+with_ui_prefix() {
+  local v="$1"
+  [[ -z "$v" || "$v" == ui_* ]] && echo "$v" || echo "ui_${v}"
 }

@@ -29,9 +29,12 @@ complete -c ocproxy -n '__fish_seen_subcommand_from upstream; and __fish_seen_su
 for c in client upstream
     complete -c ocproxy -n '__fish_seen_subcommand_from policy; and not __fish_seen_subcommand_from client upstream' -a "$c"
 end
-for c in set clear status get login check route
-    complete -c ocproxy -n '__fish_seen_subcommand_from tunnel; and not __fish_seen_subcommand_from set clear status get login check route' -a "$c"
+for c in list use create set clear status get login check route
+    complete -c ocproxy -n '__fish_seen_subcommand_from tunnel; and not __fish_seen_subcommand_from list use create set clear status get login check route' -a "$c"
 end
+complete -c ocproxy -n '__fish_seen_subcommand_from tunnel' -l no-create -d 'Do not create the tunnel if missing'
+complete -c ocproxy -n '__fish_seen_subcommand_from tunnel' -l no-save -d 'Do not save the tunnel name'
+complete -c ocproxy -n '__fish_seen_subcommand_from tunnel' -l force -d 'Force verification/login'
 for c in check install
     complete -c ocproxy -n '__fish_seen_subcommand_from deps; and not __fish_seen_subcommand_from check install' -a "$c"
 end
@@ -58,6 +61,7 @@ complete -c ocproxy -l log-level -r -a 'debug info warn error' -d 'Log level'
 complete -c ocproxy -l port -r -d 'Specific port'
 complete -c ocproxy -l no-cloudflared -d 'Skip tunnel'
 complete -c ocproxy -l install-deps -d 'Install cloudflared if missing'
+complete -c ocproxy -l tunnel -r -d 'Override tunnel name'
 complete -c ocproxy -l client -r -a '(ocproxy token list --names 2>/dev/null)'
 complete -c ocproxy -l upstream -r -a '(ocproxy upstream list --names 2>/dev/null)'
 complete -c ocproxy -l follow -d 'Follow logs'

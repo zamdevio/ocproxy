@@ -239,7 +239,10 @@ export function createApi(ctx) {
       const data = await bodyJson(req);
       const action = data.action || 'status';
       let args = ['tunnel', action];
-      if (action === 'set') args = ['tunnel', 'set', String(data.name || ''), '--hostname', String(data.hostname || '')];
+      if (['set', 'use', 'create'].includes(action)) {
+        args = ['tunnel', action, String(data.name || '')];
+        if (data.hostname) args.push('--hostname', String(data.hostname));
+      }
       if (action === 'route') args = ['tunnel', 'route'];
       const result = await runCli(cli, root, args);
       return send(res, { ok: result.ok, output: result.output });

@@ -21,6 +21,7 @@ _ocproxy() {
     '--port[Specific port]:port:'
     '--no-cloudflared[Skip tunnel]'
     '--install-deps[Install cloudflared if missing]'
+    '--tunnel[Override tunnel name]:name:'
     '--client[Select client]:client:'
     '--upstream[Select upstream]:upstream:'
     '--follow[Follow logs]'
@@ -63,7 +64,7 @@ _ocproxy() {
           [[ $words[2] == client ]] && _values 'client' $clients
           [[ $words[2] == upstream ]] && _values 'upstream' $upstreams
           ;;
-        tunnel) _values 'tunnel action' 'set' 'clear' 'status' 'get' 'login' 'check' 'route' '--hostname' ;;
+        tunnel) _values 'tunnel action' 'list' 'use' 'create' 'set' 'clear' 'status' 'get' 'login' 'check' 'route' '--hostname' '--no-create' '--no-save' '--force' ;;
         deps) _values 'deps action' 'check' 'install' ;;
         logs)
           if [[ $words[2] == delete ]]; then

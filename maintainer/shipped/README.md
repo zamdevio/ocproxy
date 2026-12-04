@@ -15,3 +15,5 @@
 | Tightened helpers, completions, UI lifecycle, docs | eaa466b | token-in-URL login, HttpOnly cookie, tabs, separate server modules |
 
 | Subcommand help, logs delete ranges, full UI CRUD + theme | 4e37ea5 |
+
+| Tunnel create/use/list, React UI, UI token prefix, start overrides | 393cf5f |

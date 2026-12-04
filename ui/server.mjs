@@ -6,6 +6,7 @@ import { uiToken, isAuthenticated, setSessionCookie, clearSessionCookie, loginPa
 import { createApi } from './api.mjs';
 
 const UI_DIR = path.dirname(fileURLToPath(import.meta.url));
+const DIST_DIR = path.join(UI_DIR, 'dist');
 const ROOT = path.dirname(UI_DIR);
 const CONFIG = path.join(ROOT, 'config.json');
 const RUN_DIR = path.join(ROOT, 'run');
@@ -31,11 +32,17 @@ const TYPES = {
 };
 
 function serveStatic(res, name) {
-  const file = path.join(UI_DIR, name);
-  if (!file.startsWith(UI_DIR) || !fs.existsSync(file)) {
+  const clean = name.replace(/^\/+/, '');
+  const file = path.resolve(DIST_DIR, clean || 'index.html');
+  if (!file.startsWith(DIST_DIR) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    const fallback = path.join(DIST_DIR, 'index.html');
+    if (fs.existsSync(fallback)) {
+      res.setHeader('content-type', TYPES['.html']);
+      return res.end(fs.readFileSync(fallback));
+    }
     res.writeHead(404); res.end('Not found'); return;
   }
-  res.setHeader('content-type', TYPES[path.extname(name)] || 'application/octet-stream');
+  res.setHeader('content-type', TYPES[path.extname(file)] || 'application/octet-stream');
   res.end(fs.readFileSync(file));
 }
 
@@ -92,12 +99,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
 
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-    return serveStatic(res, 'index.html');
-  }
-  if (req.method === 'GET' && ['/app.css', '/app.js'].includes(url.pathname)) {
-    return serveStatic(res, url.pathname.slice(1));
-  }
+  if (req.method === 'GET') return serveStatic(res, url.pathname);
 
   res.writeHead(404, { 'content-type': 'text/plain' });
   res.end('Not found');

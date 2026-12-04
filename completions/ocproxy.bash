@@ -12,7 +12,7 @@ _ocproxy() {
   done
 
   local commands="start stop status logs token upstream policy tunnel models ui deps doctor help"
-  local options="--log-level --port --no-cloudflared --install-deps --client --upstream --follow --json --cloudflared --refresh --reveal --rpm --allow --deny --max-body --concurrency --hostname --help"
+  local options="--log-level --port --no-cloudflared --install-deps --tunnel --client --upstream --follow --json --cloudflared --refresh --reveal --rpm --allow --deny --max-body --concurrency --hostname --help"
   local clients upstreams
   clients="$(ocproxy token list --names 2>/dev/null)"
   upstreams="$(ocproxy upstream list --names 2>/dev/null)"
@@ -35,7 +35,7 @@ _ocproxy() {
       [[ "$prev" == "upstream" ]] && { COMPREPLY=( $(compgen -W "$upstreams" -- "$cur") ); return 0; }
       COMPREPLY=( $(compgen -W "client upstream" -- "$cur") ); return 0 ;;
     tunnel)
-      COMPREPLY=( $(compgen -W "set clear status get login check route --hostname" -- "$cur") ); return 0 ;;
+      COMPREPLY=( $(compgen -W "list use create set clear status get login check route --hostname --no-create --no-save --force" -- "$cur") ); return 0 ;;
     logs)
       if [[ "${COMP_WORDS[2]:-}" == "delete" ]]; then
         COMPREPLY=( $(compgen -W "--run --file --client --upstream --all --truncate --yes" -- "$cur") ); return 0

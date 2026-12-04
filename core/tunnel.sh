@@ -2,7 +2,6 @@
 CF_CHECK_CACHE="$RUN_DIR/cf-check"
 
 cf_cert() { echo "${CLOUDFLARED_CERT:-$HOME/.cloudflared/cert.pem}"; }
-
 cf_cert_exists() { [[ -f "$(cf_cert)" ]]; }
 
 cf_cert_valid() {
@@ -24,27 +23,38 @@ cf_api_status() {
 }
 
 cf_cached_status() {
-  local force="${1:-0}" now age cached
+  local force="${1:-0}" now saved_at saved
   now="$(date +%s)"
   if [[ "$force" -eq 0 && -f "$CF_CHECK_CACHE" ]]; then
-    read -r cached age < "$CF_CHECK_CACHE" 2>/dev/null || { echo 1; return 1; }
-    age=$((now - age))
-    if (( age < 300 )); then echo "$cached"; return "$cached"; fi
+    read -r saved saved_at < "$CF_CHECK_CACHE" 2>/dev/null || { echo 1; return 1; }
+    if (( now - saved_at < 300 )); then echo "$saved"; return "$saved"; fi
   fi
   local out status
   out="$(cf_api_status)"; status=$?
   printf '%s\n' "$out" > "$RUN_DIR/cf-check.out"
-  echo "$status" > "$CF_CHECK_CACHE"
   printf '%s %s\n' "$status" "$now" > "$CF_CHECK_CACHE"
   echo "$status"
   return "$status"
 }
 
+cf_tunnel_exists() {
+  local name="$1" out
+  out="$(cloudflared tunnel info "$name" 2>&1)" || return 1
+  ! grep -qiE 'neither the ID nor the name|error parsing tunnel ID|not found' <<<"$out"
+}
+
+cf_create_tunnel() {
+  local name="$1" out id
+  out="$(cloudflared tunnel create "$name" 2>&1)" || { echo "$out"; return 1; }
+  echo "$out"
+  id="$(grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' <<<"$out" | head -n1 || true)"
+  [[ -n "$id" ]] && cfg_set cloudflared id "$id"
+  return 0
+}
+
 tunnel_name() { cfg_get cloudflared tunnel; }
 tunnel_host() { cfg_get cloudflared hostname; }
-
 normalize_host() { echo "$1" | sed -E 's#^https?://##; s#/.*$##; s#/$##'; }
-
 tunnel_explain() {
   cat <<'EOF'
   ! Named tunnels need three things:
@@ -53,34 +63,50 @@ tunnel_explain() {
     2. A DNS record for the hostname pointing at the tunnel
        → ocproxy tunnel route
     3. The tunnel name must exist in that account
-       → ocproxy tunnel check
+       → ocproxy tunnel list
 EOF
 }
 
 cmd_tunnel() {
   ensure_config
   case "${1:-status}" in
-    set)
-      local name="${2:-}" hostname=""
+    set|use|create)
+      local action="$1"
+      local name="${2:-}" hostname="" no_save=0 no_create=0
       shift 2 || true
       while [[ $# -gt 0 ]]; do
         case "$1" in
           --hostname) hostname="${2:-}"; shift 2 ;;
+          --no-save) no_save=1; shift ;;
+          --no-create) no_create=1; shift ;;
           *) echo "Unknown option: $1"; exit 1 ;;
         esac
       done
-      [[ -n "$name" ]] || { echo "Usage: ocproxy tunnel set NAME --hostname https://host.example.com"; exit 1; }
+      [[ -n "$name" ]] || { echo "Usage: ocproxy tunnel use|create NAME [--hostname https://host.example.com]"; exit 1; }
       if [[ "$name" == *.* ]]; then
         sty_warn "'$name' looks like a hostname. Use a short tunnel name, e.g. 'oc-proxy'."
       fi
-      cfg_set cloudflared tunnel "$name"
-      [[ -n "$hostname" ]] && cfg_set cloudflared hostname "$(normalize_host "$hostname")"
-      rm -f "$CF_CHECK_CACHE" "$RUN_DIR/cf-check.out"
-      sty_ok "Tunnel set to '$name'"
+      if [[ "$no_create" -eq 0 ]] && ! cf_tunnel_exists "$name"; then
+        sty_dim "Tunnel '$name' does not exist; creating it..."
+        if ! cf_create_tunnel "$name"; then
+          sty_err "Could not create tunnel '$name'. Run: ocproxy tunnel check"
+          exit 1
+        fi
+        sty_ok "Created tunnel '$name'"
+        rm -f "$CF_CHECK_CACHE" "$RUN_DIR/cf-check.out"
+      fi
+      if [[ "$no_save" -eq 0 ]]; then
+        cfg_set cloudflared tunnel "$name"
+        [[ -n "$hostname" ]] && cfg_set cloudflared hostname "$(normalize_host "$hostname")"
+        rm -f "$CF_CHECK_CACHE" "$RUN_DIR/cf-check.out"
+        sty_ok "Tunnel set to '$name'"
+      else
+        sty_dim "Using tunnel '$name' for this action only (not saved)."
+      fi
       if [[ -n "$hostname" ]]; then
         sty_kv "hostname" "$(normalize_host "$hostname")"
         tunnel_explain
-        sty_dim "Quick tunnels (trycloudflare.com) are random and cannot be custom-named."
+        echo "  Next: ocproxy tunnel route"
       fi
       ;;
     clear)
@@ -89,6 +115,21 @@ cmd_tunnel() {
       cfg_remove cloudflared route
       rm -f "$CF_CHECK_CACHE" "$RUN_DIR/cf-check.out"
       sty_ok "Using quick tunnels again (random trycloudflare.com URL)"
+      ;;
+    list)
+      command -v cloudflared >/dev/null 2>&1 || { sty_err "cloudflared not found. Run: ocproxy deps install"; exit 1; }
+      local status
+      status="$(cf_cached_status "${2:+1}" 2>/dev/null || true)"
+      if [[ "$status" == "3" ]]; then sty_warn "Cloudflare rate-limited (429). Wait a minute and retry."; exit 1; fi
+      if [[ "$status" == "2" ]]; then sty_err "Cert unauthorized. Run: ocproxy tunnel login"; exit 1; fi
+      sty_title "Cloudflare tunnels in this account"
+      cat "$RUN_DIR/cf-check.out" 2>/dev/null || cloudflared tunnel list
+      local configured
+      configured="$(tunnel_name)"
+      if [[ -n "$configured" ]] && ! cf_tunnel_exists "$configured"; then
+        sty_warn "Configured tunnel '$configured' does not exist in this account."
+        echo "  Choose one above, then: ocproxy tunnel use <name> --hostname https://oc.zamdev.dev"
+      fi
       ;;
     status|get)
       local t h status=0
@@ -101,7 +142,9 @@ cmd_tunnel() {
         if cf_cert_exists; then
           status="$(cf_cached_status 0 2>/dev/null || true)"
           case "$status" in
-            0) sty_ok "cloudflared login: OK" ;;
+            0)
+              if cf_tunnel_exists "$t"; then sty_ok "tunnel '$t' exists in this account"; else sty_warn "tunnel '$t' NOT found — run: ocproxy tunnel list"; fi
+              ;;
             2) sty_warn "cloudflared cert is unauthorized — run: ocproxy tunnel login" ;;
             3) sty_warn "Cloudflare API rate-limited (429) — wait a minute, then: ocproxy tunnel check" ;;
             *) sty_warn "cloudflared login could not be verified — run: ocproxy tunnel check" ;;
@@ -112,28 +155,23 @@ cmd_tunnel() {
         tunnel_explain
       else
         sty_kv "mode" "quick"
-        sty_dim "Quick tunnel URLs are random. Use: ocproxy tunnel set NAME --hostname URL"
+        sty_dim "Quick tunnel URLs are random. Use: ocproxy tunnel use NAME --hostname URL"
         sty_dim "A chosen *.trycloudflare.com name is not possible; use a domain you control."
       fi
       ;;
     login)
       command -v cloudflared >/dev/null 2>&1 || { sty_err "cloudflared not found. Run: ocproxy deps install"; exit 1; }
-      local force=0
+      local backup=""
       while [[ $# -gt 1 ]]; do
         case "$2" in
-          --force|-f) force=1; shift ;;
-          --keep) force=0; shift ;;
+          --force|-f|--keep) shift ;;
           *) echo "Unknown option: $2"; exit 1 ;;
         esac
       done
-      local backup=""
       if cf_cert_exists; then
         local status
         status="$(cf_cached_status 1 2>/dev/null || true)"
-        if [[ "$status" == "0" ]]; then
-          sty_ok "Already logged in and verified."
-          return 0
-        fi
+        if [[ "$status" == "0" ]]; then sty_ok "Already logged in and verified."; return 0; fi
         backup="$(cf_cert).bak.$(date +%Y%m%d%H%M%S)"
         mv "$(cf_cert)" "$backup"
         sty_dim "Moved old certificate to $backup"
@@ -141,11 +179,8 @@ cmd_tunnel() {
       sty_dim "Opening cloudflared login in your browser..."
       cloudflared tunnel login || true
       if ! cf_cert_exists; then
-        if [[ -n "$backup" && -f "$backup" ]]; then
-          mv "$backup" "$(cf_cert)"
-          sty_dim "Restored previous certificate after failed login."
-        fi
-        sty_err "No new certificate created at $(cf_cert). Run: ocproxy tunnel login --force"
+        [[ -n "$backup" && -f "$backup" ]] && mv "$backup" "$(cf_cert)"
+        sty_err "No new certificate created. Run: ocproxy tunnel login --force"
         exit 1
       fi
       rm -f "$CF_CHECK_CACHE" "$RUN_DIR/cf-check.out"
@@ -154,23 +189,22 @@ cmd_tunnel() {
       case "$new_status" in
         0) sty_ok "Login verified: $(cf_cert)" ;;
         2) sty_err "Certificate created but still unauthorized. Check the Cloudflare account."; exit 1 ;;
-        3) sty_warn "Created certificate; Cloudflare rate-limited verification (429). Retry: ocproxy tunnel check" ;;
+        3) sty_warn "Certificate created; Cloudflare rate-limited verification (429). Retry: ocproxy tunnel check" ;;
         *) sty_warn "Certificate created; verification inconclusive. Run: ocproxy tunnel check" ;;
       esac
       ;;
     check)
       command -v cloudflared >/dev/null 2>&1 || { sty_err "cloudflared not found. Run: ocproxy deps install"; exit 1; }
-      local force=0
-      while [[ $# -gt 1 ]]; do
-        case "$2" in
+      local name="" force=0
+      shift
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
           --force|-f) force=1; shift ;;
-          *) echo "Unknown option: $2"; exit 1 ;;
+          -*) echo "Unknown option: $1"; exit 1 ;;
+          *) name="$1"; shift ;;
         esac
       done
-      if ! cf_cert_exists; then
-        sty_err "cloudflared is not logged in. Run: ocproxy tunnel login"
-        exit 1
-      fi
+      if ! cf_cert_exists; then sty_err "cloudflared is not logged in. Run: ocproxy tunnel login"; exit 1; fi
       sty_ok "certificate found: $(cf_cert)"
       if command -v openssl >/dev/null 2>&1; then
         openssl x509 -in "$(cf_cert)" -noout -subject 2>/dev/null | sed 's/^/  /' || true
@@ -182,54 +216,58 @@ cmd_tunnel() {
         0)
           sty_ok "Cloudflare account reachable"
           echo "$out" | sed 's/^/  /'
-          local t
-          t="$(tunnel_name)"
-          if [[ -n "$t" ]]; then
-            sty_dim "Details for '$t':"
-            cloudflared tunnel info "$t" 2>&1 | sed 's/^/  /' || sty_warn "Tunnel '$t' not found in this account."
+          [[ -z "$name" ]] && name="$(tunnel_name)"
+          if [[ -n "$name" ]]; then
+            if cf_tunnel_exists "$name"; then
+              sty_ok "Tunnel '$name' exists"
+              cloudflared tunnel info "$name" 2>&1 | sed 's/^/  /' || true
+            else
+              sty_warn "Tunnel '$name' NOT found. Available tunnels are listed above."
+              echo "  Run: ocproxy tunnel use <name> --hostname https://oc.zamdev.dev"
+            fi
           fi
           ;;
-        2)
-          sty_err "Certificate is unauthorized — run: ocproxy tunnel login"
-          echo "$out" | sed 's/^/  /'
-          exit 1
-          ;;
-        3)
-          sty_warn "Cloudflare API rate-limited (429). Wait ~60s, then: ocproxy tunnel check --force"
-          echo "$out" | sed 's/^/  /'
-          exit 1
-          ;;
-        *)
-          sty_err "Could not verify cloudflared login."
-          echo "$out" | sed 's/^/  /'
-          exit 1
-          ;;
+        2) sty_err "Certificate unauthorized — run: ocproxy tunnel login"; echo "$out" | sed 's/^/  /'; exit 1 ;;
+        3) sty_warn "Cloudflare rate-limited (429). Wait ~60s, then: ocproxy tunnel check --force"; exit 1 ;;
+        *) sty_err "Could not verify cloudflared login."; echo "$out" | sed 's/^/  /'; exit 1 ;;
       esac
       ;;
     route)
       command -v cloudflared >/dev/null 2>&1 || { sty_err "cloudflared not found. Run: ocproxy deps install"; exit 1; }
-      [[ $# -le 1 ]] || { echo "Usage: ocproxy tunnel route"; exit 1; }
-      local t h status
-      t="$(tunnel_name)"; h="$(normalize_host "$(tunnel_host)")"
-      [[ -n "$t" && -n "$h" ]] || { sty_err "Set a named tunnel and hostname first: ocproxy tunnel set NAME --hostname URL"; exit 1; }
+      local name="" hostname="" no_save=0
+      shift
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --hostname) hostname="${2:-}"; shift 2 ;;
+          --no-save) no_save=1; shift ;;
+          -*) echo "Unknown option: $1"; exit 1 ;;
+          *) name="$1"; shift ;;
+        esac
+      done
+      [[ -n "$name" ]] || name="$(tunnel_name)"
+      hostname="$(normalize_host "${hostname:-$(tunnel_host)}")"
+      [[ -n "$name" && -n "$hostname" ]] || { sty_err "Set a tunnel and hostname: ocproxy tunnel use NAME --hostname URL"; exit 1; }
       cf_cert_exists || { sty_err "Not logged in. Run: ocproxy tunnel login"; exit 1; }
+      local status
       status="$(cf_cached_status 0 2>/dev/null || true)"
-      if [[ "$status" == "3" ]]; then
-        sty_warn "Cloudflare is rate-limiting (429). Wait ~60s, then retry: ocproxy tunnel route"
+      [[ "$status" == "3" ]] && { sty_warn "Cloudflare rate-limited (429). Wait ~60s, then retry: ocproxy tunnel route"; exit 1; }
+      [[ "$status" == "2" ]] && { sty_err "Certificate unauthorized. Run: ocproxy tunnel login"; exit 1; }
+      if ! cf_tunnel_exists "$name"; then
+        sty_err "Tunnel '$name' does not exist in this account."
+        echo "  Run: ocproxy tunnel list"
+        echo "  Then: ocproxy tunnel use <real-name> --hostname $hostname"
         exit 1
       fi
-      if [[ "$status" == "2" ]]; then
-        sty_err "Certificate unauthorized. Run: ocproxy tunnel login"
-        exit 1
-      fi
-      sty_dim "Creating DNS route: $h -> tunnel '$t'"
-      cloudflared tunnel route dns "$t" "$h"
-      cfg_set cloudflared route "$h"
+      [[ "$no_save" -eq 0 ]] && cfg_set cloudflared tunnel "$name"
+      cfg_set cloudflared hostname "$hostname"
+      sty_dim "Creating DNS route: $hostname -> tunnel '$name'"
+      cloudflared tunnel route dns "$name" "$hostname"
+      cfg_set cloudflared route "$hostname"
       rm -f "$CF_CHECK_CACHE"
-      sty_ok "DNS route requested for $h"
+      sty_ok "DNS route requested for $hostname"
       ;;
     *)
-      echo "Usage: ocproxy tunnel set|clear|status|get|login|check|route"
+      echo "Usage: ocproxy tunnel list|set|use|clear|status|get|login|check|route"
       exit 1
       ;;
   esac

@@ -7,7 +7,7 @@
   [![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
   [![Bash](https://img.shields.io/badge/shell-Bash-89E051?logo=gnu-bash&logoColor=white)](https://www.gnu.org/software/bash/)
   [![Cloudflared](https://img.shields.io/badge/tunnel-cloudflared-184FA4?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-  [![No UI deps](https://img.shields.io/badge/UI-vanilla-FFD43B?logo=javascript&logoColor=black)](./ui/)
+  [![UI](https://img.shields.io/badge/UI-React%20%2B%20Vite-61DAFB?logo=react&logoColor=white)](./ui/)
 
   <p><strong>Proxy · clients · upstreams · policies · models · UI</strong></p>
   <p>
@@ -84,7 +84,8 @@ per-client / per-upstream files.
 
 ```text
 ocproxy start [--log-level LEVEL] [--port N] [--no-cloudflared]
-              [--install-deps] [--client NAME] [--upstream NAME]
+              [--install-deps] [--tunnel NAME] [--hostname URL]
+              [--client NAME] [--upstream NAME]
 ocproxy stop | status
 
 ocproxy logs [--follow] [--client NAME] [--upstream NAME] [--json]
@@ -100,7 +101,7 @@ ocproxy upstream list|add|set|remove|default
 ocproxy policy client NAME [--rpm N] [--allow m,m] [--deny m,m] [--max-body N]
 ocproxy policy upstream NAME [--rpm N] [--concurrency N]
 
-ocproxy tunnel set|clear|status|get|login|check|route
+ocproxy tunnel list|use|create|set|clear|status|get|login|check|route
 ocproxy models [--upstream NAME] [--client NAME] [--json] [--refresh]
 
 ocproxy ui [--port 8787] | status | stop
@@ -167,17 +168,21 @@ managed by the Cloudflare account that `cloudflared` is logged into.
 
 ```bash
 ocproxy tunnel login                       # browser login; writes ~/.cloudflared/cert.pem
-ocproxy tunnel check                       # verify cert, list tunnels, inspect this one
-ocproxy tunnel set oc-proxy --hostname https://oc.example.com
+ocproxy tunnel check                       # verify cert, list tunnels, inspect configured one
+ocproxy tunnel list                        # show tunnels in this account
+ocproxy tunnel use oc-proxy --hostname https://oc.example.com
 ocproxy tunnel route                       # create the proxied CNAME DNS record
 ocproxy start
+ocproxy start --tunnel other --hostname https://other.example.com  # one-run override
 ocproxy tunnel clear                       # back to quick tunnels
 ```
 
-`ocproxy start` refuses to launch a configured named tunnel when `cloudflared` is not
-logged in, and prints the recovery commands. DNS is **not** created automatically by
-`cloudflared tunnel run` — use `ocproxy tunnel route`, or create a proxied `CNAME` to
-`<tunnel-id>.cfargotunnel.com` yourself.
+`ocproxy tunnel use NAME` creates the tunnel automatically if it does not exist in the
+account (`--no-create` disables that). `ocproxy start` refuses to launch a configured
+named tunnel when `cloudflared` is not logged in, and prints the recovery commands.
+DNS is **not** created automatically by `cloudflared tunnel run` — use
+`ocproxy tunnel route`, or create a proxied `CNAME` to `<tunnel-id>.cfargotunnel.com`
+yourself.
 
 ## UI
 
@@ -192,15 +197,20 @@ ocproxy ui token set|get|remove [VALUE]
 - On first run a UI token is generated automatically.
 - Open the printed `?token=...` URL once: the server verifies it, sets an HttpOnly
   cookie, and redirects to `/` so the token leaves the address bar.
+- Generated and user-set UI tokens always get the `ui_` prefix (`ocproxy token set ui ...`
+  or `ocproxy ui token set ...`).
 - Smooth dark/light theme toggle, persisted in localStorage.
 - Full CRUD from the browser for clients and upstreams (create, edit, delete with
-  confirmation), policies, tunnel mode / login / check / DNS route, UI token, and
+  confirmation), policies, tunnel create/use/list/route/login/check, UI token, and
   start / stop / restart of the proxy.
 - Logs panel filters by run, file, client, and upstream, with **clear/delete**
   actions that ask for confirmation.
 - Live model catalog with cache refresh.
-- No npm packages, no build step, no `node_modules` — just `ui/index.html`,
-  `ui/app.css`, `ui/app.js`, and small server modules (`server.mjs`, `auth.mjs`, `api.mjs`).
+- Built with **React + Vite**. On first run `ocproxy ui` automatically runs
+  `npm install` (or `pnpm install`) and `npm run build` inside `ui/`. The output is
+  `ui/dist/`, which the secure Node server serves. `ui/node_modules/` and
+  `ui/dist/` are gitignored. Frontend source lives in `ui/src/`; the server stays
+  small and dependency-free (`server.mjs`, `auth.mjs`, `api.mjs`).
 
 ## Security
 
@@ -235,10 +245,14 @@ core/
   ui.sh             UI background lifecycle
 proxy.mjs           HTTP data plane
 ui/
-  server.mjs        HTTP server + auth + static
+  server.mjs        secure HTTP server + static from dist/
   auth.mjs          token/cookie handling
-  api.mjs           API handlers
-  index.html app.css app.js
+  api.mjs           JSON API handlers
+  package.json      React + Vite deps (installed on first UI run)
+  vite.config.js
+  index.html
+  src/              React app (App.jsx, panels.jsx, styles.css, api.js)
+  dist/             built output (gitignored)
 models.md           curated Go model guide
 maintainer/         phases, systems, agents, shipped receipts
 config.json logs/ run/ cache/   gitignored local state

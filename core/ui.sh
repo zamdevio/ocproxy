@@ -1,9 +1,32 @@
+ensure_ui_built() {
+  local ui_dir="$BASE_DIR/ui"
+  [[ -f "$ui_dir/dist/index.html" && -d "$ui_dir/node_modules" ]] && return 0
+
+  if ! command -v npm >/dev/null 2>&1 && ! command -v pnpm >/dev/null 2>&1; then
+    sty_err "UI needs npm or pnpm for the first build. Install one and retry."
+    return 1
+  fi
+
+  sty_dim "First UI run: installing dependencies and building (see logs/ui.log)..."
+  : > "$UI_LOG_FILE"
+  if command -v npm >/dev/null 2>&1; then
+    if ! (cd "$ui_dir" && npm install --no-audit --no-fund && npm run build) >>"$UI_LOG_FILE" 2>&1; then
+      sty_err "UI build failed. See logs/ui.log"; return 1
+    fi
+  else
+    if ! (cd "$ui_dir" && pnpm install && pnpm build) >>"$UI_LOG_FILE" 2>&1; then
+      sty_err "UI build failed. See logs/ui.log"; return 1
+    fi
+  fi
+  sty_ok "UI built"
+}
+
 cmd_ui() {
   ensure_config
 
   if [[ "${1:-}" == "token" ]]; then
     case "${2:-}" in
-      set) cfg_set ui token "${3:-}"; echo "UI token saved: $(mask "${3:-}")" ;;
+      set) local v; v="$(with_ui_prefix "${3:-}")"; cfg_set ui token "$v"; echo "UI token saved: $(mask "$v")" ;;
       get) echo "$(mask "$(cfg_get ui token)")" ;;
       remove) cfg_remove ui token; echo "UI token removed" ;;
       *) echo "Usage: ocproxy ui token set|get|remove [VALUE]"; exit 1 ;;
@@ -81,7 +104,9 @@ cmd_ui() {
     sty_dim "Generated UI token: $ui_token"
   fi
 
-  nohup node "$BASE_DIR/ui/server.mjs" --port "$port" --host 127.0.0.1 >"$UI_LOG_FILE" 2>&1 &
+  ensure_ui_built || exit 1
+
+  nohup node "$BASE_DIR/ui/server.mjs" --port "$port" --host 127.0.0.1 >>"$UI_LOG_FILE" 2>&1 &
   local ui_pid=$!
   echo "$ui_pid" > "$UI_PID_FILE"
   echo "$port" > "$RUN_DIR/ui.port"

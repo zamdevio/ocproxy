@@ -60,7 +60,7 @@ cmd_token() {
       # Legacy aliases keep old muscle memory working.
       case "$name" in
         ui)
-          [[ -n "$value" ]] || value="ui_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"
+          value="$(with_ui_prefix "${value:-ui_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')}")"
           cfg_set ui token "$value"
           echo "Saved UI token: $(mask "$value")"; return 0
           ;;

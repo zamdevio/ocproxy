@@ -31,6 +31,8 @@ Usage:
     --port PORT                   Use a specific port
     --no-cloudflared              Do not start the tunnel
     --install-deps                Install cloudflared if missing
+    --tunnel NAME                 Override tunnel name for this run
+    --hostname URL                Override hostname for this run
     --client NAME                 Select client (informational)
     --upstream NAME               Select upstream (informational)
 
@@ -45,7 +47,7 @@ Usage:
   ocproxy upstream list|add|set|remove|default
   ocproxy policy client|upstream NAME [--rpm N] [--allow m,m] [--deny m,m]
                      [--max-body N] [--concurrency N]
-  ocproxy tunnel set|clear|status|get|login|check|route
+  ocproxy tunnel list|use|create|set|clear|status|get|login|check|route
   ocproxy models [--upstream NAME] [--json] [--refresh]
   ocproxy ui [--port PORT]       Start UI in the background
   ocproxy ui status | stop
@@ -64,6 +66,8 @@ Usage: ocproxy start [options]
   --port N            use a specific port (default auto)
   --no-cloudflared    do not start a tunnel
   --install-deps      install cloudflared if missing
+  --tunnel NAME       override tunnel name for this run
+  --hostname URL      override hostname for this run
   --client NAME       informational client selector
   --upstream NAME     informational upstream selector
   -h, --help          show this help
@@ -130,12 +134,16 @@ EOF
     tunnel) cat <<'EOF'
 ocproxy tunnel — cloudflared tunnel configuration
 Usage:
-  ocproxy tunnel set NAME --hostname https://host.example.com
+  ocproxy tunnel list              list tunnels in the logged-in account
+  ocproxy tunnel use NAME [--hostname URL] [--no-create]
+  ocproxy tunnel create NAME [--hostname URL]
+  ocproxy tunnel set NAME ...      alias for use
   ocproxy tunnel clear
   ocproxy tunnel status|get
-  ocproxy tunnel login [--force]  browser login; replaces invalid cert
-  ocproxy tunnel check        verify cert, list tunnels, inspect configured one
-  ocproxy tunnel route        create proxied CNAME DNS record for hostname
+  ocproxy tunnel login [--force]   browser login; replaces invalid cert
+  ocproxy tunnel check [NAME] [--force]
+  ocproxy tunnel route [NAME] [--hostname URL] [--no-save]
+If a tunnel name does not exist, use/create will create it automatically.
 Named tunnels require a domain managed by the logged-in Cloudflare account.
 Quick trycloudflare.com URLs are random and cannot be custom-named.
 EOF

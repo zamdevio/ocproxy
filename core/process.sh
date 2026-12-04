@@ -2,6 +2,7 @@
 cmd_start() {
   ensure_config
   local log_level="info" port="" no_cf=0 install_deps=0
+  local tunnel_override="" host_override=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --log-level) log_level="${2:-info}"; shift 2 ;;
@@ -9,6 +10,8 @@ cmd_start() {
       --no-cloudflared) no_cf=1; shift ;;
       --install-deps) install_deps=1; shift ;;
       --client|--upstream) shift 2 ;;
+      --tunnel) tunnel_override="${2:-}"; shift 2 ;;
+      --hostname) host_override="${2:-}"; shift 2 ;;
       *) echo "Unknown option: $1"; exit 1 ;;
     esac
   done
@@ -49,7 +52,7 @@ PY
   fi
 
   local named_tunnel
-  named_tunnel="$(tunnel_name)"
+  named_tunnel="${tunnel_override:-$(tunnel_name)}"
   if [[ -n "$named_tunnel" ]]; then
     local cf_status
     cf_status="$(cf_cached_status 0 2>/dev/null || true)"
@@ -109,8 +112,8 @@ PY
     fi
 
     local tunnel_name hostname=""
-    tunnel_name="$(cfg_get cloudflared tunnel)"
-    hostname="$(cfg_get cloudflared hostname)"
+    tunnel_name="${tunnel_override:-$(tunnel_name)}"
+    hostname="${host_override:-$(normalize_host "$(tunnel_host)")}"
 
     if command -v cloudflared >/dev/null 2>&1; then
       if [[ -n "$tunnel_name" ]]; then
