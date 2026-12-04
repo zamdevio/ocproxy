@@ -6,6 +6,8 @@ secret token you choose.
 
 ## Contents
 
+- `ocproxy.sh`     thin entry point (symlinked as `ocproxy`)
+- `install.sh`     PATH symlink + shell completions + uninstall
 - `ocproxy`        manager CLI (start/stop/status/logs/token/deps)
 - `proxy.mjs`      the HTTP proxy (Node 18+)
 - `config.json`    secrets, chmod 600 (not committed)
@@ -16,20 +18,23 @@ secret token you choose.
 ## Quick start on a new machine
 
 ```bash
+# 0. install the command + shell completions
+~/Tools/ocproxy/install.sh
+
 # 1. check dependencies (node >=18, python3, cloudflared)
-~/opencode/ocproxy deps check
+~/Tools/ocproxy/ocproxy.sh deps check
 
 # 2. install cloudflared globally if missing (npm -> pnpm -> brew)
 #    if none are available, it tells you how to install it manually
-~/opencode/ocproxy deps install
+~/Tools/ocproxy/ocproxy.sh deps install
 
 # 3. store secrets
-~/opencode/ocproxy token set opencode oc_sk_...
-~/opencode/ocproxy token set cursor my-cursor-secret
-~/opencode/ocproxy token set session auto
+~/Tools/ocproxy/ocproxy.sh token set opencode oc_sk_...
+~/Tools/ocproxy/ocproxy.sh token set cursor my-cursor-secret
+~/Tools/ocproxy/ocproxy.sh token set session auto
 
 # 4. start proxy + cloudflared
-~/opencode/ocproxy start --log-level info
+~/Tools/ocproxy/ocproxy.sh start --log-level info
 
 # 5. point Cursor to the printed base URL
 #    OpenAI API Key   = my-cursor-secret
@@ -37,7 +42,7 @@ secret token you choose.
 ```
 
 If `~/.local/bin` is on your PATH, you can just run `ocproxy` instead of
-`~/opencode/ocproxy`.
+`~/Tools/ocproxy/ocproxy.sh`.
 
 ## Commands
 
