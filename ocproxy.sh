@@ -9,7 +9,7 @@ while [[ -L "$SOURCE" ]]; do
 done
 BASE_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
 
-for module in common config tokens upstreams deps process logs models ui; do
+for module in common config tokens upstreams policy deps process logs models ui; do
   # shellcheck source=/dev/null
   source "$BASE_DIR/core/$module.sh"
 done
@@ -35,7 +35,9 @@ Usage:
   ocproxy logs [--follow] [id]   Show or follow logs
 
   ocproxy token add|list|get|remove|rename NAME [VALUE]
-  ocproxy upstream list|add|set|remove
+  ocproxy upstream list|add|set|remove|default
+  ocproxy policy client|upstream NAME [--rpm N] [--allow m,m] [--deny m,m]
+                     [--max-body N] [--concurrency N]
   ocproxy models [--upstream NAME] [--json] [--refresh]
   ocproxy ui [--port PORT]
 
@@ -51,6 +53,7 @@ case "${1:-}" in
   logs) shift; cmd_logs "$@" ;;
   token) shift; cmd_token "$@" ;;
   upstream) shift; cmd_upstream "$@" ;;
+  policy) shift; cmd_policy "$@" ;;
   models) shift; cmd_models "$@" ;;
   ui) shift; cmd_ui "$@" ;;
   deps) shift; case "${1:-check}" in check) cmd_deps_check ;; install) cmd_deps_install ;; *) echo "Usage: ocproxy deps check|install"; exit 1 ;; esac ;;

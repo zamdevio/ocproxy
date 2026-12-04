@@ -11,15 +11,14 @@
 | Core layout | [`core-layout.md`](./core-layout.md) | **Shipped** | Conventional commit below |
 | Client tokens | [`client-tokens.md`](./client-tokens.md) | **Shipped** | Conventional commit below |
 | Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | **Shipped** | Conventional commit below |
-| Policies + logging | [`policies-logging.md`](./policies-logging.md) | **Active** | This phase |
-| Models discovery | [`models-discovery.md`](./models-discovery.md) | Queued | After policies |
+| Policies + logging | [`policies-logging.md`](./policies-logging.md) | **Shipped** | Conventional commit below |
+| Models discovery | [`models-discovery.md`](./models-discovery.md) | **Active** | This phase |
 | UI | [`ui.md`](./ui.md) | Queued | After models |
 
-## Current focus — policies and logging
+## Current focus — models discovery
 
-Upstreams and native protocol pass-through are live, with self-URL and
-`x-ocproxy-hop` loop detection. Next: rate limits, allowlists, and structured
-per-client/per-upstream logs.
+Rate limits, allowlists, and split structured logs are live. Next: a live
+`ocproxy models` command backed by upstream catalogs.
 
 ## Rules
 

@@ -93,14 +93,15 @@ _ocproxy() {
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-  local commands="start stop status logs token deps doctor help models upstream ui"
-  local options="--log-level --port --no-cloudflared --install-deps --client --upstream --follow --json --refresh --reveal --help"
+  local commands="start stop status logs token deps doctor help models upstream policy ui"
+  local options="--log-level --port --no-cloudflared --install-deps --client --upstream --follow --json --refresh --reveal --rpm --allow --deny --max-body --concurrency --help"
 
   case "$prev" in
     --log-level) COMPREPLY=( $(compgen -W "debug info warn error" -- "$cur") ); return 0 ;;
     token) COMPREPLY=( $(compgen -W "add list get remove rename set" -- "$cur") ); return 0 ;;
     deps) COMPREPLY=( $(compgen -W "check install" -- "$cur") ); return 0 ;;
-    upstream) COMPREPLY=( $(compgen -W "list add set remove" -- "$cur") ); return 0 ;;
+    upstream) COMPREPLY=( $(compgen -W "list add set remove default" -- "$cur") ); return 0 ;;
+    policy) COMPREPLY=( $(compgen -W "client upstream" -- "$cur") ); return 0 ;;
   esac
 
   if [[ "$cur" == -* ]]; then
@@ -126,6 +127,7 @@ _ocproxy() {
     'doctor:Alias for deps check'
     'models:List available models'
     'upstream:Manage upstreams'
+    'policy:Rate limits and allowlists'
     'ui:Open local UI'
     'help:Show help'
   )
@@ -140,6 +142,11 @@ _ocproxy() {
     '--json[JSON output]'
     '--refresh[Refresh model cache]'
     '--reveal[Show full token]'
+    '--rpm[Requests per minute]:n:'
+    '--allow[Allowed models]:list:'
+    '--deny[Denied models]:list:'
+    '--max-body[Max body bytes]:n:'
+    '--concurrency[Max concurrent requests]:n:'
   )
   _arguments -s "$options[@]" '1: :->command' '*:: :->args'
   case "$state" in
@@ -161,6 +168,7 @@ complete -c ocproxy -n '__fish_use_subcommand' -a 'deps' -d 'Check or install de
 complete -c ocproxy -n '__fish_use_subcommand' -a 'doctor' -d 'Alias for deps check'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'models' -d 'List available models'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'upstream' -d 'Manage upstreams'
+complete -c ocproxy -n '__fish_use_subcommand' -a 'policy' -d 'Rate limits and allowlists'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'ui' -d 'Open local UI'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'help' -d 'Show help'
 complete -c ocproxy -l log-level -r -a 'debug info warn error' -d 'Log level'
@@ -173,6 +181,11 @@ complete -c ocproxy -l follow -d 'Follow logs'
 complete -c ocproxy -l json -d 'JSON output'
 complete -c ocproxy -l refresh -d 'Refresh model cache'
 complete -c ocproxy -l reveal -d 'Show full token'
+complete -c ocproxy -l rpm -r -d 'Requests per minute'
+complete -c ocproxy -l allow -r -d 'Allowed models'
+complete -c ocproxy -l deny -r -d 'Denied models'
+complete -c ocproxy -l max-body -r -d 'Max body bytes'
+complete -c ocproxy -l concurrency -r -d 'Max concurrent requests'
 EOF
 
   echo "Completions written to: $completion_dir"

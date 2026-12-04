@@ -8,10 +8,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = process.env.CONFIG || path.join(__dirname, 'config.json');
 const PORT = Number(process.env.PORT || 8080);
 const LOG_LEVEL = (process.env.LOG_LEVEL || 'info').toLowerCase();
-const TARGET = 'https://opencode.ai/inference/go';
-
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const UPSTREAM_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+const RUN_ID = process.env.RUN_ID || 'manual';
+const LOG_ROOT = path.join(__dirname, 'logs', RUN_ID);
 
 const LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
 const HOP_BY_HOP = new Set([
@@ -27,13 +27,37 @@ const HOP_BY_HOP = new Set([
   'host',
 ]);
 
+for (const sub of ['clients', 'upstreams']) {
+  fs.mkdirSync(path.join(LOG_ROOT, sub), { recursive: true });
+}
+
 let requestSeq = 0;
 const nextRequestId = () => `req_${Date.now().toString(36)}_${(++requestSeq).toString(36)}`;
+const safeName = (s) => String(s).replace(/[^a-zA-Z0-9._-]/g, '_');
+
+function audit(level, ts, id, fields, message) {
+  try {
+    const record = JSON.stringify({ ts, level, id, ...fields, msg: message });
+    fs.appendFileSync(path.join(LOG_ROOT, 'proxy.jsonl'), `${record}\n`);
+    if (fields.client) fs.appendFileSync(path.join(LOG_ROOT, 'clients', `${safeName(fields.client)}.log`), `${record}\n`);
+    if (fields.upstream) fs.appendFileSync(path.join(LOG_ROOT, 'upstreams', `${safeName(fields.upstream)}.log`), `${record}\n`);
+    if (level === 'error') fs.appendFileSync(path.join(LOG_ROOT, 'errors.log'), `${record}\n`);
+  } catch { /* logging must never break the proxy */ }
+}
 
 function log(level, id, ...args) {
   if ((LEVELS[level] ?? 1) < (LEVELS[LOG_LEVEL] ?? 1)) return;
   const ts = new Date().toISOString();
   console.log(`[${ts}] [${level.toUpperCase()}] [${id || '-'}]`, ...args);
+
+  const fields = {};
+  for (const arg of args) {
+    for (const token of String(arg).split(/\s+/)) {
+      const m = token.match(/^(client|upstream|type|protocol|status)=(.+)$/);
+      if (m) fields[m[1]] = m[2];
+    }
+  }
+  audit(level, ts, id, fields, args.map(String).join(' '));
 }
 
 function redact(value) {
@@ -122,6 +146,29 @@ const findClient = (config, token) => {
 };
 
 const INSTANCE_ID = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+const RATE_WINDOWS = new Map();
+const UPSTREAM_INFLIGHT = new Map();
+
+function rateAllowed(key, limit) {
+  if (!limit || limit <= 0) return { ok: true, retryAfter: 0 };
+  const now = Date.now();
+  const arr = RATE_WINDOWS.get(key) || [];
+  while (arr.length && now - arr[0] > 60_000) arr.shift();
+  if (arr.length >= limit) {
+    RATE_WINDOWS.set(key, arr);
+    return { ok: false, retryAfter: Math.max(1, Math.ceil((60_000 - (now - arr[0])) / 1000)) };
+  }
+  arr.push(now);
+  RATE_WINDOWS.set(key, arr);
+  return { ok: true, retryAfter: 0 };
+}
+
+function sendRateLimited(res, id, scope, retryAfter) {
+  log('warn', id, `${scope}=rate-limited`, `Too many requests for ${scope}`);
+  res.setHeader('Retry-After', String(retryAfter));
+  sendJson(res, 429, { error: 'Rate limit exceeded', scope, retry_after: retryAfter });
+}
 
 const DEFAULT_BASE_URL = {
   'opencode-go': 'https://opencode.ai/inference/go',
@@ -224,6 +271,26 @@ const server = http.createServer((req, res) => {
   }
   const sessionId = upstreamCfg.requires_session ? upstreamCfg.session : null;
 
+  const clientRpm = client.rate_limit?.requests_per_minute;
+  const clientRate = rateAllowed(`client:${client.name}`, clientRpm);
+  if (!clientRate.ok) return sendRateLimited(res, id, `client:${client.name}`, clientRate.retryAfter);
+
+  const upstreamRpm = upstreamCfg.rate_limit?.requests_per_minute;
+  const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamRpm);
+  if (!upstreamRate.ok) return sendRateLimited(res, id, `upstream:${upstreamName}`, upstreamRate.retryAfter);
+
+  const concurrency = upstreamCfg.concurrency;
+  const inFlight = UPSTREAM_INFLIGHT.get(upstreamName) || 0;
+  if (concurrency && inFlight >= concurrency) return sendRateLimited(res, id, `upstream:${upstreamName}`, 1);
+  if (concurrency) UPSTREAM_INFLIGHT.set(upstreamName, inFlight + 1);
+  let released = false;
+  const release = () => {
+    if (released || !concurrency) return;
+    released = true;
+    UPSTREAM_INFLIGHT.set(upstreamName, Math.max(0, (UPSTREAM_INFLIGHT.get(upstreamName) || 1) - 1));
+  };
+
+  const maxBody = client.max_body_bytes || MAX_BODY_BYTES;
   const chunks = [];
   let bodySize = 0;
   let tooLarge = false;
@@ -232,9 +299,10 @@ const server = http.createServer((req, res) => {
   req.on('data', (chunk) => {
     if (tooLarge) return;
     bodySize += chunk.length;
-    if (bodySize > MAX_BODY_BYTES) {
+    if (bodySize > maxBody) {
       tooLarge = true;
-      log('warn', id, `Request body exceeds ${MAX_BODY_BYTES} bytes`);
+      log('warn', id, `client=${client.name}`, `Request body exceeds ${maxBody} bytes`);
+      release();
       sendJson(res, 413, { error: 'Request body too large' });
       req.resume();
       return;
@@ -244,11 +312,13 @@ const server = http.createServer((req, res) => {
 
   req.on('aborted', () => {
     log('warn', id, 'Client aborted request');
+    release();
     if (proxyReq && !proxyReq.destroyed) proxyReq.destroy();
   });
 
   req.on('error', (e) => {
     log('error', id, 'Request stream error:', redact(e.message));
+    release();
     if (proxyReq && !proxyReq.destroyed) proxyReq.destroy();
   });
 
@@ -261,6 +331,16 @@ const server = http.createServer((req, res) => {
     if (body.length > 0 && contentType.includes('json')) {
       try {
         const json = JSON.parse(body.toString('utf8'));
+        if (json && json.model) {
+          const denied = client.denied_models || [];
+          const allowed = client.allowed_models || [];
+          if (denied.includes(json.model) || (allowed.length && !allowed.includes(json.model))) {
+            log('warn', id, `client=${client.name} status=model-denied`, `Model '${json.model}' is not allowed`);
+            sendJson(res, 403, { error: 'Model not allowed for this client', model: json.model });
+            release();
+            return;
+          }
+        }
         if (json && Array.isArray(json.messages)) {
           const result = normalizeMessages(json.messages);
           json.messages = result.messages;
@@ -289,8 +369,10 @@ const server = http.createServer((req, res) => {
     log('debug', id, `client=${client.name} upstream=${upstreamName} type=${upstreamType} protocol=${protocol}`, '->', req.method, upstreamUrl.pathname);
 
     proxyReq = https.request(upstreamUrl, { method: req.method, headers }, (proxyRes) => {
-      log('info', id, `client=${client.name} upstream=${upstreamName}`, req.method, req.url, '->', proxyRes.statusCode);
+      log('info', id, `client=${client.name} upstream=${upstreamName} type=${upstreamType} protocol=${protocol} status=${proxyRes.statusCode}`, req.method, upstreamUrl.pathname);
       res.writeHead(proxyRes.statusCode, proxyRes.headers);
+      proxyRes.on('end', release);
+      proxyRes.on('close', release);
       proxyRes.pipe(res);
     });
 
@@ -301,7 +383,8 @@ const server = http.createServer((req, res) => {
     proxyReq.setTimeout(UPSTREAM_IDLE_TIMEOUT_MS);
 
     proxyReq.on('error', (err) => {
-      log('error', id, 'Upstream error:', redact(err.message));
+      log('error', id, `client=${client.name} upstream=${upstreamName}`, 'Upstream error:', redact(err.message));
+      release();
       if (!res.headersSent) {
         sendJson(res, 502, { error: 'Upstream error' });
       } else {
@@ -310,8 +393,9 @@ const server = http.createServer((req, res) => {
     });
 
     res.on('close', () => {
+      release();
       if (!res.writableEnded && proxyReq && !proxyReq.destroyed) {
-        log('warn', id, 'Client disconnected before response completed');
+        log('warn', id, `client=${client.name}`, 'Client disconnected before response completed');
         proxyReq.destroy();
       }
     });
@@ -322,7 +406,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   log('info', '-', `Proxy listening on http://0.0.0.0:${PORT}`);
-  log('info', '-', `Target: ${TARGET}`);
   log('info', '-', `Max body: ${MAX_BODY_BYTES} bytes, upstream idle timeout: ${UPSTREAM_IDLE_TIMEOUT_MS}ms`);
 });
 

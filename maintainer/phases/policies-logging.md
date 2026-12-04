@@ -1,6 +1,6 @@
 # Policies and logging
 
-**Status:** active
+**Status:** shipped
 
 ## Goal
 Add per-client/per-upstream controls and structured separated logs.

@@ -1,6 +1,6 @@
 # Models discovery
 
-**Status:** queued
+**Status:** active
 
 ## Goal
 Add `ocproxy models` backed by live upstream catalogs.
