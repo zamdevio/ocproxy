@@ -26,6 +26,7 @@ PY
 }
 
 _set_client_field() {
+  config_lock
   python3 - "$CONFIG" "$@" <<'PY'
 import json, sys
 path, name, field, val = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
@@ -39,14 +40,23 @@ with open(path, 'w') as f:
     f.write('\n')
 PY
   chmod 600 "$CONFIG" 2>/dev/null || true
+  config_unlock
 }
 
 cmd_token() {
   ensure_config
   case "${1:-}" in
     add|set)
-      local name="${2:-}" value="${3:-}"
-      [[ -n "$name" ]] || { echo "Usage: ocproxy token add NAME [VALUE]"; exit 1; }
+      local name="${2:-}" value="${3:-}" up="" proto=""
+      shift 2 || true
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --upstream) up="${2:-}"; shift 2 ;;
+          --protocol) proto="${2:-}"; shift 2 ;;
+          *) value="$1"; shift ;;
+        esac
+      done
+      [[ -n "$name" ]] || { echo "Usage: ocproxy token add NAME [VALUE] [--upstream N] [--protocol P]"; exit 1; }
       # Legacy aliases keep old muscle memory working.
       case "$name" in
         opencode)
@@ -63,9 +73,10 @@ cmd_token() {
       esac
       [[ -n "$value" ]] || { read -rsp "Enter token for $name: " value; echo; }
       [[ -n "$value" ]] || { echo "Empty token"; exit 1; }
-      local up proto
-      up="$(cfg_get defaults upstream)"; up="${up:-go}"
-      proto="$(cfg_get defaults protocol)"; proto="${proto:-openai}"
+      [[ -n "$up" ]] || up="$(cfg_get defaults upstream)"
+      [[ -n "$up" ]] || up="go"
+      [[ -n "$proto" ]] || proto="$(cfg_get defaults protocol)"
+      [[ -n "$proto" ]] || proto="openai"
       _set_client_field "$name" token "$value"
       _set_client_field "$name" upstream "$up"
       _set_client_field "$name" protocol "$proto"
@@ -103,6 +114,7 @@ PY
     rename)
       local old="${2:-}" new="${3:-}"
       [[ -n "$(_client_field "$old" token)" ]] || { echo "Unknown client: $old"; exit 1; }
+      config_lock
       python3 - "$CONFIG" "$old" "$new" <<'PY'
 import json, sys
 path, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -113,6 +125,7 @@ with open(path, 'w') as f:
     f.write('\n')
 PY
       chmod 600 "$CONFIG" 2>/dev/null || true
+      config_unlock
       echo "Renamed '$old' to '$new'"
       ;;
     *)

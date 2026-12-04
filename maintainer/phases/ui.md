@@ -1,6 +1,6 @@
 # UI
 
-**Status:** active
+**Status:** shipped
 
 ## Goal
 Add `ocproxy ui`, a small local dashboard with no CCR dependencies.

@@ -13,12 +13,13 @@
 | Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | **Shipped** | Conventional commit below |
 | Policies + logging | [`policies-logging.md`](./policies-logging.md) | **Shipped** | Conventional commit below |
 | Models discovery | [`models-discovery.md`](./models-discovery.md) | **Shipped** | Conventional commit below |
-| UI | [`ui.md`](./ui.md) | **Active** | This phase |
+| UI | [`ui.md`](./ui.md) | **Shipped** | Conventional commit below |
 
-## Current focus — UI
+## All phases shipped
 
-`ocproxy models` is live with live upstream catalogs, 6-hour cache, `--json`,
-and `--refresh`. Next: a lightweight local UI.
+The full plan is complete: hardening, core modules, named client tokens,
+multiple upstreams and protocols, policies and split logs, model discovery,
+and a lightweight local UI. See `../shipped/README.md` for receipts.
 
 ## Rules
 

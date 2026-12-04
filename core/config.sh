@@ -6,6 +6,7 @@ ensure_config() {
 }
 
 migrate_config() {
+  config_lock
   python3 - "$CONFIG" <<'PY'
 import json, sys
 path = sys.argv[1]
@@ -52,6 +53,7 @@ if changed:
         json.dump(c, f, indent=2)
         f.write('\n')
 PY
+  config_unlock
 }
 
 cfg_get() {
@@ -79,6 +81,7 @@ PY
 }
 
 cfg_set() {
+  config_lock
   python3 - "$CONFIG" "$@" <<'PY'
 import json, sys
 path = sys.argv[1]
@@ -102,9 +105,11 @@ with open(path, 'w') as f:
     f.write('\n')
 PY
   chmod 600 "$CONFIG" 2>/dev/null || true
+  config_unlock
 }
 
 cfg_remove() {
+  config_lock
   python3 - "$CONFIG" "$@" <<'PY'
 import json, sys
 path = sys.argv[1]
@@ -125,6 +130,7 @@ with open(path, 'w') as f:
     f.write('\n')
 PY
   chmod 600 "$CONFIG" 2>/dev/null || true
+  config_unlock
 }
 
 cfg_has() {

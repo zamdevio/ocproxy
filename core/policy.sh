@@ -1,5 +1,6 @@
 # Rate limits, allowlists, and per-client limits.
 _set_list() {
+  config_lock
   python3 - "$CONFIG" "$@" <<'PY'
 import json, sys
 path, scope, name, field, raw = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
@@ -13,6 +14,7 @@ with open(path, 'w') as f:
     f.write('\n')
 PY
   chmod 600 "$CONFIG" 2>/dev/null || true
+  config_unlock
 }
 
 cmd_policy() {

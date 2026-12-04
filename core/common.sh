@@ -40,18 +40,25 @@ latest_log() {
   ls -t "$LOG_DIR"/*.txt "$LOG_DIR"/*.jsonl 2>/dev/null | head -n1
 }
 
-with_lock() {
+config_lock() {
   local i=0
   while ! mkdir "$LOCK_DIR" 2>/dev/null; do
     i=$((i + 1))
-    if (( i > 50 )); then
+    if (( i > 100 )); then
       rmdir "$LOCK_DIR" 2>/dev/null || true
-      mkdir "$LOCK_DIR" 2>/dev/null || true
     fi
-    sleep 0.1
+    sleep 0.05
   done
+}
+
+config_unlock() {
+  rmdir "$LOCK_DIR" 2>/dev/null || true
+}
+
+with_lock() {
+  config_lock
   "$@"
   local rc=$?
-  rmdir "$LOCK_DIR" 2>/dev/null || true
+  config_unlock
   return $rc
 }

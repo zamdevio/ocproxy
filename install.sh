@@ -99,6 +99,7 @@ _ocproxy() {
   case "$prev" in
     --log-level) COMPREPLY=( $(compgen -W "debug info warn error" -- "$cur") ); return 0 ;;
     token) COMPREPLY=( $(compgen -W "add list get remove rename set" -- "$cur") ); return 0 ;;
+    ui) COMPREPLY=( $(compgen -W "token" -- "$cur") ); return 0 ;;
     deps) COMPREPLY=( $(compgen -W "check install" -- "$cur") ); return 0 ;;
     upstream) COMPREPLY=( $(compgen -W "list add set remove default" -- "$cur") ); return 0 ;;
     policy) COMPREPLY=( $(compgen -W "client upstream" -- "$cur") ); return 0 ;;

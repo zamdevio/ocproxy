@@ -40,6 +40,7 @@ Usage:
                      [--max-body N] [--concurrency N]
   ocproxy models [--upstream NAME] [--json] [--refresh]
   ocproxy ui [--port PORT]
+  ocproxy ui token set|get|remove [VALUE]
 
   ocproxy deps check|install      (alias: ocproxy doctor)
 EOF
