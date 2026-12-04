@@ -1,6 +1,6 @@
 # Core layout
 
-**Status:** active
+**Status:** shipped
 
 ## Goal
 Split the manager into `core/*.sh` behind a thin `ocproxy.sh` entry.

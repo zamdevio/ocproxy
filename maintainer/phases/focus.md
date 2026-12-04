@@ -8,19 +8,18 @@
 |-------|-----|--------|------|
 | Relocation + installer | [`relocation.md`](./relocation.md) | **Shipped** | `2a3960b` → conventional rewrite |
 | Hardening | [`hardening.md`](./hardening.md) | **Shipped** | Conventional commit below |
-| Core layout | [`core-layout.md`](./core-layout.md) | **Active** | This phase |
-| Client tokens | [`client-tokens.md`](./client-tokens.md) | Queued | After core layout |
+| Core layout | [`core-layout.md`](./core-layout.md) | **Shipped** | Conventional commit below |
+| Client tokens | [`client-tokens.md`](./client-tokens.md) | **Active** | This phase |
 | Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | Queued | After client tokens |
 | Policies + logging | [`policies-logging.md`](./policies-logging.md) | Queued | After upstreams |
 | Models discovery | [`models-discovery.md`](./models-discovery.md) | Queued | After policies |
 | UI | [`ui.md`](./ui.md) | Queued | After models |
 
-## Current focus — core layout
+## Current focus — client tokens
 
-Split the manager into `core/*.sh` behind the thin `ocproxy.sh` entry.
-Hardening is complete; `proxy.mjs` now has mandatory auth, a minimal health
-endpoint, a 32 MB body cap, hop-by-hop stripping, idle timeouts, and disconnect
-propagation.
+The manager is now split into `core/*.sh` behind the thin `ocproxy.sh` entry.
+Next: replace the legacy `cursor_token` with named client tokens and migrate
+existing config without data loss.
 
 ## Rules
 

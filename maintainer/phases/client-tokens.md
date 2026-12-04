@@ -1,6 +1,6 @@
 # Client tokens
 
-**Status:** queued
+**Status:** active
 
 ## Goal
 Replace the single `cursor_token` with named client tokens.
