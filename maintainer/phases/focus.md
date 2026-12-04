@@ -7,13 +7,20 @@
 | Phase | Doc | Status | Gate |
 |-------|-----|--------|------|
 | Relocation + installer | [`relocation.md`](./relocation.md) | **Shipped** | `2a3960b` → conventional rewrite |
-| Hardening | [`hardening.md`](./hardening.md) | **Active** | This phase |
-| Core layout | [`core-layout.md`](./core-layout.md) | Queued | After hardening |
+| Hardening | [`hardening.md`](./hardening.md) | **Shipped** | Conventional commit below |
+| Core layout | [`core-layout.md`](./core-layout.md) | **Active** | This phase |
 | Client tokens | [`client-tokens.md`](./client-tokens.md) | Queued | After core layout |
 | Upstreams + protocols | [`upstreams-protocols.md`](./upstreams-protocols.md) | Queued | After client tokens |
 | Policies + logging | [`policies-logging.md`](./policies-logging.md) | Queued | After upstreams |
 | Models discovery | [`models-discovery.md`](./models-discovery.md) | Queued | After policies |
 | UI | [`ui.md`](./ui.md) | Queued | After models |
+
+## Current focus — core layout
+
+Split the manager into `core/*.sh` behind the thin `ocproxy.sh` entry.
+Hardening is complete; `proxy.mjs` now has mandatory auth, a minimal health
+endpoint, a 32 MB body cap, hop-by-hop stripping, idle timeouts, and disconnect
+propagation.
 
 ## Rules
 

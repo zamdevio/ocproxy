@@ -1,6 +1,6 @@
 # Hardening
 
-**Status:** active
+**Status:** shipped
 
 ## Goal
 Close the security and robustness gaps found in review before adding features.
