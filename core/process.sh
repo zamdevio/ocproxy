@@ -26,29 +26,37 @@ try: print(len(json.load(open(sys.argv[1])).get('upstreams') or {}))
 except Exception: print(0)
 PY
 )"
-  [[ "$client_count" -gt 0 ]] || { echo "No client tokens configured. Run: ocproxy token add cursor <value>"; exit 1; }
-  [[ "$upstream_count" -gt 0 ]] || { echo "No upstreams configured. Run: ocproxy upstream add go --type opencode-go --api-key oc_sk_..."; exit 1; }
+  [[ "$client_count" -gt 0 ]] || { sty_err "No client tokens configured. Run: ocproxy token add cursor <value>"; exit 1; }
+  [[ "$upstream_count" -gt 0 ]] || { sty_err "No upstreams configured. Run: ocproxy upstream add go --type opencode-go"; exit 1; }
 
   local sid
   sid="$(cfg_get upstreams go session)"
   if [[ -z "$sid" ]]; then
     sid="ses_$(python3 -c 'import uuid;print(uuid.uuid4().hex)')"
     cfg_set upstreams go session "$sid"
-    echo "Generated session id: $sid"
+    sty_dim "Generated session id: $sid"
   fi
 
   if [[ -f "$PROXY_PID_FILE" ]]; then
     local pid; pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
-    if is_alive "$pid"; then echo "Proxy already running (pid $pid). Stop first: ocproxy stop"; exit 1; else rm -f "$PROXY_PID_FILE"; fi
+    if is_alive "$pid"; then sty_err "Proxy already running (pid $pid). Stop first: ocproxy stop"; exit 1; else rm -f "$PROXY_PID_FILE"; fi
   fi
 
   [[ -n "$port" ]] || port="$(find_free_port)"
-  local run_id="run-$(date +%Y%m%d-%H%M%S)-$$"
-  local log_file="$LOG_DIR/${run_id}.txt"
 
-  echo "Starting proxy on port $port (log-level=$log_level)..."
+  local run_id="run_$(date +%Y%m%d_%H%M%S)_$$"
+  local run_log_dir="$LOG_DIR/$run_id"
+  mkdir -p "$run_log_dir/clients" "$run_log_dir/upstreams"
+  local proxy_log="$run_log_dir/proxy.log"
+  local cf_log="$run_log_dir/cloudflared.log"
+
+  sty_title "Starting ocproxy"
+  sty_kv "port" "$port"
+  sty_kv "log level" "$log_level"
+  sty_kv "run dir" "logs/$run_id"
+
   CONFIG="$CONFIG" PORT="$port" LOG_LEVEL="$log_level" RUN_ID="$run_id" \
-    nohup node "$BASE_DIR/proxy.mjs" >"$log_file" 2>&1 &
+    nohup node "$BASE_DIR/proxy.mjs" >"$proxy_log" 2>&1 &
   local proxy_pid=$!
   echo "$proxy_pid" > "$PROXY_PID_FILE"
   echo "$run_id" > "$RUNID_FILE"
@@ -68,43 +76,61 @@ PY
     sleep 0.25
   done
   if [[ "$ready" -ne 1 ]]; then
-    echo "Proxy failed to start. Check log: $log_file"
+    sty_err "Proxy failed to start. See logs/$run_id/proxy.log"
     kill "$proxy_pid" 2>/dev/null || true
     rm -f "$PROXY_PID_FILE"
     exit 1
   fi
-  echo "Proxy started (pid $proxy_pid). Log: $log_file"
+  sty_ok "Proxy started (pid $proxy_pid)"
 
   if [[ "$no_cf" -eq 0 ]]; then
     if ! command -v cloudflared >/dev/null 2>&1; then
-      if [[ "$install_deps" -eq 1 ]]; then cmd_deps_install || true; else echo "cloudflared missing. Run: ocproxy deps install"; fi
+      if [[ "$install_deps" -eq 1 ]]; then cmd_deps_install || true; else sty_warn "cloudflared missing. Run: ocproxy deps install"; fi
     fi
+
+    local tunnel_name hostname=""
+    tunnel_name="$(cfg_get cloudflared tunnel)"
+    hostname="$(cfg_get cloudflared hostname)"
+
     if command -v cloudflared >/dev/null 2>&1; then
-      echo "Starting cloudflared tunnel..."
-      nohup cloudflared tunnel --url "http://127.0.0.1:$port" >>"$log_file" 2>&1 &
+      if [[ -n "$tunnel_name" ]]; then
+        sty_dim "Starting named cloudflared tunnel '$tunnel_name'"
+        nohup cloudflared tunnel run "$tunnel_name" >"$cf_log" 2>&1 &
+      else
+        sty_dim "Starting quick cloudflared tunnel"
+        nohup cloudflared tunnel --url "http://127.0.0.1:$port" >"$cf_log" 2>&1 &
+      fi
       local cf_pid=$!
       echo "$cf_pid" > "$CF_PID_FILE"
-      local tunnel_url=""
-      for _ in $(seq 1 60); do
-        tunnel_url="$(grep -oE 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' "$log_file" 2>/dev/null | head -n1 || true)"
-        [[ -n "$tunnel_url" ]] && break
-        is_alive "$cf_pid" || break
-        sleep 0.5
-      done
+
+      local tunnel_url="$hostname"
+      if [[ -z "$tunnel_url" ]]; then
+        for _ in $(seq 1 60); do
+          tunnel_url="$(grep -oE 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' "$cf_log" 2>/dev/null | head -n1 || true)"
+          [[ -n "$tunnel_url" ]] && break
+          is_alive "$cf_pid" || break
+          sleep 0.5
+        done
+      fi
       if [[ -n "$tunnel_url" ]]; then
         echo "$tunnel_url" > "$TUNNEL_URL_FILE"
-        echo "Tunnel URL: $tunnel_url"
-        echo "Cursor base URL: ${tunnel_url}/openai/v1"
+        sty_ok "Tunnel: $tunnel_url"
       else
-        echo "cloudflared started (pid $cf_pid) but no URL detected yet."
+        sty_warn "cloudflared started (pid $cf_pid) but no URL detected yet."
       fi
     else
-      echo "Continuing without tunnel. Local URL: http://127.0.0.1:$port/openai/v1"
+      sty_warn "Continuing without tunnel. Local URL: http://127.0.0.1:$port/openai/v1"
     fi
   fi
+
   echo ""
-  echo "Local base URL: http://127.0.0.1:$port/openai/v1"
-  echo "Clients: $(_client_names | tr '\n' ' ')"
+  if [[ -f "$TUNNEL_URL_FILE" ]]; then
+    sty_kv "Cursor base URL" "$(cat "$TUNNEL_URL_FILE")/openai/v1"
+  else
+    sty_kv "Cursor base URL" "http://127.0.0.1:$port/openai/v1"
+  fi
+  sty_kv "run dir" "logs/$run_id"
+  sty_kv "clients" "$(_client_names | tr '\n' ' ')"
 }
 
 cmd_stop() {
@@ -130,28 +156,18 @@ cmd_stop() {
     rm -f "$PROXY_PID_FILE"
   fi
   rm -f "$RUNID_FILE" "$PORT_FILE" "$TUNNEL_URL_FILE"
-  [[ "$stopped" -eq 1 ]] && echo "Stopped proxy and cloudflared." || echo "Nothing was running."
+  if [[ "$stopped" -eq 1 ]]; then sty_ok "Stopped proxy and cloudflared."; else sty_dim "Nothing was running."; fi
 }
 
 cmd_status() {
   local proxy_pid="" cf_pid=""
   [[ -f "$PROXY_PID_FILE" ]] && proxy_pid="$(cat "$PROXY_PID_FILE" 2>/dev/null || true)"
   [[ -f "$CF_PID_FILE" ]] && cf_pid="$(cat "$CF_PID_FILE" 2>/dev/null || true)"
-  if is_alive "$proxy_pid"; then
-    echo "Proxy: RUNNING (pid $proxy_pid)"
-    [[ -f "$PORT_FILE" ]] && echo "Port: $(cat "$PORT_FILE")"
-    [[ -f "$RUNID_FILE" ]] && echo "Run: $(cat "$RUNID_FILE")"
-    if [[ -f "$TUNNEL_URL_FILE" ]]; then
-      local u; u="$(cat "$TUNNEL_URL_FILE")"
-      echo "Tunnel: $u"
-      echo "Base URL: ${u}/openai/v1"
-    else
-      local p; p="$(cat "$PORT_FILE" 2>/dev/null || echo 8080)"
-      echo "Base URL: http://127.0.0.1:${p}/openai/v1"
-    fi
-  else
-    echo "Proxy: STOPPED"
-  fi
-  if is_alive "$cf_pid"; then echo "Cloudflared: RUNNING (pid $cf_pid)"; else echo "Cloudflared: STOPPED"; fi
-  echo "Config: $CONFIG"
+
+  sty_title "ocproxy status"
+  if is_alive "$proxy_pid"; then sty_ok "proxy: RUNNING (pid $proxy_pid)"; else sty_warn "proxy: STOPPED"; fi
+  if is_alive "$cf_pid"; then sty_ok "cloudflared: RUNNING (pid $cf_pid)"; else sty_warn "cloudflared: STOPPED"; fi
+  if [[ -f "$TUNNEL_URL_FILE" ]]; then sty_kv "tunnel" "$(cat "$TUNNEL_URL_FILE")"; fi
+  if [[ -f "$RUNID_FILE" ]]; then sty_kv "run dir" "logs/$(cat "$RUNID_FILE")"; fi
+  if [[ -f "$PORT_FILE" ]]; then sty_kv "port" "$(cat "$PORT_FILE")"; fi
 }

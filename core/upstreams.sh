@@ -14,6 +14,7 @@ cmd_upstream() {
   ensure_config
   case "${1:-list}" in
     list)
+      sty_title "Upstreams"
       python3 - "$CONFIG" <<'PY'
 import json, sys
 try:

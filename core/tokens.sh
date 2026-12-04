@@ -83,6 +83,7 @@ cmd_token() {
       echo "Saved client '$name': $(mask "$value") (upstream=$up, protocol=$proto)"
       ;;
     list)
+      sty_title "Clients"
       python3 - "$CONFIG" <<'PY'
 import json, sys
 try:
@@ -90,11 +91,12 @@ try:
 except Exception:
     c = {}
 clients = c.get('clients') or {}
-print(f"{'NAME':<18} {'TOKEN':<16} {'UPSTREAM':<14} PROTOCOL")
+rows = [f"{'NAME':<18} {'TOKEN':<16} {'UPSTREAM':<14} PROTOCOL"]
 for name in sorted(clients):
     v = clients[name].get('token', '')
     m = '*' * 4 if len(v) <= 6 else v[:3] + '...' + v[-4:]
-    print(f"{name:<18} {m:<16} {clients[name].get('upstream',''):<14} {clients[name].get('protocol','')}")
+    rows.append(f"{name:<18} {m:<16} {clients[name].get('upstream',''):<14} {clients[name].get('protocol','')}")
+print('\n'.join(rows))
 PY
       ;;
     get)

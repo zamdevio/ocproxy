@@ -9,7 +9,11 @@ while [[ -L "$SOURCE" ]]; do
 done
 BASE_DIR="$(cd -P -- "$(dirname -- "$SOURCE")" && pwd)"
 
-for module in common config tokens upstreams policy deps process logs models ui; do
+for helper in globals format lock util json; do
+  # shellcheck source=/dev/null
+  source "$BASE_DIR/lib/$helper.sh"
+done
+for module in style tokens upstreams policy tunnel deps process logs models ui; do
   # shellcheck source=/dev/null
   source "$BASE_DIR/core/$module.sh"
 done
@@ -32,12 +36,13 @@ Usage:
 
   ocproxy stop                  Stop proxy + cloudflared
   ocproxy status                Show running state
-  ocproxy logs [--follow] [id]   Show or follow logs
+  ocproxy logs [--follow] [--client N] [--upstream N] [--json] [--cloudflared] [id]
 
   ocproxy token add|list|get|remove|rename NAME [VALUE]
   ocproxy upstream list|add|set|remove|default
   ocproxy policy client|upstream NAME [--rpm N] [--allow m,m] [--deny m,m]
                      [--max-body N] [--concurrency N]
+  ocproxy tunnel set|clear|status
   ocproxy models [--upstream NAME] [--json] [--refresh]
   ocproxy ui [--port PORT]
   ocproxy ui token set|get|remove [VALUE]
@@ -55,6 +60,7 @@ case "${1:-}" in
   token) shift; cmd_token "$@" ;;
   upstream) shift; cmd_upstream "$@" ;;
   policy) shift; cmd_policy "$@" ;;
+  tunnel) shift; cmd_tunnel "$@" ;;
   models) shift; cmd_models "$@" ;;
   ui) shift; cmd_ui "$@" ;;
   deps) shift; case "${1:-check}" in check) cmd_deps_check ;; install) cmd_deps_install ;; *) echo "Usage: ocproxy deps check|install"; exit 1 ;; esac ;;

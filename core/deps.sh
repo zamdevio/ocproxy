@@ -1,6 +1,7 @@
 # Dependency checks and global install.
 cmd_deps_check() {
   local missing=0
+  sty_title "Dependencies"
   printf "%-14s %-10s %s\n" "DEPENDENCY" "STATUS" "DETAIL"
   if command -v node >/dev/null 2>&1; then
     local v major
