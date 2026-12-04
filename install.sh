@@ -93,8 +93,8 @@ _ocproxy() {
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-  local commands="start stop status logs token deps doctor help models upstream policy ui"
-  local options="--log-level --port --no-cloudflared --install-deps --client --upstream --follow --json --refresh --reveal --rpm --allow --deny --max-body --concurrency --help"
+  local commands="start stop status logs token deps doctor help models upstream policy tunnel ui"
+  local options="--log-level --port --no-cloudflared --install-deps --client --upstream --follow --json --cloudflared --refresh --reveal --rpm --allow --deny --max-body --concurrency --hostname --help"
 
   case "$prev" in
     --log-level) COMPREPLY=( $(compgen -W "debug info warn error" -- "$cur") ); return 0 ;;
@@ -103,6 +103,7 @@ _ocproxy() {
     deps) COMPREPLY=( $(compgen -W "check install" -- "$cur") ); return 0 ;;
     upstream) COMPREPLY=( $(compgen -W "list add set remove default" -- "$cur") ); return 0 ;;
     policy) COMPREPLY=( $(compgen -W "client upstream" -- "$cur") ); return 0 ;;
+    tunnel) COMPREPLY=( $(compgen -W "set clear status" -- "$cur") ); return 0 ;;
   esac
 
   if [[ "$cur" == -* ]]; then
@@ -129,6 +130,7 @@ _ocproxy() {
     'models:List available models'
     'upstream:Manage upstreams'
     'policy:Rate limits and allowlists'
+    'tunnel:Configure cloudflared tunnel'
     'ui:Open local UI'
     'help:Show help'
   )
@@ -148,6 +150,8 @@ _ocproxy() {
     '--deny[Denied models]:list:'
     '--max-body[Max body bytes]:n:'
     '--concurrency[Max concurrent requests]:n:'
+    '--cloudflared[Show cloudflared logs]'
+    '--hostname[Tunnel hostname]:url:'
   )
   _arguments -s "$options[@]" '1: :->command' '*:: :->args'
   case "$state" in
@@ -170,6 +174,7 @@ complete -c ocproxy -n '__fish_use_subcommand' -a 'doctor' -d 'Alias for deps ch
 complete -c ocproxy -n '__fish_use_subcommand' -a 'models' -d 'List available models'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'upstream' -d 'Manage upstreams'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'policy' -d 'Rate limits and allowlists'
+complete -c ocproxy -n '__fish_use_subcommand' -a 'tunnel' -d 'Configure cloudflared tunnel'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'ui' -d 'Open local UI'
 complete -c ocproxy -n '__fish_use_subcommand' -a 'help' -d 'Show help'
 complete -c ocproxy -l log-level -r -a 'debug info warn error' -d 'Log level'
@@ -187,6 +192,8 @@ complete -c ocproxy -l allow -r -d 'Allowed models'
 complete -c ocproxy -l deny -r -d 'Denied models'
 complete -c ocproxy -l max-body -r -d 'Max body bytes'
 complete -c ocproxy -l concurrency -r -d 'Max concurrent requests'
+complete -c ocproxy -l cloudflared -d 'Show cloudflared logs'
+complete -c ocproxy -l hostname -r -d 'Tunnel hostname'
 EOF
 
   echo "Completions written to: $completion_dir"

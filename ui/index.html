@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ocproxy</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark">◈</span> ocproxy</div>
+    <div class="pills">
+      <span id="pill-proxy" class="pill">proxy</span>
+      <span id="pill-tunnel" class="pill">tunnel</span>
+      <span id="pill-run" class="pill pill-dim">run</span>
+    </div>
+    <a class="logout" href="/api/logout" title="Sign out">↗ sign out</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Control center</h1>
+        <p class="muted">Clients, upstreams, policies, logs and models — one place.</p>
+      </div>
+      <div class="actions">
+        <button id="btn-start" class="btn primary">Start</button>
+        <button id="btn-stop" class="btn">Stop</button>
+        <button id="btn-refresh" class="btn ghost">Refresh</button>
+      </div>
+    </section>
+
+    <nav class="tabs" id="tabs">
+      <button data-tab="overview" class="tab active">Overview</button>
+      <button data-tab="clients" class="tab">Clients</button>
+      <button data-tab="upstreams" class="tab">Upstreams</button>
+      <button data-tab="tunnel" class="tab">Tunnel</button>
+      <button data-tab="logs" class="tab">Logs</button>
+      <button data-tab="models" class="tab">Models</button>
+    </nav>
+
+    <div id="tab-overview" class="panel active">
+      <div class="grid">
+        <div class="card"><div class="card-label">Proxy</div><div id="ov-proxy" class="card-value">—</div></div>
+        <div class="card"><div class="card-label">Cloudflared</div><div id="ov-cf" class="card-value">—</div></div>
+        <div class="card"><div class="card-label">Port</div><div id="ov-port" class="card-value">—</div></div>
+        <div class="card wide"><div class="card-label">Base URL</div><code id="ov-url" class="code">—</code></div>
+      </div>
+    </div>
+
+    <div id="tab-clients" class="panel">
+      <div class="card">
+        <table id="clients-table"><thead><tr><th>Name</th><th>Token</th><th>Upstream</th><th>Protocol</th><th>RPM</th></tr></thead><tbody></tbody></table>
+        <form id="client-form" class="inline-form">
+          <input id="c-name" placeholder="client name" required>
+          <input id="c-token" placeholder="secret token" required>
+          <input id="c-up" placeholder="upstream (go)">
+          <input id="c-proto" placeholder="protocol (openai)">
+          <button class="btn primary" type="submit">Add client</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="tab-upstreams" class="panel">
+      <div class="card">
+        <table id="ups-table"><thead><tr><th>Name</th><th>Type</th><th>Key</th><th>Base URL</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+
+    <div id="tab-tunnel" class="panel">
+      <div class="card">
+        <p class="muted">Quick tunnels get a random URL. Named tunnels need a Cloudflare account and DNS.</p>
+        <div class="inline-form">
+          <input id="t-name" placeholder="named tunnel name">
+          <input id="t-host" placeholder="https://proxy.example.com">
+          <button id="t-set" class="btn primary">Use named tunnel</button>
+          <button id="t-clear" class="btn">Use quick tunnel</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-logs" class="panel">
+      <div class="card">
+        <div class="inline-form">
+          <select id="log-client"><option value="">all clients</option></select>
+          <select id="log-up"><option value="">all upstreams</option></select>
+          <select id="log-kind"><option value="proxy">proxy</option><option value="cloudflared">cloudflared</option></select>
+          <button id="log-load" class="btn primary">Load logs</button>
+        </div>
+        <pre id="log-view" class="log-view"></pre>
+      </div>
+    </div>
+
+    <div id="tab-models" class="panel">
+      <div class="card">
+        <div class="inline-form">
+          <select id="model-up"><option value="">all upstreams</option></select>
+          <button id="model-load" class="btn primary">Load models</button>
+          <button id="model-refresh" class="btn">Refresh cache</button>
+        </div>
+        <pre id="model-view" class="log-view"></pre>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

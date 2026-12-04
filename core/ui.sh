@@ -19,6 +19,15 @@ cmd_ui() {
     esac
   done
 
-  echo "Opening ocproxy UI on http://127.0.0.1:$port"
+  local ui_token
+  ui_token="$(cfg_get ui token)"
+  if [[ -n "$ui_token" ]]; then
+    sty_title "ocproxy UI"
+    sty_kv "open" "http://127.0.0.1:${port}/?token=${ui_token}"
+    sty_dim "The token is consumed on first visit and removed from the URL."
+  else
+    sty_title "ocproxy UI"
+    sty_kv "open" "http://127.0.0.1:${port}/"
+  fi
   exec node "$BASE_DIR/ui/server.mjs" --port "$port" --host 127.0.0.1
 }

@@ -17,9 +17,10 @@
 
 ## All phases shipped
 
-The full plan is complete: hardening, core modules, named client tokens,
-multiple upstreams and protocols, policies and split logs, model discovery,
-and a lightweight local UI. See `../shipped/README.md` for receipts.
+The full plan is complete, followed by post-phase refinements: shared helpers
+in `lib/`, styled CLI output, clean `logs/<run_id>/` folders with separate
+cloudflared logs, optional named tunnels, and a dependency-free UI with
+token-in-URL login. See `../shipped/README.md` for receipts.
 
 ## Rules
 

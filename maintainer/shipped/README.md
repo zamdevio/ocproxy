@@ -5,3 +5,10 @@
 | 2026-12-04 | Initial proxy + Go guide | `8e38818` |
 | 2026-12-05 | Relocation + installer | `fb9c1f9` |
 | 2026-12-05 | Hardening | 3a356ca |
+
+## Post-phase refinements (2026-12-05)
+
+| Slice | Receipt | Notes |
+|-------|---------|-------|
+| lib split + style + clean run logs | `61da405` | `lib/`, `core/style.sh`, `logs/<run_id>/`, underscore IDs, separate cloudflared log |
+| Dependency-free UI rebuild | `ef667b8` | token-in-URL login, HttpOnly cookie, tabs, separate server modules |

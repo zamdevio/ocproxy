@@ -1,0 +1,95 @@
+:root {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --accent: #2f81f7;
+  --green: #3fb950;
+  --red: #f85149;
+  --yellow: #d29922;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+.topbar {
+  display: flex; align-items: center; gap: 20px;
+  padding: 14px 28px; border-bottom: 1px solid var(--border);
+  background: #010409; position: sticky; top: 0; z-index: 10;
+}
+.brand { font-weight: 700; font-size: 16px; letter-spacing: .02em; }
+.brand .mark { color: var(--accent); margin-right: 6px; }
+.pills { display: flex; gap: 8px; }
+.pill {
+  font-size: 11px; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); text-transform: lowercase;
+}
+.pill.on { color: var(--green); border-color: #1d6f32; background: #0d2b16; }
+.pill.off { color: var(--red); border-color: #6e2b2b; background: #2b1113; }
+.pill-dim { color: var(--muted); }
+.logout { margin-left: auto; color: var(--muted); text-decoration: none; font-size: 12px; }
+.logout:hover { color: var(--text); }
+main { max-width: 1120px; margin: 0 auto; padding: 28px; }
+.hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+h1 { margin: 0; font-size: 24px; }
+.muted { color: var(--muted); margin: 4px 0 0; }
+.actions { display: flex; gap: 8px; }
+.btn {
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  padding: 8px 14px; border-radius: 7px; cursor: pointer; font: inherit;
+}
+.btn:hover { border-color: #4b5563; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.ghost { background: transparent; }
+.tabs { display: flex; gap: 4px; margin: 24px 0 14px; border-bottom: 1px solid var(--border); }
+.tab {
+  background: none; border: 0; color: var(--muted); padding: 10px 14px;
+  cursor: pointer; font: inherit; border-bottom: 2px solid transparent;
+}
+.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.panel { display: none; }
+.panel.active { display: block; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 9px;
+  padding: 16px; margin-bottom: 14px; overflow: hidden;
+}
+.card.wide { grid-column: 1 / -1; }
+.card-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.card-value { font-size: 18px; margin-top: 6px; }
+.code {
+  display: block; margin-top: 8px; padding: 8px 10px; border-radius: 6px;
+  background: #010409; color: #79c0ff; font-size: 12px; word-break: break-all;
+}
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+th { color: var(--muted); font-weight: 600; }
+tbody tr:hover { background: #1c2128; }
+.inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+input, select {
+  background: #010409; color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 10px; font: inherit;
+}
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+.log-view {
+  margin: 14px 0 0; max-height: 460px; overflow: auto; background: #010409;
+  border: 1px solid var(--border); border-radius: 7px; padding: 12px;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap;
+}
+.toast {
+  position: fixed; bottom: 24px; right: 24px; background: var(--panel);
+  border: 1px solid var(--border); border-left: 3px solid var(--green);
+  padding: 10px 14px; border-radius: 7px; opacity: 0; transform: translateY(8px);
+  transition: .2s; pointer-events: none; max-width: 360px;
+}
+.toast.show { opacity: 1; transform: none; }
+.toast.error { border-left-color: var(--red); }
+@media (max-width: 720px) {
+  .grid { grid-template-columns: 1fr; }
+  .hero { flex-direction: column; align-items: flex-start; }
+  main { padding: 16px; }
+}
