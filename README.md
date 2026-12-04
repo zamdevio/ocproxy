@@ -193,9 +193,25 @@ ocproxy tunnel dns
 ocproxy status        # cloudflared must show RUNNING
 ```
 
-A `config.yml` is not needed for a single hostname with `cloudflared tunnel run NAME`;
-the login certificate plus the DNS route is enough. A config file is only useful for
-advanced ingress rules.
+`ocproxy` writes a fresh `run/cloudflared.yml` on every named-tunnel start with the
+correct tunnel ID, credentials file, hostname, and current proxy port. This provides
+the ingress rule that cloudflared needs — without it cloudflared logs
+`No ingress rules were defined` and returns HTTP 503.
+
+Onboarding is intentionally short:
+
+```bash
+ocproxy deps install
+ocproxy upstream add go --type opencode-go --api-key oc_sk_...
+ocproxy token add cursor my-secret --upstream go
+ocproxy tunnel login
+ocproxy tunnel use my-tunnel --hostname https://oc.example.com
+ocproxy start
+```
+
+`use` creates the tunnel if missing, `start` generates the config and fixes/verifies
+the DNS route automatically. Manual steps are only needed if the hostname is in a
+different Cloudflare account or the zone is not on the logged-in account.
 DNS is **not** created automatically by `cloudflared tunnel run` — use
 `ocproxy tunnel route`, or create a proxied `CNAME` to `<tunnel-id>.cfargotunnel.com`
 yourself.

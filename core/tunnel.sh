@@ -44,22 +44,87 @@ cf_tunnel_exists() {
 }
 
 cf_dns_target() {
-  local host="$1"
+  local host="$1" cname a
   if command -v dig >/dev/null 2>&1; then
-    dig +short "$host" CNAME 2>/dev/null | head -n1
+    cname="$(dig @1.1.1.1 "$host" CNAME +short 2>/dev/null | head -n1)"
+    if [[ "$cname" == *cfargotunnel.com* ]]; then echo "$cname"; return 0; fi
+    a="$(dig @1.1.1.1 "$host" A +short 2>/dev/null | head -n1)"
+    if [[ -n "$a" ]]; then echo "proxied:$a"; return 0; fi
   elif command -v host >/dev/null 2>&1; then
-    host -t CNAME "$host" 2>/dev/null | awk '/alias for/ {print $NF; exit}'
-  elif command -v nslookup >/dev/null 2>&1; then
-    nslookup -type=CNAME "$host" 2>/dev/null | awk '/canonical name/ {print $NF; exit}'
+    cname="$(host -t CNAME "$host" 1.1.1.1 2>/dev/null | awk '/alias for/ {print $NF; exit}')"
+    [[ "$cname" == *cfargotunnel.com* ]] && { echo "$cname"; return 0; }
+    a="$(host "$host" 1.1.1.1 2>/dev/null | awk '/has address/ {print $NF; exit}')"
+    [[ -n "$a" ]] && { echo "proxied:$a"; return 0; }
   else
     python3 - "$host" <<'PY'
 import socket, sys
 try:
     print(sorted({i[4][0] for i in socket.getaddrinfo(sys.argv[1], None)})[0])
-except Exception as e:
+except Exception:
     print('')
 PY
   fi
+  return 0
+}
+
+cf_dns_ok() {
+  local target="$1" expected="$2"
+  [[ "$target" == "$expected" || "$target" == "${expected}." || "$target" == proxied:* ]]
+}
+
+cf_route_apply() {
+  local name="$1" host="$2" out rc
+  out="$(cloudflared tunnel route dns "$name" "$host" 2>&1)"; rc=$?
+  if [[ "$rc" -ne 0 ]] && grep -qiE 'already exists|1003' <<<"$out"; then
+    echo "$out"
+    sty_dim "Record already exists — retrying with --overwrite-dns"
+    out="$(cloudflared tunnel route dns --overwrite-dns "$name" "$host" 2>&1)"; rc=$?
+  fi
+  echo "$out"
+  return "$rc"
+}
+
+cf_dns_wait() {
+  local host="$1" expected="$2" seconds="${3:-30}" target="" i=0
+  while (( i < seconds )); do
+    target="$(cf_dns_target "$host")"
+    if cf_dns_ok "$target" "$expected"; then
+      echo "$target"
+      return 0
+    fi
+    i=$((i + 2))
+    sleep 2
+  done
+  echo "$target"
+  return 1
+}
+
+cf_ensure_route() {
+  local name="$1" host="$2" id expected target
+  host="$(normalize_host "$host")"
+  [[ -n "$name" && -n "$host" ]] || return 0
+  id="$(cfg_get cloudflared id)"
+  [[ -n "$id" ]] || { sty_warn "No tunnel id stored; run: ocproxy tunnel use $name"; return 1; }
+  expected="${id}.cfargotunnel.com"
+  target="$(cf_dns_target "$host")"
+  if cf_dns_ok "$target" "$expected"; then
+    sty_ok "DNS ready: $host -> $target"
+    return 0
+  fi
+  sty_dim "Fixing DNS route: $host -> $expected"
+  if ! cf_route_apply "$name" "$host"; then
+    sty_warn "Could not update DNS route. Run: ocproxy tunnel route $name --hostname https://$host"
+    return 1
+  fi
+  cfg_set cloudflared hostname "$host"
+  cfg_set cloudflared route "$host"
+  rm -f "$CF_CHECK_CACHE"
+  if cf_dns_wait "$host" "$expected" 40 >/dev/null; then
+    sty_ok "DNS ready: $host -> $expected"
+    return 0
+  fi
+  sty_warn "DNS update requested but not visible yet. Cloudflare may still be propagating."
+  return 1
 }
 
 cf_dns_report() {
@@ -73,8 +138,13 @@ cf_dns_report() {
   if [[ -z "$target" ]]; then
     sty_warn "DNS: '$host' does not resolve. Create the proxied CNAME record."
     echo "  Expected target: $expected"
-  elif [[ "$target" == "$expected" || "$target" == "${expected}." ]]; then
-    sty_ok "DNS: $host -> $target"
+  elif cf_dns_ok "$target" "$expected"; then
+    if [[ "$target" == proxied:* ]]; then
+      sty_ok "DNS: $host -> Cloudflare proxied (${target#proxied:})"
+      echo "  Tunnel target (hidden by proxy): $expected"
+    else
+      sty_ok "DNS: $host -> $target"
+    fi
   else
     sty_warn "DNS: $host -> $target (expected $expected)"
     echo "  Run: ocproxy tunnel route"
@@ -305,10 +375,17 @@ cmd_tunnel() {
       [[ "$no_save" -eq 0 ]] && cfg_set cloudflared tunnel "$name"
       cfg_set cloudflared hostname "$hostname"
       sty_dim "Creating DNS route: $hostname -> tunnel '$name'"
-      cloudflared tunnel route dns "$name" "$hostname"
+      cf_route_apply "$name" "$hostname" || exit 1
       cfg_set cloudflared route "$hostname"
       rm -f "$CF_CHECK_CACHE"
-      sty_ok "DNS route requested for $hostname"
+      local id expected
+      id="$(cfg_get cloudflared id)"
+      expected="${id}.cfargotunnel.com"
+      if cf_dns_wait "$hostname" "$expected" 40 >/dev/null; then
+        sty_ok "DNS ready: $hostname -> $expected"
+      else
+        sty_warn "DNS update requested; Cloudflare may still be propagating. Verify: ocproxy tunnel dns"
+      fi
       ;;
     *)
       echo "Usage: ocproxy tunnel list|set|use|clear|status|get|login|check|dns|route"

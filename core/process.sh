@@ -117,8 +117,34 @@ PY
 
     if command -v cloudflared >/dev/null 2>&1; then
       if [[ -n "$tunnel_name" ]]; then
-        sty_dim "Starting named cloudflared tunnel '$tunnel_name'"
-        nohup cloudflared tunnel run "$tunnel_name" >"$cf_log" 2>&1 &
+        local tunnel_id creds cf_config
+        tunnel_id="$(cfg_get cloudflared id)"
+        creds="${HOME}/.cloudflared/${tunnel_id}.json"
+        if [[ -z "$tunnel_id" || ! -f "$creds" ]]; then
+          sty_err "Tunnel credentials missing for '$tunnel_name'. Run: ocproxy tunnel use $tunnel_name"
+          rm -f "$CF_PID_FILE"
+          return 0
+        fi
+        cf_config="$RUN_DIR/cloudflared.yml"
+        if [[ -n "$hostname" ]]; then
+          cat > "$cf_config" <<EOF
+tunnel: ${tunnel_id}
+credentials-file: ${creds}
+ingress:
+  - hostname: ${hostname}
+    service: http://127.0.0.1:${port}
+  - service: http_status:404
+EOF
+        else
+          cat > "$cf_config" <<EOF
+tunnel: ${tunnel_id}
+credentials-file: ${creds}
+ingress:
+  - service: http://127.0.0.1:${port}
+EOF
+        fi
+        sty_dim "Starting named cloudflared tunnel '$tunnel_name' with generated ingress config"
+        nohup cloudflared tunnel --config "$cf_config" run "$tunnel_name" >"$cf_log" 2>&1 &
       else
         sty_dim "Starting quick cloudflared tunnel"
         nohup cloudflared tunnel --url "http://127.0.0.1:$port" >"$cf_log" 2>&1 &
@@ -149,6 +175,10 @@ PY
             sleep 0.5
           done
         fi
+      fi
+
+      if [[ -n "$tunnel_name" && -n "$hostname" ]]; then
+        cf_ensure_route "$tunnel_name" "$hostname" || true
       fi
 
       if [[ -n "$tunnel_url" ]]; then

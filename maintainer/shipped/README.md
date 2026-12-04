@@ -19,3 +19,5 @@
 | Tunnel create/use/list, React UI, UI token prefix, start overrides | 393cf5f |
 
 | Restart CLI, tunnel DNS check, UI routes, resilient state | 633115a |
+
+| Self-healing tunnel config, DNS overwrite, proxied DNS checks | e3adc24 |
