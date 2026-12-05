@@ -118,6 +118,12 @@ PY
     if command -v cloudflared >/dev/null 2>&1; then
       if [[ -n "$tunnel_name" ]]; then
         local tunnel_id creds cf_config
+        if ! cf_ensure_credentials "$tunnel_name"; then
+          sty_err "Could not prepare credentials for '$tunnel_name'. Run: ocproxy tunnel check"
+          rm -f "$CF_PID_FILE"
+          return 0
+        fi
+        tunnel_name="$CF_RESOLVED_NAME"
         tunnel_id="$(cfg_get cloudflared id)"
         creds="${HOME}/.cloudflared/${tunnel_id}.json"
         if [[ -z "$tunnel_id" || ! -f "$creds" ]]; then

@@ -160,6 +160,42 @@ cf_create_tunnel() {
   return 0
 }
 
+CF_RESOLVED_NAME=""
+cf_creds_path() { echo "${HOME}/.cloudflared/${1}.json"; }
+
+cf_tunnel_id() {
+  cloudflared tunnel info "$1" 2>/dev/null \
+    | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' \
+    | head -n1 || true
+}
+
+# Ensures the named tunnel has usable credentials on THIS machine.
+# If the tunnel exists in the account but its credentials are not here,
+# create a fresh tunnel with a unique name and save it as the active one.
+cf_ensure_credentials() {
+  local name="$1" id
+  CF_RESOLVED_NAME="$name"
+  if cf_tunnel_exists "$name"; then
+    id="$(cf_tunnel_id "$name")"
+    if [[ -n "$id" && -f "$(cf_creds_path "$id")" ]]; then
+      return 0
+    fi
+    sty_dim "Tunnel '$name' exists in the account but its credentials are not on this machine."
+    local suffix
+    suffix="$(python3 -c 'import uuid;print(uuid.uuid4().hex[:6])')"
+    local new_name="${name}-${suffix}"
+    cf_create_tunnel "$new_name" || return 1
+    cfg_set cloudflared tunnel "$new_name"
+    rm -f "$CF_CHECK_CACHE" "$RUN_DIR/cf-check.out"
+    CF_RESOLVED_NAME="$new_name"
+    sty_ok "Created local tunnel '$new_name' for this machine"
+    return 0
+  fi
+  cf_create_tunnel "$name" || return 1
+  CF_RESOLVED_NAME="$name"
+  return 0
+}
+
 tunnel_name() { cfg_get cloudflared tunnel; }
 tunnel_host() { cfg_get cloudflared hostname; }
 normalize_host() { echo "$1" | sed -E 's#^https?://##; s#/.*$##; s#/$##'; }
@@ -194,14 +230,12 @@ cmd_tunnel() {
       if [[ "$name" == *.* ]]; then
         sty_warn "'$name' looks like a hostname. Use a short tunnel name, e.g. 'oc-proxy'."
       fi
-      if [[ "$no_create" -eq 0 ]] && ! cf_tunnel_exists "$name"; then
-        sty_dim "Tunnel '$name' does not exist; creating it..."
-        if ! cf_create_tunnel "$name"; then
-          sty_err "Could not create tunnel '$name'. Run: ocproxy tunnel check"
+      if [[ "$no_create" -eq 0 ]]; then
+        cf_ensure_credentials "$name" || {
+          sty_err "Could not prepare tunnel '$name'. Run: ocproxy tunnel check"
           exit 1
-        fi
-        sty_ok "Created tunnel '$name'"
-        rm -f "$CF_CHECK_CACHE" "$RUN_DIR/cf-check.out"
+        }
+        name="$CF_RESOLVED_NAME"
       fi
       if [[ "$no_save" -eq 0 ]]; then
         cfg_set cloudflared tunnel "$name"

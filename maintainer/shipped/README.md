@@ -21,3 +21,5 @@
 | Restart CLI, tunnel DNS check, UI routes, resilient state | 633115a |
 
 | Self-healing tunnel config, DNS overwrite, proxied DNS checks | e3adc24 |
+
+| Cross-machine tunnel credentials auto-recovery | 7c32610 |

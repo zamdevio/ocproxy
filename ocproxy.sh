@@ -151,7 +151,8 @@ Usage:
   ocproxy tunnel check [NAME] [--force]
   ocproxy tunnel dns               check hostname CNAME against tunnel ID
   ocproxy tunnel route [NAME] [--hostname URL] [--no-save]
-If a tunnel name does not exist, use/create will create it automatically.
+If the tunnel does not exist — or exists but its credentials are not on this
+machine — use/create creates a local tunnel automatically (name gets a short suffix).
 Named tunnels require a domain managed by the logged-in Cloudflare account.
 Quick trycloudflare.com URLs are random and cannot be custom-named.
 EOF

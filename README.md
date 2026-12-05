@@ -181,8 +181,13 @@ ocproxy tunnel clear                       # back to quick tunnels
 ```
 
 `ocproxy tunnel use NAME` creates the tunnel automatically if it does not exist in the
-account (`--no-create` disables that). `ocproxy start` refuses to launch a configured
-named tunnel when `cloudflared` is not logged in, and prints the recovery commands.
+account (`--no-create` disables that). On a new machine, named-tunnel credentials
+(`~/.cloudflared/<id>.json`) are not present, so `ocproxy` also detects that and
+creates a replacement tunnel with a short suffix, then rewrites the DNS route on
+start. No manual copying of credentials is needed. To keep the exact same tunnel on
+two machines, copy the credentials JSON yourself. `ocproxy start` refuses to launch a
+configured named tunnel when `cloudflared` is not logged in, and prints the recovery
+commands.
 
 Cloudflare **error 1033** on the hostname means the DNS record points to a tunnel that
 is not currently connected, or the CNAME is wrong. Check both with:
