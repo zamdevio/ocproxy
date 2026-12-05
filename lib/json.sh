@@ -48,6 +48,12 @@ if 'defaults' not in c:
     c['defaults'] = {'upstream': 'go', 'protocol': 'openai', 'log_level': 'info'}
     changed = True
 
+for name, client in (c.get('clients') or {}).items():
+    if isinstance(client, dict) and 'upstreams' not in client:
+        first = client.get('upstream')
+        client['upstreams'] = [first] if first else []
+        changed = True
+
 if changed:
     with open(path, 'w') as f:
         json.dump(c, f, indent=2)

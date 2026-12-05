@@ -44,7 +44,8 @@ Usage:
                       [--all] [--truncate] [--yes]
   <command> -h|--help       show command help
 
-  ocproxy token add|list|get|remove|rename NAME [VALUE]
+  ocproxy token add|list|get|remove|rename|update NAME [VALUE]
+              [--upstream N] [--upstream M] [--protocol P] [--reveal]
   ocproxy upstream list|add|set|remove|default
   ocproxy policy client|upstream NAME [--rpm N] [--allow m,m] [--deny m,m]
                      [--max-body N] [--concurrency N]
@@ -112,11 +113,15 @@ EOF
     token) cat <<'EOF'
 ocproxy token — manage client tokens
 Usage:
-  ocproxy token add|set NAME VALUE [--upstream N] [--protocol P]
+  ocproxy token add|set NAME VALUE [--upstream N] [--upstream M] [--protocol P]
+  ocproxy token update NAME [--upstream N] [--upstream M] [--protocol P]
   ocproxy token list [--names]
   ocproxy token get NAME [--reveal]
   ocproxy token remove NAME
   ocproxy token rename OLD NEW
+Multiple --upstream flags make a client try each in order. Model routing:
+  <upstream>:<model> forces one; otherwise the first upstream whose catalog
+  contains the model wins. Add --upstream twice to enable this.
 Aliases: set opencode|session|cursor|ui targets upstream/UI secrets.
 EOF
       ;;

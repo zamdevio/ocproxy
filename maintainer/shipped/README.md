@@ -23,3 +23,5 @@
 | Self-healing tunnel config, DNS overwrite, proxied DNS checks | e3adc24 |
 
 | Cross-machine tunnel credentials auto-recovery | 7c32610 |
+
+| Multi-upstream model routing + Venice setup support | ae06f80 |

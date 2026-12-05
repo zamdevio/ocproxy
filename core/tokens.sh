@@ -43,20 +43,48 @@ PY
   config_unlock
 }
 
+_set_client_list() {
+  config_lock
+  python3 - "$CONFIG" "$@" <<'PY'
+import json, sys
+path, name, field = sys.argv[1], sys.argv[2], sys.argv[3]
+values = [v for v in sys.argv[4:] if v]
+try:
+    c = json.load(open(path))
+except Exception:
+    c = {}
+c.setdefault('clients', {}).setdefault(name, {})[field] = values
+with open(path, 'w') as f:
+    json.dump(c, f, indent=2)
+    f.write('\n')
+PY
+  chmod 600 "$CONFIG" 2>/dev/null || true
+  config_unlock
+}
+
 cmd_token() {
   ensure_config
   case "${1:-}" in
     add|set)
-      local name="${2:-}" value="${3:-}" up="" proto=""
+      local name="${2:-}" value=""
+      local -a ups=()
+      local proto=""
       shift 2 || true
       while [[ $# -gt 0 ]]; do
         case "$1" in
-          --upstream) up="${2:-}"; shift 2 ;;
-          --protocol) proto="${2:-}"; shift 2 ;;
+          --upstream|--upstreams)
+            [[ -n "${2:-}" ]] || { echo "Missing value for $1"; exit 1; }
+            local item
+            IFS=',' read -ra _items <<< "$2"
+            for item in "${_items[@]}"; do [[ -n "$item" ]] && ups+=("$item"); done
+            shift 2 ;;
+          --protocol)
+            proto="${2:-}"; shift 2 ;;
+          -*) echo "Unknown option: $1"; exit 1 ;;
           *) value="$1"; shift ;;
         esac
       done
-      [[ -n "$name" ]] || { echo "Usage: ocproxy token add NAME [VALUE] [--upstream N] [--protocol P]"; exit 1; }
+      [[ -n "$name" ]] || { echo "Usage: ocproxy token add NAME [VALUE] [--upstream N,--upstream M] [--protocol P]"; exit 1; }
       # Legacy aliases keep old muscle memory working.
       case "$name" in
         ui)
@@ -78,14 +106,48 @@ cmd_token() {
       esac
       [[ -n "$value" ]] || { read -rsp "Enter token for $name: " value; echo; }
       [[ -n "$value" ]] || { echo "Empty token"; exit 1; }
-      [[ -n "$up" ]] || up="$(cfg_get defaults upstream)"
-      [[ -n "$up" ]] || up="go"
+      if [[ ${#ups[@]} -eq 0 ]]; then
+        local default_up
+        default_up="$(cfg_get defaults upstream)"; default_up="${default_up:-go}"
+        ups+=("$default_up")
+      fi
       [[ -n "$proto" ]] || proto="$(cfg_get defaults protocol)"
       [[ -n "$proto" ]] || proto="openai"
       _set_client_field "$name" token "$value"
-      _set_client_field "$name" upstream "$up"
+      _set_client_field "$name" upstream "${ups[0]}"
+      _set_client_list "$name" upstreams "${ups[@]}"
       _set_client_field "$name" protocol "$proto"
-      echo "Saved client '$name': $(mask "$value") (upstream=$up, protocol=$proto)"
+      local joined
+      joined="$(IFS=,; echo "${ups[*]}")"
+      echo "Saved client '$name': $(mask "$value") (upstreams=$joined, protocol=$proto)"
+      if [[ ${#ups[@]} -gt 1 ]]; then
+        echo "  Routing: use <upstream>:<model> to force one, or the first upstream with that model wins."
+      fi
+      ;;
+    update)
+      local name="${2:-}"
+      local -a ups=()
+      local proto=""
+      shift 2 || true
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --upstream|--upstreams)
+            local item
+            IFS=',' read -ra _items <<< "${2:-}"
+            for item in "${_items[@]}"; do [[ -n "$item" ]] && ups+=("$item"); done
+            shift 2 ;;
+          --protocol) proto="${2:-}"; shift 2 ;;
+          -*) echo "Unknown option: $1"; exit 1 ;;
+          *) shift ;;
+        esac
+      done
+      [[ -n "$(_client_field "$name" token)" ]] || { echo "Unknown client: $name"; exit 1; }
+      if [[ ${#ups[@]} -gt 0 ]]; then
+        _set_client_field "$name" upstream "${ups[0]}"
+        _set_client_list "$name" upstreams "${ups[@]}"
+      fi
+      [[ -n "$proto" ]] && _set_client_field "$name" protocol "$proto"
+      echo "Updated client '$name'"
       ;;
     list)
       if [[ "${2:-}" == "--names" ]]; then _client_names; return 0; fi
@@ -97,11 +159,13 @@ try:
 except Exception:
     c = {}
 clients = c.get('clients') or {}
-rows = [f"{'NAME':<18} {'TOKEN':<16} {'UPSTREAM':<14} PROTOCOL"]
+rows = [f"{'NAME':<18} {'TOKEN':<16} {'UPSTREAMS':<20} PROTOCOL"]
 for name in sorted(clients):
     v = clients[name].get('token', '')
     m = '*' * 4 if len(v) <= 6 else v[:3] + '...' + v[-4:]
-    rows.append(f"{name:<18} {m:<16} {clients[name].get('upstream',''):<14} {clients[name].get('protocol','')}")
+    ups = clients[name].get('upstreams') or ([clients[name].get('upstream')] if clients[name].get('upstream') else [])
+    joined = ','.join(ups)
+    rows.append(f"{name:<18} {m:<16} {joined:<20} {clients[name].get('protocol','')}")
 print('\n'.join(rows))
 PY
       ;;

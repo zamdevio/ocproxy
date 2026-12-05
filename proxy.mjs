@@ -178,6 +178,87 @@ const DEFAULT_BASE_URL = {
   google: 'https://generativelanguage.googleapis.com/v1beta',
 };
 
+const MODEL_CACHE_DIR = path.join(__dirname, 'cache', 'models');
+fs.mkdirSync(MODEL_CACHE_DIR, { recursive: true });
+
+function modelEndpoint(type, base) {
+  const root = String(base || DEFAULT_BASE_URL[type] || '').replace(/\/+$/, '');
+  return type === 'opencode-go' || type === 'opencode-console' ? `${root}/v1/models` : `${root}/models`;
+}
+
+function modelHeaders(type, key) {
+  const h = { 'user-agent': 'ocproxy-model-discovery/1.0', accept: 'application/json' };
+  if (type === 'anthropic') {
+    h['x-api-key'] = key;
+    h['anthropic-version'] = '2023-06-01';
+  } else if (type === 'google') {
+    h['x-goog-api-key'] = key;
+  } else {
+    h.authorization = `Bearer ${key}`;
+  }
+  return h;
+}
+
+async function loadModelIds(name, cfg) {
+  const type = cfg.type || 'openai-compatible';
+  const base = cfg.base_url || DEFAULT_BASE_URL[type];
+  const key = cfg.api_key || '';
+  const cacheFile = path.join(MODEL_CACHE_DIR, `${safeName(name)}.json`);
+  try {
+    const stat = fs.statSync(cacheFile);
+    if (Date.now() - stat.mtimeMs < 6 * 60 * 60 * 1000) {
+      const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+      if (Array.isArray(cached)) return cached;
+    }
+  } catch { /* no cache */ }
+
+  try {
+    const res = await fetch(modelEndpoint(type, base), {
+      headers: modelHeaders(type, key),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const ids = (data.data || []).map((m) => m.id).filter(Boolean);
+    fs.writeFileSync(cacheFile, JSON.stringify(ids));
+    return ids;
+  } catch (e) {
+    log('warn', '-', `Model discovery failed for '${name}':`, redact(e.message));
+    return [];
+  }
+}
+
+async function resolveUpstream(client, config, model) {
+  const names = client.upstreams
+    ? (Array.isArray(client.upstreams) ? client.upstreams : [client.upstreams])
+    : (client.upstream ? [client.upstream] : []);
+  if (names.length === 0) return null;
+
+  const known = {};
+  for (const name of names) known[name] = (config.upstreams || {})[name];
+
+  if (model && typeof model === 'string' && model.includes(':')) {
+    const [prefix, ...rest] = model.split(':');
+    if (known[prefix]) return { name: prefix, cfg: known[prefix], model: rest.join(':') };
+  }
+
+  if (names.length === 1 || !model) {
+    const name = names[0];
+    return { name, cfg: known[name], model };
+  }
+
+  if (model && typeof model === 'string') {
+    for (const name of names) {
+      const cfg = known[name];
+      if (!cfg) continue;
+      const ids = await loadModelIds(name, cfg);
+      if (ids.includes(model)) return { name, cfg, model };
+    }
+  }
+
+  return { name: null, cfg: null, model, names };
+}
+
 function upstreamUrlFor(type, protocol, base, incoming) {
   const root = String(base || DEFAULT_BASE_URL[type] || '').replace(/\/+$/, '');
   let pathPart = incoming;
@@ -243,52 +324,13 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const upstreamName = client.upstream || config.defaults?.upstream || 'go';
-  const upstreamCfg = (config.upstreams || {})[upstreamName];
-  if (!upstreamCfg) {
-    log('error', id, `Unknown upstream '${upstreamName}' for client '${client.name}'`);
-    sendJson(res, 500, { error: 'Unknown upstream for client' });
-    return;
-  }
-  const upstreamType = upstreamCfg.type || 'openai-compatible';
-  const protocol = client.protocol || config.defaults?.protocol || 'openai';
-  const baseUrl = upstreamCfg.base_url || DEFAULT_BASE_URL[upstreamType];
-  if (!baseUrl) {
-    log('error', id, `Upstream '${upstreamName}' has no base URL`);
-    sendJson(res, 500, { error: 'Upstream has no base URL' });
-    return;
-  }
-  if (isSelfUrl(baseUrl)) {
-    log('warn', id, `Loop detected: upstream '${upstreamName}' points back at this proxy`);
-    sendJson(res, 508, { error: 'Loop detected: upstream is this proxy' });
-    return;
-  }
-  const upstreamKey = upstreamCfg.api_key;
-  if (!upstreamKey) {
-    log('error', id, `Upstream '${upstreamName}' has no API key`);
-    sendJson(res, 500, { error: 'Upstream has no API key' });
-    return;
-  }
-  const sessionId = upstreamCfg.requires_session ? upstreamCfg.session : null;
+  // Upstream is resolved after the body is parsed so routing can use `model`.
+  let release = () => {};
+  let upstreamName = '';
 
   const clientRpm = client.rate_limit?.requests_per_minute;
   const clientRate = rateAllowed(`client:${client.name}`, clientRpm);
   if (!clientRate.ok) return sendRateLimited(res, id, `client:${client.name}`, clientRate.retryAfter);
-
-  const upstreamRpm = upstreamCfg.rate_limit?.requests_per_minute;
-  const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamRpm);
-  if (!upstreamRate.ok) return sendRateLimited(res, id, `upstream:${upstreamName}`, upstreamRate.retryAfter);
-
-  const concurrency = upstreamCfg.concurrency;
-  const inFlight = UPSTREAM_INFLIGHT.get(upstreamName) || 0;
-  if (concurrency && inFlight >= concurrency) return sendRateLimited(res, id, `upstream:${upstreamName}`, 1);
-  if (concurrency) UPSTREAM_INFLIGHT.set(upstreamName, inFlight + 1);
-  let released = false;
-  const release = () => {
-    if (released || !concurrency) return;
-    released = true;
-    UPSTREAM_INFLIGHT.set(upstreamName, Math.max(0, (UPSTREAM_INFLIGHT.get(upstreamName) || 1) - 1));
-  };
 
   const maxBody = client.max_body_bytes || MAX_BODY_BYTES;
   const chunks = [];
@@ -322,85 +364,152 @@ const server = http.createServer((req, res) => {
     if (proxyReq && !proxyReq.destroyed) proxyReq.destroy();
   });
 
-  req.on('end', () => {
+  req.on('end', async () => {
     if (tooLarge || res.headersSent) return;
 
-    let body = Buffer.concat(chunks);
-    const contentType = String(req.headers['content-type'] || '');
+    try {
+      let body = Buffer.concat(chunks);
+      const contentType = String(req.headers['content-type'] || '');
+      let json = null;
+      let requestedModel = '';
 
-    if (body.length > 0 && contentType.includes('json')) {
-      try {
-        const json = JSON.parse(body.toString('utf8'));
-        if (json && json.model) {
-          const denied = client.denied_models || [];
-          const allowed = client.allowed_models || [];
-          if (denied.includes(json.model) || (allowed.length && !allowed.includes(json.model))) {
-            log('warn', id, `client=${client.name} status=model-denied`, `Model '${json.model}' is not allowed`);
-            sendJson(res, 403, { error: 'Model not allowed for this client', model: json.model });
-            release();
-            return;
-          }
+      if (body.length > 0 && contentType.includes('json')) {
+        try {
+          json = JSON.parse(body.toString('utf8'));
+          requestedModel = json && typeof json.model === 'string' ? json.model : '';
+        } catch (e) {
+          log('warn', id, 'Could not parse JSON body, forwarding as-is:', redact(e.message));
         }
-        if (json && Array.isArray(json.messages)) {
-          const result = normalizeMessages(json.messages);
-          json.messages = result.messages;
-          if (result.changes.length) {
-            log('warn', id, `client=${client.name}`, 'Normalized empty message content:', result.changes.join('; '));
-          }
-          body = Buffer.from(JSON.stringify(json));
+      }
+
+      const bareModel = requestedModel.includes(':') ? requestedModel.split(':').slice(1).join(':') : requestedModel;
+      const denied = client.denied_models || [];
+      const allowed = client.allowed_models || [];
+      if (bareModel && (denied.includes(bareModel) || (allowed.length && !allowed.includes(bareModel)))) {
+        log('warn', id, `client=${client.name} status=model-denied`, `Model '${bareModel}' is not allowed`);
+        sendJson(res, 403, { error: 'Model not allowed for this client', model: bareModel });
+        return;
+      }
+
+      const resolved = await resolveUpstream(client, config, requestedModel);
+      if (!resolved || !resolved.cfg) {
+        const names = resolved?.names || [];
+        log('warn', id, `client=${client.name}`, `No upstream has model '${requestedModel}'`);
+        sendJson(res, 400, {
+          error: 'Model not found in any configured upstream',
+          model: requestedModel,
+          upstreams: names,
+          hint: 'Use <upstream>:<model> to force an upstream',
+        });
+        return;
+      }
+
+      upstreamName = resolved.name;
+      const upstreamCfg = resolved.cfg;
+      const resolvedModel = resolved.model || requestedModel;
+      if (json && requestedModel && requestedModel !== resolvedModel) {
+        json.model = resolvedModel;
+        body = Buffer.from(JSON.stringify(json));
+      }
+
+      const upstreamType = upstreamCfg.type || 'openai-compatible';
+      const protocol = client.protocol || config.defaults?.protocol || 'openai';
+      const baseUrl = upstreamCfg.base_url || DEFAULT_BASE_URL[upstreamType];
+      if (!baseUrl) {
+        log('error', id, `Upstream '${upstreamName}' has no base URL`);
+        sendJson(res, 500, { error: 'Upstream has no base URL' });
+        return;
+      }
+      if (isSelfUrl(baseUrl)) {
+        log('warn', id, `Loop detected: upstream '${upstreamName}' points back at this proxy`);
+        sendJson(res, 508, { error: 'Loop detected: upstream is this proxy' });
+        return;
+      }
+      const upstreamKey = upstreamCfg.api_key;
+      if (!upstreamKey) {
+        log('error', id, `Upstream '${upstreamName}' has no API key`);
+        sendJson(res, 500, { error: 'Upstream has no API key' });
+        return;
+      }
+      const sessionId = upstreamCfg.requires_session ? upstreamCfg.session : null;
+
+      const upstreamRpm = upstreamCfg.rate_limit?.requests_per_minute;
+      const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamRpm);
+      if (!upstreamRate.ok) return sendRateLimited(res, id, `upstream:${upstreamName}`, upstreamRate.retryAfter);
+
+      const concurrency = upstreamCfg.concurrency;
+      const inFlight = UPSTREAM_INFLIGHT.get(upstreamName) || 0;
+      if (concurrency && inFlight >= concurrency) return sendRateLimited(res, id, `upstream:${upstreamName}`, 1);
+      if (concurrency) UPSTREAM_INFLIGHT.set(upstreamName, inFlight + 1);
+      let released = false;
+      release = () => {
+        if (released || !concurrency) return;
+        released = true;
+        UPSTREAM_INFLIGHT.set(upstreamName, Math.max(0, (UPSTREAM_INFLIGHT.get(upstreamName) || 1) - 1));
+      };
+
+      if (json && Array.isArray(json.messages)) {
+        const result = normalizeMessages(json.messages);
+        json.messages = result.messages;
+        if (result.changes.length) {
+          log('warn', id, `client=${client.name} upstream=${upstreamName}`, 'Normalized empty message content:', result.changes.join('; '));
         }
-      } catch (e) {
-        log('warn', id, 'Could not parse JSON body, forwarding as-is:', redact(e.message));
+        body = Buffer.from(JSON.stringify(json));
       }
-    }
 
-    const upstreamUrl = upstreamUrlFor(upstreamType, protocol, baseUrl, req.url);
-    const headers = { ...req.headers };
-    for (const key of Object.keys(headers)) {
-      if (HOP_BY_HOP.has(key.toLowerCase())) delete headers[key];
-    }
-    headers.host = upstreamUrl.host;
-    headers['content-length'] = String(body.length);
-    applyUpstreamAuth(upstreamType, upstreamKey, headers);
-    if (sessionId) headers['x-opencode-session'] = sessionId;
-    headers['user-agent'] = headers['user-agent'] || 'cursor-opencode-proxy/1.0';
-    headers['x-ocproxy-hop'] = [...hopIds, INSTANCE_ID].join(',');
+      const upstreamUrl = upstreamUrlFor(upstreamType, protocol, baseUrl, req.url);
+      const headers = { ...req.headers };
+      for (const key of Object.keys(headers)) {
+        if (HOP_BY_HOP.has(key.toLowerCase())) delete headers[key];
+      }
+      headers.host = upstreamUrl.host;
+      headers['content-length'] = String(body.length);
+      applyUpstreamAuth(upstreamType, upstreamKey, headers);
+      if (sessionId) headers['x-opencode-session'] = sessionId;
+      headers['user-agent'] = headers['user-agent'] || 'cursor-opencode-proxy/1.0';
+      headers['x-ocproxy-hop'] = [...hopIds, INSTANCE_ID].join(',');
 
-    log('debug', id, `client=${client.name} upstream=${upstreamName} type=${upstreamType} protocol=${protocol}`, '->', req.method, upstreamUrl.pathname);
+      log('debug', id, `client=${client.name} upstream=${upstreamName} model=${resolvedModel || '-'} type=${upstreamType} protocol=${protocol}`, '->', req.method, upstreamUrl.pathname);
 
-    proxyReq = https.request(upstreamUrl, { method: req.method, headers }, (proxyRes) => {
-      log('info', id, `client=${client.name} upstream=${upstreamName} type=${upstreamType} protocol=${protocol} status=${proxyRes.statusCode}`, req.method, upstreamUrl.pathname);
-      res.writeHead(proxyRes.statusCode, proxyRes.headers);
-      proxyRes.on('end', release);
-      proxyRes.on('close', release);
-      proxyRes.pipe(res);
-    });
+      proxyReq = https.request(upstreamUrl, { method: req.method, headers }, (proxyRes) => {
+        log('info', id, `client=${client.name} upstream=${upstreamName} model=${resolvedModel || '-'} type=${upstreamType} protocol=${protocol} status=${proxyRes.statusCode}`, req.method, upstreamUrl.pathname);
+        res.writeHead(proxyRes.statusCode, proxyRes.headers);
+        proxyRes.on('end', release);
+        proxyRes.on('close', release);
+        proxyRes.pipe(res);
+      });
 
-    proxyReq.on('timeout', () => {
-      log('warn', id, 'Upstream idle timeout');
-      proxyReq.destroy(new Error('Upstream idle timeout'));
-    });
-    proxyReq.setTimeout(UPSTREAM_IDLE_TIMEOUT_MS);
+      proxyReq.on('timeout', () => {
+        log('warn', id, 'Upstream idle timeout');
+        proxyReq.destroy(new Error('Upstream idle timeout'));
+      });
+      proxyReq.setTimeout(UPSTREAM_IDLE_TIMEOUT_MS);
 
-    proxyReq.on('error', (err) => {
-      log('error', id, `client=${client.name} upstream=${upstreamName}`, 'Upstream error:', redact(err.message));
+      proxyReq.on('error', (err) => {
+        log('error', id, `client=${client.name} upstream=${upstreamName}`, 'Upstream error:', redact(err.message));
+        release();
+        if (!res.headersSent) {
+          sendJson(res, 502, { error: 'Upstream error' });
+        } else {
+          res.end();
+        }
+      });
+
+      res.on('close', () => {
+        release();
+        if (!res.writableEnded && proxyReq && !proxyReq.destroyed) {
+          log('warn', id, `client=${client.name}`, 'Client disconnected before response completed');
+          proxyReq.destroy();
+        }
+      });
+
+      proxyReq.end(body);
+    } catch (e) {
+      log('error', id, `client=${client.name}`, 'Request handling error:', redact(e.message));
       release();
-      if (!res.headersSent) {
-        sendJson(res, 502, { error: 'Upstream error' });
-      } else {
-        res.end();
-      }
-    });
-
-    res.on('close', () => {
-      release();
-      if (!res.writableEnded && proxyReq && !proxyReq.destroyed) {
-        log('warn', id, `client=${client.name}`, 'Client disconnected before response completed');
-        proxyReq.destroy();
-      }
-    });
-
-    proxyReq.end(body);
+      if (!res.headersSent) sendJson(res, 500, { error: 'Internal proxy error' });
+      else res.end();
+    }
   });
 });
 

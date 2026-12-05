@@ -87,6 +87,7 @@ export function createApi(ctx) {
         name,
         token: mask(v.token),
         upstream: v.upstream || '',
+        upstreams: v.upstreams || (v.upstream ? [v.upstream] : []),
         protocol: v.protocol || '',
         rpm: v.rate_limit?.requests_per_minute || null,
         allowed: v.allowed_models || [],
@@ -162,9 +163,15 @@ export function createApi(ctx) {
 
   async function clientAction(name, data) {
     const results = [];
+    const upstreams = Array.isArray(data.upstreams) ? data.upstreams : (data.upstream ? [data.upstream] : []);
     if (data.token) {
       const args = ['token', 'add', name, data.token];
-      if (data.upstream) args.push('--upstream', data.upstream);
+      for (const u of upstreams) args.push('--upstream', u);
+      if (data.protocol) args.push('--protocol', data.protocol);
+      results.push(await runCli(cli, root, args));
+    } else if (upstreams.length || data.protocol) {
+      const args = ['token', 'update', name];
+      for (const u of upstreams) args.push('--upstream', u);
       if (data.protocol) args.push('--protocol', data.protocol);
       results.push(await runCli(cli, root, args));
     }

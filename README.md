@@ -95,8 +95,8 @@ ocproxy logs [--follow] [--client NAME] [--upstream NAME] [--json]
 ocproxy logs delete [--run N] [--file F] [--client N] [--upstream N]
                     [--all] [--truncate] [--yes]
 
-ocproxy token add|list|get|remove|rename NAME [VALUE]
-              [--upstream N] [--protocol P] [--reveal]
+ocproxy token add|list|get|remove|rename|update NAME [VALUE]
+              [--upstream N] [--upstream M] [--protocol P] [--reveal]
 ocproxy token set ui <value>          # or: ocproxy ui token set <value>
 
 ocproxy upstream list|add|set|remove|default
@@ -160,6 +160,27 @@ UI never race.
 OpenCode free-tier models are client-gated (`403` outside OpenCode) and are **not** a
 third-party fallback. See [`models.md`](./models.md) for Go caps, max output tokens,
 ZDR / TRAINS / Global flags, and budgeting rules.
+
+### Multi-upstream model routing
+
+A client can select **more than one upstream**:
+
+```bash
+ocproxy token add general my-secret --upstream go --upstream venice
+```
+
+Routing rules:
+
+1. `model: "venice:gemini-4-carbon"` forces the `venice` upstream and strips the prefix.
+2. Otherwise the proxy checks each configured upstream’s model catalog in order and
+   uses the **first upstream that has that model ID**.
+3. If no upstream has it, the request returns `400` with the list of upstreams and a
+   reminder to use `<upstream>:<model>`.
+4. Requests without a model (for example `GET /v1/models`) go to the first upstream.
+
+Model catalogs are cached for 6 hours in `cache/models/`. Logs include
+`client=... upstream=... model=...`, and the UI client form uses a multi-select
+with the same explanation.
 
 ### Tunnels
 

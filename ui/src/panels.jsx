@@ -24,10 +24,12 @@ export function Overview() {
 export function Clients() {
   const { state, refresh, api: request, notify, ask } = useApp();
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: '', token: '', upstream: 'go', protocol: 'openai', rpm: '' });
+  const [form, setForm] = useState({ name: '', token: '', upstreams: ['go'], protocol: 'openai', rpm: '' });
 
   useEffect(() => {
-    if (state?.upstreams?.length && !form.upstream) setForm((f) => ({ ...f, upstream: state.upstreams[0].name }));
+    if (state?.upstreams?.length && (!form.upstreams || !form.upstreams.length)) {
+      setForm((f) => ({ ...f, upstreams: [state.upstreams[0].name] }));
+    }
   }, [state?.upstreams]);
 
   const submit = async (e) => {
@@ -37,13 +39,13 @@ export function Clients() {
     const r = await request(url, jsonOpts(editing ? 'PUT' : 'POST', body));
     notify(r.output?.trim() || 'client saved', !r.ok);
     setEditing(null);
-    setForm({ name: '', token: '', upstream: state?.upstreams?.[0]?.name || 'go', protocol: 'openai', rpm: '' });
+    setForm({ name: '', token: '', upstreams: [state?.upstreams?.[0]?.name || 'go'], protocol: 'openai', rpm: '' });
     refresh();
   };
 
   const edit = (c) => {
     setEditing(c.name);
-    setForm({ name: c.name, token: '', upstream: c.upstream, protocol: c.protocol, rpm: c.rpm || '' });
+    setForm({ name: c.name, token: '', upstreams: c.upstreams?.length ? c.upstreams : [c.upstream], protocol: c.protocol, rpm: c.rpm || '' });
   };
 
   const remove = async (name) => {
@@ -56,12 +58,13 @@ export function Clients() {
   return (
     <div className="card">
       <h2>Clients <span className="muted">· {(state?.clients || []).length}</span></h2>
+      <p className="muted">Select multiple upstreams: the first one whose catalog contains the model wins. Force one with <code>&lt;upstream&gt;:&lt;model&gt;</code>.</p>
       <table>
         <thead><tr><th>Name</th><th>Token</th><th>Upstream</th><th>Protocol</th><th>RPM</th><th></th></tr></thead>
         <tbody>
           {(state?.clients || []).map((c) => (
             <tr key={c.name}>
-              <td>{c.name}</td><td><code>{c.token}</code></td><td>{c.upstream}</td><td>{c.protocol}</td><td>{c.rpm || '—'}</td>
+              <td>{c.name}</td><td><code>{c.token}</code></td><td>{(c.upstreams || [c.upstream]).join(', ')}</td><td>{c.protocol}</td><td>{c.rpm || '—'}</td>
               <td className="row-actions">
                 <button className="btn small" onClick={() => edit(c)}>edit</button>
                 <button className="btn small danger" onClick={() => remove(c.name)}>delete</button>
@@ -73,7 +76,13 @@ export function Clients() {
       <form className="inline-form" onSubmit={submit}>
         <input placeholder="name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <input placeholder={editing ? 'leave blank to keep token' : 'secret token'} required={!editing} value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} />
-        <select value={form.upstream} onChange={(e) => setForm({ ...form, upstream: e.target.value })}>
+        <select
+          multiple
+          size={Math.min(4, Math.max(2, (state?.upstreams || []).length))}
+          value={form.upstreams}
+          onChange={(e) => setForm({ ...form, upstreams: [...e.target.selectedOptions].map((o) => o.value) })}
+          title="Multiple upstreams: first matching model wins, or use <upstream>:<model>"
+        >
           {(state?.upstreams || []).map((u) => <option key={u.name}>{u.name}</option>)}
         </select>
         <select value={form.protocol} onChange={(e) => setForm({ ...form, protocol: e.target.value })}>
@@ -81,7 +90,7 @@ export function Clients() {
         </select>
         <input type="number" min="0" placeholder="rpm" value={form.rpm} onChange={(e) => setForm({ ...form, rpm: e.target.value })} />
         <button className="btn primary" type="submit">{editing ? 'Update' : 'Add'} client</button>
-        {editing && <button className="btn ghost" type="button" onClick={() => { setEditing(null); setForm({ name: '', token: '', upstream: 'go', protocol: 'openai', rpm: '' }); }}>Cancel</button>}
+        {editing && <button className="btn ghost" type="button" onClick={() => { setEditing(null); setForm({ name: '', token: '', upstreams: ['go'], protocol: 'openai', rpm: '' }); }}>Cancel</button>}
       </form>
     </div>
   );
