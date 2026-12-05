@@ -265,6 +265,8 @@ function upstreamUrlFor(type, protocol, base, incoming) {
   if (type !== 'opencode-go' && type !== 'opencode-console') {
     const prefix = { openai: '/openai', anthropic: '/anthropic', google: '/google' }[protocol];
     if (prefix && pathPart.startsWith(`${prefix}/`)) pathPart = pathPart.slice(prefix.length);
+    // Native bases already include /v1 (e.g. https://api.venice.ai/api/v1).
+    if (root.endsWith('/v1') && pathPart.startsWith('/v1/')) pathPart = pathPart.slice(3);
   }
   return new URL(root + pathPart);
 }
