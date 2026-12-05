@@ -228,6 +228,14 @@ async function loadModelIds(name, cfg) {
   }
 }
 
+function stripUpstreamAlias(name, value) {
+  if (!value || typeof value !== 'string') return value;
+  for (const prefix of [`${name}-`, `${name}/`]) {
+    if (value.startsWith(prefix) && value.length > prefix.length) return value.slice(prefix.length);
+  }
+  return value;
+}
+
 async function resolveUpstream(client, config, model) {
   const names = client.upstreams
     ? (Array.isArray(client.upstreams) ? client.upstreams : [client.upstreams])
@@ -239,12 +247,14 @@ async function resolveUpstream(client, config, model) {
 
   if (model && typeof model === 'string' && model.includes(':')) {
     const [prefix, ...rest] = model.split(':');
-    if (known[prefix]) return { name: prefix, cfg: known[prefix], model: rest.join(':') };
+    if (known[prefix]) {
+      return { name: prefix, cfg: known[prefix], model: stripUpstreamAlias(prefix, rest.join(':')) };
+    }
   }
 
   if (names.length === 1 || !model) {
     const name = names[0];
-    return { name, cfg: known[name], model };
+    return { name, cfg: known[name], model: stripUpstreamAlias(name, model) };
   }
 
   if (model && typeof model === 'string') {
@@ -252,7 +262,9 @@ async function resolveUpstream(client, config, model) {
       const cfg = known[name];
       if (!cfg) continue;
       const ids = await loadModelIds(name, cfg);
+      const candidate = stripUpstreamAlias(name, model);
       if (ids.includes(model)) return { name, cfg, model };
+      if (candidate && candidate !== model && ids.includes(candidate)) return { name, cfg, model: candidate };
     }
   }
 

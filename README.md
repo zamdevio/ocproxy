@@ -172,11 +172,13 @@ ocproxy token add general my-secret --upstream go --upstream venice
 Routing rules:
 
 1. `model: "venice:gemini-4-carbon"` forces the `venice` upstream and strips the prefix.
-2. Otherwise the proxy checks each configured upstream’s model catalog in order and
+2. `model: "venice-claude-sonnet-5-5"` or `venice/claude-sonnet-5-5` is treated as a
+   provider alias: the `venice-` / `venice/` prefix is stripped before matching.
+3. Otherwise the proxy checks each configured upstream’s model catalog in order and
    uses the **first upstream that has that model ID**.
-3. If no upstream has it, the request returns `400` with the list of upstreams and a
+4. If no upstream has it, the request returns `400` with the list of upstreams and a
    reminder to use `<upstream>:<model>`.
-4. Requests without a model (for example `GET /v1/models`) go to the first upstream.
+5. Requests without a model (for example `GET /v1/models`) go to the first upstream.
 
 Model catalogs are cached for 6 hours in `cache/models/`. Logs include
 `client=... upstream=... model=...`, and the UI client form uses a multi-select

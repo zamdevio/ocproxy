@@ -120,8 +120,9 @@ Usage:
   ocproxy token remove NAME
   ocproxy token rename OLD NEW
 Multiple --upstream flags make a client try each in order. Model routing:
-  <upstream>:<model> forces one; otherwise the first upstream whose catalog
-  contains the model wins. Add --upstream twice to enable this.
+  <upstream>:<model> forces one. <upstream>-<model> aliases are stripped and
+  matched. Otherwise the first upstream whose catalog contains the model wins.
+  Add --upstream twice to enable this.
 Aliases: set opencode|session|cursor|ui targets upstream/UI secrets.
 EOF
       ;;

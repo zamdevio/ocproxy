@@ -58,7 +58,7 @@ export function Clients() {
   return (
     <div className="card">
       <h2>Clients <span className="muted">· {(state?.clients || []).length}</span></h2>
-      <p className="muted">Select multiple upstreams: the first one whose catalog contains the model wins. Force one with <code>&lt;upstream&gt;:&lt;model&gt;</code>.</p>
+      <p className="muted">Select multiple upstreams: the first one whose catalog contains the model wins. Force one with <code>&lt;upstream&gt;:&lt;model&gt;</code>; <code>&lt;upstream&gt;-&lt;model&gt;</code> aliases are stripped automatically.</p>
       <table>
         <thead><tr><th>Name</th><th>Token</th><th>Upstream</th><th>Protocol</th><th>RPM</th><th></th></tr></thead>
         <tbody>

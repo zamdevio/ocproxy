@@ -121,7 +121,8 @@ cmd_token() {
       joined="$(IFS=,; echo "${ups[*]}")"
       echo "Saved client '$name': $(mask "$value") (upstreams=$joined, protocol=$proto)"
       if [[ ${#ups[@]} -gt 1 ]]; then
-        echo "  Routing: use <upstream>:<model> to force one, or the first upstream with that model wins."
+        echo "  Routing: <upstream>:<model> forces one; <upstream>-<model> aliases are stripped;"
+        echo "           otherwise the first upstream whose catalog has the model wins."
       fi
       ;;
     update)
