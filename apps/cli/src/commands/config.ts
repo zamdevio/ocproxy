@@ -1,25 +1,7 @@
-import { ConfigSchema, createConfigStore, loadConfig, parseValue } from '@ocproxy/core';
+import { ConfigSchema, createConfigStore, loadConfig, parseValue, redactConfig as redact } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import { kv, table } from '../style';
 import type { CliContext } from '../types';
-
-function redact(value: unknown): unknown {
-  const copy = JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
-  const clients = copy.clients as Record<string, { token?: string }> | undefined;
-  if (clients) for (const client of Object.values(clients)) if (client.token) client.token = '***';
-  const upstreams = copy.upstreams as Record<string, { api_key?: string; session?: string }> | undefined;
-  if (upstreams) {
-    for (const upstream of Object.values(upstreams)) {
-      if (upstream.api_key) upstream.api_key = '***';
-      if (upstream.session) upstream.session = '***';
-    }
-  }
-  const ui = copy.ui as { token?: string } | undefined;
-  if (ui?.token) ui.token = '***';
-  const identity = copy.identity as Record<string, unknown> | undefined;
-  if (identity?.authorization) identity.authorization = '***';
-  return copy;
-}
 
 function summarize(value: unknown): string {
   if (Array.isArray(value)) return `[${value.length}]`;

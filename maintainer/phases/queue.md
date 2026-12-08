@@ -18,7 +18,7 @@ Foundation: runtime ports, then the CLI skeleton.
 10. ~~Expose: cloudflared tunnels + tailscale~~ (shipped)
 11. ~~Usage counters~~ (shipped; metrics pending)
 12. Context management (optional)
-13. Web dashboard
+13. Web dashboard (v1 shipped; CRUD pending)
 14. Testing hardening
 15. Install, doctor, service, upgrade (service + doctor shipped; upgrade pending)
 16. CI + releases

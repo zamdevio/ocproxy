@@ -2,6 +2,7 @@ import { createConfigStore, hasAdminToken, loadConfig, mintAdminToken, verifyAdm
 import { fail, ok, print } from '../output';
 import { isRunning, readService, serviceStatus, startService, stopService } from '../services';
 import type { CliContext } from '../types';
+import { handleApi } from './ui-api';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -195,6 +196,10 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
         });
       }
 
+      if (url.pathname.startsWith('/api/')) {
+        return handleApi(ctx, req, url);
+      }
+
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
       let file = ctx.runtime.path.join(root as string, rel);
       if (ctx.runtime.fs.statKind(file) !== 'file') file = ctx.runtime.path.join(root as string, 'index.html');
@@ -205,6 +210,18 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
     },
   });
   ok(`dashboard on http://${host}:${port}`, ctx.opts);
+}
+
+/** First run (or an emptied token): mint one and return the plaintext once. */
+export function ensureUiToken(ctx: CliContext): string | null {
+  const store = createConfigStore(ctx.configFile, ctx.runtime);
+  if (hasAdminToken(store.read())) return null;
+  const minted = mintAdminToken(ctx.runtime);
+  store.update((draft) => {
+    draft.ui = { ...draft.ui, token_hash: minted.token_hash, token_prefix: minted.token_prefix };
+    if (draft.ui) draft.ui.token = undefined;
+  });
+  return minted.token;
 }
 
 export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -229,7 +246,18 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
   }
   if (sub === 'show') {
     const ui = store.read().ui;
-    print(ui?.token_prefix ?? (ui?.token ? 'legacy' : 'no dashboard token'), ctx.opts);
+    if (!hasAdminToken(store.read())) {
+      const minted = mintAdminToken(ctx.runtime);
+      store.update((draft) => {
+        draft.ui = { ...draft.ui, token_hash: minted.token_hash, token_prefix: minted.token_prefix };
+        if (draft.ui) draft.ui.token = undefined;
+      });
+      ok('generated dashboard token', ctx.opts);
+      print(minted.token, ctx.opts);
+      print('  store it now: it is shown once and only the hash is saved', ctx.opts);
+      return;
+    }
+    print(ui?.token_prefix ?? (ui?.token ? 'legacy' : '-'), ctx.opts);
     return;
   }
   if (sub === 'remove') {
@@ -249,6 +277,12 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
 export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? 'start';
   if (sub === 'start') {
+    const created = ensureUiToken(ctx);
+    if (created) {
+      ok('generated dashboard token', ctx.opts);
+      print(created, ctx.opts);
+      print('  store it now: it is shown once and only the hash is saved', ctx.opts);
+    }
     await startService(ctx, 'ui', {
       entryArgs: ['__ui-serve'],
       preferredPort: Number(ctx.flags.port ?? 7411),
