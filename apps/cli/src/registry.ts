@@ -2,6 +2,7 @@ import { configCommand } from './commands/config';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
 import { exposeCommand } from './commands/expose';
+import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
 import { logsCommand } from './commands/logs';
 import { nodesCommand } from './commands/nodes';
 import { policyCommand } from './commands/policy';
@@ -142,6 +143,12 @@ export function buildRegistry(): CommandSpec {
         nodesCommand,
       ),
       group(
+        'gateway',
+        'Node-pooling gateway',
+        [leaf('start', 'Start the gateway'), leaf('status', 'Show gateway status'), leaf('stop', 'Stop the gateway')],
+        gatewayCommand,
+      ),
+      group(
         'egress',
         'Exit rotation',
         [
@@ -157,6 +164,7 @@ export function buildRegistry(): CommandSpec {
         'ui',
         'Dashboard server',
         [
+          leaf('start', 'Start the dashboard'),
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
@@ -187,6 +195,12 @@ export function buildRegistry(): CommandSpec {
         summary: 'Internal: run the dashboard in the foreground',
         hidden: true,
         run: uiServeCommand,
+      },
+      {
+        name: '__gateway-serve',
+        summary: 'Internal: run the gateway in the foreground',
+        hidden: true,
+        run: gatewayServeCommand,
       },
     ],
   };

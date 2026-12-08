@@ -2,7 +2,7 @@ import { serviceLogFile, serviceStateFile } from '@ocproxy/core';
 import { fail, ok, print } from './output';
 import type { CliContext } from './types';
 
-export type ServiceName = 'proxy' | 'ui';
+export type ServiceName = 'proxy' | 'ui' | 'gateway';
 
 export interface ServiceRecord {
   name: ServiceName;

@@ -73,3 +73,13 @@ Receipts for completed phases. Add one per phase.
   reports the port as unavailable).
 - Config: human table for `config list`, `config import FILE [--merge] [--dry-run]`,
   and `config edit` through `$EDITOR` with validation.
+
+## Gateway router
+
+- `packages/proxy/src/node-router.ts`: sticky selection, least-used first,
+  soft caps, cooldown with backoff, fallback when everything is cooling.
+- `packages/proxy/src/gateway.ts`: authenticates client tokens, forwards to a
+  node with its token, retries another node on 429/error, persists daily usage.
+- `ocproxy gateway start|status|stop` as a supervised service on port 7412.
+- Unit tests for selection; live check: sticky to n1, then failover to n2 when
+  n1 is killed.

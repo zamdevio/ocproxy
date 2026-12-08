@@ -16,8 +16,8 @@
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
 | 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (upstream CLI + free-lane capture pending) |
 | 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
-| 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **active** (nodes CLI + egress shipped; router pending) |
-| 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | pending |
+| 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** (nodes CLI, gateway router, egress) |
+| 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **active** |
 | 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI; metrics pending) |
 | 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | optional |
 | 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | pending |
@@ -25,6 +25,20 @@
 | 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | pending |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | pending |
+
+## Working mode
+
+Agents work the queue end to end. Do not stop to announce the next slot or ask
+for a "go": finish a slice, run the checks, commit, push, and continue with the
+next item in order. Stop only when:
+
+1. a decision is genuinely ambiguous or changes product behaviour,
+2. an item is listed under **Parked** below,
+3. a check fails in a way that needs a human call,
+4. the queue is empty.
+
+Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
+`pnpm typecheck`, `pnpm test`, `pnpm build`, then a conventional commit.
 
 ## Parked (needs collaboration or a later pass)
 

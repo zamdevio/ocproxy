@@ -83,6 +83,15 @@ export const ConfigSchema = z.object({
     })
     .optional(),
   rules: z.array(RuleSchema).default([]),
+  nodes: z
+    .object({
+      enabled: z.boolean().default(true),
+      sticky_ttl_ms: z.number().default(600_000),
+      cooldown_ms: z.number().default(60_000),
+      soft_cap_default: z.number().default(150),
+      retries: z.number().default(2),
+    })
+    .optional(),
   cloudflared: z.record(z.any()).optional(),
   expose: z.object({ mode: z.enum(['local', 'tailscale', 'cloudflared']).default('local') }).optional(),
 });

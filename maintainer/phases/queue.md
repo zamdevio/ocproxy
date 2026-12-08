@@ -14,7 +14,7 @@ Foundation: runtime ports, then the CLI skeleton.
 6. Policies: token expiry, rules, per-model limits
 7. ~~Upstreams adapters, routing, discovery~~ (shipped; upstream CLI pending)
 8. Free-tier lane: fingerprint, capture, egress, selftest
-9. Nodes: registry, probing, wake, router with user knobs
+9. ~~Nodes registry, gateway router, egress~~ (shipped)
 10. Expose: cloudflared tunnels + tailscale
 11. ~~Usage counters~~ (shipped; metrics pending)
 12. Context management (optional)
