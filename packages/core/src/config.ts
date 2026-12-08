@@ -20,17 +20,23 @@ export const UpstreamSchema = z.object({
   weight: z.number().optional(),
 });
 
-export const ClientSchema = z.object({
-  token: z.string(),
-  upstream: z.string().optional(),
-  upstreams: z.array(z.string()).optional(),
-  protocol: z.enum(['openai', 'anthropic', 'google']).default('openai'),
-  rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
-  allowed_models: z.array(z.string()).optional(),
-  denied_models: z.array(z.string()).optional(),
-  max_body_bytes: z.number().optional(),
-  expires_at: z.union([z.string(), z.literal('never')]).optional(),
-});
+export const ClientSchema = z
+  .object({
+    token: z.string().optional(),
+    token_hash: z.string().optional(),
+    token_prefix: z.string().optional(),
+    upstream: z.string().optional(),
+    upstreams: z.array(z.string()).optional(),
+    protocol: z.enum(['openai', 'anthropic', 'google']).default('openai'),
+    rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
+    allowed_models: z.array(z.string()).optional(),
+    denied_models: z.array(z.string()).optional(),
+    max_body_bytes: z.number().optional(),
+    expires_at: z.union([z.string(), z.literal('never')]).optional(),
+  })
+  .refine((client) => Boolean(client.token || client.token_hash), {
+    message: 'client needs token or token_hash',
+  });
 
 export const RuleSchema = z.object({
   id: z.string(),
@@ -69,8 +75,11 @@ export const ConfigSchema = z.object({
   ui: z
     .object({
       token: z.string().optional(),
+      token_hash: z.string().optional(),
+      token_prefix: z.string().optional(),
       port: z.number().optional(),
       expose: z.boolean().optional(),
+      session_ttl_ms: z.number().optional(),
     })
     .optional(),
   rules: z.array(RuleSchema).default([]),

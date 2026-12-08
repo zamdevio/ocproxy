@@ -11,8 +11,8 @@
 | 1 | Runtime ports (Bun adapters, packages agnostic) | [`phases/runtime.md`](./phases/runtime.md) | **shipped** |
 | 2 | Build + CLI skeleton (registry, help, completions) | [`phases/cli.md`](./phases/cli.md) | **shipped** |
 | 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **shipped** (import/edit/migrate/hot reload pending) |
-| 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **active** |
-| 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | pending |
+| 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **shipped** (core; node tokens and per-IP throttling pending) |
+| 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **active** |
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
 | 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
 | 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | pending |

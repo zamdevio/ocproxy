@@ -6,6 +6,7 @@ import { nodesCommand } from './commands/nodes';
 import { policyCommand } from './commands/policy';
 import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand } from './commands/start';
 import { tailscaleCommand } from './commands/tailscale';
+import { tokenCommand } from './commands/token';
 import { uiCommand, uiServeCommand } from './commands/ui';
 import { versionCommand } from './commands/version';
 import { generateCompletions } from './completions';
@@ -37,15 +38,21 @@ export function buildRegistry(): CommandSpec {
       leaf('restart', 'Restart the background proxy', restartCommand),
       leaf('status', 'Show proxy status', statusCommand),
       group('logs', 'Read and prune logs', [leaf('delete', 'Delete log ranges')], logsCommand),
-      group('token', 'Manage client tokens', [
-        leaf('add', 'Create a token'),
-        leaf('list', 'List tokens'),
-        leaf('get', 'Show one token'),
-        leaf('remove', 'Remove a token'),
-        leaf('rename', 'Rename a token'),
-        leaf('update', 'Update token settings'),
-        leaf('rotate', 'Rotate a token'),
-      ]),
+      group(
+        'token',
+        'Manage client tokens',
+        [
+          leaf('add', 'Create a token'),
+          leaf('list', 'List tokens'),
+          leaf('get', 'Show one token'),
+          leaf('remove', 'Remove a token'),
+          leaf('rename', 'Rename a token'),
+          leaf('update', 'Update token settings'),
+          leaf('rotate', 'Rotate a token'),
+          leaf('migrate', 'Hash any legacy plaintext tokens'),
+        ],
+        tokenCommand,
+      ),
       group('upstream', 'Manage upstream providers', [
         leaf('add', 'Add an upstream'),
         leaf('list', 'List upstreams'),
@@ -146,6 +153,7 @@ export function buildRegistry(): CommandSpec {
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
+          leaf('token', 'Set, show, or remove the dashboard token'),
         ],
         uiCommand,
       ),

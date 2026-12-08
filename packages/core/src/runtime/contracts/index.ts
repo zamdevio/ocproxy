@@ -56,6 +56,12 @@ export interface RuntimeProcessPort {
   isAlive(pid: number): boolean;
 }
 
+export interface RuntimeCryptoPort {
+  sha256(input: string): string;
+  randomToken(bytes?: number): string;
+  timingSafeEqual(a: string, b: string): boolean;
+}
+
 export interface RuntimeNetworkPort {
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
 }
@@ -80,6 +86,7 @@ export interface RuntimeAdapters {
   path: RuntimePathPort;
   system: RuntimeSystemPort;
   network: RuntimeNetworkPort;
+  crypto: RuntimeCryptoPort;
   process: RuntimeProcessPort;
   server: RuntimeServerPort;
 }

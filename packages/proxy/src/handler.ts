@@ -3,8 +3,10 @@ import {
   type Config,
   type RuntimeAdapters,
   type UpstreamConfig,
+  isExpired,
   loadConfig,
   resolvePathSet,
+  verifyToken,
 } from '@ocproxy/core';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -87,9 +89,11 @@ function normalizeMessages(messages: unknown[]): { messages: unknown[]; changes:
   return { messages: out, changes };
 }
 
-function findClient(config: Config, token: string): (ClientConfig & { name: string }) | null {
+function findClient(config: Config, token: string, runtime: RuntimeAdapters): (ClientConfig & { name: string }) | null {
   for (const [name, client] of Object.entries(config.clients)) {
-    if (client.token === token) return { name, ...client };
+    if (!verifyToken(runtime.crypto, token, client)) continue;
+    if (isExpired(runtime.system.now(), client.expires_at)) return null;
+    return { name, ...client };
   }
   return null;
 }
@@ -321,7 +325,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
 
     const auth = req.headers.get('authorization') ?? '';
     const match = auth.match(/^Bearer\s+(.+)$/i);
-    const client = match?.[1] ? findClient(config, match[1]) : null;
+    const client = match?.[1] ? findClient(config, match[1], runtime) : null;
     if (!client) return sendJson(401, { error: 'Invalid or missing token' });
 
     const clientRate = rateAllowed(`client:${client.name}`, client.rate_limit?.requests_per_minute);

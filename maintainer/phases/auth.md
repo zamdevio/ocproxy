@@ -32,6 +32,16 @@ Three separate credentials, never interchangeable.
 6. The admin API binds to loopback by default and is never served through a
    public tunnel unless `ui.expose: true` is set explicitly.
 
+## Status
+
+Shipped: hashed client tokens with prefix, one-time display, rotation,
+expiry enforcement, legacy plaintext migration, hashed admin token,
+server-side login form, session cookie, CSRF check, global login backoff,
+`?token=` sign-in that is stripped from the URL.
+
+Pending: node-token hashing, per-IP login throttling, rotation grace window,
+session revocation API, `Secure` cookie behind a verified HTTPS tunnel.
+
 ## Exposure safety
 
 - Non-loopback `host` or any active tunnel refuses to start unless at least one
