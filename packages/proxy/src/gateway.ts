@@ -32,6 +32,7 @@ function writeNodes(runtime: RuntimeAdapters, nodesPath: string, nodes: PoolNode
   try {
     runtime.fs.mkdirp(runtime.path.dirname(nodesPath));
     runtime.fs.writeText(nodesPath, `${JSON.stringify({ nodes }, null, 2)}\n`);
+    runtime.fs.chmod(nodesPath, 0o600);
   } catch {
     /* counters are best effort */
   }

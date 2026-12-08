@@ -10,7 +10,14 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
-    "types": ["bun-types"]
+    "types": ["bun-types"],
+    "baseUrl": ".",
+    "paths": {
+      "@ocproxy/core": ["packages/core/src/index.ts"],
+      "@ocproxy/core/runtime": ["packages/core/src/runtime/index.ts"],
+      "@ocproxy/core/runtime/bun": ["packages/core/src/runtime/exports/bun.ts"],
+      "@ocproxy/core/runtime/node": ["packages/core/src/runtime/exports/node.ts"]
+    }
   },
   "exclude": ["maintainer/temp", "**/node_modules", "**/dist", "apps/web"]
 }

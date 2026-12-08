@@ -39,8 +39,14 @@ expiry enforcement, legacy plaintext migration, hashed admin token,
 server-side login form, session cookie, CSRF check, per-peer login backoff,
 `?token=` sign-in that is stripped from the URL.
 
-Pending: node-token hashing, rotation grace window,
+Pending: rotation grace window,
 session revocation API, `Secure` cookie behind a verified HTTPS tunnel.
+
+## Node tokens
+
+The gateway must present a node's token to that node, so it cannot be stored
+only as a hash. `nodes.json` is written `0600` inside the `0700` data dir
+instead, and node tokens never appear in logs.
 
 ## Exposure safety
 

@@ -22,7 +22,8 @@
     "cli:typecheck": "pnpm --filter @zamdevio/ocproxy typecheck",
     "web:build": "pnpm --filter @ocproxy/web build",
     "web:dev": "pnpm --filter @ocproxy/web dev",
-    "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build && pnpm --filter @ocproxy/expose build"
+    "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build && pnpm --filter @ocproxy/expose build",
+    "expgov": "expgov validate"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.0",
