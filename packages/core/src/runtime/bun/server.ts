@@ -7,7 +7,11 @@ export const bunServerRuntime: RuntimeServerPort = {
     const server = Bun.serve({
       port,
       hostname: host,
-      fetch,
+      fetch: (req, srv) => {
+        const headers = new Headers(req.headers);
+        headers.set('x-ocproxy-peer', srv.requestIP(req)?.address ?? 'unknown');
+        return fetch(new Request(req, { headers }));
+      },
       // No idle timeout: SSE responses can stay open for a long time.
       idleTimeout: 0,
     });

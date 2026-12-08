@@ -36,10 +36,10 @@ Three separate credentials, never interchangeable.
 
 Shipped: hashed client tokens with prefix, one-time display, rotation,
 expiry enforcement, legacy plaintext migration, hashed admin token,
-server-side login form, session cookie, CSRF check, global login backoff,
+server-side login form, session cookie, CSRF check, per-peer login backoff,
 `?token=` sign-in that is stripped from the URL.
 
-Pending: node-token hashing, per-IP login throttling, rotation grace window,
+Pending: node-token hashing, rotation grace window,
 session revocation API, `Secure` cookie behind a verified HTTPS tunnel.
 
 ## Exposure safety

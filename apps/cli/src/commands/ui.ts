@@ -1,4 +1,11 @@
-import { createConfigStore, hasAdminToken, loadConfig, mintAdminToken, verifyAdminToken } from '@ocproxy/core';
+import {
+  createConfigStore,
+  hasAdminToken,
+  loadConfig,
+  mintAdminToken,
+  readUsage,
+  verifyAdminToken,
+} from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import { isRunning, readService, serviceStatus, startService, stopService } from '../services';
 import type { CliContext } from '../types';
@@ -73,8 +80,8 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
   const host = String(ctx.flags.host ?? '127.0.0.1');
   const ttlMs = config.ui?.session_ttl_ms ?? 12 * 60 * 60 * 1000;
   const sessions = new Map<string, Session>();
-  let failures = 0;
-  let blockedUntil = 0;
+  const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
+  const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
 
   const secureCookie = (req: Request) =>
     req.headers.get('x-forwarded-proto') === 'https' || new URL(req.url).protocol === 'https:';
@@ -128,20 +135,23 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
 
       if (url.pathname === '/login' && req.method === 'POST') {
         const now = ctx.runtime.system.now();
-        if (now < blockedUntil) {
+        const peer = peerOf(req);
+        const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
+        if (now < entry.blockedUntil) {
           return new Response(loginPage('too many attempts, wait a moment'), { status: 429 });
         }
         const form = new URLSearchParams(await req.text());
         const candidate = form.get('token') ?? '';
         if (!verifyAdminToken(ctx.runtime, config, candidate)) {
-          failures++;
-          if (failures >= 5) {
-            blockedUntil = now + 30_000;
-            failures = 0;
+          entry.count++;
+          if (entry.count >= 5) {
+            entry.blockedUntil = now + 30_000;
+            entry.count = 0;
           }
+          loginFailures.set(peer, entry);
           return new Response(loginPage('invalid token'), { status: 401 });
         }
-        failures = 0;
+        loginFailures.delete(peer);
         return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
       }
 
@@ -194,6 +204,27 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
         return new Response(JSON.stringify({ csrf: active.session.csrf }), {
           headers: { 'content-type': 'application/json' },
         });
+      }
+
+      if (url.pathname === '/metrics') {
+        if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
+        const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
+        const lines = [
+          '# HELP ocproxy_requests_total Upstream requests in the last 7 days.',
+          '# TYPE ocproxy_requests_total counter',
+          `ocproxy_requests_total ${usage.totals.requests}`,
+          '# TYPE ocproxy_errors_total counter',
+          `ocproxy_errors_total ${usage.totals.errors}`,
+          '# TYPE ocproxy_bytes_in_total counter',
+          `ocproxy_bytes_in_total ${usage.totals.bytesIn}`,
+          '# TYPE ocproxy_bytes_out_total counter',
+          `ocproxy_bytes_out_total ${usage.totals.bytesOut}`,
+          ...Object.entries(usage.byUpstream).map(
+            ([name, totals]) => `ocproxy_upstream_requests_total{upstream="${name}"} ${totals.requests}`,
+          ),
+          '',
+        ];
+        return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; version=0.0.4' } });
       }
 
       if (url.pathname.startsWith('/api/')) {

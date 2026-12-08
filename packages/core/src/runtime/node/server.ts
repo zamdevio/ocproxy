@@ -12,7 +12,9 @@ export const nodeServerRuntime: RuntimeServerPort = {
       try {
         const url = `http://${req.headers.host ?? `${host}:${port}`}${req.url ?? '/'}`;
         const headers = new Headers();
+        headers.set('x-ocproxy-peer', req.socket.remoteAddress ?? 'unknown');
         for (const [key, value] of Object.entries(req.headers)) {
+          if (key.toLowerCase() === 'x-ocproxy-peer') continue;
           if (value === undefined) continue;
           headers.set(key, Array.isArray(value) ? value.join(', ') : value);
         }

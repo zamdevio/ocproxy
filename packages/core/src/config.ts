@@ -92,6 +92,7 @@ export const ConfigSchema = z.object({
       port: z.number().optional(),
       expose: z.boolean().optional(),
       session_ttl_ms: z.number().optional(),
+      metrics: z.boolean().optional(),
     })
     .optional(),
   rules: z.array(RuleSchema).default([]),
