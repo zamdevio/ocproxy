@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { KitchenSink } from './kitchen';
+import { Shell, useShell } from './shell';
 
 type Tab = 'overview' | 'clients' | 'config' | 'nodes' | 'logs' | 'usage';
 
@@ -98,17 +99,19 @@ function ServiceCard({
 }
 
 function Overview({ status, refresh }: { status: Status | null; refresh: () => void }) {
-  const [message, setMessage] = useState('');
+  const { toast } = useShell();
   const act = async (name: string, action: 'start' | 'stop') => {
-    setMessage(`${action} ${name}…`);
     try {
       const result = await postJson<{ exitCode: number; stdout: string; stderr: string }>('/api/service', {
         name,
         action,
       });
-      setMessage(result.exitCode === 0 ? `${action} ${name}: ok` : `${action} ${name}: ${result.stderr || 'failed'}`);
+      toast(
+        result.exitCode === 0 ? `${action} ${name}: ok` : `${action} ${name}: ${result.stderr || 'failed'}`,
+        result.exitCode === 0 ? 'ok' : 'error',
+      );
     } catch (e) {
-      setMessage(String((e as Error).message));
+      toast(String((e as Error).message), 'error');
     }
     refresh();
   };
@@ -121,7 +124,6 @@ function Overview({ status, refresh }: { status: Status | null; refresh: () => v
           ),
         )}
       </div>
-      {message && <p className="muted">{message}</p>}
       {status && (
         <>
           <h3>Paths</h3>
@@ -150,6 +152,7 @@ function JsonPanel({ title, value }: { title: string; value: unknown }) {
 }
 
 function Nodes() {
+  const { confirm, toast } = useShell();
   const [nodes, setNodes] = useState<NodeRow[] | null>(null);
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -172,11 +175,13 @@ function Nodes() {
   };
 
   const remove = async (target: string) => {
+    if (!(await confirm(`Remove node ${target}?`))) return;
     const session = await getJson<{ csrf: string }>('/api/session');
     await fetch(`/api/nodes/${encodeURIComponent(target)}`, {
       method: 'DELETE',
       headers: { 'x-ocproxy-csrf': session.csrf },
     });
+    toast(`removed ${target}`);
     load();
   };
 
@@ -231,6 +236,7 @@ function Nodes() {
 }
 
 function Clients() {
+  const { confirm, toast } = useShell();
   const [config, setConfig] = useState<Record<string, unknown> | null>(null);
   const [name, setName] = useState('');
   const [fresh, setFresh] = useState<{ name: string; token: string } | null>(null);
@@ -249,15 +255,18 @@ function Clients() {
     if (!name) return;
     const created = await postJson<{ name: string; token: string }>('/api/clients', { name });
     setFresh(created);
+    toast(`created ${created.name}`);
     setName('');
     load();
   };
   const remove = async (target: string) => {
+    if (!(await confirm(`Remove client ${target}? Its token stops working.`))) return;
     const token = await csrfToken();
     await fetch(`/api/clients/${encodeURIComponent(target)}`, {
       method: 'DELETE',
       headers: { 'x-ocproxy-csrf': token },
     });
+    toast(`removed ${target}`);
     load();
   };
   const rotate = async (target: string) => {
@@ -268,6 +277,7 @@ function Clients() {
     });
     const data = (await res.json()) as { token: string };
     setFresh({ name: target, token: data.token });
+    toast(`rotated ${target}`);
     load();
   };
 
@@ -423,41 +433,43 @@ export function App() {
   if (hash === '#kitchen-sink') return <KitchenSink />;
 
   return (
-    <div className="app">
-      <header>
-        <div className="brand">
-          <span className="mark" /> ocproxy
-        </div>
-        <nav>
-          {TABS.map((item) => (
-            <button
-              type="button"
-              key={item}
-              className={item === tab ? 'tab active' : 'tab'}
-              onClick={() => setTab(item)}
-            >
-              {item}
+    <Shell onNavigate={(target) => setTab(target as Tab)}>
+      <div className="app">
+        <header>
+          <div className="brand">
+            <span className="mark" /> ocproxy
+          </div>
+          <nav>
+            {TABS.map((item) => (
+              <button
+                type="button"
+                key={item}
+                className={item === tab ? 'tab active' : 'tab'}
+                onClick={() => setTab(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </nav>
+          <div className="row">
+            <button type="button" onClick={toggleTheme}>
+              {theme === 'dark' ? 'light' : 'dark'}
             </button>
-          ))}
-        </nav>
-        <div className="row">
-          <button type="button" onClick={toggleTheme}>
-            {theme === 'dark' ? 'light' : 'dark'}
-          </button>
-          <form method="post" action="/logout">
-            <input type="hidden" name="_csrf" value={csrf} />
-            <button type="submit">logout</button>
-          </form>
-        </div>
-      </header>
-      <main>
-        {tab === 'overview' && <Overview status={status} refresh={refresh} />}
-        {tab === 'clients' && <Clients />}
-        {tab === 'config' && <JsonPanel title="config" value={config} />}
-        {tab === 'nodes' && <Nodes />}
-        {tab === 'logs' && <Logs />}
-        {tab === 'usage' && <Usage />}
-      </main>
-    </div>
+            <form method="post" action="/logout">
+              <input type="hidden" name="_csrf" value={csrf} />
+              <button type="submit">logout</button>
+            </form>
+          </div>
+        </header>
+        <main>
+          {tab === 'overview' && <Overview status={status} refresh={refresh} />}
+          {tab === 'clients' && <Clients />}
+          {tab === 'config' && <JsonPanel title="config" value={config} />}
+          {tab === 'nodes' && <Nodes />}
+          {tab === 'logs' && <Logs />}
+          {tab === 'usage' && <Usage />}
+        </main>
+      </div>
+    </Shell>
   );
 }
