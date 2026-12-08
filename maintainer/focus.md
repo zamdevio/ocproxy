@@ -14,7 +14,7 @@
 | 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **shipped** (core; node-token hashing pending) |
 | 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **shipped** |
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
-| 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (upstream CLI + free-lane capture pending) |
+| 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (upstream CLI shipped; free-lane capture parked) |
 | 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | **parked** (adapter/session/egress shipped; `capture` needs a live OpenCode CLI session) |
 | 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** (nodes CLI, gateway router, egress) |
 | 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **shipped** |

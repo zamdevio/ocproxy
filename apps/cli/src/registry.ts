@@ -17,6 +17,7 @@ import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
 import { uiCommand, uiServeCommand } from './commands/ui';
 import { upgradeCommand } from './commands/upgrade';
+import { upstreamCommand } from './commands/upstream';
 import { usageCommand } from './commands/usage';
 import { versionCommand } from './commands/version';
 import { generateCompletions } from './completions';
@@ -63,14 +64,19 @@ export function buildRegistry(): CommandSpec {
         ],
         tokenCommand,
       ),
-      group('upstream', 'Manage upstream providers', [
-        leaf('add', 'Add an upstream'),
-        leaf('list', 'List upstreams'),
-        leaf('set', 'Update an upstream'),
-        leaf('remove', 'Remove an upstream'),
-        leaf('default', 'Set the default upstream'),
-        leaf('test', 'Test an upstream'),
-      ]),
+      group(
+        'upstream',
+        'Manage upstream providers',
+        [
+          leaf('add', 'Add an upstream'),
+          leaf('list', 'List upstreams'),
+          leaf('set', 'Update an upstream'),
+          leaf('remove', 'Remove an upstream'),
+          leaf('default', 'Set the default upstream'),
+          leaf('test', 'Test an upstream'),
+        ],
+        upstreamCommand,
+      ),
       group(
         'policy',
         'Limits, allowlists, and rules',
