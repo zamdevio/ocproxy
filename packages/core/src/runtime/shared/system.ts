@@ -2,6 +2,7 @@ import os from 'node:os';
 import type { RuntimeSystemPort } from '../contracts';
 
 export const sharedSystemRuntime: RuntimeSystemPort = {
+  execPath: process.execPath,
   cwd: () => process.cwd(),
   now: () => Date.now(),
   homedir: () => os.homedir(),

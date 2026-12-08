@@ -9,6 +9,13 @@ const cliDir = path.join(root, 'apps/cli');
 const webDist = path.join(root, 'apps/web/dist');
 const outDir = path.join(cliDir, 'dist');
 
+if (!process.argv.includes('--no-deps')) {
+  console.log('• building workspace dependencies');
+  for (const pkg of ['@ocproxy/core', '@ocproxy/proxy', '@ocproxy/expose']) {
+    await $`pnpm --filter ${pkg} build`.cwd(root);
+  }
+}
+
 const forceWeb = process.argv.includes('--web');
 if (forceWeb || !fs.existsSync(path.join(webDist, 'index.html'))) {
   console.log('• building web');

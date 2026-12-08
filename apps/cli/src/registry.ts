@@ -1,10 +1,12 @@
 import { configCommand } from './commands/config';
 import { doctorCommand } from './commands/doctor';
 import { exposeCommand } from './commands/expose';
+import { logsCommand } from './commands/logs';
 import { nodesCommand } from './commands/nodes';
-import { startCommand } from './commands/start';
+import { policyCommand } from './commands/policy';
+import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand } from './commands/start';
 import { tailscaleCommand } from './commands/tailscale';
-import { uiCommand } from './commands/ui';
+import { uiCommand, uiServeCommand } from './commands/ui';
 import { versionCommand } from './commands/version';
 import { generateCompletions } from './completions';
 import { resolveCommand } from './help';
@@ -18,7 +20,7 @@ function group(name: string, summary: string, commands: CommandSpec[], run?: Com
   return { name, summary, commands, run };
 }
 
-const PORT = { flags: '--port <n>', summary: 'Listen port', default: '8788' };
+const PORT = { flags: '--port <n>', summary: 'Listen port', default: '7410' };
 const HOST = { flags: '--host <addr>', summary: 'Listen address', default: '127.0.0.1' };
 
 export function buildRegistry(): CommandSpec {
@@ -31,10 +33,10 @@ export function buildRegistry(): CommandSpec {
         HOST,
         { flags: '--expose <mode>', summary: 'local, tailscale, or cloudflared' },
       ]),
-      leaf('stop', 'Stop the background proxy'),
-      leaf('restart', 'Restart the background proxy'),
-      leaf('status', 'Show proxy status'),
-      group('logs', 'Read and prune logs', [leaf('delete', 'Delete log ranges')], undefined),
+      leaf('stop', 'Stop the background proxy', stopCommand),
+      leaf('restart', 'Restart the background proxy', restartCommand),
+      leaf('status', 'Show proxy status', statusCommand),
+      group('logs', 'Read and prune logs', [leaf('delete', 'Delete log ranges')], logsCommand),
       group('token', 'Manage client tokens', [
         leaf('add', 'Create a token'),
         leaf('list', 'List tokens'),
@@ -52,11 +54,12 @@ export function buildRegistry(): CommandSpec {
         leaf('default', 'Set the default upstream'),
         leaf('test', 'Test an upstream'),
       ]),
-      group('policy', 'Limits, allowlists, and rules', [
-        leaf('client', 'Client policy'),
-        leaf('upstream', 'Upstream policy'),
-        leaf('rule', 'Ordered rules'),
-      ]),
+      group(
+        'policy',
+        'Limits, allowlists, and rules',
+        [leaf('client', 'Client policy'), leaf('upstream', 'Upstream policy'), leaf('rule', 'Ordered rules')],
+        policyCommand,
+      ),
       leaf('models', 'List model catalogs'),
       leaf('usage', 'Show counters and quotas'),
       group(
@@ -163,6 +166,13 @@ export function buildRegistry(): CommandSpec {
       leaf('upgrade', 'Check for updates'),
       leaf('version', 'Print the version', versionCommand),
       leaf('help', 'Show help'),
+      { name: '__serve', summary: 'Internal: run the proxy in the foreground', hidden: true, run: serveCommand },
+      {
+        name: '__ui-serve',
+        summary: 'Internal: run the dashboard in the foreground',
+        hidden: true,
+        run: uiServeCommand,
+      },
     ],
   };
 

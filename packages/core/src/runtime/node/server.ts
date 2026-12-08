@@ -1,8 +1,10 @@
 import http from 'node:http';
 import { Readable } from 'node:stream';
 import type { RuntimeServerPort } from '../contracts';
+import { portAvailable } from '../shared/port';
 
 export const nodeServerRuntime: RuntimeServerPort = {
+  isPortAvailable: (port, host) => portAvailable(port, host),
   serve({ port, host, fetch }) {
     const server = http.createServer(async (req, res) => {
       const controller = new AbortController();

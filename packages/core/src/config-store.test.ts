@@ -1,0 +1,55 @@
+import { afterEach, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createConfigStore } from './config-store';
+import { createBunRuntimeAdapters } from './runtime/bun';
+
+const runtime = createBunRuntimeAdapters();
+const dirs: string[] = [];
+
+function tempConfig(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-test-'));
+  dirs.push(dir);
+  const file = path.join(dir, 'config.json');
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      clients: { cursor: { token: 'secret', upstream: 'go' } },
+      upstreams: { go: { type: 'opencode-go', api_key: 'k' } },
+    }),
+  );
+  return file;
+}
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('gets, sets and unsets dotted keys', () => {
+  const store = createConfigStore(tempConfig(), runtime);
+  expect(store.get('clients.cursor.token')).toBe('secret');
+  store.set('clients.cursor.rate_limit.requests_per_minute', 30);
+  expect(store.get('clients.cursor.rate_limit.requests_per_minute')).toBe(30);
+  store.unset('clients.cursor.rate_limit.requests_per_minute');
+  expect(store.get('clients.cursor.rate_limit.requests_per_minute')).toBeUndefined();
+});
+
+test('writes atomically with 0600 permissions', () => {
+  const file = tempConfig();
+  const store = createConfigStore(file, runtime);
+  store.set('clients.cursor.max_body_bytes', 1024);
+  const mode = fs.statSync(file).mode & 0o777;
+  expect(mode).toBe(0o600);
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).clients.cursor.max_body_bytes).toBe(1024);
+});
+
+test('refuses a live lock and recovers a stale one', () => {
+  const file = tempConfig();
+  const store = createConfigStore(file, runtime);
+  fs.writeFileSync(`${file}.lock`, String(process.pid));
+  expect(() => store.set('clients.cursor.token', 'x')).toThrow('locked');
+  fs.writeFileSync(`${file}.lock`, '999999');
+  store.set('clients.cursor.token', 'y');
+  expect(store.get('clients.cursor.token')).toBe('y');
+});

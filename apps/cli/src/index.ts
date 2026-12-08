@@ -35,9 +35,11 @@ if (!known || !first) usageError(`unknown command '${first ?? ''}'. Run: ocproxy
 const target = resolveCommand(root, positional);
 if (!target) usageError(`unknown command '${first}'`);
 
+const resolved = resolvePaths(runtime);
 const ctx: CliContext = {
   runtime,
-  ...resolvePaths(runtime),
+  paths: resolved.paths,
+  configFile: typeof flags.config === 'string' ? runtime.path.resolve(flags.config) : resolved.configFile,
   flags,
   opts,
 };

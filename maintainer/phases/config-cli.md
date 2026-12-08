@@ -1,11 +1,15 @@
 # Phase: config command
 
-`ocproxy config get|set|unset|list|path|edit|validate|migrate|export|import`
+`ocproxy config get|set|unset|list|path|paths|validate|export|import|edit|migrate`
 
-- `validate` runs the zod schema and prints every problem with its path.
-- `export` redacts secrets by default; `--include-secrets` is explicit.
-- `import` merges or replaces with a dry-run diff first.
+Shipped: `path`, `paths`, `list`, `get`, `set`, `unset`, `validate`, `export`.
+
+Pending:
+
+- `import` with a dry-run diff.
+- `edit` through `$EDITOR`.
+- `migrate` with `schema_version` and a backup.
 - Hot reload: the proxy re-reads on mtime change and applies atomically; an
   invalid file is rejected and the last good config stays active.
-- Env overrides are listed in `config list --sources`, showing which value
-  came from file, env, or flag.
+- `list --sources` showing whether a value came from file, env, or flag.
+- `export` redacts secrets unless `--include-secrets`.

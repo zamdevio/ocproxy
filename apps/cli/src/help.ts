@@ -40,11 +40,12 @@ export function renderHelp(root: CommandSpec, target?: ResolvedCommand): string 
     lines.push('Usage:');
     lines.push(`  ${spec.usage}`);
   }
-  if (spec.commands?.length) {
+  const commands = (spec.commands ?? []).filter((cmd) => !cmd.hidden);
+  if (commands.length) {
     lines.push('');
     lines.push('Commands:');
-    const width = Math.max(...spec.commands.map((cmd) => cmd.name.length));
-    for (const cmd of spec.commands) lines.push(`  ${cmd.name.padEnd(width)}  ${cmd.summary}`);
+    const width = Math.max(...commands.map((cmd) => cmd.name.length));
+    for (const cmd of commands) lines.push(`  ${cmd.name.padEnd(width)}  ${cmd.summary}`);
   }
   const options = [...(spec.options ?? []), ...GLOBAL_OPTIONS];
   lines.push('');

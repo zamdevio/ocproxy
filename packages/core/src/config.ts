@@ -32,9 +32,26 @@ export const ClientSchema = z.object({
   expires_at: z.union([z.string(), z.literal('never')]).optional(),
 });
 
+export const RuleSchema = z.object({
+  id: z.string(),
+  match: z
+    .object({
+      model: z.string().optional(),
+      client: z.string().optional(),
+    })
+    .default({}),
+  action: z.enum(['allow', 'deny', 'limit']),
+  limit: z
+    .object({
+      rpm: z.number().optional(),
+      max_output_tokens: z.number().optional(),
+    })
+    .optional(),
+});
+
 export const ConfigSchema = z.object({
   schema_version: z.number().default(1),
-  port: z.number().default(8788),
+  port: z.number().default(7410),
   host: z.string().default('127.0.0.1'),
   proxy_token: z.string().nullable().default(null),
   upstream_base: z.string().default('https://opencode.ai/inference/openai/v1'),
@@ -56,6 +73,7 @@ export const ConfigSchema = z.object({
       expose: z.boolean().optional(),
     })
     .optional(),
+  rules: z.array(RuleSchema).default([]),
   cloudflared: z.record(z.any()).optional(),
   expose: z.object({ mode: z.enum(['local', 'tailscale', 'cloudflared']).default('local') }).optional(),
 });
@@ -63,6 +81,7 @@ export const ConfigSchema = z.object({
 export type Config = z.infer<typeof ConfigSchema>;
 export type ClientConfig = z.infer<typeof ClientSchema>;
 export type UpstreamConfig = z.infer<typeof UpstreamSchema>;
+export type RuleConfig = z.infer<typeof RuleSchema>;
 
 export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
   const raw: Record<string, unknown> = runtime.fs.exists(filePath) ? JSON.parse(runtime.fs.readText(filePath)) : {};

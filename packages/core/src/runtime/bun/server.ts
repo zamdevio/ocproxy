@@ -1,6 +1,8 @@
 import type { RuntimeServerPort } from '../contracts';
+import { portAvailable } from '../shared/port';
 
 export const bunServerRuntime: RuntimeServerPort = {
+  isPortAvailable: (port, host) => portAvailable(port, host),
   serve({ port, host, fetch }) {
     const server = Bun.serve({
       port,

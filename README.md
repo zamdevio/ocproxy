@@ -52,7 +52,7 @@ ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
 ocproxy start
 ```
 
-Point your client at `http://127.0.0.1:8788/v1` with the client token as the API key.
+Point your client at `http://127.0.0.1:7410/v1` with the client token as the API key.
 
 ## Layout
 

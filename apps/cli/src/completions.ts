@@ -1,8 +1,8 @@
 import type { CommandSpec } from './types';
 
 function walk(spec: CommandSpec, trail: string[], out: Array<{ path: string[]; commands: string[] }>): void {
-  out.push({ path: trail, commands: (spec.commands ?? []).map((cmd) => cmd.name) });
-  for (const child of spec.commands ?? []) walk(child, [...trail, child.name], out);
+  out.push({ path: trail, commands: (spec.commands ?? []).filter((cmd) => !cmd.hidden).map((cmd) => cmd.name) });
+  for (const child of spec.commands ?? []) if (!child.hidden) walk(child, [...trail, child.name], out);
 }
 
 export function generateCompletions(root: CommandSpec, shell: string): string {

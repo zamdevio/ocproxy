@@ -19,7 +19,7 @@ interface NodeStore {
 }
 
 function storeFile(ctx: CliContext): string {
-  return ctx.runtime.path.join(ctx.dataDir, 'nodes.json');
+  return ctx.runtime.path.join(ctx.paths.data, 'nodes.json');
 }
 
 function readStore(ctx: CliContext): NodeStore {
@@ -34,7 +34,7 @@ function readStore(ctx: CliContext): NodeStore {
 }
 
 function writeStore(ctx: CliContext, store: NodeStore): void {
-  ctx.runtime.fs.mkdirp(ctx.dataDir);
+  ctx.runtime.fs.mkdirp(ctx.paths.data);
   ctx.runtime.fs.writeText(storeFile(ctx), `${JSON.stringify(store, null, 2)}\n`);
 }
 

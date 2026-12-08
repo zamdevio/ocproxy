@@ -5,10 +5,10 @@ failure does not hide another.
 
 ## `ci.yml`
 
-- `scope`: docs-only changes skip product jobs.
-- `typecheck`: workspace typecheck.
-- `test`: `bun test` across packages.
-- `build`: CLI bundle **and** the web build, because the CLI ships the web dist.
+- `quality` (Linux): lint, knip, madge.
+- `check (<os>)`: matrix over Ubuntu, macOS, and Windows: typecheck, test,
+  build. `fail-fast: false` so one OS does not hide another. The CLI and
+  packages must work on all three; Windows uses the same pnpm/bun steps.
 
 ## `architecture.yml`
 
@@ -18,7 +18,8 @@ failure does not hide another.
 ## `release.yml`
 
 - On tags `v*`: build the CLI bundle, the web dist, compiled binaries
-  (`linux-x64`, `linux-arm64`), checksums, and attach them to the GitHub release.
+  (`linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`, `windows-x64`),
+  checksums, and attach them to the GitHub release.
 - npm publishing stays manual until the publish phase is signed off.
 
 ## Web assets in the pipeline

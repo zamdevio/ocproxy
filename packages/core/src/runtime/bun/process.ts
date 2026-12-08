@@ -1,3 +1,4 @@
+import { openSync } from 'node:fs';
 import type { RuntimeProcessPort } from '../contracts';
 
 export const bunProcessRuntime: RuntimeProcessPort = {
@@ -13,5 +14,33 @@ export const bunProcessRuntime: RuntimeProcessPort = {
       proc.exited,
     ]);
     return { exitCode, stdout, stderr };
+  },
+  spawnDetached(command, args, options = {}) {
+    const logFd = options.logFile ? openSync(options.logFile, 'a') : 'ignore';
+    const proc = Bun.spawn([command, ...args], {
+      cwd: options.cwd,
+      stdin: 'ignore',
+      stdout: logFd,
+      stderr: logFd,
+      detached: true,
+    });
+    proc.unref();
+    return proc.pid;
+  },
+  kill(pid, signal = 'SIGTERM') {
+    try {
+      process.kill(pid, signal);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  isAlive(pid) {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
   },
 };

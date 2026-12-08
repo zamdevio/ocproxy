@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { openSync } from 'node:fs';
 import type { RuntimeProcessPort } from '../contracts';
 
 export const nodeProcessRuntime: RuntimeProcessPort = {
@@ -27,5 +28,31 @@ export const nodeProcessRuntime: RuntimeProcessPort = {
         resolve({ exitCode: code ?? 1, stdout, stderr });
       });
     });
+  },
+  spawnDetached(command, args, options = {}) {
+    const logFd = options.logFile ? openSync(options.logFile, 'a') : 'ignore';
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      stdio: ['ignore', logFd, logFd],
+      detached: true,
+    });
+    child.unref();
+    return child.pid ?? 0;
+  },
+  kill(pid, signal = 'SIGTERM') {
+    try {
+      process.kill(pid, signal);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  isAlive(pid) {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
   },
 };

@@ -1,4 +1,4 @@
-import type { RuntimeAdapters } from '@ocproxy/core';
+import type { PathSet, RuntimeAdapters } from '@ocproxy/core';
 
 export interface OutputOpts {
   json?: boolean;
@@ -8,8 +8,8 @@ export interface OutputOpts {
 
 export interface CliContext {
   runtime: RuntimeAdapters;
+  paths: PathSet;
   configFile: string;
-  dataDir: string;
   flags: Record<string, string | boolean>;
   opts: OutputOpts;
 }
@@ -25,6 +25,7 @@ export interface CommandSpec {
   name: string;
   summary: string;
   usage?: string;
+  hidden?: boolean;
   options?: OptionSpec[];
   commands?: CommandSpec[];
   run?: (ctx: CliContext, args: string[]) => void | Promise<void>;

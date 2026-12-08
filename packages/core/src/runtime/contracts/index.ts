@@ -16,6 +16,10 @@ export interface RuntimeFsPort {
   mkdirp(dirPath: string): void;
   deleteFile(filePath: string): void;
   realpath(filePath: string): string;
+  appendText(filePath: string, content: string): void;
+  chmod(filePath: string, mode: number): void;
+  rename(from: string, to: string): void;
+  createExclusive(filePath: string, content: string): boolean;
 }
 
 export interface RuntimePathPort {
@@ -28,6 +32,7 @@ export interface RuntimePathPort {
 }
 
 export interface RuntimeSystemPort {
+  execPath: string;
   cwd(): string;
   now(): number;
   homedir(): string;
@@ -46,6 +51,9 @@ export interface RuntimeProcessResult {
 
 export interface RuntimeProcessPort {
   run(command: string, args: string[], options?: { timeoutMs?: number }): Promise<RuntimeProcessResult>;
+  spawnDetached(command: string, args: string[], options?: { cwd?: string; logFile?: string }): number;
+  kill(pid: number, signal?: 'SIGTERM' | 'SIGKILL' | 'SIGINT' | 0): boolean;
+  isAlive(pid: number): boolean;
 }
 
 export interface RuntimeNetworkPort {
@@ -58,6 +66,7 @@ export interface ServerHandle {
 }
 
 export interface RuntimeServerPort {
+  isPortAvailable(port: number, host: string): Promise<boolean>;
   serve(options: {
     port: number;
     host: string;

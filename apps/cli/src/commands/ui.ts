@@ -1,4 +1,5 @@
 import { fail, ok } from '../output';
+import { isRunning, readService, serviceStatus, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -23,17 +24,14 @@ function webDist(ctx: CliContext): string | null {
   return null;
 }
 
-export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {
-  const sub = args[0] ?? 'start';
-  if (sub !== 'start') fail(`ui ${sub}: planned, not implemented yet`, ctx.opts);
-
+export async function uiServeCommand(ctx: CliContext): Promise<void> {
   const root = webDist(ctx);
   if (!root) fail('web assets missing: run `pnpm web:build`', ctx.opts);
-
-  const port = Number(ctx.flags.port ?? 8787);
-  const server = ctx.runtime.server.serve({
+  const port = Number(ctx.flags.port ?? 7411);
+  const host = String(ctx.flags.host ?? '127.0.0.1');
+  ctx.runtime.server.serve({
     port,
-    host: '127.0.0.1',
+    host,
     fetch(req) {
       const url = new URL(req.url);
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
@@ -45,5 +43,28 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
       });
     },
   });
-  ok(`dashboard on ${server.url}`, ctx.opts);
+  ok(`dashboard on http://${host}:${port}`, ctx.opts);
+}
+
+export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {
+  const sub = args[0] ?? 'start';
+  if (sub === 'start') {
+    await startService(ctx, 'ui', {
+      entryArgs: ['__ui-serve'],
+      preferredPort: Number(ctx.flags.port ?? 7411),
+      host: String(ctx.flags.host ?? '127.0.0.1'),
+      foreground: Boolean(ctx.flags.fg ?? ctx.flags.foreground),
+      foregroundRun: () => uiServeCommand(ctx),
+    });
+    return;
+  }
+  if (sub === 'status') return serviceStatus(ctx, 'ui');
+  if (sub === 'stop') return stopService(ctx, 'ui');
+  if (sub === 'attach') {
+    const record = readService(ctx, 'ui');
+    if (!isRunning(ctx, record)) fail('ui is not running', ctx.opts);
+    ok(`ui running (pid ${record.pid}) on http://${record.host}:${record.port}`, ctx.opts);
+    return;
+  }
+  fail(`ui ${sub}: planned, not implemented yet`, ctx.opts);
 }

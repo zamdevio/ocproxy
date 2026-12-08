@@ -32,4 +32,24 @@ export const sharedFsRuntime: RuntimeFsPort = {
   mkdirp: (dirPath) => fs.mkdirSync(path.resolve(dirPath), { recursive: true }),
   deleteFile: (filePath) => fs.unlinkSync(filePath),
   realpath: (filePath) => fs.realpathSync.native(filePath),
+  appendText: (filePath, content) => fs.appendFileSync(filePath, content, 'utf8'),
+  chmod: (filePath, mode) => {
+    try {
+      fs.chmodSync(filePath, mode);
+    } catch {
+      /* Windows and some filesystems do not support chmod */
+    }
+  },
+  rename: (from, to) => fs.renameSync(from, to),
+  createExclusive: (filePath, content) => {
+    try {
+      const fd = fs.openSync(filePath, 'wx');
+      fs.writeFileSync(fd, content);
+      fs.closeSync(fd);
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+      throw e;
+    }
+  },
 };

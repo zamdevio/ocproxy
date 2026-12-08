@@ -10,8 +10,8 @@
 |---|-------|-----|--------|
 | 1 | Runtime ports (Bun adapters, packages agnostic) | [`phases/runtime.md`](./phases/runtime.md) | **shipped** |
 | 2 | Build + CLI skeleton (registry, help, completions) | [`phases/cli.md`](./phases/cli.md) | **shipped** |
-| 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **active** |
-| 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | pending |
+| 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **shipped** (import/edit/migrate/hot reload pending) |
+| 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **active** |
 | 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | pending |
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
 | 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
@@ -25,6 +25,16 @@
 | 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | pending |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | pending |
+
+## Parked (needs collaboration or a later pass)
+
+- Auth hardening: hashed tokens at rest, expiry enforcement, dashboard login
+  sessions, CSRF ([`phases/auth.md`](./phases/auth.md)).
+- Upstream adapters and the free-tier lane ([`phases/upstreams.md`](./phases/upstreams.md)).
+- Node pooling router, egress rotation ([`phases/nodes.md`](./phases/nodes.md)).
+- cloudflared + tailscale exposure ([`phases/expose.md`](./phases/expose.md)).
+- Usage counters, context management, full dashboard, publish.
+- `config edit|import|migrate`, hot reload.
 
 ## Reference snapshots (disposable)
 

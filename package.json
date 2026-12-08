@@ -6,7 +6,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "pnpm --filter @zamdevio/ocproxy dev",
-    "build": "pnpm build:packages && pnpm --filter @ocproxy/web build && pnpm --filter @zamdevio/ocproxy build",
+    "build": "pnpm --filter @ocproxy/web build && pnpm cli:build",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
     "lint": "biome check .",

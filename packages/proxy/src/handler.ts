@@ -3,8 +3,8 @@ import {
   type Config,
   type RuntimeAdapters,
   type UpstreamConfig,
-  dataDir,
   loadConfig,
+  resolvePathSet,
 } from '@ocproxy/core';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -92,6 +92,13 @@ function findClient(config: Config, token: string): (ClientConfig & { name: stri
     if (client.token === token) return { name, ...client };
   }
   return null;
+}
+
+function globMatch(pattern: string, value: string): boolean {
+  if (pattern === value) return true;
+  if (!pattern.includes('*')) return false;
+  const escaped = pattern.split('*').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${escaped.join('.*')}$`).test(value);
 }
 
 function stripUpstreamAlias(name: string, value?: string): string | undefined {
@@ -189,7 +196,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     const type = cfg.type ?? 'openai-compatible';
     const base = cfg.base_url ?? DEFAULT_BASE_URL[type] ?? '';
     const key = cfg.api_key ?? '';
-    const cacheDir = path.join(dataDir(runtime, system.env('OC_PROXY_DATA')), 'cache', 'models');
+    const cacheDir = path.join(resolvePathSet(runtime).cache, 'models');
     const cacheFile = path.join(cacheDir, `${name.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);
     try {
       if (fs.statKind(cacheFile) === 'file') {
@@ -362,6 +369,29 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         json.model = resolvedModel;
         body = new TextEncoder().encode(JSON.stringify(json));
       }
+
+      // Ordered rules: first match wins.
+      let rulesChangedBody = false;
+      for (const rule of config.rules) {
+        if (rule.match.client && rule.match.client !== client.name) continue;
+        if (rule.match.model && !globMatch(rule.match.model, bareModel)) continue;
+        if (rule.action === 'deny') return sendJson(403, { error: 'Denied by rule', rule: rule.id });
+        if (rule.action === 'limit') {
+          if (rule.limit?.rpm) {
+            const ruleRate = rateAllowed(`rule:${rule.id}`, rule.limit.rpm);
+            if (!ruleRate.ok) return rateLimited(`rule:${rule.id}`, ruleRate.retryAfter);
+          }
+          if (json && rule.limit?.max_output_tokens) {
+            const current = Number(json.max_tokens ?? json.max_completion_tokens ?? Number.POSITIVE_INFINITY);
+            const capped = Math.min(current, rule.limit.max_output_tokens);
+            if (json.max_tokens !== undefined) json.max_tokens = capped;
+            else json.max_completion_tokens = capped;
+            rulesChangedBody = true;
+          }
+        }
+        break;
+      }
+      if (rulesChangedBody) body = new TextEncoder().encode(JSON.stringify(json));
 
       const upstreamType = upstreamCfg.type ?? 'openai-compatible';
       const protocol = client.protocol ?? config.defaults?.protocol ?? 'openai';
