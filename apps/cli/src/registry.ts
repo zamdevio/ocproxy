@@ -8,6 +8,7 @@ import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
 import { logsCommand } from './commands/logs';
 import { modelsCommand } from './commands/models';
 import { nodesCommand } from './commands/nodes';
+import { pairCommand } from './commands/pair';
 import { policyCommand } from './commands/policy';
 import { selftestCommand } from './commands/selftest';
 import { serviceCommand } from './commands/service';
@@ -40,11 +41,7 @@ export function buildRegistry(): CommandSpec {
     name: 'ocproxy',
     summary: 'Local proxy with client tokens, upstreams, policies, tunnels, and a dashboard.',
     commands: [
-      leaf('start', 'Run the proxy', startCommand, [
-        PORT,
-        HOST,
-        { flags: '--expose <mode>', summary: 'local, tailscale, or cloudflared' },
-      ]),
+      leaf('start', 'Run the proxy', startCommand, [PORT, HOST]),
       leaf('stop', 'Stop the background proxy', stopCommand),
       leaf('restart', 'Restart the background proxy', restartCommand),
       leaf('status', 'Show proxy status', statusCommand),
@@ -216,6 +213,10 @@ export function buildRegistry(): CommandSpec {
       ),
       group('completions', 'Shell completions', [leaf('bash', 'Bash'), leaf('zsh', 'Zsh'), leaf('fish', 'Fish')]),
       leaf('upgrade', 'Check for updates', upgradeCommand),
+      leaf('pair', 'Pair a client with the dashboard', pairCommand, [
+        { flags: '--remote <mode>', summary: 'tailscale or cloudflared' },
+        { flags: '--port <n>', summary: 'Dashboard port', default: '7411' },
+      ]),
       leaf('version', 'Print the version', versionCommand),
       leaf('help', 'Show help'),
       { name: '__serve', summary: 'Internal: run the proxy in the foreground', hidden: true, run: serveCommand },

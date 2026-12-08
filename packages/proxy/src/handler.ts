@@ -162,6 +162,14 @@ function withRelease(body: ReadableStream<Uint8Array> | null, release: () => voi
   });
 }
 
+function routeProtocol(pathname: string): { protocol: 'openai' | 'anthropic' | 'google'; rest: string } | null {
+  if (pathname.startsWith('/openai/')) return { protocol: 'openai', rest: pathname.slice('/openai'.length) };
+  if (pathname.startsWith('/anthropic/')) return { protocol: 'anthropic', rest: pathname.slice('/anthropic'.length) };
+  if (pathname.startsWith('/gemini/')) return { protocol: 'google', rest: pathname.slice('/gemini'.length) };
+  if (pathname.startsWith('/google/')) return { protocol: 'google', rest: pathname.slice('/google'.length) };
+  return null;
+}
+
 export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
   const { fs, path, system, network } = runtime;
   const instanceId = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -213,6 +221,38 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     return new Response(JSON.stringify({ error: 'Rate limit exceeded', scope, retry_after: retryAfter }), {
       status: 429,
       headers: { 'content-type': 'application/json', 'retry-after': String(retryAfter) },
+    });
+  }
+
+  async function serveModels(
+    protocol: 'openai' | 'anthropic' | 'google',
+    client: ClientConfig,
+    config: Config,
+  ): Promise<Response> {
+    const names = client.upstreams ?? (client.upstream ? [client.upstream] : []);
+    const seen = new Map<string, string>();
+    for (const name of names) {
+      const cfg = config.upstreams[name];
+      if (!cfg) continue;
+      for (const id of await loadModelIds(name, cfg, config)) {
+        if (!seen.has(id)) seen.set(id, name);
+      }
+    }
+    const entries = [...seen.entries()].map(([id, upstream]) => ({ id, upstream }));
+    if (protocol === 'anthropic') {
+      return sendJson(200, {
+        data: entries.map((entry) => ({ type: 'model', id: entry.id, display_name: entry.id })),
+        has_more: false,
+        first_id: entries[0]?.id ?? null,
+        last_id: entries[entries.length - 1]?.id ?? null,
+      });
+    }
+    if (protocol === 'google') {
+      return sendJson(200, { models: entries.map((entry) => ({ name: `models/${entry.id}`, displayName: entry.id })) });
+    }
+    return sendJson(200, {
+      object: 'list',
+      data: entries.map((entry) => ({ id: entry.id, object: 'model', owned_by: entry.upstream })),
     });
   }
 
@@ -301,6 +341,14 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/health') return sendJson(200, { ok: true });
 
+    const route = routeProtocol(url.pathname);
+    if (!route) {
+      return sendJson(404, {
+        error: 'unsupported path',
+        hint: 'use /openai/v1, /anthropic/v1, /gemini/v1beta, or /google/v1beta',
+      });
+    }
+
     const hopIds = (req.headers.get('x-ocproxy-hop') ?? '')
       .split(',')
       .map((s) => s.trim())
@@ -309,7 +357,8 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
 
     const auth = req.headers.get('authorization') ?? '';
     const match = auth.match(/^Bearer\s+(.+)$/i);
-    const client = match?.[1] ? findClient(config, match[1], runtime) : null;
+    const presented = match?.[1] ?? req.headers.get('x-api-key') ?? '';
+    const client = presented ? findClient(config, presented, runtime) : null;
     if (!client) {
       audit(runtime, { id, level: 'warn', event: 'auth', status: 401, detail: 'invalid or expired token' });
       return sendJson(401, { error: 'Invalid or missing token' });
@@ -319,6 +368,10 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     if (!clientRate.ok) {
       audit(runtime, { id, level: 'warn', event: 'rate', status: 429, client: client.name, detail: 'client' });
       return rateLimited(`client:${client.name}`, clientRate.retryAfter);
+    }
+
+    if (req.method === 'GET' && route.rest.endsWith('/models')) {
+      return serveModels(route.protocol, client, config);
     }
 
     const maxBody = client.max_body_bytes ?? MAX_BODY_BYTES;
@@ -398,7 +451,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
       if (rulesChangedBody) body = new TextEncoder().encode(JSON.stringify(json));
 
       const upstreamType = upstreamCfg.type ?? 'openai-compatible';
-      const protocol = client.protocol ?? config.defaults?.protocol ?? 'openai';
+      const protocol = route.protocol;
       const adapter = getUpstreamAdapter(upstreamType);
       const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
       if (!baseUrl) return sendJson(500, { error: 'Upstream has no base URL' });
@@ -473,7 +526,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         cfg: upstreamCfg,
         config,
         protocol,
-        incomingPath: `${url.pathname}${url.search}`,
+        incomingPath: `${route.rest}${url.search}`,
         now: system.now(),
       };
       const upstreamUrl = adapter.buildUrl(adapterCtx);

@@ -22,7 +22,8 @@ export function genericPath(ctx: AdapterContext): string {
   ];
   if (prefix && pathPart.startsWith(`${prefix}/`)) pathPart = pathPart.slice(prefix.length);
   const root = baseUrl(ctx) ?? '';
-  if (root.endsWith('/v1') && pathPart.startsWith('/v1/')) pathPart = pathPart.slice(3);
+  const version = root.match(/\/(v\d+(?:beta)?)$/)?.[1];
+  if (version && pathPart.startsWith(`/${version}/`)) pathPart = pathPart.slice(version.length + 1);
   return pathPart;
 }
 
