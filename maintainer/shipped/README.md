@@ -132,3 +132,10 @@ Receipts for completed phases. Add one per phase.
 - `POST /api/nodes` and `DELETE /api/nodes/:name` (CSRF-protected) plus an add
   form and per-row remove in the Nodes tab.
 - Verified: add returns the node, list shows it, delete empties the list.
+
+## Dashboard client CRUD
+
+- `POST /api/clients`, `POST /api/clients/:name/rotate`,
+  `DELETE /api/clients/:name` (CSRF-protected) and a Clients tab with add,
+  copy-once secret, rotate and remove.
+- Verified: add returns a token, rotate returns a new one, delete clears it.

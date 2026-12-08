@@ -2,28 +2,32 @@
 
 ## Current slot
 
-Foundation: runtime ports, then the CLI skeleton.
+Web slices, grouped.
 
-## Ordered
+## Groups
 
-1. ~~Runtime ports~~ (shipped)
-2. ~~Build + CLI skeleton~~ (shipped)
-3. Config store + `config` command (active)
-4. Auth: hashed tokens, expiry, admin login
-5. Data plane: fetch handler, limits, streaming, logging
-6. Policies: token expiry, rules, per-model limits
-7. ~~Upstreams adapters, routing, discovery~~ (shipped; upstream CLI pending)
-8. Free-tier lane: fingerprint, capture, egress, selftest
-9. ~~Nodes registry, gateway router, egress~~ (shipped)
-10. ~~Expose: cloudflared tunnels + tailscale~~ (shipped)
-11. ~~Usage counters~~ (shipped; metrics pending)
-12. ~~Context management~~ (shipped)
-13. Web dashboard (v1 shipped; CRUD pending)
-14. Testing hardening
-15. ~~Install, doctor, service, upgrade~~ (shipped)
-16. CI + releases
-17. npm publish (packaged and ready; not published)
+**G1 · Web foundation** (W1 shipped)
+- W1 tokens + themes ✅
+- W2 shell: top bar, responsive nav, command palette, toasts, confirm host
+- W3 primitives: Button, Input, Select, Switch, Badge, Card, Table, Tabs,
+  Dialog, Drawer, Tooltip, Skeleton, EmptyState, ErrorState + `/kitchen-sink`
+
+**G2 · Web pages**
+- clients CRUD (add, rotate, remove, limits)
+- upstreams CRUD (add, test, default, remove)
+- policies editor (ordered rules + test box)
+- nodes CRUD ✅, egress, expose/tunnel, models, usage, context, settings,
+  logs viewer, playground
+
+**G3 · Web auth + polish**
+- login page styling, session expiry, CSRF client, 401 redirect
+- motion, a11y, responsive, error boundaries, lazy routes, CSP headers
+
+**G4 · Remaining core**
+- free-lane `capture` (parked: needs a live OpenCode session)
+- `config migrate`, hot reload
+- npm publish (packaged and ready)
 
 ## Exact next step
 
-Finish the runtime port bundle and route `config`/`paths` through it.
+G2 clients CRUD, then G1 shell/primitives.

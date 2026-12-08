@@ -1,4 +1,4 @@
-import { VERSION, createConfigStore, nodesFile, readUsage, redactConfig } from '@ocproxy/core';
+import { VERSION, createConfigStore, mintToken, nodesFile, readUsage, redactConfig } from '@ocproxy/core';
 import { type ServiceName, isRunning, readService } from '../services';
 import type { CliContext } from '../types';
 import { readNodeStore, writeNodeStore } from './nodes';
@@ -78,6 +78,50 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
     if (ctx.runtime.fs.statKind(file) !== 'file') return json(200, { name, lines: [] });
     const all = ctx.runtime.fs.readText(file).split('\n');
     return json(200, { name, lines: all.slice(-lines) });
+  }
+
+  if (url.pathname === '/api/clients' && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as { name?: string; upstreams?: string[]; expires?: string };
+    if (!body.name) return json(400, { error: 'name is required' });
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    if (store.read().clients[body.name]) return json(409, { error: 'client exists' });
+    const minted = mintToken(ctx.runtime.crypto);
+    store.update((draft) => {
+      draft.clients[body.name as string] = {
+        token_hash: minted.token_hash,
+        token_prefix: minted.token_prefix,
+        protocol: 'openai',
+        upstreams: body.upstreams,
+        upstream: body.upstreams?.[0],
+        expires_at: body.expires ?? 'never',
+      };
+    });
+    return json(200, { name: body.name, token: minted.token, expires: body.expires ?? 'never' });
+  }
+
+  if (url.pathname.startsWith('/api/clients/') && req.method === 'DELETE') {
+    const name = decodeURIComponent(url.pathname.slice('/api/clients/'.length));
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    if (!store.read().clients[name]) return json(404, { error: 'client not found' });
+    store.update((draft) => {
+      delete draft.clients[name];
+    });
+    return json(200, { ok: true });
+  }
+
+  if (url.pathname.startsWith('/api/clients/') && url.pathname.endsWith('/rotate') && req.method === 'POST') {
+    const name = decodeURIComponent(url.pathname.slice('/api/clients/'.length, -'/rotate'.length));
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    if (!store.read().clients[name]) return json(404, { error: 'client not found' });
+    const minted = mintToken(ctx.runtime.crypto);
+    store.update((draft) => {
+      const client = draft.clients[name];
+      if (!client) return;
+      client.token_hash = minted.token_hash;
+      client.token_prefix = minted.token_prefix;
+      client.token = undefined;
+    });
+    return json(200, { name, token: minted.token });
   }
 
   if (url.pathname === '/api/service' && req.method === 'POST') {

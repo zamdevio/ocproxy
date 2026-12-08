@@ -20,7 +20,7 @@
 | 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **shipped** |
 | 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI; metrics pending) |
 | 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | **shipped** (estimator, budget, 4 strategies, CLI) |
-| 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | **partial** (W1 theme shipped; login, overview, config, nodes CRUD, logs, usage, service controls; more slices pending) |
+| 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | **partial** (W1 theme, clients + nodes CRUD, overview, config, logs, usage, service controls; W2/W3 and more pages pending) |
 | 14 | Testing hardening | [`phases/testing.md`](./phases/testing.md) | ongoing |
 | 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (install guide, doctor, service, upgrade check) |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |

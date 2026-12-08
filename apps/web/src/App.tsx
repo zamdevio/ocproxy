@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-type Tab = 'overview' | 'config' | 'nodes' | 'logs' | 'usage';
+type Tab = 'overview' | 'clients' | 'config' | 'nodes' | 'logs' | 'usage';
 
 interface Status {
   version: string;
@@ -31,7 +31,7 @@ interface NodeRow {
   softCap: number;
 }
 
-const TABS: Tab[] = ['overview', 'config', 'nodes', 'logs', 'usage'];
+const TABS: Tab[] = ['overview', 'clients', 'config', 'nodes', 'logs', 'usage'];
 const SERVICES = ['proxy', 'ui', 'gateway', 'cloudflared'];
 
 async function getJson<T>(path: string): Promise<T> {
@@ -229,6 +229,101 @@ function Nodes() {
   );
 }
 
+function Clients() {
+  const [config, setConfig] = useState<Record<string, unknown> | null>(null);
+  const [name, setName] = useState('');
+  const [fresh, setFresh] = useState<{ name: string; token: string } | null>(null);
+  const load = useCallback(() => {
+    getJson<Record<string, unknown>>('/api/config')
+      .then(setConfig)
+      .catch(() => setConfig({}));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const csrfToken = async () => (await getJson<{ csrf: string }>('/api/session')).csrf;
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name) return;
+    const created = await postJson<{ name: string; token: string }>('/api/clients', { name });
+    setFresh(created);
+    setName('');
+    load();
+  };
+  const remove = async (target: string) => {
+    const token = await csrfToken();
+    await fetch(`/api/clients/${encodeURIComponent(target)}`, {
+      method: 'DELETE',
+      headers: { 'x-ocproxy-csrf': token },
+    });
+    load();
+  };
+  const rotate = async (target: string) => {
+    const token = await csrfToken();
+    const res = await fetch(`/api/clients/${encodeURIComponent(target)}/rotate`, {
+      method: 'POST',
+      headers: { 'x-ocproxy-csrf': token },
+    });
+    const data = (await res.json()) as { token: string };
+    setFresh({ name: target, token: data.token });
+    load();
+  };
+
+  const clients = Object.entries(
+    (config?.clients ?? {}) as Record<string, { token_prefix?: string; expires_at?: string }>,
+  );
+  return (
+    <section>
+      <form className="row" onSubmit={add}>
+        <input
+          aria-label="client name"
+          placeholder="client name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button type="submit">add client</button>
+      </form>
+      {fresh && (
+        <div className="card" style={{ marginTop: 12 }}>
+          <div className="card-title">token for {fresh.name} (shown once)</div>
+          <p className="mono">{fresh.token}</p>
+          <button type="button" onClick={() => navigator.clipboard.writeText(fresh.token)}>
+            copy
+          </button>
+        </div>
+      )}
+      <table>
+        <thead>
+          <tr>
+            <th>name</th>
+            <th>prefix</th>
+            <th>expires</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {clients.map(([clientName, client]) => (
+            <tr key={clientName}>
+              <td>{clientName}</td>
+              <td className="mono">{client.token_prefix ?? '-'}</td>
+              <td>{client.expires_at ?? 'never'}</td>
+              <td className="row">
+                <button type="button" onClick={() => rotate(clientName)}>
+                  rotate
+                </button>
+                <button type="button" className="danger" onClick={() => remove(clientName)}>
+                  remove
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function Logs() {
   const [name, setName] = useState('proxy');
   const [lines, setLines] = useState<string[]>([]);
@@ -348,6 +443,7 @@ export function App() {
       </header>
       <main>
         {tab === 'overview' && <Overview status={status} refresh={refresh} />}
+        {tab === 'clients' && <Clients />}
         {tab === 'config' && <JsonPanel title="config" value={config} />}
         {tab === 'nodes' && <Nodes />}
         {tab === 'logs' && <Logs />}
