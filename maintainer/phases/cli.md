@@ -15,29 +15,54 @@ only: parse, call packages, format. No business logic here.
 
 ## Command tree
 
+Every command and subcommand below is registered once and gets `--help`.
+
+| Command | Subcommands | Purpose |
+|---------|-------------|---------|
+| `start` | | run the proxy (`--port --host --expose --detach`) |
+| `stop`, `restart`, `status` | | lifecycle and health |
+| `logs` | `delete` | read, follow, filter, prune logs |
+| `token` | `add list get remove rename update rotate` | client tokens, `--expires never\|30d` |
+| `upstream` | `add list set remove default test` | providers |
+| `policy` | `client upstream rule` | limits, allow/deny, ordered rules |
+| `models` | | catalogs, `--refresh`, `--json` |
+| `usage` | | counters and quotas |
+| `config` | `get set unset list path edit validate migrate export import` | settings |
+| `expose` | `status use` | choose reachability surface |
+| `tailscale` | `status ip serve reset on off` | tailnet surface |
+| `cloudflare` | `check version install` | cloudflared binary |
+| `tunnel` | `login check list use create set clear status dns route` | cloudflared tunnels |
+| `nodes` | `list add rm enable disable probe wake status rotate set` | quota pool |
+| `egress` | `list add rm probe reset` | exit rotation |
+| `ui` | `status stop logout` | dashboard server |
+| `capture`, `selftest` | | free-lane fingerprint refresh and offline check |
+| `service` | `install uninstall status` | systemd user unit |
+| `doctor` (alias `deps`) | `check install` | environment checks |
+| `completions` | `bash zsh fish` | shell completions |
+| `upgrade`, `version`, `help` | | maintenance |
+
+## Help contract
+
+Every level supports help, and help is generated from one command registry so
+it cannot drift:
+
 ```
-ocproxy start [--port N] [--host H] [--expose local|tailscale|cloudflared]
-ocproxy stop | restart | status
-ocproxy logs [--follow] [--client NAME] [--upstream NAME] [--json] [run-id]
-ocproxy token add|list|get|remove|rename|update NAME [VALUE] [--expires never|30d|...]
-ocproxy upstream add|list|set|remove|default
-ocproxy policy client|upstream NAME [--rpm N] [--allow ...] [--deny ...]
-ocproxy models [--upstream NAME] [--json] [--refresh]
-
-ocproxy expose [status] | use <local|tailscale|cloudflared>
-ocproxy tailscale status|ip|serve|reset|on|off
-ocproxy cloudflare check|version|install
-ocproxy tunnel login|check|list|use|create|set|clear|status|dns|route
-
-ocproxy nodes list|add|rm|enable|disable|probe|wake|status|rotate
-ocproxy egress list|add|rm|probe|reset
-ocproxy ui [--port N] | status | stop
-ocproxy capture | selftest
-ocproxy deps check|install          (alias: doctor)
-ocproxy version | help
+ocproxy --help | -h | help
+ocproxy help <cmd>
+ocproxy help <cmd> <subcmd>
+ocproxy <cmd> --help | -h
+ocproxy <cmd> <subcmd> --help | -h
 ```
 
-Every command implements `--help`.
+Each entry declares: name, summary, usage line, arguments, options with
+defaults, and one example. `ocproxy help` with no args equals `ocproxy --help`.
+An unknown command exits `2` and suggests the closest match.
+
+## Completions
+
+Bash, zsh, and fish completions are generated from the same registry
+(`ocproxy completions bash|zsh|fish`). No hand-maintained duplicate command
+lists.
 
 ## Structure
 

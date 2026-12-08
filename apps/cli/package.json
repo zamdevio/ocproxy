@@ -7,8 +7,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "bun build src/index.ts --outdir dist --target bun --outfile dist/cli.js",
-    "test": "bun test"
+    "build": "bun build src/index.ts --target bun --outfile dist/cli.js",
+    "test": "bun test --pass-with-no-tests",
+    "dev": "bun run src/index.ts"
   },
   "dependencies": {
     "@ocproxy/core": "workspace:*",

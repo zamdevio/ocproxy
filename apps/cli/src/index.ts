@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 import path from 'node:path';
-import { startServer } from '@ocproxy/proxy';
 import { loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/expose';
+import { startServer } from '@ocproxy/proxy';
 import { parseArgs } from './args';
-import { ok, fail, print, verbose } from './output';
+import { fail, ok, print, verbose } from './output';
 
 const { flags, positional } = parseArgs(process.argv.slice(2));
 const opts = { json: !!flags.json, verbose: !!flags.verbose };
@@ -23,7 +23,11 @@ function webDistPath(): string {
     path.join(process.cwd(), 'web', 'dist'),
   ];
   for (const c of candidates) {
-    try { if (require('node:fs').existsSync(path.join(c, 'index.html'))) return c; } catch { /* ignore */ }
+    try {
+      if (require('node:fs').existsSync(path.join(c, 'index.html'))) return c;
+    } catch {
+      /* ignore */
+    }
   }
   return candidates[1] as string;
 }

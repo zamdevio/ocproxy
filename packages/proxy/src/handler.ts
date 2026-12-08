@@ -1,13 +1,21 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import http from 'node:http';
-import { loadConfig, type Config } from '@ocproxy/core';
+import path from 'node:path';
+import { type Config, loadConfig } from '@ocproxy/core';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const UPSTREAM_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 const HOP_BY_HOP = new Set([
-  'connection', 'proxy-connection', 'keep-alive', 'transfer-encoding', 'upgrade',
-  'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'host',
+  'connection',
+  'proxy-connection',
+  'keep-alive',
+  'transfer-encoding',
+  'upgrade',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'host',
 ]);
 
 const DEFAULT_BASE_URL: Record<string, string> = {
@@ -102,15 +110,23 @@ async function loadModelIds(name: string, cfg: any, cacheDir: string): Promise<s
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
       if (Array.isArray(cached)) return cached;
     }
-  } catch { /* no cache */ }
+  } catch {
+    /* no cache */
+  }
   try {
-    const endpoint = (type === 'opencode-go' || type === 'opencode-console')
-      ? `${String(base).replace(/\/+$/, '')}/v1/models`
-      : `${String(base).replace(/\/+$/, '')}/models`;
+    const endpoint =
+      type === 'opencode-go' || type === 'opencode-console'
+        ? `${String(base).replace(/\/+$/, '')}/v1/models`
+        : `${String(base).replace(/\/+$/, '')}/models`;
     const headers: Record<string, string> = { 'user-agent': 'ocproxy-model-discovery/1.0', accept: 'application/json' };
-    if (type === 'anthropic') { headers['x-api-key'] = key; headers['anthropic-version'] = '2023-06-01'; }
-    else if (type === 'google') { headers['x-goog-api-key'] = key; }
-    else { headers.authorization = `Bearer ${key}`; }
+    if (type === 'anthropic') {
+      headers['x-api-key'] = key;
+      headers['anthropic-version'] = '2023-06-01';
+    } else if (type === 'google') {
+      headers['x-goog-api-key'] = key;
+    } else {
+      headers.authorization = `Bearer ${key}`;
+    }
     const res = await fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data: any = await res.json();
@@ -125,11 +141,15 @@ async function loadModelIds(name: string, cfg: any, cacheDir: string): Promise<s
 
 async function resolveUpstream(client: any, config: Config, model: string): Promise<any> {
   const names = client.upstreams
-    ? (Array.isArray(client.upstreams) ? client.upstreams : [client.upstreams])
-    : (client.upstream ? [client.upstream] : []);
+    ? Array.isArray(client.upstreams)
+      ? client.upstreams
+      : [client.upstreams]
+    : client.upstream
+      ? [client.upstream]
+      : [];
   if (names.length === 0) return null;
   const known: Record<string, any> = {};
-  for (const name of names) known[name] = (config.upstreams || {})[name];
+  for (const name of names) known[name] = config.upstreams?.[name];
 
   if (model && typeof model === 'string' && model.includes(':')) {
     const parts = model.split(':');
@@ -167,20 +187,23 @@ function upstreamUrlFor(type: string, protocol: string, base: string, incoming: 
   return new URL(root + pathPart);
 }
 
-function applyUpstreamAuth(type: string, key: string, headers: Record<string, string>): void {
+function applyUpstreamAuth(type: string, key: string, headers: Record<string, string>): Record<string, string> {
   if (type === 'anthropic') {
-    delete headers.authorization;
-    headers['x-api-key'] = key;
-    headers['anthropic-version'] = '2023-06-01';
-  } else if (type === 'google') {
-    delete headers.authorization;
-    headers['x-goog-api-key'] = key;
-  } else {
-    headers.authorization = `Bearer ${key}`;
+    const { authorization: _drop, ...rest } = headers;
+    return { ...rest, 'x-api-key': key, 'anthropic-version': '2023-06-01' };
   }
+  if (type === 'google') {
+    const { authorization: _drop, ...rest } = headers;
+    return { ...rest, 'x-goog-api-key': key };
+  }
+  return { ...headers, authorization: `Bearer ${key}` };
 }
 
-export async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse, configPath: string): Promise<void> {
+export async function handleRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  configPath: string,
+): Promise<void> {
   const id = nextRequestId();
   const config = loadConfig(configPath) as Config;
 
@@ -190,9 +213,16 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
   }
 
   const hop = String(req.headers['x-ocproxy-hop'] || '');
-  const hopIds = hop.split(',').map((s) => s.trim()).filter(Boolean);
-  // instance id is per-process; use a simple global
-  const instanceId = (globalThis as any).__ocproxy_instance_id || ((globalThis as any).__ocproxy_instance_id = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+  const hopIds = hop
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  // instance id is per-process; keep it on globalThis
+  const shared = globalThis as { __ocproxy_instance_id?: string };
+  if (!shared.__ocproxy_instance_id) {
+    shared.__ocproxy_instance_id = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+  const instanceId = shared.__ocproxy_instance_id;
   if (hopIds.includes(instanceId)) {
     sendJson(res, 508, { error: 'Loop detected' });
     return;
@@ -210,7 +240,11 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
   const clientRate = rateAllowed(`client:${client.name}`, clientRpm);
   if (!clientRate.ok) {
     res.setHeader('Retry-After', String(clientRate.retryAfter));
-    sendJson(res, 429, { error: 'Rate limit exceeded', scope: `client:${client.name}`, retry_after: clientRate.retryAfter });
+    sendJson(res, 429, {
+      error: 'Rate limit exceeded',
+      scope: `client:${client.name}`,
+      retry_after: clientRate.retryAfter,
+    });
     return;
   }
 
@@ -233,8 +267,14 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
       }
       chunks.push(chunk);
     });
-    req.on('aborted', () => { if (proxyReq && !proxyReq.destroyed) proxyReq.destroy(); resolve(); });
-    req.on('error', () => { if (proxyReq && !proxyReq.destroyed) proxyReq.destroy(); resolve(); });
+    req.on('aborted', () => {
+      if (proxyReq && !proxyReq.destroyed) proxyReq.destroy();
+      resolve();
+    });
+    req.on('error', () => {
+      if (proxyReq && !proxyReq.destroyed) proxyReq.destroy();
+      resolve();
+    });
     req.on('end', () => resolve());
   });
 
@@ -249,7 +289,9 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
       try {
         json = JSON.parse(body.toString('utf8'));
         requestedModel = json && typeof json.model === 'string' ? json.model : '';
-      } catch { /* forward as-is */ }
+      } catch {
+        /* forward as-is */
+      }
     }
 
     const bareModel = requestedModel.includes(':') ? requestedModel.split(':').slice(1).join(':') : requestedModel;
@@ -263,7 +305,12 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
     const resolved = await resolveUpstream(client, config, requestedModel);
     if (!resolved || !resolved.cfg) {
       const names = resolved?.names || [];
-      sendJson(res, 400, { error: 'Model not found in any configured upstream', model: requestedModel, upstreams: names, hint: 'Use <upstream>:<model> to force an upstream' });
+      sendJson(res, 400, {
+        error: 'Model not found in any configured upstream',
+        model: requestedModel,
+        upstreams: names,
+        hint: 'Use <upstream>:<model> to force an upstream',
+      });
       return;
     }
 
@@ -278,23 +325,38 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
     const upstreamType = upstreamCfg.type || 'openai-compatible';
     const protocol = client.protocol || config.defaults?.protocol || 'openai';
     const baseUrl = upstreamCfg.base_url || DEFAULT_BASE_URL[upstreamType];
-    if (!baseUrl) { sendJson(res, 500, { error: 'Upstream has no base URL' }); return; }
+    if (!baseUrl) {
+      sendJson(res, 500, { error: 'Upstream has no base URL' });
+      return;
+    }
 
     // self-url check
     try {
       const origin = new URL(baseUrl).origin;
       const selfOrigins = new Set([`http://127.0.0.1:${process.env.PORT || config.port || 8788}`]);
-      if (selfOrigins.has(origin)) { sendJson(res, 508, { error: 'Loop detected: upstream is this proxy' }); return; }
-    } catch { /* ignore */ }
+      if (selfOrigins.has(origin)) {
+        sendJson(res, 508, { error: 'Loop detected: upstream is this proxy' });
+        return;
+      }
+    } catch {
+      /* ignore */
+    }
 
     const upstreamKey = upstreamCfg.api_key;
-    if (!upstreamKey) { sendJson(res, 500, { error: 'Upstream has no API key' }); return; }
+    if (!upstreamKey) {
+      sendJson(res, 500, { error: 'Upstream has no API key' });
+      return;
+    }
 
     const upstreamRpm = upstreamCfg.rate_limit?.requests_per_minute;
     const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamRpm);
     if (!upstreamRate.ok) {
       res.setHeader('Retry-After', String(upstreamRate.retryAfter));
-      sendJson(res, 429, { error: 'Rate limit exceeded', scope: `upstream:${upstreamName}`, retry_after: upstreamRate.retryAfter });
+      sendJson(res, 429, {
+        error: 'Rate limit exceeded',
+        scope: `upstream:${upstreamName}`,
+        retry_after: upstreamRate.retryAfter,
+      });
       return;
     }
     const concurrency = upstreamCfg.concurrency;
@@ -319,15 +381,15 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
     }
 
     const upstreamUrl = upstreamUrlFor(upstreamType, protocol, baseUrl, req.url || '/');
-    const headers: Record<string, string> = {};
+    const incoming: Record<string, string> = {};
     for (const [k, v] of Object.entries(req.headers)) {
       if (v === undefined) continue;
       if (HOP_BY_HOP.has(k.toLowerCase())) continue;
-      headers[k] = Array.isArray(v) ? v.join(', ') : v;
+      incoming[k] = Array.isArray(v) ? v.join(', ') : v;
     }
-    headers.host = upstreamUrl.host;
-    headers['content-length'] = String(body.length);
-    applyUpstreamAuth(upstreamType, upstreamKey, headers);
+    incoming.host = upstreamUrl.host;
+    incoming['content-length'] = String(body.length);
+    const headers = applyUpstreamAuth(upstreamType, upstreamKey, incoming);
     if (upstreamCfg.requires_session && upstreamCfg.session) headers['x-opencode-session'] = upstreamCfg.session;
     headers['user-agent'] = headers['user-agent'] || 'ocproxy/1.0';
     headers['x-ocproxy-hop'] = [...hopIds, instanceId].join(',');
@@ -338,7 +400,9 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
       proxyRes.on('close', release);
       proxyRes.pipe(res);
     });
-    proxyReq.on('timeout', () => { proxyReq?.destroy(new Error('Upstream idle timeout')); });
+    proxyReq.on('timeout', () => {
+      proxyReq?.destroy(new Error('Upstream idle timeout'));
+    });
     proxyReq.setTimeout(UPSTREAM_IDLE_TIMEOUT_MS);
     proxyReq.on('error', (err) => {
       release();
@@ -357,4 +421,6 @@ export async function handleRequest(req: http.IncomingMessage, res: http.ServerR
   }
 }
 
-function releaseSafe(): void { /* no-op */ }
+function releaseSafe(): void {
+  /* no-op */
+}

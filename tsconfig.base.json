@@ -3,23 +3,14 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": [
-      "ES2022"
-    ],
+    "lib": ["ES2022"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
-    "types": [
-      "bun-types"
-    ]
+    "types": ["bun-types"]
   },
-  "exclude": [
-    "maintainer/temp",
-    "**/node_modules",
-    "**/dist",
-    "apps/web"
-  ]
+  "exclude": ["maintainer/temp", "**/node_modules", "**/dist", "apps/web"]
 }

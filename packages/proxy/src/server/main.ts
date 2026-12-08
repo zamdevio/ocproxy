@@ -24,7 +24,9 @@ export function startServer(opts: ServerOpts): http.Server {
     // eslint-disable-next-line no-console
     console.log(`[ocproxy] listening on http://${opts.host}:${opts.port}`);
   });
-  const shutdown = () => { server.close(() => process.exit(0)); };
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+  };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
   return server;

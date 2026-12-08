@@ -53,6 +53,13 @@ check out the repo, run `pnpm build`, and use the packages directly. `apps/cli`
 is a thin consumer, not an orchestrator: it parses arguments, calls packages,
 and formats output. Business logic lives in packages.
 
+## Build commands
+
+- `pnpm dev` runs the CLI from source (main product).
+- `pnpm build` builds every workspace project, CLI included.
+- `pnpm core:build`, `proxy:build`, `expose:build` build one package so other
+  clients can build on it. `@expgov/cli` keeps `packages/core` exports stable.
+
 ## Product rules
 
 - Upstream API keys never leave this machine.

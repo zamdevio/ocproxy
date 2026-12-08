@@ -3,30 +3,33 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
+    "dev": "pnpm --filter @zamdevio/ocproxy dev",
     "build": "pnpm -r --if-present run build",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
     "knip": "knip",
     "madge:circular": "node scripts/madge/run.mjs circular",
     "madge:orphans": "node scripts/madge/run.mjs orphans",
     "madge:leaves": "node scripts/madge/run.mjs leaves",
-    "cli:build": "pnpm --filter @ocproxy/cli build",
-    "cli:typecheck": "pnpm --filter @ocproxy/cli typecheck",
+    "core:build": "pnpm --filter @ocproxy/core build",
+    "proxy:build": "pnpm --filter @ocproxy/proxy build",
+    "expose:build": "pnpm --filter @ocproxy/expose build",
+    "cli:build": "pnpm --filter @zamdevio/ocproxy build",
+    "cli:typecheck": "pnpm --filter @zamdevio/ocproxy typecheck",
     "web:build": "pnpm --filter @ocproxy/web build",
-    "web:dev": "pnpm --filter @ocproxy/web dev",
-    "lint": "biome check ."
+    "web:dev": "pnpm --filter @ocproxy/web dev"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.0",
     "typescript": "^5.6.0",
     "bun-types": "^1.3.0",
     "knip": "^6.0.0",
-    "madge": "^8.0.0"
+    "madge": "^8.0.0",
+    "@expgov/cli": "^1.1.0"
   },
   "packageManager": "pnpm@12.25.1"
 }

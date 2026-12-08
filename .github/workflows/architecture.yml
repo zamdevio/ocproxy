@@ -20,8 +20,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
       - run: pnpm knip
 
   madge:
@@ -30,6 +31,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
       - run: pnpm madge:circular

@@ -1,12 +1,15 @@
-export interface OutputOpts { json?: boolean; verbose?: boolean; }
+export interface OutputOpts {
+  json?: boolean;
+  verbose?: boolean;
+}
 
 export function print(obj: unknown, opts: OutputOpts = {}): void {
   if (opts.json) {
-    process.stdout.write(JSON.stringify(obj, null, 2) + '\n');
+    process.stdout.write(`${JSON.stringify(obj, null, 2)}\n`);
     return;
   }
   if (typeof obj === 'string') {
-    process.stdout.write(obj + '\n');
+    process.stdout.write(`${obj}\n`);
     return;
   }
   // eslint-disable-next-line no-console
@@ -19,7 +22,7 @@ export function ok(msg: string, opts: OutputOpts = {}): void {
 }
 
 export function fail(msg: string, opts: OutputOpts = {}): never {
-  if (opts.json) process.stderr.write(JSON.stringify({ ok: false, error: msg }) + '\n');
+  if (opts.json) process.stderr.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
   else process.stderr.write(`✗ ${msg}\n`);
   process.exit(1);
 }

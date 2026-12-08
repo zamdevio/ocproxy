@@ -27,3 +27,6 @@ maintainer/temp/
 
 # OS
 .DS_Store
+
+# expgov cache
+.expgov/

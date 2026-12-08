@@ -1,9 +1,17 @@
-import { z } from 'zod';
 import fs from 'node:fs';
 import path from 'node:path';
+import { z } from 'zod';
 
 export const UpstreamSchema = z.object({
-  type: z.enum(['opencode-free', 'opencode-go', 'opencode-console', 'openai', 'anthropic', 'google', 'openai-compatible']),
+  type: z.enum([
+    'opencode-free',
+    'opencode-go',
+    'opencode-console',
+    'openai',
+    'anthropic',
+    'google',
+    'openai-compatible',
+  ]),
   base_url: z.string().optional(),
   api_key: z.string().optional(),
   session: z.string().optional(),
@@ -36,7 +44,9 @@ export const ConfigSchema = z.object({
   egress: z.string().default('direct'),
   upstreams: z.record(UpstreamSchema).default({}),
   clients: z.record(ClientSchema).default({}),
-  defaults: z.object({ upstream: z.string().optional(), protocol: z.string().optional(), log_level: z.string().optional() }).optional(),
+  defaults: z
+    .object({ upstream: z.string().optional(), protocol: z.string().optional(), log_level: z.string().optional() })
+    .optional(),
   ui: z.object({ token: z.string().optional() }).optional(),
   cloudflared: z.record(z.any()).optional(),
 });

@@ -6,6 +6,6 @@
   "types": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "echo no-build"
+    "build": "tsc -p tsconfig.json --outDir dist --declaration"
   }
 }

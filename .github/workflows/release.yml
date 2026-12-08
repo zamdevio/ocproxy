@@ -1,20 +1,37 @@
 name: release
+
 on:
   push:
     tags: ['v*']
+
+permissions:
+  contents: write
+
 jobs:
-  build:
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        arch: [x64, arm64]
-    runs-on: ${{ matrix.os }}
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun install
-      - run: bun build apps/cli/src/index.ts --outdir dist --target bun --compile
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ocproxy-${{ matrix.arch }}
-          path: dist/*
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Compile binaries
+        run: |
+          bun build apps/cli/src/index.ts --compile --target bun-linux-x64 --outfile dist/ocproxy-linux-x64
+          bun build apps/cli/src/index.ts --compile --target bun-linux-arm64 --outfile dist/ocproxy-linux-arm64
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum ocproxy-linux-x64 ocproxy-linux-arm64 > SHA256SUMS
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes dist/ocproxy-linux-x64 dist/ocproxy-linux-arm64 dist/SHA256SUMS

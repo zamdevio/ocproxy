@@ -13,6 +13,11 @@
 | [cli](./cli.md) | Commands, output modes, report style |
 | [nodes](./nodes.md) | Node registry, probing, router |
 | [expose](./expose.md) | cloudflared tunnels, tailscale access |
-| [web](./web.md) | Dashboard app |
+| [auth](./auth.md) | Client/admin/node tokens, dashboard login, exposure safety |
+| [usage](./usage.md) | Counters, quotas, metrics, retention |
+| [config-cli](./config-cli.md) | `config` command, hot reload, migration |
+| [web](./web.md) | Dashboard app, CLI parity |
+| [testing](./testing.md) | Test strategy and fixtures |
+| [install](./install.md) | Install, doctor, service, upgrade |
 | [ci](./ci.md) | CI, architecture checks, releases |
 | [publish](./publish.md) | npm packaging for `@zamdevio/ocproxy` |
