@@ -15,7 +15,7 @@
 | 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **shipped** |
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
 | 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (upstream CLI + free-lane capture pending) |
-| 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
+| 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | **parked** (adapter/session/egress shipped; `capture` needs a live OpenCode CLI session) |
 | 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** (nodes CLI, gateway router, egress) |
 | 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **shipped** |
 | 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI; metrics pending) |
@@ -42,13 +42,12 @@ Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
 
 ## Parked (needs collaboration or a later pass)
 
-- Auth hardening: hashed tokens at rest, expiry enforcement, dashboard login
-  sessions, CSRF ([`phases/auth.md`](./phases/auth.md)).
-- Upstream adapters and the free-tier lane ([`phases/upstreams.md`](./phases/upstreams.md)).
-- Node pooling router, egress rotation ([`phases/nodes.md`](./phases/nodes.md)).
-- cloudflared + tailscale exposure ([`phases/expose.md`](./phases/expose.md)).
-- Usage counters, context management, full dashboard, publish.
-- `config edit|import|migrate`, hot reload.
+- Free-lane `capture`: requires a live OpenCode CLI session to record and
+  verify a real request. The adapter, session minting and egress rotation are
+  already shipped; only the capture/refresh command is blocked.
+- Remaining dashboard CRUD: clients, upstreams, policies, tunnels.
+- `config migrate`, hot reload.
+- npm publish (package is prepared and passes `npm pack --dry-run`).
 
 ## Reference snapshots (disposable)
 
