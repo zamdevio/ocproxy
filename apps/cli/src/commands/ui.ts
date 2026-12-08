@@ -49,6 +49,10 @@ function parseCookies(header: string | null): Record<string, string> {
   return out;
 }
 
+function html(body: string, status = 200): Response {
+  return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+}
+
 function loginPage(error = ''): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -130,7 +134,7 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
       }
 
       if (url.pathname === '/login' && req.method === 'GET') {
-        return new Response(loginPage(), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+        return html(loginPage());
       }
 
       if (url.pathname === '/login' && req.method === 'POST') {
@@ -138,7 +142,7 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
         const peer = peerOf(req);
         const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
         if (now < entry.blockedUntil) {
-          return new Response(loginPage('too many attempts, wait a moment'), { status: 429 });
+          return html(loginPage('too many attempts, wait a moment'), 429);
         }
         const form = new URLSearchParams(await req.text());
         const candidate = form.get('token') ?? '';
@@ -149,7 +153,7 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
             entry.count = 0;
           }
           loginFailures.set(peer, entry);
-          return new Response(loginPage('invalid token'), { status: 401 });
+          return html(loginPage('invalid token'), 401);
         }
         loginFailures.delete(peer);
         return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
@@ -288,7 +292,10 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
       print('  store it now: it is shown once and only the hash is saved', ctx.opts);
       return;
     }
-    print(ui?.token_prefix ?? (ui?.token ? 'legacy' : '-'), ctx.opts);
+    print(
+      `${ui?.token_prefix ?? (ui?.token ? 'legacy' : '-')}…  (prefix only; the full token is shown once when created)`,
+      ctx.opts,
+    );
     return;
   }
   if (sub === 'remove') {

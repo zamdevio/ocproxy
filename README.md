@@ -16,6 +16,19 @@
   </p>
 </div>
 
+## Tech stack
+
+| Layer | Tech |
+|-------|------|
+| Runtime | [Bun](https://bun.sh) (CLI and proxy) |
+| Language | TypeScript, strict |
+| Workspace | pnpm |
+| Proxy | Fetch API data plane, Bun.serve / node:http ports |
+| Dashboard | Vite + React + TypeScript |
+| Exposure | cloudflared tunnels, Tailscale |
+| Quality | Biome, knip, madge, expgov, bun test |
+| CI | GitHub Actions on Ubuntu, macOS and Windows |
+
 ---
 
 ## Disclaimer

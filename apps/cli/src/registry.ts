@@ -6,8 +6,10 @@ import { egressCommand } from './commands/egress';
 import { exposeCommand } from './commands/expose';
 import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
 import { logsCommand } from './commands/logs';
+import { modelsCommand } from './commands/models';
 import { nodesCommand } from './commands/nodes';
 import { policyCommand } from './commands/policy';
+import { selftestCommand } from './commands/selftest';
 import { serviceCommand } from './commands/service';
 import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand } from './commands/start';
 import { tailscaleCommand } from './commands/tailscale';
@@ -75,7 +77,7 @@ export function buildRegistry(): CommandSpec {
         [leaf('client', 'Client policy'), leaf('upstream', 'Upstream policy'), leaf('rule', 'Ordered rules')],
         policyCommand,
       ),
-      leaf('models', 'List model catalogs'),
+      leaf('models', 'List model catalogs', modelsCommand),
       group(
         'context',
         'Context budgets and trimming',
@@ -193,7 +195,7 @@ export function buildRegistry(): CommandSpec {
         uiCommand,
       ),
       leaf('capture', 'Refresh the free-lane fingerprint'),
-      leaf('selftest', 'Offline fingerprint check'),
+      leaf('selftest', 'Offline fingerprint check', selftestCommand),
       group(
         'service',
         'systemd user unit',
