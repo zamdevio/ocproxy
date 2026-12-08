@@ -52,13 +52,19 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-function useTheme(): [string, () => void] {
-  const [theme, setTheme] = useState(() => localStorage.getItem('ocproxy-theme') ?? 'dark');
+type Theme = 'system' | 'dark' | 'light';
+const THEME_ORDER: Theme[] = ['system', 'dark', 'light'];
+
+function useTheme(): [Theme, () => void] {
+  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('ocproxy-theme') as Theme | null) ?? 'system');
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('ocproxy-theme', theme);
   }, [theme]);
-  return [theme, () => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))];
+  return [
+    theme,
+    () => setTheme((value) => THEME_ORDER[(THEME_ORDER.indexOf(value) + 1) % THEME_ORDER.length] as Theme),
+  ];
 }
 
 function ServiceCard({
