@@ -67,6 +67,24 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
     return json(200, { nodes: next });
   }
 
+  if (url.pathname === '/api/models') {
+    const dir = ctx.runtime.path.join(ctx.paths.cache, 'models');
+    const models: Record<string, string[]> = {};
+    if (ctx.runtime.fs.statKind(dir) === 'directory') {
+      for (const entry of ctx.runtime.fs.listDir(dir)) {
+        if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
+        try {
+          models[entry.name.replace(/\.json$/, '')] = JSON.parse(
+            ctx.runtime.fs.readText(ctx.runtime.path.join(dir, entry.name)),
+          );
+        } catch {
+          /* skip broken cache */
+        }
+      }
+    }
+    return json(200, { models });
+  }
+
   if (url.pathname === '/api/usage') {
     return json(200, readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000));
   }

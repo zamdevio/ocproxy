@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { KitchenSink } from './kitchen';
+import { Badge, DataTable, EmptyState } from './kitchen';
 import { Shell, useShell } from './shell';
 
-type Tab = 'overview' | 'clients' | 'config' | 'nodes' | 'logs' | 'usage';
+type Tab = 'overview' | 'clients' | 'config' | 'nodes' | 'egress' | 'models' | 'logs' | 'usage';
 
 interface Status {
   version: string;
@@ -33,7 +34,7 @@ interface NodeRow {
   softCap: number;
 }
 
-const TABS: Tab[] = ['overview', 'clients', 'config', 'nodes', 'logs', 'usage'];
+const TABS: Tab[] = ['overview', 'clients', 'config', 'nodes', 'egress', 'models', 'logs', 'usage'];
 const SERVICES = ['proxy', 'ui', 'gateway', 'cloudflared'];
 
 async function getJson<T>(path: string): Promise<T> {
@@ -335,6 +336,48 @@ function Clients() {
   );
 }
 
+function Models() {
+  const [models, setModels] = useState<Record<string, string[]> | null>(null);
+  useEffect(() => {
+    getJson<{ models: Record<string, string[]> }>('/api/models')
+      .then((data) => setModels(data.models))
+      .catch(() => setModels({}));
+  }, []);
+  if (!models) return <p className="muted">loading models…</p>;
+  const entries = Object.entries(models);
+  if (entries.length === 0) {
+    return <EmptyState title="No cached catalogs" hint="Run `ocproxy models --refresh` to discover upstream models." />;
+  }
+  return (
+    <>
+      {entries.map(([upstream, ids]) => (
+        <section key={upstream}>
+          <h3>{upstream}</h3>
+          <div className="row">
+            {ids.map((id) => (
+              <Badge key={id}>{id}</Badge>
+            ))}
+          </div>
+        </section>
+      ))}
+    </>
+  );
+}
+
+function Egress() {
+  const [config, setConfig] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    getJson<Record<string, unknown>>('/api/config')
+      .then(setConfig)
+      .catch(() => setConfig({}));
+  }, []);
+  const list = String(config?.egress ?? 'direct')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return <DataTable head={['#', 'egress']} rows={list.map((url, index) => ({ '#': String(index), egress: url }))} />;
+}
+
 function Logs() {
   const [name, setName] = useState('proxy');
   const [lines, setLines] = useState<string[]>([]);
@@ -466,6 +509,8 @@ export function App() {
           {tab === 'clients' && <Clients />}
           {tab === 'config' && <JsonPanel title="config" value={config} />}
           {tab === 'nodes' && <Nodes />}
+          {tab === 'egress' && <Egress />}
+          {tab === 'models' && <Models />}
           {tab === 'logs' && <Logs />}
           {tab === 'usage' && <Usage />}
         </main>
