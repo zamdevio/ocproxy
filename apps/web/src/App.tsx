@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { KitchenSink } from './kitchen';
 
 type Tab = 'overview' | 'clients' | 'config' | 'nodes' | 'logs' | 'usage';
 
@@ -389,6 +390,12 @@ function Usage() {
 
 export function App() {
   const [tab, setTab] = useState<Tab>('overview');
+  const [hash, setHash] = useState(() => location.hash);
+  useEffect(() => {
+    const onChange = () => setHash(location.hash);
+    addEventListener('hashchange', onChange);
+    return () => removeEventListener('hashchange', onChange);
+  }, []);
   const [theme, toggleTheme] = useTheme();
   const [status, setStatus] = useState<Status | null>(null);
   const [config, setConfig] = useState<unknown>(null);
@@ -412,6 +419,8 @@ export function App() {
         .then(setConfig)
         .catch(() => setConfig({}));
   }, [tab, config]);
+
+  if (hash === '#kitchen-sink') return <KitchenSink />;
 
   return (
     <div className="app">
