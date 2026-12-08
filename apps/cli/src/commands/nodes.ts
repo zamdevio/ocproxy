@@ -14,7 +14,7 @@ export interface NodeRecord {
   lastError?: string;
 }
 
-interface NodeStore {
+export interface NodeStore {
   nodes: NodeRecord[];
 }
 
@@ -22,7 +22,7 @@ function storeFile(ctx: CliContext): string {
   return ctx.runtime.path.join(ctx.paths.data, 'nodes.json');
 }
 
-function readStore(ctx: CliContext): NodeStore {
+export function readNodeStore(ctx: CliContext): NodeStore {
   const file = storeFile(ctx);
   if (ctx.runtime.fs.statKind(file) !== 'file') return { nodes: [] };
   try {
@@ -33,7 +33,7 @@ function readStore(ctx: CliContext): NodeStore {
   }
 }
 
-function writeStore(ctx: CliContext, store: NodeStore): void {
+export function writeNodeStore(ctx: CliContext, store: NodeStore): void {
   ctx.runtime.fs.mkdirp(ctx.paths.data);
   ctx.runtime.fs.writeText(storeFile(ctx), `${JSON.stringify(store, null, 2)}\n`);
 }
@@ -65,7 +65,7 @@ async function probe(ctx: CliContext, node: NodeRecord): Promise<void> {
 
 export async function nodesCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? 'list';
-  const store = readStore(ctx);
+  const store = readNodeStore(ctx);
   const now = ctx.runtime.system.now();
 
   switch (sub) {
@@ -110,7 +110,7 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
         usedToday: 0,
         cooldownUntil: 0,
       });
-      writeStore(ctx, store);
+      writeNodeStore(ctx, store);
       ok(`added node ${name}`, ctx.opts);
       return;
     }
@@ -119,7 +119,7 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       if (!name) fail('usage: ocproxy nodes rm NAME', ctx.opts);
       const next = store.nodes.filter((node) => node.name !== name);
       if (next.length === store.nodes.length) fail(`node '${name}' not found`, ctx.opts);
-      writeStore(ctx, { nodes: next });
+      writeNodeStore(ctx, { nodes: next });
       ok(`removed node ${name}`, ctx.opts);
       return;
     }
@@ -129,7 +129,7 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       const node = name ? findNode(store, name) : undefined;
       if (!node) fail(`node '${name ?? ''}' not found`, ctx.opts);
       node.enabled = sub === 'enable';
-      writeStore(ctx, store);
+      writeNodeStore(ctx, store);
       ok(`${sub}d node ${node.name}`, ctx.opts);
       return;
     }
@@ -138,7 +138,7 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       const targets = args[1] ? store.nodes.filter((node) => node.name === args[1]) : store.nodes;
       if (targets.length === 0) fail('no nodes to probe', ctx.opts);
       for (const node of targets) await probe(ctx, node);
-      writeStore(ctx, store);
+      writeNodeStore(ctx, store);
       for (const node of targets) {
         ok(`${node.name}: ${node.lastProbe?.ok ? 'ready' : (node.lastProbe?.detail ?? 'failed')}`, ctx.opts);
       }
@@ -153,7 +153,7 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
         node.cooldownUntil = 0;
         node.lastError = undefined;
       }
-      writeStore(ctx, store);
+      writeNodeStore(ctx, store);
       ok(`rotated ${targets.length} node(s)`, ctx.opts);
       return;
     }
@@ -165,7 +165,7 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       if (ctx.flags.url !== undefined) node.url = String(ctx.flags.url);
       if (ctx.flags.token !== undefined) node.token = String(ctx.flags.token);
       if (ctx.flags.label !== undefined) node.label = String(ctx.flags.label);
-      writeStore(ctx, store);
+      writeNodeStore(ctx, store);
       ok(`updated node ${node.name}`, ctx.opts);
       return;
     }

@@ -144,36 +144,82 @@ function JsonPanel({ title, value }: { title: string; value: unknown }) {
 
 function Nodes() {
   const [nodes, setNodes] = useState<NodeRow[] | null>(null);
-  useEffect(() => {
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const load = useCallback(() => {
     getJson<{ nodes: NodeRow[] }>('/api/nodes')
       .then((data) => setNodes(data.nodes))
       .catch(() => setNodes([]));
   }, []);
-  if (!nodes) return <p className="muted">loading nodes…</p>;
-  if (nodes.length === 0) return <p className="muted">No nodes yet. Add one with `ocproxy nodes add`.</p>;
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name || !url) return;
+    await postJson('/api/nodes', { name, url });
+    setName('');
+    setUrl('');
+    load();
+  };
+
+  const remove = async (target: string) => {
+    const session = await getJson<{ csrf: string }>('/api/session');
+    await fetch(`/api/nodes/${encodeURIComponent(target)}`, {
+      method: 'DELETE',
+      headers: { 'x-ocproxy-csrf': session.csrf },
+    });
+    load();
+  };
+
   return (
-    <table>
-      <thead>
-        <tr>
-          <th>name</th>
-          <th>url</th>
-          <th>enabled</th>
-          <th>used</th>
-        </tr>
-      </thead>
-      <tbody>
-        {nodes.map((node) => (
-          <tr key={node.name}>
-            <td>{node.name}</td>
-            <td className="mono">{node.url}</td>
-            <td>{node.enabled ? 'yes' : 'no'}</td>
-            <td>
-              {node.usedToday}/{node.softCap}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <section>
+      <form className="row" onSubmit={add}>
+        <input aria-label="node name" placeholder="name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input
+          aria-label="node url"
+          placeholder="http://host:7410"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        <button type="submit">add node</button>
+      </form>
+      {!nodes ? (
+        <p className="muted">loading nodes…</p>
+      ) : nodes.length === 0 ? (
+        <p className="muted">No nodes yet.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>name</th>
+              <th>url</th>
+              <th>enabled</th>
+              <th>used</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {nodes.map((node) => (
+              <tr key={node.name}>
+                <td>{node.name}</td>
+                <td className="mono">{node.url}</td>
+                <td>{node.enabled ? 'yes' : 'no'}</td>
+                <td>
+                  {node.usedToday}/{node.softCap}
+                </td>
+                <td>
+                  <button type="button" onClick={() => remove(node.name)}>
+                    remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

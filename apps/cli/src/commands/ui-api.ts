@@ -1,6 +1,7 @@
 import { VERSION, createConfigStore, nodesFile, readUsage, redactConfig } from '@ocproxy/core';
 import { type ServiceName, isRunning, readService } from '../services';
 import type { CliContext } from '../types';
+import { readNodeStore, writeNodeStore } from './nodes';
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -29,7 +30,7 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
     }
   }
 
-  if (url.pathname === '/api/nodes') {
+  if (url.pathname === '/api/nodes' && req.method === 'GET') {
     const file = nodesFile(ctx.runtime, ctx.paths);
     if (ctx.runtime.fs.statKind(file) !== 'file') return json(200, { nodes: [] });
     try {
@@ -37,6 +38,33 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
     } catch {
       return json(200, { nodes: [] });
     }
+  }
+
+  if (url.pathname === '/api/nodes' && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as { name?: string; url?: string; token?: string; cap?: number };
+    if (!body.name || !body.url) return json(400, { error: 'name and url are required' });
+    const store = readNodeStore(ctx);
+    if (store.nodes.some((node) => node.name === body.name)) return json(409, { error: 'node exists' });
+    store.nodes.push({
+      name: body.name,
+      url: body.url,
+      token: body.token,
+      enabled: true,
+      softCap: body.cap ?? 150,
+      usedToday: 0,
+      cooldownUntil: 0,
+    });
+    writeNodeStore(ctx, store);
+    return json(200, store);
+  }
+
+  if (url.pathname.startsWith('/api/nodes/') && req.method === 'DELETE') {
+    const name = decodeURIComponent(url.pathname.slice('/api/nodes/'.length));
+    const store = readNodeStore(ctx);
+    const next = store.nodes.filter((node) => node.name !== name);
+    if (next.length === store.nodes.length) return json(404, { error: 'node not found' });
+    writeNodeStore(ctx, { nodes: next });
+    return json(200, { nodes: next });
   }
 
   if (url.pathname === '/api/usage') {

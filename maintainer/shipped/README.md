@@ -126,3 +126,9 @@ Receipts for completed phases. Add one per phase.
 - `/metrics` (session-protected, `ui.metrics: true`) exposes Prometheus text
   counters from the usage rollups.
 - Verified: 5 bad logins → 401, 6th → 429; metrics served a valid exposition.
+
+## Dashboard node CRUD
+
+- `POST /api/nodes` and `DELETE /api/nodes/:name` (CSRF-protected) plus an add
+  form and per-row remove in the Nodes tab.
+- Verified: add returns the node, list shows it, delete empties the list.
