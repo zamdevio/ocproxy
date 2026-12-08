@@ -3,7 +3,7 @@ import { KitchenSink } from './kitchen';
 import { Badge, DataTable, EmptyState } from './kitchen';
 import { Shell, useShell } from './shell';
 
-type Tab = 'overview' | 'clients' | 'config' | 'nodes' | 'egress' | 'models' | 'logs' | 'usage';
+type Tab = 'overview' | 'clients' | 'upstreams' | 'config' | 'nodes' | 'egress' | 'models' | 'logs' | 'usage';
 
 interface Status {
   version: string;
@@ -34,7 +34,7 @@ interface NodeRow {
   softCap: number;
 }
 
-const TABS: Tab[] = ['overview', 'clients', 'config', 'nodes', 'egress', 'models', 'logs', 'usage'];
+const TABS: Tab[] = ['overview', 'clients', 'upstreams', 'config', 'nodes', 'egress', 'models', 'logs', 'usage'];
 const SERVICES = ['proxy', 'ui', 'gateway', 'cloudflared'];
 
 async function getJson<T>(path: string): Promise<T> {
@@ -336,6 +336,119 @@ function Clients() {
   );
 }
 
+function Upstreams() {
+  const { confirm, toast } = useShell();
+  const [config, setConfig] = useState<Record<string, any> | null>(null);
+  const [form, setForm] = useState({ name: '', type: 'openai-compatible', base_url: '', api_key: '' });
+  const load = useCallback(() => {
+    getJson<Record<string, any>>('/api/config')
+      .then(setConfig)
+      .catch(() => setConfig({}));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const csrfToken = async () => (await getJson<{ csrf: string }>('/api/session')).csrf;
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!form.name) return;
+    await postJson('/api/upstreams', form);
+    toast(`added ${form.name}`);
+    setForm({ name: '', type: 'openai-compatible', base_url: '', api_key: '' });
+    load();
+  };
+  const remove = async (target: string) => {
+    if (!(await confirm(`Remove upstream ${target}?`))) return;
+    await fetch(`/api/upstreams/${encodeURIComponent(target)}`, {
+      method: 'DELETE',
+      headers: { 'x-ocproxy-csrf': await csrfToken() },
+    });
+    toast(`removed ${target}`);
+    load();
+  };
+  const makeDefault = async (target: string) => {
+    await fetch(`/api/upstreams/${encodeURIComponent(target)}/default`, {
+      method: 'POST',
+      headers: { 'x-ocproxy-csrf': await csrfToken() },
+    });
+    toast(`default upstream is ${target}`);
+    load();
+  };
+
+  const upstreams = Object.entries((config?.upstreams ?? {}) as Record<string, { type: string; base_url?: string }>);
+  return (
+    <section>
+      <form className="row" onSubmit={add}>
+        <input
+          aria-label="upstream name"
+          placeholder="name"
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+        />
+        <select
+          aria-label="upstream type"
+          value={form.type}
+          onChange={(e) => setForm({ ...form, type: e.target.value })}
+        >
+          {[
+            'opencode-free',
+            'opencode-go',
+            'opencode-console',
+            'openai',
+            'anthropic',
+            'google',
+            'openai-compatible',
+          ].map((type) => (
+            <option key={type}>{type}</option>
+          ))}
+        </select>
+        <input
+          aria-label="base url"
+          placeholder="base url (optional)"
+          value={form.base_url}
+          onChange={(e) => setForm({ ...form, base_url: e.target.value })}
+        />
+        <input
+          aria-label="api key"
+          type="password"
+          placeholder="api key"
+          value={form.api_key}
+          onChange={(e) => setForm({ ...form, api_key: e.target.value })}
+        />
+        <button type="submit">add upstream</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>name</th>
+            <th>type</th>
+            <th>base</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {upstreams.map(([name, upstream]) => (
+            <tr key={name}>
+              <td>{name}</td>
+              <td>{upstream.type}</td>
+              <td className="mono">{upstream.base_url ?? '-'}</td>
+              <td className="row">
+                <button type="button" onClick={() => makeDefault(name)} disabled={config?.defaults?.upstream === name}>
+                  default
+                </button>
+                <button type="button" className="danger" onClick={() => remove(name)}>
+                  remove
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function Models() {
   const [models, setModels] = useState<Record<string, string[]> | null>(null);
   useEffect(() => {
@@ -507,6 +620,7 @@ export function App() {
         <main>
           {tab === 'overview' && <Overview status={status} refresh={refresh} />}
           {tab === 'clients' && <Clients />}
+          {tab === 'upstreams' && <Upstreams />}
           {tab === 'config' && <JsonPanel title="config" value={config} />}
           {tab === 'nodes' && <Nodes />}
           {tab === 'egress' && <Egress />}
