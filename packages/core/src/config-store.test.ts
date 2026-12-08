@@ -39,8 +39,10 @@ test('writes atomically with 0600 permissions', () => {
   const file = tempConfig();
   const store = createConfigStore(file, runtime);
   store.set('clients.cursor.max_body_bytes', 1024);
-  const mode = fs.statSync(file).mode & 0o777;
-  expect(mode).toBe(0o600);
+  if (process.platform !== 'win32') {
+    const mode = fs.statSync(file).mode & 0o777;
+    expect(mode).toBe(0o600);
+  }
   expect(JSON.parse(fs.readFileSync(file, 'utf8')).clients.cursor.max_body_bytes).toBe(1024);
 });
 
