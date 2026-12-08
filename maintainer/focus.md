@@ -12,9 +12,9 @@
 | 2 | Build + CLI skeleton (registry, help, completions) | [`phases/cli.md`](./phases/cli.md) | **shipped** |
 | 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **shipped** (import/edit/migrate/hot reload pending) |
 | 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **shipped** (core; node tokens and per-IP throttling pending) |
-| 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **active** |
+| 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **shipped** |
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
-| 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
+| 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **active** |
 | 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
 | 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | pending |
 | 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | pending |

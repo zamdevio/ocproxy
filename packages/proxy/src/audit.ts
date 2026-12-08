@@ -1,0 +1,29 @@
+import { type RuntimeAdapters, resolvePathSet } from '@ocproxy/core';
+
+export interface AuditRecord {
+  id: string;
+  level?: 'info' | 'warn' | 'error';
+  event: string;
+  status?: number;
+  ms?: number;
+  client?: string;
+  upstream?: string;
+  model?: string;
+  bytes?: number;
+  detail?: string;
+}
+
+/** Append one JSONL line. Logging must never break a request. */
+export function audit(runtime: RuntimeAdapters, record: AuditRecord): void {
+  try {
+    const paths = resolvePathSet(runtime);
+    runtime.fs.mkdirp(paths.logs);
+    const line = JSON.stringify({
+      ts: new Date(runtime.system.now()).toISOString(),
+      ...record,
+    });
+    runtime.fs.appendText(runtime.path.join(paths.logs, 'proxy.jsonl'), `${line}\n`);
+  } catch {
+    /* never throw from logging */
+  }
+}

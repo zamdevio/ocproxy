@@ -8,6 +8,7 @@ import {
   resolvePathSet,
   verifyToken,
 } from '@ocproxy/core';
+import { audit } from './audit';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 
@@ -306,7 +307,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
 
   return async function handle(req: Request): Promise<Response> {
     const id = nextRequestId();
-    void id;
+    const startedAt = system.now();
     let config: Config;
     try {
       config = loadConfig(configPath, runtime);
@@ -326,14 +327,30 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     const auth = req.headers.get('authorization') ?? '';
     const match = auth.match(/^Bearer\s+(.+)$/i);
     const client = match?.[1] ? findClient(config, match[1], runtime) : null;
-    if (!client) return sendJson(401, { error: 'Invalid or missing token' });
+    if (!client) {
+      audit(runtime, { id, level: 'warn', event: 'auth', status: 401, detail: 'invalid or expired token' });
+      return sendJson(401, { error: 'Invalid or missing token' });
+    }
 
     const clientRate = rateAllowed(`client:${client.name}`, client.rate_limit?.requests_per_minute);
-    if (!clientRate.ok) return rateLimited(`client:${client.name}`, clientRate.retryAfter);
+    if (!clientRate.ok) {
+      audit(runtime, { id, level: 'warn', event: 'rate', status: 429, client: client.name, detail: 'client' });
+      return rateLimited(`client:${client.name}`, clientRate.retryAfter);
+    }
 
     const maxBody = client.max_body_bytes ?? MAX_BODY_BYTES;
     const bodyBytes = await readCappedBody(req, maxBody);
-    if (bodyBytes === null) return sendJson(413, { error: 'Request body too large' });
+    if (bodyBytes === null) {
+      audit(runtime, {
+        id,
+        level: 'warn',
+        event: 'body',
+        status: 413,
+        client: client.name,
+        detail: `over ${maxBody} bytes`,
+      });
+      return sendJson(413, { error: 'Request body too large' });
+    }
 
     try {
       const contentType = req.headers.get('content-type') ?? '';
@@ -452,6 +469,16 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         });
       } catch {
         release();
+        audit(runtime, {
+          id,
+          level: 'error',
+          event: 'upstream',
+          status: 502,
+          client: client.name,
+          upstream: upstreamName,
+          model: resolvedModel,
+          ms: system.now() - startedAt,
+        });
         return sendJson(502, { error: 'Upstream error' });
       }
 
@@ -459,6 +486,16 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
       for (const key of ['content-encoding', 'content-length', 'transfer-encoding', 'connection']) {
         outHeaders.delete(key);
       }
+      audit(runtime, {
+        id,
+        event: 'request',
+        status: upstreamRes.status,
+        ms: system.now() - startedAt,
+        client: client.name,
+        upstream: upstreamName,
+        model: resolvedModel,
+        bytes: body.length,
+      });
       const stream = withRelease(upstreamRes.body as ReadableStream<Uint8Array> | null, release);
       return new Response(stream, {
         status: upstreamRes.status,
