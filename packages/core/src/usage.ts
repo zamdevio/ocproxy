@@ -1,0 +1,107 @@
+import type { PathSet } from './paths';
+import type { RuntimeAdapters } from './runtime/contracts';
+
+export interface UsageEvent {
+  ts: number;
+  client?: string;
+  upstream?: string;
+  model?: string;
+  status: number;
+  ms?: number;
+  bytesIn?: number;
+  bytesOut?: number;
+}
+
+export interface UsageTotals {
+  requests: number;
+  errors: number;
+  ms: number;
+  bytesIn: number;
+  bytesOut: number;
+  byStatus: Record<string, number>;
+}
+
+export function emptyTotals(): UsageTotals {
+  return { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0, byStatus: {} };
+}
+
+function add(target: UsageTotals, event: UsageEvent): void {
+  target.requests++;
+  if (event.status >= 400) target.errors++;
+  target.ms += event.ms ?? 0;
+  target.bytesIn += event.bytesIn ?? 0;
+  target.bytesOut += event.bytesOut ?? 0;
+  const key = String(event.status);
+  target.byStatus[key] = (target.byStatus[key] ?? 0) + 1;
+}
+
+export function usageDir(runtime: RuntimeAdapters, paths: PathSet): string {
+  return runtime.path.join(paths.state, 'usage');
+}
+
+function dayOf(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+/** Append-only JSONL: safe under concurrency, aggregated on read. Never throws. */
+export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: UsageEvent): void {
+  try {
+    const dir = usageDir(runtime, paths);
+    runtime.fs.mkdirp(dir);
+    runtime.fs.appendText(runtime.path.join(dir, `${dayOf(event.ts)}.jsonl`), `${JSON.stringify(event)}\n`);
+  } catch {
+    /* usage must never break a request */
+  }
+}
+
+export interface UsageSummary {
+  totals: UsageTotals;
+  byClient: Record<string, UsageTotals>;
+  byUpstream: Record<string, UsageTotals>;
+  days: string[];
+}
+
+export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: number): UsageSummary {
+  const dir = usageDir(runtime, paths);
+  const cutoff = runtime.system.now() - sinceMs;
+  const summary: UsageSummary = { totals: emptyTotals(), byClient: {}, byUpstream: {}, days: [] };
+  if (runtime.fs.statKind(dir) !== 'directory') return summary;
+
+  for (const entry of runtime.fs.listDir(dir)) {
+    if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue;
+    const day = entry.name.slice(0, 10);
+    const lines = runtime.fs.readText(runtime.path.join(dir, entry.name)).split('\n');
+    let used = false;
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let event: UsageEvent;
+      try {
+        event = JSON.parse(line) as UsageEvent;
+      } catch {
+        continue;
+      }
+      if (event.ts < cutoff) continue;
+      used = true;
+      add(summary.totals, event);
+      if (event.client) {
+        summary.byClient[event.client] ??= emptyTotals();
+        add(summary.byClient[event.client] as UsageTotals, event);
+      }
+      if (event.upstream) {
+        summary.byUpstream[event.upstream] ??= emptyTotals();
+        add(summary.byUpstream[event.upstream] as UsageTotals, event);
+      }
+    }
+    if (used) summary.days.push(day);
+  }
+  summary.days.sort();
+  return summary;
+}
+
+export function parseSince(input: string | undefined, fallbackMs = 7 * 86_400_000): number {
+  if (!input) return fallbackMs;
+  const match = input.match(/^(\d+)([mhdw])$/);
+  if (!match) return fallbackMs;
+  const units: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 };
+  return Number(match[1]) * (units[match[2] as string] as number);
+}

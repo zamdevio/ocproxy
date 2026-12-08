@@ -64,6 +64,8 @@ export interface RuntimeCryptoPort {
 
 export interface RuntimeNetworkPort {
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
+  /** Optional: route through an HTTP proxy. Bun supports it; Node may not. */
+  fetchViaProxy?(input: string | URL | Request, init: RequestInit | undefined, proxyUrl: string): Promise<Response>;
 }
 
 export interface ServerHandle {

@@ -5,10 +5,12 @@ import {
   type UpstreamConfig,
   isExpired,
   loadConfig,
+  recordUsage,
   resolvePathSet,
   verifyToken,
 } from '@ocproxy/core';
 import { audit } from './audit';
+import { getUpstreamAdapter } from './upstreams';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 
@@ -24,15 +26,6 @@ const HOP_BY_HOP = new Set([
   'trailer',
   'host',
 ]);
-
-const DEFAULT_BASE_URL: Record<string, string> = {
-  'opencode-free': 'https://opencode.ai/inference/openai/v1',
-  'opencode-go': 'https://opencode.ai/inference/go',
-  'opencode-console': 'https://opencode.ai/inference',
-  openai: 'https://api.openai.com/v1',
-  anthropic: 'https://api.anthropic.com/v1',
-  google: 'https://generativelanguage.googleapis.com/v1beta',
-};
 
 export interface ProxyOptions {
   configPath: string;
@@ -172,6 +165,31 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
   const { fs, path, system, network } = runtime;
   const instanceId = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const rateWindows = new Map<string, number[]>();
+  const egressState = new Map<
+    string,
+    { coolingUntil: number; lastUsed: number; n429: number; ok: number; lastErr: string }
+  >();
+  const egressCooldownMs = Number(system.env('EGRESS_COOLDOWN_MS') ?? 60_000);
+  function eg(url: string) {
+    let state = egressState.get(url);
+    if (!state) {
+      state = { coolingUntil: 0, lastUsed: 0, n429: 0, ok: 0, lastErr: '' };
+      egressState.set(url, state);
+    }
+    return state;
+  }
+  function egressList(config: Config): string[] {
+    return (config.egress ?? 'direct')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+  }
+  function orderEgress(config: Config): string[] {
+    const now = system.now();
+    return egressList(config)
+      .filter((url) => eg(url).coolingUntil <= now)
+      .sort((a, b) => eg(a).lastUsed - eg(b).lastUsed);
+  }
   const upstreamInflight = new Map<string, number>();
   let requestSeq = 0;
   const nextRequestId = () => `req_${Date.now().toString(36)}_${(++requestSeq).toString(36)}`;
@@ -197,10 +215,11 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     });
   }
 
-  async function loadModelIds(name: string, cfg: UpstreamConfig): Promise<string[]> {
-    const type = cfg.type ?? 'openai-compatible';
-    const base = cfg.base_url ?? DEFAULT_BASE_URL[type] ?? '';
-    const key = cfg.api_key ?? '';
+  async function loadModelIds(name: string, cfg: UpstreamConfig, config: Config): Promise<string[]> {
+    const adapter = getUpstreamAdapter(cfg.type ?? 'openai-compatible');
+    const adapterCtx = { cfg, config, protocol: 'openai', incomingPath: '', now: system.now() };
+    const endpoint = adapter.modelsUrl(adapterCtx);
+    if (!endpoint) return [];
     const cacheDir = path.join(resolvePathSet(runtime).cache, 'models');
     const cacheFile = path.join(cacheDir, `${name.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);
     try {
@@ -212,21 +231,10 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
       /* no cache */
     }
     try {
-      const root = base.replace(/\/+$/, '');
-      const endpoint = type === 'opencode-go' || type === 'opencode-console' ? `${root}/v1/models` : `${root}/models`;
-      const headers: Record<string, string> = {
-        'user-agent': 'ocproxy-model-discovery/1.0',
-        accept: 'application/json',
-      };
-      if (type === 'anthropic') {
-        headers['x-api-key'] = key;
-        headers['anthropic-version'] = '2023-06-01';
-      } else if (type === 'google') {
-        headers['x-goog-api-key'] = key;
-      } else {
-        headers.authorization = `Bearer ${key}`;
-      }
-      const res = await network.fetch(endpoint, { headers, signal: AbortSignal.timeout(15000) });
+      const res = await network.fetch(endpoint, {
+        headers: adapter.modelsHeaders(adapterCtx),
+        signal: AbortSignal.timeout(15000),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { data?: Array<{ id?: string }> };
       const ids = (data.data ?? []).map((m) => m.id).filter((v): v is string => Boolean(v));
@@ -270,39 +278,13 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
       for (const name of names) {
         const cfg = known[name];
         if (!cfg) continue;
-        const ids = await loadModelIds(name, cfg);
+        const ids = await loadModelIds(name, cfg, config);
         const candidate = stripUpstreamAlias(name, model);
         if (ids.includes(model)) return { name, cfg, model };
         if (candidate && candidate !== model && ids.includes(candidate)) return { name, cfg, model: candidate };
       }
     }
     return { name: null, cfg: null, model, names };
-  }
-
-  function upstreamUrlFor(type: string, protocol: string, base: string, incoming: string): URL {
-    const root = (base || DEFAULT_BASE_URL[type] || '').replace(/\/+$/, '');
-    let pathPart = incoming;
-    if (type !== 'opencode-go' && type !== 'opencode-console') {
-      const prefix = ({ openai: '/openai', anthropic: '/anthropic', google: '/google' } as Record<string, string>)[
-        protocol
-      ];
-      if (prefix && pathPart.startsWith(`${prefix}/`)) pathPart = pathPart.slice(prefix.length);
-      if (root.endsWith('/v1') && pathPart.startsWith('/v1/')) pathPart = pathPart.slice(3);
-    }
-    return new URL(root + pathPart);
-  }
-
-  function applyUpstreamAuth(type: string, key: string, headers: Headers): void {
-    if (type === 'anthropic') {
-      headers.delete('authorization');
-      headers.set('x-api-key', key);
-      headers.set('anthropic-version', '2023-06-01');
-    } else if (type === 'google') {
-      headers.delete('authorization');
-      headers.set('x-goog-api-key', key);
-    } else {
-      headers.set('authorization', key.startsWith('Bearer ') ? key : `Bearer ${key}`);
-    }
   }
 
   return async function handle(req: Request): Promise<Response> {
@@ -416,7 +398,8 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
 
       const upstreamType = upstreamCfg.type ?? 'openai-compatible';
       const protocol = client.protocol ?? config.defaults?.protocol ?? 'openai';
-      const baseUrl = upstreamCfg.base_url ?? DEFAULT_BASE_URL[upstreamType];
+      const adapter = getUpstreamAdapter(upstreamType);
+      const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
       if (!baseUrl) return sendJson(500, { error: 'Upstream has no base URL' });
 
       if (new URL(baseUrl).origin === url.origin) {
@@ -425,7 +408,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
 
       const upstreamKey =
         upstreamCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
-      if (!upstreamKey) return sendJson(500, { error: 'Upstream has no API key' });
+      if (!upstreamKey && upstreamType !== 'opencode-free') return sendJson(500, { error: 'Upstream has no API key' });
 
       const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamCfg.rate_limit?.requests_per_minute);
       if (!upstreamRate.ok) return rateLimited(`upstream:${upstreamName}`, upstreamRate.retryAfter);
@@ -447,27 +430,58 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         body = new TextEncoder().encode(JSON.stringify(json));
       }
 
-      const upstreamUrl = upstreamUrlFor(upstreamType, protocol, baseUrl, `${url.pathname}${url.search}`);
+      const adapterCtx = {
+        cfg: upstreamCfg,
+        config,
+        protocol,
+        incomingPath: `${url.pathname}${url.search}`,
+        now: system.now(),
+      };
+      const upstreamUrl = adapter.buildUrl(adapterCtx);
       const headers = new Headers();
       req.headers.forEach((value, key) => {
         if (HOP_BY_HOP.has(key.toLowerCase())) return;
         headers.set(key, value);
       });
       headers.delete('content-length');
-      applyUpstreamAuth(upstreamType, upstreamKey, headers);
-      if (upstreamCfg.requires_session && upstreamCfg.session) headers.set('x-opencode-session', upstreamCfg.session);
+      headers.delete('authorization');
+      adapter.applyAuth(adapterCtx, headers);
       if (!headers.has('user-agent')) headers.set('user-agent', 'ocproxy/1.0');
       headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
 
-      let upstreamRes: Response;
-      try {
-        upstreamRes = await network.fetch(upstreamUrl, {
-          method: req.method,
-          headers,
-          body: body.length > 0 ? body : undefined,
-          signal: req.signal,
-        });
-      } catch {
+      const init = {
+        method: req.method,
+        headers,
+        body: body.length > 0 ? body : undefined,
+        signal: req.signal,
+      };
+      const candidates = orderEgress(config);
+      const attempts = candidates.length > 0 ? candidates : egressList(config);
+      let upstreamRes: Response | null = null;
+      let usedEgress = 'direct';
+      for (const egress of attempts) {
+        const state = eg(egress);
+        try {
+          upstreamRes =
+            egress !== 'direct' && network.fetchViaProxy
+              ? await network.fetchViaProxy(upstreamUrl, init, egress)
+              : await network.fetch(upstreamUrl, init);
+          usedEgress = egress;
+          state.lastUsed = system.now();
+          if (upstreamRes.status === 429) {
+            state.coolingUntil = system.now() + egressCooldownMs;
+            state.n429++;
+            state.lastErr = '429';
+            continue;
+          }
+          state.ok++;
+          break;
+        } catch (e) {
+          state.coolingUntil = system.now() + egressCooldownMs;
+          state.lastErr = String((e as Error).message);
+        }
+      }
+      if (!upstreamRes) {
         release();
         audit(runtime, {
           id,
@@ -495,6 +509,17 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         upstream: upstreamName,
         model: resolvedModel,
         bytes: body.length,
+        egress: usedEgress,
+      });
+      recordUsage(runtime, resolvePathSet(runtime), {
+        ts: system.now(),
+        client: client.name,
+        upstream: upstreamName,
+        model: resolvedModel,
+        status: upstreamRes.status,
+        ms: system.now() - startedAt,
+        bytesIn: body.length,
+        bytesOut: Number(upstreamRes.headers.get('content-length') ?? 0) || 0,
       });
       const stream = withRelease(upstreamRes.body as ReadableStream<Uint8Array> | null, release);
       return new Response(stream, {

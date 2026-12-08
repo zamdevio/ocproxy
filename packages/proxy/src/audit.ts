@@ -10,6 +10,7 @@ export interface AuditRecord {
   upstream?: string;
   model?: string;
   bytes?: number;
+  egress?: string;
   detail?: string;
 }
 

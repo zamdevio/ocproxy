@@ -6,3 +6,4 @@ export type * from './runtime/contracts';
 export * from './config-store';
 export * from './tokens';
 export * from './auth';
+export * from './usage';

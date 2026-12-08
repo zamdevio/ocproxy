@@ -1,5 +1,6 @@
 import { configCommand } from './commands/config';
 import { doctorCommand } from './commands/doctor';
+import { egressCommand } from './commands/egress';
 import { exposeCommand } from './commands/expose';
 import { logsCommand } from './commands/logs';
 import { nodesCommand } from './commands/nodes';
@@ -8,6 +9,7 @@ import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand 
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { uiCommand, uiServeCommand } from './commands/ui';
+import { usageCommand } from './commands/usage';
 import { versionCommand } from './commands/version';
 import { generateCompletions } from './completions';
 import { resolveCommand } from './help';
@@ -68,7 +70,7 @@ export function buildRegistry(): CommandSpec {
         policyCommand,
       ),
       leaf('models', 'List model catalogs'),
-      leaf('usage', 'Show counters and quotas'),
+      leaf('usage', 'Show counters and quotas', usageCommand),
       group(
         'config',
         'Read and validate configuration',
@@ -139,13 +141,18 @@ export function buildRegistry(): CommandSpec {
         ],
         nodesCommand,
       ),
-      group('egress', 'Exit rotation', [
-        leaf('list', 'List egresses'),
-        leaf('add', 'Add an egress'),
-        leaf('rm', 'Remove an egress'),
-        leaf('probe', 'Probe an egress'),
-        leaf('reset', 'Reset cooldowns'),
-      ]),
+      group(
+        'egress',
+        'Exit rotation',
+        [
+          leaf('list', 'List egresses'),
+          leaf('add', 'Add an egress'),
+          leaf('rm', 'Remove an egress'),
+          leaf('probe', 'Probe an egress'),
+          leaf('reset', 'Reset cooldowns'),
+        ],
+        egressCommand,
+      ),
       group(
         'ui',
         'Dashboard server',

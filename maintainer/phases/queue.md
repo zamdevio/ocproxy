@@ -12,11 +12,11 @@ Foundation: runtime ports, then the CLI skeleton.
 4. Auth: hashed tokens, expiry, admin login
 5. Data plane: fetch handler, limits, streaming, logging
 6. Policies: token expiry, rules, per-model limits
-7. Upstreams: all adapters, routing, model discovery
+7. ~~Upstreams adapters, routing, discovery~~ (shipped; upstream CLI pending)
 8. Free-tier lane: fingerprint, capture, egress, selftest
 9. Nodes: registry, probing, wake, router with user knobs
 10. Expose: cloudflared tunnels + tailscale
-11. Usage + observability
+11. ~~Usage counters~~ (shipped; metrics pending)
 12. Context management (optional)
 13. Web dashboard
 14. Testing hardening
