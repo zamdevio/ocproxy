@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import type { RuntimeAdapters } from './runtime/contracts';
 
+export const ContextSchema = z.object({
+  enabled: z.boolean().default(true),
+  strategy: z.enum(['passthrough', 'drop-tool-results', 'trim-oldest', 'truncate-middle']).default('passthrough'),
+  max_tokens: z.number().optional(),
+  reserve_output: z.number().default(1024),
+  safety_margin: z.number().default(256),
+  keep_turns: z.number().default(3),
+  keep_tail: z.number().default(8),
+});
+
 export const UpstreamSchema = z.object({
   type: z.enum([
     'opencode-free',
@@ -18,6 +28,7 @@ export const UpstreamSchema = z.object({
   rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
   concurrency: z.number().optional(),
   weight: z.number().optional(),
+  context_window: z.number().optional(),
 });
 
 export const ClientSchema = z
@@ -33,6 +44,7 @@ export const ClientSchema = z
     denied_models: z.array(z.string()).optional(),
     max_body_bytes: z.number().optional(),
     expires_at: z.union([z.string(), z.literal('never')]).optional(),
+    context: ContextSchema.partial().optional(),
   })
   .refine((client) => Boolean(client.token || client.token_hash), {
     message: 'client needs token or token_hash',
@@ -83,6 +95,7 @@ export const ConfigSchema = z.object({
     })
     .optional(),
   rules: z.array(RuleSchema).default([]),
+  context: ContextSchema.optional(),
   nodes: z
     .object({
       enabled: z.boolean().default(true),

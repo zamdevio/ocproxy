@@ -104,3 +104,16 @@ Receipts for completed phases. Add one per phase.
 - First run generates the dashboard token automatically and prints it once.
 - Verified: token auto-generation, cookie login, every API route, and proxy
   start/stop through the dashboard.
+
+## Context management + upgrade
+
+- `packages/proxy/src/context.ts`: heuristic token estimator, budget from
+  `context.max_tokens` or `upstream.context_window - reserve - margin`, and four
+  strategies (passthrough, drop-tool-results, trim-oldest, truncate-middle) with
+  a final content-truncation fallback that enforces the budget. Unit-tested.
+- Per-client override via `client.context`; audit records the strategy and
+  before/after token estimate.
+- `ocproxy context show|set|reset`.
+- `ocproxy upgrade` checks the latest GitHub release, reports up-to-date or
+  update instructions, and handles a repo with no releases yet.
+- Central `VERSION` in `packages/core/src/version.ts`.

@@ -17,10 +17,10 @@ Foundation: runtime ports, then the CLI skeleton.
 9. ~~Nodes registry, gateway router, egress~~ (shipped)
 10. ~~Expose: cloudflared tunnels + tailscale~~ (shipped)
 11. ~~Usage counters~~ (shipped; metrics pending)
-12. Context management (optional)
+12. ~~Context management~~ (shipped)
 13. Web dashboard (v1 shipped; CRUD pending)
 14. Testing hardening
-15. Install, doctor, service, upgrade (service + doctor shipped; upgrade pending)
+15. ~~Install, doctor, service, upgrade~~ (shipped)
 16. CI + releases
 17. npm publish (packaged and ready; not published)
 

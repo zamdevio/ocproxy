@@ -1,5 +1,6 @@
 import { cloudflareCommand } from './commands/cloudflare';
 import { configCommand } from './commands/config';
+import { contextCommand } from './commands/context';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
 import { exposeCommand } from './commands/expose';
@@ -13,6 +14,7 @@ import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
 import { uiCommand, uiServeCommand } from './commands/ui';
+import { upgradeCommand } from './commands/upgrade';
 import { usageCommand } from './commands/usage';
 import { versionCommand } from './commands/version';
 import { generateCompletions } from './completions';
@@ -74,6 +76,16 @@ export function buildRegistry(): CommandSpec {
         policyCommand,
       ),
       leaf('models', 'List model catalogs'),
+      group(
+        'context',
+        'Context budgets and trimming',
+        [
+          leaf('show', 'Show context settings'),
+          leaf('set', 'Update context settings'),
+          leaf('reset', 'Reset context settings'),
+        ],
+        contextCommand,
+      ),
       leaf('usage', 'Show counters and quotas', usageCommand),
       group(
         'config',
@@ -195,7 +207,7 @@ export function buildRegistry(): CommandSpec {
         doctorCommand,
       ),
       group('completions', 'Shell completions', [leaf('bash', 'Bash'), leaf('zsh', 'Zsh'), leaf('fish', 'Fish')]),
-      leaf('upgrade', 'Check for updates'),
+      leaf('upgrade', 'Check for updates', upgradeCommand),
       leaf('version', 'Print the version', versionCommand),
       leaf('help', 'Show help'),
       { name: '__serve', summary: 'Internal: run the proxy in the foreground', hidden: true, run: serveCommand },

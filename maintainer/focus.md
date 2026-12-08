@@ -19,10 +19,10 @@
 | 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** (nodes CLI, gateway router, egress) |
 | 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **shipped** |
 | 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI; metrics pending) |
-| 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | optional |
+| 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | **shipped** (estimator, budget, 4 strategies, CLI) |
 | 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | **partial** (login, overview, config, nodes, logs, usage, service controls; CRUD pending) |
 | 14 | Testing hardening | [`phases/testing.md`](./phases/testing.md) | ongoing |
-| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **active** (service + doctor shipped; upgrade pending) |
+| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (install guide, doctor, service, upgrade check) |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | **ready** (pack check passes; not published) |
 

@@ -1,4 +1,4 @@
-import { createConfigStore, nodesFile, readUsage, redactConfig } from '@ocproxy/core';
+import { VERSION, createConfigStore, nodesFile, readUsage, redactConfig } from '@ocproxy/core';
 import { type ServiceName, isRunning, readService } from '../services';
 import type { CliContext } from '../types';
 
@@ -14,7 +14,7 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
       return { name, running, pid: running ? record.pid : null, port: running ? record.port : null };
     });
     return json(200, {
-      version: '0.1.0',
+      version: VERSION,
       platform: ctx.runtime.system.platform,
       paths: ctx.paths,
       services,

@@ -10,6 +10,7 @@ import {
   verifyToken,
 } from '@ocproxy/core';
 import { audit } from './audit';
+import { type ContextStrategy, applyContext } from './context';
 import { getUpstreamAdapter } from './upstreams';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -428,6 +429,44 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         const result = normalizeMessages(json.messages);
         json.messages = result.messages;
         body = new TextEncoder().encode(JSON.stringify(json));
+      }
+
+      const contextCfg = {
+        ...(config.context ?? {}),
+        ...(client.context ?? {}),
+      } as {
+        enabled?: boolean;
+        strategy?: ContextStrategy;
+        max_tokens?: number;
+        reserve_output?: number;
+        safety_margin?: number;
+        keep_turns?: number;
+        keep_tail?: number;
+      };
+      if (contextCfg.enabled !== false && json && Array.isArray(json.messages)) {
+        const window = upstreamCfg.context_window;
+        const budget =
+          contextCfg.max_tokens ??
+          (window ? window - (contextCfg.reserve_output ?? 1024) - (contextCfg.safety_margin ?? 256) : undefined);
+        if (budget && budget > 0) {
+          const result = applyContext(json.messages, {
+            strategy: contextCfg.strategy ?? 'passthrough',
+            budgetTokens: budget,
+            keepTurns: contextCfg.keep_turns,
+            keepTail: contextCfg.keep_tail,
+          });
+          if (result.trimmed > 0) {
+            json.messages = result.messages;
+            body = new TextEncoder().encode(JSON.stringify(json));
+            audit(runtime, {
+              id,
+              event: 'context',
+              client: client.name,
+              upstream: upstreamName,
+              detail: `${result.strategy} ${result.before}->${result.after}`,
+            });
+          }
+        }
       }
 
       const adapterCtx = {
