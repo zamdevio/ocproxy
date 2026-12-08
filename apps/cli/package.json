@@ -1,0 +1,18 @@
+{
+  "name": "@ocproxy/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "ocproxy": "src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "bun build src/index.ts --outdir dist --target bun --outfile dist/cli.js",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@ocproxy/core": "workspace:*",
+    "@ocproxy/proxy": "workspace:*",
+    "@ocproxy/expose": "workspace:*"
+  }
+}

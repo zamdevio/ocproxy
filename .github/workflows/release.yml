@@ -1,0 +1,20 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      - run: bun build apps/cli/src/index.ts --outdir dist --target bun --compile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocproxy-${{ matrix.arch }}
+          path: dist/*

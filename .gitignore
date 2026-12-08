@@ -1,0 +1,29 @@
+# Runtime state (never commit)
+data/
+logs/
+run/
+cache/
+config.json
+nodes.json
+
+# Build artifacts
+dist/
+apps/cli/dist/
+
+# UI build
+apps/web/node_modules/
+apps/web/dist/
+ui/node_modules/
+ui/dist/
+
+# Tooling
+node_modules/
+*.log
+.env
+.env.local
+
+# Maintainer scratch (disposable snapshots, plans)
+maintainer/temp/
+
+# OS
+.DS_Store

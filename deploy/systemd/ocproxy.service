@@ -1,0 +1,13 @@
+[Unit]
+Description=ocproxy local proxy
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/bun run /opt/ocproxy/apps/cli/src/index.ts start
+Restart=on-failure
+Environment=OC_PROXY_DATA=/var/lib/ocproxy
+WorkingDirectory=/opt/ocproxy
+
+[Install]
+WantedBy=multi-user.target
