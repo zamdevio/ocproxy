@@ -83,3 +83,13 @@ Receipts for completed phases. Add one per phase.
 - `ocproxy gateway start|status|stop` as a supervised service on port 7412.
 - Unit tests for selection; live check: sticky to n1, then failover to n2 when
   n1 is killed.
+
+## Exposure, service, and npm packaging
+
+- `tailscale status|ip|serve|reset|on|off` and `expose use local|tailscale|cloudflared`.
+- `cloudflare check|version|install` and `tunnel status|get|use|set|clear|login|list|check|create|dns|route|start|stop|url`,
+  with quick tunnels, named-tunnel ingress YAML, and a supervised cloudflared service.
+- `service install|uninstall|status` writes a systemd user unit and enables it.
+- npm packaging: `@zamdevio/ocproxy`, `bin` → `dist/cli.js`, `files` limited to
+  `dist`, `LICENSE`, `README.md`, `engines.bun`, prepack build. `npm pack --dry-run`
+  yields 6 files including `dist/web`; shebang is `#!/usr/bin/env bun`.

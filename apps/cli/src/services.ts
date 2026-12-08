@@ -2,7 +2,7 @@ import { serviceLogFile, serviceStateFile } from '@ocproxy/core';
 import { fail, ok, print } from './output';
 import type { CliContext } from './types';
 
-export type ServiceName = 'proxy' | 'ui' | 'gateway';
+export type ServiceName = 'proxy' | 'ui' | 'gateway' | 'cloudflared';
 
 export interface ServiceRecord {
   name: ServiceName;
@@ -66,6 +66,7 @@ export async function startService(
     foreground?: boolean;
     foregroundRun?: () => void | Promise<void>;
     configFile?: string;
+    command?: { exec: string; args: string[] };
   },
 ): Promise<void> {
   const existing = readService(ctx, name);
@@ -100,11 +101,19 @@ export async function startService(
   }
 
   ctx.runtime.fs.mkdirp(ctx.paths.logs);
-  const pid = ctx.runtime.process.spawnDetached(
-    ctx.runtime.system.execPath,
-    [entry, ...options.entryArgs, '--port', String(port), '--host', options.host],
-    { cwd: ctx.runtime.system.cwd(), logFile: logFile(ctx, name) },
-  );
+  const exec = options.command?.exec ?? ctx.runtime.system.execPath;
+  const commandArgs = options.command?.args ?? [
+    entry,
+    ...options.entryArgs,
+    '--port',
+    String(port),
+    '--host',
+    options.host,
+  ];
+  const pid = ctx.runtime.process.spawnDetached(exec, commandArgs, {
+    cwd: ctx.runtime.system.cwd(),
+    logFile: logFile(ctx, name),
+  });
   if (!pid) fail(`could not start ${name}`, ctx.opts);
 
   const record: ServiceRecord = {

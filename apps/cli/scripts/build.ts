@@ -29,4 +29,8 @@ console.log('• copying web assets');
 fs.rmSync(path.join(outDir, 'web'), { recursive: true, force: true });
 fs.cpSync(webDist, path.join(outDir, 'web'), { recursive: true });
 
+// npm package metadata files must live next to the package
+fs.copyFileSync(path.join(root, 'LICENSE'), path.join(cliDir, 'LICENSE'));
+fs.copyFileSync(path.join(root, 'README.md'), path.join(cliDir, 'README.md'));
+
 console.log(`✓ ${path.join(outDir, 'cli.js')}`);

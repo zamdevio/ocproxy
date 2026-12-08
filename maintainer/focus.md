@@ -17,14 +17,14 @@
 | 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (upstream CLI + free-lane capture pending) |
 | 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
 | 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** (nodes CLI, gateway router, egress) |
-| 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **active** |
+| 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **shipped** |
 | 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI; metrics pending) |
 | 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | optional |
 | 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | pending |
 | 14 | Testing hardening | [`phases/testing.md`](./phases/testing.md) | ongoing |
-| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | pending |
+| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **active** (service + doctor shipped; upgrade pending) |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
-| 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | pending |
+| 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | **ready** (pack check passes; not published) |
 
 ## Working mode
 

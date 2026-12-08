@@ -30,3 +30,7 @@ maintainer/temp/
 
 # expgov cache
 .expgov/
+
+# Generated for npm packaging
+apps/cli/LICENSE
+apps/cli/README.md

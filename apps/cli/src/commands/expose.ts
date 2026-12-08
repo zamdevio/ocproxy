@@ -1,4 +1,4 @@
-import { loadConfig } from '@ocproxy/core';
+import { createConfigStore, loadConfig } from '@ocproxy/core';
 import { cloudflaredAvailable, tailscaleIp } from '@ocproxy/expose';
 import { fail, ok, print } from '../output';
 import type { CliContext } from '../types';
@@ -23,7 +23,12 @@ export async function exposeCommand(ctx: CliContext, args: string[]): Promise<vo
     if (mode !== 'local' && mode !== 'tailscale' && mode !== 'cloudflared') {
       fail('usage: ocproxy expose use <local|tailscale|cloudflared>', ctx.opts);
     }
-    fail(`expose use ${mode}: config write lands with the config command`, ctx.opts);
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    store.update((draft) => {
+      draft.expose = { mode };
+    });
+    ok(`exposure mode set to ${mode}`, ctx.opts);
+    return;
   }
   fail(`expose ${sub}: planned, not implemented yet`, ctx.opts);
 }

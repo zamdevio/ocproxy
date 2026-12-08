@@ -1,3 +1,4 @@
+import { cloudflareCommand } from './commands/cloudflare';
 import { configCommand } from './commands/config';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
@@ -6,9 +7,11 @@ import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
 import { logsCommand } from './commands/logs';
 import { nodesCommand } from './commands/nodes';
 import { policyCommand } from './commands/policy';
+import { serviceCommand } from './commands/service';
 import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand } from './commands/start';
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
+import { tunnelCommand } from './commands/tunnel';
 import { uiCommand, uiServeCommand } from './commands/ui';
 import { usageCommand } from './commands/usage';
 import { versionCommand } from './commands/version';
@@ -108,11 +111,16 @@ export function buildRegistry(): CommandSpec {
         ],
         tailscaleCommand,
       ),
-      group('cloudflare', 'cloudflared binary', [
-        leaf('check', 'Check cloudflared'),
-        leaf('version', 'Print cloudflared version'),
-        leaf('install', 'Install cloudflared'),
-      ]),
+      group(
+        'cloudflare',
+        'cloudflared binary',
+        [
+          leaf('check', 'Check cloudflared'),
+          leaf('version', 'Print cloudflared version'),
+          leaf('install', 'Install cloudflared'),
+        ],
+        cloudflareCommand,
+      ),
       group('tunnel', 'Manage cloudflared tunnels', [
         leaf('login', 'Log in to Cloudflare'),
         leaf('check', 'Check the login and tunnels'),
@@ -174,11 +182,12 @@ export function buildRegistry(): CommandSpec {
       ),
       leaf('capture', 'Refresh the free-lane fingerprint'),
       leaf('selftest', 'Offline fingerprint check'),
-      group('service', 'systemd user unit', [
-        leaf('install', 'Install the unit'),
-        leaf('uninstall', 'Remove the unit'),
-        leaf('status', 'Show the unit'),
-      ]),
+      group(
+        'service',
+        'systemd user unit',
+        [leaf('install', 'Install the unit'), leaf('uninstall', 'Remove the unit'), leaf('status', 'Show the unit')],
+        serviceCommand,
+      ),
       group(
         'doctor',
         'Environment checks',

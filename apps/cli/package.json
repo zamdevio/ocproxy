@@ -3,17 +3,23 @@
   "version": "0.1.0",
   "type": "module",
   "bin": {
-    "ocproxy": "src/index.ts"
+    "ocproxy": "dist/cli.js"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "bun run scripts/build.ts",
     "test": "bun test --pass-with-no-tests",
-    "dev": "bun run src/index.ts"
+    "dev": "bun run src/index.ts",
+    "prepack": "bun run scripts/build.ts",
+    "pack:check": "npm pack --dry-run"
   },
   "dependencies": {
     "@ocproxy/core": "workspace:*",
     "@ocproxy/proxy": "workspace:*",
     "@ocproxy/expose": "workspace:*"
+  },
+  "files": ["dist", "LICENSE", "README.md"],
+  "engines": {
+    "bun": ">=1.1.0"
   }
 }
