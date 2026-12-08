@@ -29,14 +29,20 @@ key for supported, stable access.
 
 ## Install
 
-Requires **Bun >= 1.1**.
+Requires **Bun >= 1.1**. The CLI is Bun-only; the packages under `packages/*`
+are runtime-agnostic and can be reused from another runtime.
 
 ```bash
 git clone <your-fork> ~/Tools/ocproxy
 cd ~/Tools/ocproxy
-./scripts/install.sh
-ocproxy deps check
+pnpm install
+pnpm cli:build
+cd apps/cli && pnpm add -g .
+ocproxy doctor
 ```
+
+For development, `pnpm dev` runs the CLI from source and `pnpm cli:build`
+rebuilds the web assets and the single-file CLI bundle.
 
 ## Quick start
 

@@ -1,2 +1,2 @@
 export { startServer } from './server/main';
-export * from './handler';
+export { createProxyHandler } from './handler';

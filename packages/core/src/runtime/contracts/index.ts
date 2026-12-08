@@ -1,0 +1,76 @@
+/** Runtime host contracts: ports every package codes against. */
+
+export type RuntimeKind = 'bun' | 'node';
+
+export interface RuntimeDirEntry {
+  name: string;
+  kind: 'file' | 'directory' | 'other';
+}
+
+export interface RuntimeFsPort {
+  exists(filePath: string): boolean;
+  readText(filePath: string): string;
+  writeText(filePath: string, content: string): void;
+  statKind(filePath: string): 'missing' | 'file' | 'directory' | 'other';
+  listDir(dirPath: string): RuntimeDirEntry[];
+  mkdirp(dirPath: string): void;
+  deleteFile(filePath: string): void;
+  realpath(filePath: string): string;
+}
+
+export interface RuntimePathPort {
+  join(...parts: string[]): string;
+  resolve(...parts: string[]): string;
+  isAbsolute(value: string): boolean;
+  dirname(value: string): string;
+  basename(value: string): string;
+  extname(value: string): string;
+}
+
+export interface RuntimeSystemPort {
+  cwd(): string;
+  now(): number;
+  homedir(): string;
+  env(key: string): string | undefined;
+  platform: string;
+  argv: string[];
+  exit(code?: number): never;
+  pid: number;
+}
+
+export interface RuntimeProcessResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface RuntimeProcessPort {
+  run(command: string, args: string[], options?: { timeoutMs?: number }): Promise<RuntimeProcessResult>;
+}
+
+export interface RuntimeNetworkPort {
+  fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>;
+}
+
+export interface ServerHandle {
+  url: string;
+  stop(): void | Promise<void>;
+}
+
+export interface RuntimeServerPort {
+  serve(options: {
+    port: number;
+    host: string;
+    fetch(request: Request): Response | Promise<Response>;
+  }): ServerHandle;
+}
+
+export interface RuntimeAdapters {
+  kind: RuntimeKind;
+  fs: RuntimeFsPort;
+  path: RuntimePathPort;
+  system: RuntimeSystemPort;
+  network: RuntimeNetworkPort;
+  process: RuntimeProcessPort;
+  server: RuntimeServerPort;
+}

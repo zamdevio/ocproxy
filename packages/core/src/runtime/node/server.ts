@@ -1,0 +1,53 @@
+import http from 'node:http';
+import { Readable } from 'node:stream';
+import type { RuntimeServerPort } from '../contracts';
+
+export const nodeServerRuntime: RuntimeServerPort = {
+  serve({ port, host, fetch }) {
+    const server = http.createServer(async (req, res) => {
+      const controller = new AbortController();
+      req.on('close', () => controller.abort());
+      try {
+        const url = `http://${req.headers.host ?? `${host}:${port}`}${req.url ?? '/'}`;
+        const headers = new Headers();
+        for (const [key, value] of Object.entries(req.headers)) {
+          if (value === undefined) continue;
+          headers.set(key, Array.isArray(value) ? value.join(', ') : value);
+        }
+        const method = req.method ?? 'GET';
+        const body = method === 'GET' || method === 'HEAD' ? undefined : (Readable.toWeb(req) as ReadableStream);
+        const request = new Request(url, {
+          method,
+          headers,
+          body,
+          signal: controller.signal,
+          duplex: 'half',
+        } as RequestInit);
+        const response = await fetch(request);
+        res.statusCode = response.status;
+        response.headers.forEach((value, key) => res.setHeader(key, value));
+        if (response.body) {
+          Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+        } else {
+          res.end();
+        }
+      } catch {
+        if (!res.headersSent) {
+          res.statusCode = 500;
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({ error: 'Internal proxy error' }));
+        } else {
+          res.end();
+        }
+      }
+    });
+    server.listen(port, host);
+    return {
+      url: `http://${host}:${port}`,
+      stop: () =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve());
+        }),
+    };
+  },
+};

@@ -1,5 +1,5 @@
 {
-  "name": "@ocproxy/cli",
+  "name": "@zamdevio/ocproxy",
   "version": "0.1.0",
   "type": "module",
   "bin": {
@@ -7,7 +7,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "bun build src/index.ts --target bun --outfile dist/cli.js",
+    "build": "bun run scripts/build.ts",
     "test": "bun test --pass-with-no-tests",
     "dev": "bun run src/index.ts"
   },

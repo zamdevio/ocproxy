@@ -1,0 +1,178 @@
+import { configCommand } from './commands/config';
+import { doctorCommand } from './commands/doctor';
+import { exposeCommand } from './commands/expose';
+import { nodesCommand } from './commands/nodes';
+import { startCommand } from './commands/start';
+import { tailscaleCommand } from './commands/tailscale';
+import { uiCommand } from './commands/ui';
+import { versionCommand } from './commands/version';
+import { generateCompletions } from './completions';
+import { resolveCommand } from './help';
+import type { CommandSpec, OptionSpec } from './types';
+
+function leaf(name: string, summary: string, run?: CommandSpec['run'], options?: OptionSpec[]): CommandSpec {
+  return { name, summary, run, options };
+}
+
+function group(name: string, summary: string, commands: CommandSpec[], run?: CommandSpec['run']): CommandSpec {
+  return { name, summary, commands, run };
+}
+
+const PORT = { flags: '--port <n>', summary: 'Listen port', default: '8788' };
+const HOST = { flags: '--host <addr>', summary: 'Listen address', default: '127.0.0.1' };
+
+export function buildRegistry(): CommandSpec {
+  const root: CommandSpec = {
+    name: 'ocproxy',
+    summary: 'Local proxy with client tokens, upstreams, policies, tunnels, and a dashboard.',
+    commands: [
+      leaf('start', 'Run the proxy', startCommand, [
+        PORT,
+        HOST,
+        { flags: '--expose <mode>', summary: 'local, tailscale, or cloudflared' },
+      ]),
+      leaf('stop', 'Stop the background proxy'),
+      leaf('restart', 'Restart the background proxy'),
+      leaf('status', 'Show proxy status'),
+      group('logs', 'Read and prune logs', [leaf('delete', 'Delete log ranges')], undefined),
+      group('token', 'Manage client tokens', [
+        leaf('add', 'Create a token'),
+        leaf('list', 'List tokens'),
+        leaf('get', 'Show one token'),
+        leaf('remove', 'Remove a token'),
+        leaf('rename', 'Rename a token'),
+        leaf('update', 'Update token settings'),
+        leaf('rotate', 'Rotate a token'),
+      ]),
+      group('upstream', 'Manage upstream providers', [
+        leaf('add', 'Add an upstream'),
+        leaf('list', 'List upstreams'),
+        leaf('set', 'Update an upstream'),
+        leaf('remove', 'Remove an upstream'),
+        leaf('default', 'Set the default upstream'),
+        leaf('test', 'Test an upstream'),
+      ]),
+      group('policy', 'Limits, allowlists, and rules', [
+        leaf('client', 'Client policy'),
+        leaf('upstream', 'Upstream policy'),
+        leaf('rule', 'Ordered rules'),
+      ]),
+      leaf('models', 'List model catalogs'),
+      leaf('usage', 'Show counters and quotas'),
+      group(
+        'config',
+        'Read and validate configuration',
+        [
+          leaf('get', 'Read a value'),
+          leaf('set', 'Write a value'),
+          leaf('unset', 'Remove a value'),
+          leaf('list', 'Show the config'),
+          leaf('path', 'Print the config path'),
+          leaf('edit', 'Open the config'),
+          leaf('validate', 'Validate the config'),
+          leaf('migrate', 'Migrate an old config'),
+          leaf('export', 'Export the config'),
+          leaf('import', 'Import a config'),
+        ],
+        configCommand,
+      ),
+      group(
+        'expose',
+        'Choose the reachability surface',
+        [leaf('status', 'Show the surface'), leaf('use', 'Set local, tailscale, or cloudflared')],
+        exposeCommand,
+      ),
+      group(
+        'tailscale',
+        'Tailnet access',
+        [
+          leaf('status', 'Show tailscale status'),
+          leaf('ip', 'Show the tailnet IPv4'),
+          leaf('serve', 'Serve the proxy on the tailnet'),
+          leaf('reset', 'Reset the serve config'),
+          leaf('on', 'Enable tailscale'),
+          leaf('off', 'Disable tailscale'),
+        ],
+        tailscaleCommand,
+      ),
+      group('cloudflare', 'cloudflared binary', [
+        leaf('check', 'Check cloudflared'),
+        leaf('version', 'Print cloudflared version'),
+        leaf('install', 'Install cloudflared'),
+      ]),
+      group('tunnel', 'Manage cloudflared tunnels', [
+        leaf('login', 'Log in to Cloudflare'),
+        leaf('check', 'Check the login and tunnels'),
+        leaf('list', 'List tunnels'),
+        leaf('use', 'Use a tunnel'),
+        leaf('create', 'Create a tunnel'),
+        leaf('set', 'Set tunnel options'),
+        leaf('clear', 'Clear the tunnel setting'),
+        leaf('status', 'Show tunnel status'),
+        leaf('dns', 'Check DNS'),
+        leaf('route', 'Create the DNS route'),
+      ]),
+      group(
+        'nodes',
+        'Quota-pool nodes',
+        [
+          leaf('list', 'List nodes'),
+          leaf('add', 'Add a node'),
+          leaf('rm', 'Remove a node'),
+          leaf('enable', 'Enable a node'),
+          leaf('disable', 'Disable a node'),
+          leaf('probe', 'Probe reachability'),
+          leaf('wake', 'Probe and warm a node'),
+          leaf('status', 'Show ready/cooling/capped'),
+          leaf('rotate', 'Reset counters and cooldown'),
+          leaf('set', 'Update node fields'),
+        ],
+        nodesCommand,
+      ),
+      group('egress', 'Exit rotation', [
+        leaf('list', 'List egresses'),
+        leaf('add', 'Add an egress'),
+        leaf('rm', 'Remove an egress'),
+        leaf('probe', 'Probe an egress'),
+        leaf('reset', 'Reset cooldowns'),
+      ]),
+      group(
+        'ui',
+        'Dashboard server',
+        [
+          leaf('status', 'Show dashboard status'),
+          leaf('stop', 'Stop the dashboard'),
+          leaf('logout', 'Revoke dashboard sessions'),
+        ],
+        uiCommand,
+      ),
+      leaf('capture', 'Refresh the free-lane fingerprint'),
+      leaf('selftest', 'Offline fingerprint check'),
+      group('service', 'systemd user unit', [
+        leaf('install', 'Install the unit'),
+        leaf('uninstall', 'Remove the unit'),
+        leaf('status', 'Show the unit'),
+      ]),
+      group(
+        'doctor',
+        'Environment checks',
+        [leaf('check', 'Check the environment'), leaf('install', 'Install missing deps')],
+        doctorCommand,
+      ),
+      group('completions', 'Shell completions', [leaf('bash', 'Bash'), leaf('zsh', 'Zsh'), leaf('fish', 'Fish')]),
+      leaf('upgrade', 'Check for updates'),
+      leaf('version', 'Print the version', versionCommand),
+      leaf('help', 'Show help'),
+    ],
+  };
+
+  const completions = resolveCommand(root, ['completions'])?.spec;
+  if (completions) {
+    completions.run = (ctx, args) => {
+      const shell = args[0] ?? 'bash';
+      process.stdout.write(generateCompletions(root, shell));
+      void ctx;
+    };
+  }
+  return root;
+}

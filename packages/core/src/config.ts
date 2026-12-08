@@ -1,6 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { z } from 'zod';
+import type { RuntimeAdapters } from './runtime/contracts';
 
 export const UpstreamSchema = z.object({
   type: z.enum([
@@ -18,6 +17,7 @@ export const UpstreamSchema = z.object({
   requires_session: z.boolean().optional(),
   rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
   concurrency: z.number().optional(),
+  weight: z.number().optional(),
 });
 
 export const ClientSchema = z.object({
@@ -29,9 +29,11 @@ export const ClientSchema = z.object({
   allowed_models: z.array(z.string()).optional(),
   denied_models: z.array(z.string()).optional(),
   max_body_bytes: z.number().optional(),
+  expires_at: z.union([z.string(), z.literal('never')]).optional(),
 });
 
 export const ConfigSchema = z.object({
+  schema_version: z.number().default(1),
   port: z.number().default(8788),
   host: z.string().default('127.0.0.1'),
   proxy_token: z.string().nullable().default(null),
@@ -47,28 +49,45 @@ export const ConfigSchema = z.object({
   defaults: z
     .object({ upstream: z.string().optional(), protocol: z.string().optional(), log_level: z.string().optional() })
     .optional(),
-  ui: z.object({ token: z.string().optional() }).optional(),
+  ui: z
+    .object({
+      token: z.string().optional(),
+      port: z.number().optional(),
+      expose: z.boolean().optional(),
+    })
+    .optional(),
   cloudflared: z.record(z.any()).optional(),
+  expose: z.object({ mode: z.enum(['local', 'tailscale', 'cloudflared']).default('local') }).optional(),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
+export type ClientConfig = z.infer<typeof ClientSchema>;
+export type UpstreamConfig = z.infer<typeof UpstreamSchema>;
 
-export function loadConfig(filePath: string): Config {
-  const raw = fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, 'utf8')) : {};
-  // env overrides
-  if (process.env.PORT) raw.port = Number(process.env.PORT);
-  if (process.env.HOST) raw.host = process.env.HOST;
-  if (process.env.PROXY_TOKEN) raw.proxy_token = process.env.PROXY_TOKEN;
-  if (process.env.TOOLS_MODE) raw.tools_mode = process.env.TOOLS_MODE;
-  if (process.env.SESSION_TTL_MS) raw.session_ttl_ms = Number(process.env.SESSION_TTL_MS);
-  if (process.env.EGRESS) raw.egress = process.env.EGRESS;
+export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
+  const raw: Record<string, unknown> = runtime.fs.exists(filePath) ? JSON.parse(runtime.fs.readText(filePath)) : {};
+  const env = runtime.system.env;
+
+  const port = env('PORT');
+  if (port) raw.port = Number(port);
+  const host = env('HOST');
+  if (host) raw.host = host;
+  const proxyToken = env('PROXY_TOKEN');
+  if (proxyToken) raw.proxy_token = proxyToken;
+  const toolsMode = env('TOOLS_MODE');
+  if (toolsMode) raw.tools_mode = toolsMode;
+  const sessionTtl = env('SESSION_TTL_MS');
+  if (sessionTtl) raw.session_ttl_ms = Number(sessionTtl);
+  const egress = env('EGRESS');
+  if (egress) raw.egress = egress;
+
   const parsed = ConfigSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`Invalid config: ${parsed.error.message}`);
   return parsed.data;
 }
 
-export function saveConfig(filePath: string, cfg: Config): void {
-  const dir = path.dirname(filePath);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(filePath, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+export function saveConfig(filePath: string, cfg: Config, runtime: RuntimeAdapters): void {
+  const dir = runtime.path.dirname(filePath);
+  runtime.fs.mkdirp(dir);
+  runtime.fs.writeText(filePath, `${JSON.stringify(cfg, null, 2)}\n`);
 }

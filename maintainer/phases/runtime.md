@@ -1,16 +1,17 @@
 # Phase: runtime ports
 
-Make packages runtime-agnostic so Node can be added later without touching call
-sites. Bun is the only adapter for now.
+Goal: the **CLI is Bun-only** (one runtime, full package for the user), while
+the **packages are runtime-agnostic**: another client can supply Node or edge
+adapters and reuse them.
 
 ## Ports
 
 ```ts
 interface RuntimeFsPort { exists; readText; writeText; statKind; listDir; mkdirp; deleteFile }
-interface RuntimePathPort { join; resolve; isAbsolute; dirname; basename }
-interface RuntimeSystemPort { cwd(); now(); platform; homedir(); env(key) }
+interface RuntimePathPort { join; resolve; isAbsolute; dirname; basename; extname }
+interface RuntimeSystemPort { cwd(); now(); homedir(); env(key); platform; argv; exit(code); pid }
 interface RuntimeNetworkPort { fetch(input, init) }
-interface RuntimeServerPort { serve(opts): ServerHandle }
+interface RuntimeServerPort { serve({ port, host, fetch }): ServerHandle }
 ```
 
 ## Layout
@@ -18,8 +19,8 @@ interface RuntimeServerPort { serve(opts): ServerHandle }
 ```
 packages/core/src/runtime/
   contracts/   port types
-  bun/         Bun adapters (server uses Bun.serve)
-  node/        later: node:fs, node:path, node:http
+  bun/         Bun adapters (server: Bun.serve)   <- used by the CLI
+  node/        Node adapters (server: node:http)  <- for other clients
   factory/     createRuntimeAdapters(kind)
   guards/      assert each port is complete
   exports/     bun.ts | node.ts entry points
@@ -28,14 +29,13 @@ packages/core/src/runtime/
 ## Rules
 
 - No `node:*` or `bun:*` import outside `runtime/*` and tests.
-- Universal entry (`packages/core/src/index.ts`) exports contracts and factory
-  only. Runtime-specific code is imported from `runtime/exports/<kind>`.
-- The proxy receives a server port; it never imports `Bun.serve` directly.
-- The CLI picks the adapter at startup: Bun now, Node later.
-- `packages/*` stay private. This is SDK-shaped for cloning, not a published
-  library.
+- The universal entry exports contracts and factory only.
+- The proxy is written against the Fetch API (`Request`/`Response`) and gets
+  the server and network ports from the runtime bundle.
+- The CLI selects the Bun adapter at startup. It never selects Node.
+- `packages/*` stay private. SDK-shaped for cloning, not a published library.
 
 ## Acceptance
 
-- A grep for `node:` / `bun:` in `packages/*/src` (excluding `runtime/`) is empty.
-- Swapping the adapter in tests changes no call site.
+- `grep -r "node:" packages/*/src` is empty outside `runtime/`.
+- The same proxy handler runs under the Bun and Node adapters in tests.

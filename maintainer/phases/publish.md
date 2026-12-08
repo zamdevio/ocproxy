@@ -3,39 +3,32 @@
 Prepare the CLI only for npm as **`@zamdevio/ocproxy`** (public). Keep
 `@ocproxy/*` packages private and unbundled in the registry.
 
+## Runtime
+
+The published CLI is **Bun-only**: shebang `#!/usr/bin/env bun`, and `engines`
+documents the Bun requirement. Users get the full package (free lane included)
+in one runtime. The packages stay runtime-agnostic for other consumers, but the
+CLI does not maintain a second Node path.
+
 ## Scope
 
 - Rename `apps/cli` package to `@zamdevio/ocproxy`; keep bin name `ocproxy`.
-- Make the CLI self-contained: bundle `@ocproxy/core`, `@ocproxy/proxy`,
-  `@ocproxy/expose`, and other runtime deps into `dist/cli.js` via
-  `bun build`. Do not ship workspace deps as npm dependencies.
+- `apps/cli/scripts/build.ts` prebuilds the web app, bundles
+  `@ocproxy/core`, `@ocproxy/proxy`, `@ocproxy/expose` and runtime deps into
+  `dist/cli.js` via `bun build`, then copies `apps/web/dist` to `dist/web`.
 - Published `package.json`:
-  - `name`, `version`
+  - `name`, `version`, `engines.bun`
   - `bin` → `dist/cli.js`
-  - `files` → `["dist", "LICENSE", "README.md"]` (the web dist lives under `dist/web`)
-  - remove unpublishable workspace deps from `dependencies`
-- Ensure web UI assets resolve in the published package: copy `apps/web/dist`
-  to `dist/web` at build time, resolve via `fileURLToPath(import.meta.url)`, and
-  print a clear message if missing.
-- Add a clean build + pack check (`npm pack --dry-run`) and a local smoke test
-  (`node dist/cli.js --help`, `npx .`).
-- Do not publish. Leave it ready for `npm publish --access public` with a 2FA OTP.
-
-## Open decision
-
-Published CLI runtime target:
-
-- **Node-compatible core** (recommended): the CLI runs under Node via `npx`,
-  using only runtime ports with the Node adapter. The free-tier lane detects
-  Bun and refuses with a clear message on Node, since it depends on Bun's TLS
-  fingerprint.
-- **Bun-only**: simpler for the free lane, but `npx` users need Bun installed
-  and the shebang must be `#!/usr/bin/env bun`.
+  - `files` → `["dist", "LICENSE", "README.md"]`
+  - no workspace deps in `dependencies`
+- `ocproxy ui` resolves `dist/web` next to the bundle via
+  `fileURLToPath(import.meta.url)`, with a source-tree fallback in dev.
+- `npm pack --dry-run` check plus `bun dist/cli.js --help` smoke.
+- Do not publish. Leave ready for `npm publish --access public` with a 2FA OTP.
 
 ## Acceptance
 
 - `npm pack --dry-run` lists only `dist/`, `LICENSE`, `README.md`.
-- `node dist/cli.js --help` works on the Node-compatible path.
-- `npx .` resolves the local package.
-- No `@ocproxy/*` entry appears in published `dependencies`.
+- `bun dist/cli.js --help` works.
+- No `@ocproxy/*` entry in published `dependencies`.
 - `dist/web/index.html` is present and `ocproxy ui` serves it.

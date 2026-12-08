@@ -1,0 +1,35 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { RuntimeFsPort } from '../contracts';
+
+export const sharedFsRuntime: RuntimeFsPort = {
+  exists: (filePath) => fs.existsSync(filePath),
+  readText: (filePath) => fs.readFileSync(filePath, 'utf8'),
+  writeText: (filePath, content) => fs.writeFileSync(filePath, content, 'utf8'),
+  statKind: (filePath) => {
+    if (!fs.existsSync(filePath)) return 'missing';
+    const st = fs.statSync(filePath);
+    if (st.isFile()) return 'file';
+    if (st.isDirectory()) return 'directory';
+    return 'other';
+  },
+  listDir: (dirPath) =>
+    fs.readdirSync(dirPath, { withFileTypes: true }).map((entry) => {
+      const full = path.join(dirPath, entry.name);
+      if (entry.isFile()) return { name: entry.name, kind: 'file' as const };
+      if (entry.isDirectory()) return { name: entry.name, kind: 'directory' as const };
+      if (entry.isSymbolicLink()) {
+        try {
+          const st = fs.statSync(full);
+          if (st.isDirectory()) return { name: entry.name, kind: 'directory' as const };
+          if (st.isFile()) return { name: entry.name, kind: 'file' as const };
+        } catch {
+          /* broken symlink */
+        }
+      }
+      return { name: entry.name, kind: 'other' as const };
+    }),
+  mkdirp: (dirPath) => fs.mkdirSync(path.resolve(dirPath), { recursive: true }),
+  deleteFile: (filePath) => fs.unlinkSync(filePath),
+  realpath: (filePath) => fs.realpathSync.native(filePath),
+};

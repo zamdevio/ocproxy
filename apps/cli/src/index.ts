@@ -1,85 +1,70 @@
 #!/usr/bin/env bun
-import path from 'node:path';
-import { loadConfig } from '@ocproxy/core';
-import { tailscaleIp } from '@ocproxy/expose';
-import { startServer } from '@ocproxy/proxy';
+import { assertRuntimeAdapters } from '@ocproxy/core/runtime';
+import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { parseArgs } from './args';
-import { fail, ok, print, verbose } from './output';
+import { renderHelp, resolveCommand } from './help';
+import { usageError } from './output';
+import { resolvePaths } from './paths';
+import { buildRegistry } from './registry';
+import type { CliContext } from './types';
 
-const { flags, positional } = parseArgs(process.argv.slice(2));
-const opts = { json: !!flags.json, verbose: !!flags.verbose };
-const cmd = (positional[0] as string) || 'start';
+const runtime = createBunRuntimeAdapters();
+assertRuntimeAdapters(runtime);
 
-function dataPath(): string {
-  const base = process.env.OC_PROXY_DATA ? process.env.OC_PROXY_DATA : path.join(process.cwd(), 'data');
-  return path.join(base, 'config.json');
+const argv = runtime.system.argv.slice(2);
+const { flags, positional } = parseArgs(argv);
+const opts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
+const root = buildRegistry();
+
+if (positional[0] === 'help') {
+  const target = resolveCommand(root, positional.slice(1));
+  process.stdout.write(`${renderHelp(root, target?.path.length ? target : undefined)}\n`);
+  runtime.system.exit(0);
 }
 
-function webDistPath(): string {
-  // Prefer built dist next to CLI, then source tree.
-  const candidates = [
-    path.join(path.dirname(process.argv[1] || ''), '..', 'web', 'dist'),
-    path.join(process.cwd(), 'apps', 'web', 'dist'),
-    path.join(process.cwd(), 'web', 'dist'),
-  ];
-  for (const c of candidates) {
-    try {
-      if (require('node:fs').existsSync(path.join(c, 'index.html'))) return c;
-    } catch {
-      /* ignore */
+const first = positional[0];
+const known = root.commands?.find((cmd) => cmd.name === first);
+
+if (flags.help || flags.h || positional.length === 0) {
+  const target = known ? resolveCommand(root, positional) : null;
+  process.stdout.write(`${renderHelp(root, target ?? undefined)}\n`);
+  runtime.system.exit(0);
+}
+
+if (!known || !first) usageError(`unknown command '${first ?? ''}'. Run: ocproxy --help`);
+const target = resolveCommand(root, positional);
+if (!target) usageError(`unknown command '${first}'`);
+
+const ctx: CliContext = {
+  runtime,
+  ...resolvePaths(runtime),
+  flags,
+  opts,
+};
+
+try {
+  // A subcommand without its own handler is passed to the nearest ancestor
+  // handler as `[subcommand, ...args]`, e.g. `nodes list` -> nodesCommand.
+  let run = target.spec.run;
+  let runArgs = target.rest;
+  for (let i = target.path.length - 1; !run && i >= 0; i--) {
+    const ancestor = resolveCommand(root, target.path.slice(0, i));
+    if (ancestor?.spec.run) {
+      run = ancestor.spec.run;
+      runArgs = [...target.path.slice(i), ...target.rest];
     }
   }
-  return candidates[1] as string;
-}
-
-async function main(): Promise<void> {
-  switch (cmd) {
-    case 'start': {
-      const cfg: any = loadConfig(dataPath());
-      const port = Number(flags.port || process.env.PORT || cfg.port || 8788);
-      const host = String(flags.host || process.env.HOST || cfg.host || '127.0.0.1');
-      verbose(`config: ${dataPath()}`, opts);
-      startServer({ port, host, configPath: dataPath() });
-      ok(`listening on http://${host}:${port}`, opts);
-      break;
+  if (!run) {
+    if (target.spec.commands?.length && target.rest.length === 0) {
+      process.stdout.write(`${renderHelp(root, target)}\n`);
+      runtime.system.exit(2);
     }
-    case 'version':
-      print('ocproxy 0.1.0', opts);
-      break;
-    case 'health':
-      print({ ok: true }, opts);
-      break;
-    case 'tailscale': {
-      const sub = positional[1] || 'status';
-      if (sub === 'ip' || sub === 'status') {
-        const ip = tailscaleIp();
-        if (!ip) fail('tailscale not available', opts);
-        print(opts.json ? { ip } : (ip as string), opts);
-      } else {
-        fail(`unknown tailscale subcommand: ${sub}`, opts);
-      }
-      break;
-    }
-    case 'ui': {
-      const port = Number(flags.port || 8787);
-      const dist = webDistPath();
-      verbose(`web dist: ${dist}`, opts);
-      print(opts.json ? { port, dist } : `ui would serve ${dist} on :${port}`, opts);
-      break;
-    }
-    case 'nodes': {
-      const sub = positional[1] || 'list';
-      print(opts.json ? { subcommand: sub, nodes: [] } : `nodes ${sub} (not yet ported)`, opts);
-      break;
-    }
-    case 'egress': {
-      const sub = positional[1] || 'list';
-      print(opts.json ? { subcommand: sub } : `egress ${sub} (not yet ported)`, opts);
-      break;
-    }
-    default:
-      fail(`unknown command: ${cmd}`, opts);
+    process.stderr.write(`✗ '${target.path.join(' ')}' is planned but not implemented yet\n`);
+    runtime.system.exit(1);
+  } else {
+    await run(ctx, runArgs);
   }
+} catch (e) {
+  process.stderr.write(`✗ ${(e as Error).message}\n`);
+  runtime.system.exit(1);
 }
-
-main().catch((e) => fail(String(e?.message || e), opts));

@@ -4,9 +4,27 @@
 
 ## Active phase
 
-**Plans and docs.** See [`./phases/queue.md`](./phases/queue.md) and
-[`./phases/catalog.md`](./phases/catalog.md). No feature code until the plan
-set is committed and clean.
+**Foundation.** Work the queue below in order; no skipping ahead.
+
+| # | Phase | Doc | Status |
+|---|-------|-----|--------|
+| 1 | Runtime ports (Bun adapters, packages agnostic) | [`phases/runtime.md`](./phases/runtime.md) | **shipped** |
+| 2 | Build + CLI skeleton (registry, help, completions) | [`phases/cli.md`](./phases/cli.md) | **shipped** |
+| 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **active** |
+| 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | pending |
+| 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | pending |
+| 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
+| 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
+| 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | pending |
+| 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | pending |
+| 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | pending |
+| 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | pending |
+| 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | optional |
+| 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | pending |
+| 14 | Testing hardening | [`phases/testing.md`](./phases/testing.md) | ongoing |
+| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | pending |
+| 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
+| 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | pending |
 
 ## Reference snapshots (disposable)
 
@@ -17,7 +35,7 @@ specs in [`./systems/`](./systems/) instead.
 
 ## Rules
 
-1. One phase per change; update that phase's status here.
+1. One phase per change; update the table above.
 2. Scratch work goes in [`./temp/`](./temp/) (gitignored).
 3. On ship, add a receipt to [`./shipped/README.md`](./shipped/README.md)
    and fold durable notes into [`./systems/`](./systems/).

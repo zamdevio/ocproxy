@@ -2,25 +2,28 @@
 
 ## Current slot
 
-Plans and docs. No feature code until the plan set is committed and clean.
+Foundation: runtime ports, then the CLI skeleton.
 
 ## Ordered
 
-1. Lock the plan set and keep history as one start commit
-2. Runtime ports: `packages/core/src/runtime` with the Bun adapter
-3. Data plane + auth: tokens (hashed), limits, streaming, logging, lightweight rules
-4. Policies: token expiry, rules, per-model limits
-5. Upstreams: all adapters, routing, model discovery
-6. Free-tier lane: fingerprint, capture, egress, selftest
-7. Context: estimator, budget guard, trimming strategies (optional, after the core)
-8. CLI: full command set, output modes, report style
+1. ~~Runtime ports~~ (shipped)
+2. ~~Build + CLI skeleton~~ (shipped)
+3. Config store + `config` command (active)
+4. Auth: hashed tokens, expiry, admin login
+5. Data plane: fetch handler, limits, streaming, logging
+6. Policies: token expiry, rules, per-model limits
+7. Upstreams: all adapters, routing, model discovery
+8. Free-tier lane: fingerprint, capture, egress, selftest
 9. Nodes: registry, probing, wake, router with user knobs
 10. Expose: cloudflared tunnels + tailscale
-11. Web: interactive dashboard
-12. Usage, config command, install/doctor/service
-13. CI: architecture, checks, releases
-14. Publish: npm packaging for `@zamdevio/ocproxy`
+11. Usage + observability
+12. Context management (optional)
+13. Web dashboard
+14. Testing hardening
+15. Install, doctor, service, upgrade
+16. CI + releases
+17. npm publish
 
 ## Exact next step
 
-Commit the plan set, then start the runtime ports.
+Finish the runtime port bundle and route `config`/`paths` through it.

@@ -6,7 +6,7 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "pnpm --filter @zamdevio/ocproxy dev",
-    "build": "pnpm -r --if-present run build",
+    "build": "pnpm build:packages && pnpm --filter @ocproxy/web build && pnpm --filter @zamdevio/ocproxy build",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
     "lint": "biome check .",
@@ -21,7 +21,8 @@
     "cli:build": "pnpm --filter @zamdevio/ocproxy build",
     "cli:typecheck": "pnpm --filter @zamdevio/ocproxy typecheck",
     "web:build": "pnpm --filter @ocproxy/web build",
-    "web:dev": "pnpm --filter @ocproxy/web dev"
+    "web:dev": "pnpm --filter @ocproxy/web dev",
+    "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build && pnpm --filter @ocproxy/expose build"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.0",
