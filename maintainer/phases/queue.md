@@ -125,8 +125,20 @@ until the base is stable.
 
 ## P4 · Config lifecycle
 
-- [ ] `schema_version` migrations, `config migrate`, hot reload with a
+- [x] `schema_version` migrations, `config migrate`, hot reload with a
   last-good fallback.
+  - `CONFIG_SCHEMA_VERSION = 2` with a migration list in core
+    (`migrations.ts`); `loadConfig` applies them in memory so old files keep
+    working, and refuses a config from a newer CLI with a clear message.
+  - `config migrate [--dry-run]` backs the file up
+    (`config.json.bak.<timestamp>`), writes the upgraded file through the
+    store (secrets split preserved), and prints each applied migration.
+  - Hot reload: one shared `ConfigLoader` per server (routing + dashboard +
+    data plane) re-reads on change and falls back to the last good config on
+    a bad edit; `/api/config` reports the error as `_reload_error` while the
+    dashboard stays usable. Only a never-valid config fails.
+  - v1→v2: the legacy free-lane endpoint (`/inference/openai/v1`) moves to
+    `/zen/v1`.
 
 ## P5 · Testing
 
@@ -166,6 +178,4 @@ until the base is stable.
 
 ## Exact next step
 
-Stabilization queue is done through S4's per-slice folds; next phase in order
-is P4 (config lifecycle: `schema_version` migrations, `config migrate`, hot
-reload with a last-good fallback).
+P5 (testing): integration harness with a fake upstream, then help snapshots.

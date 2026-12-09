@@ -1,4 +1,4 @@
-import { type Config, loadConfig } from '@ocproxy/core';
+import { type Config, type ConfigLoader, createConfigLoader, loadConfig } from '@ocproxy/core';
 import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
 import type { CliContext } from './types';
@@ -14,8 +14,11 @@ import type { CliContext } from './types';
  * The gateway keeps its own port; everything else lives here.
  */
 export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise<Response> {
-  const proxy = createProxyHandler({ configPath: ctx.configFile, runtime: ctx.runtime });
-  const dashboard = createDashboardHandler(ctx);
+  // One shared loader: routing, the dashboard and the data plane all agree on
+  // the same config, and a bad edit keeps every surface on the last good one.
+  const configLoader = createConfigLoader(ctx.configFile, ctx.runtime);
+  const proxy = createProxyHandler({ configPath: ctx.configFile, runtime: ctx.runtime, configLoader });
+  const dashboard = createDashboardHandler(ctx, configLoader);
 
   const isDataPlane = (pathname: string, config: Config): boolean =>
     routeProtocol(pathname) !== null || routeUpstreamPath(pathname, config) !== null;
@@ -30,9 +33,9 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
     let dataPlane = routeProtocol(url.pathname) !== null;
     if (!dataPlane) {
       try {
-        dataPlane = isDataPlane(url.pathname, loadConfig(ctx.configFile, ctx.runtime));
+        dataPlane = isDataPlane(url.pathname, configLoader.load());
       } catch {
-        /* invalid config: let the dashboard surface it */
+        /* never-valid config: let the dashboard surface it */
       }
     }
     return dataPlane ? proxy(req) : dashboard(req);

@@ -1,10 +1,11 @@
 import {
   type ClientConfig,
   type Config,
+  type ConfigLoader,
   type RuntimeAdapters,
   type UpstreamConfig,
+  createConfigLoader,
   isExpired,
-  loadConfig,
   recordUsage,
   resolvePathSet,
   verifyToken,
@@ -34,6 +35,8 @@ const HOP_BY_HOP = new Set([
 export interface ProxyOptions {
   configPath: string;
   runtime: RuntimeAdapters;
+  /** Share one hot-reloading loader with the rest of the server. */
+  configLoader?: ConfigLoader;
 }
 
 type ResolvedUpstream = {
@@ -196,8 +199,10 @@ export function routeUpstreamPath(
   return null;
 }
 
-export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
+export function createProxyHandler({ configPath, runtime, configLoader: shared }: ProxyOptions) {
   const { fs, path, system, network } = runtime;
+  // Hot reload with a last-good fallback: a bad edit never breaks the proxy.
+  const configLoader = shared ?? createConfigLoader(configPath, runtime);
   const instanceId = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const rateWindows = new Map<string, number[]>();
   const egressState = new Map<
@@ -373,7 +378,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     const startedAt = system.now();
     let config: Config;
     try {
-      config = loadConfig(configPath, runtime);
+      config = configLoader.load();
     } catch {
       return sendJson(500, { error: 'Invalid configuration' });
     }

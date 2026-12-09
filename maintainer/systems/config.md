@@ -33,7 +33,14 @@ Overrides: `OCPROXY_HOME` (all), then per-dir env vars
 - The CLI and dashboard go through `createConfigStore`, so they never race.
 - `ocproxy config get|set|unset|list|path|paths|validate|export` covers the
   file; `--json` on every command.
-- Hot reload on mtime change is planned in `phases/config-cli.md`.
+- Hot reload: one shared `ConfigLoader` per server re-reads the file on
+  every request and falls back to the last good config on a bad edit;
+  `/api/config` reports the error as `_reload_error`. Only a never-valid
+  config fails.
+- Migrations: `CONFIG_SCHEMA_VERSION` (2) with a migration list in
+  `packages/core/src/migrations.ts`; `loadConfig` applies them in memory,
+  `config migrate [--dry-run]` writes them back with a `bak.<timestamp>`
+  backup. A config from a newer CLI is refused with a clear message.
 
 ## Secrets split (P3.1)
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CONFIG_SCHEMA_VERSION, migrateConfigRaw } from './migrations';
 import type { RuntimeAdapters } from './runtime/contracts';
 import { applySecrets, readSecrets, secretsFileFor } from './secrets';
 
@@ -76,7 +77,7 @@ export const RuleSchema = z.object({
 });
 
 export const ConfigSchema = z.object({
-  schema_version: z.number().default(1),
+  schema_version: z.number().default(CONFIG_SCHEMA_VERSION),
   port: z.number().default(7410),
   host: z.string().default('127.0.0.1'),
   proxy_token: z.string().nullable().default(null),
@@ -206,7 +207,17 @@ export function stripDefaultedBuiltins(user: Record<string, UpstreamConfig>): Re
 }
 
 export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
-  const raw: Record<string, unknown> = runtime.fs.exists(filePath) ? JSON.parse(runtime.fs.readText(filePath)) : {};
+  let raw: Record<string, unknown> = {};
+  if (runtime.fs.exists(filePath)) {
+    try {
+      raw = JSON.parse(runtime.fs.readText(filePath)) as Record<string, unknown>;
+    } catch (e) {
+      throw new Error(`Invalid config: ${filePath} is not valid JSON (${(e as Error).message})`);
+    }
+  }
+  // Old files keep working: migrations run in memory; `config migrate` writes
+  // the upgraded file back with a backup.
+  raw = migrateConfigRaw(raw).config;
   const env = runtime.system.env;
 
   const port = env('PORT');

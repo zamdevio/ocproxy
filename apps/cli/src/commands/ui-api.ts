@@ -1,4 +1,5 @@
 import {
+  type Config,
   UpstreamError,
   type UpstreamType,
   VERSION,
@@ -19,7 +20,12 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-export async function handleApi(ctx: CliContext, req: Request, url: URL): Promise<Response> {
+export async function handleApi(
+  ctx: CliContext,
+  req: Request,
+  url: URL,
+  extra: { reloadError?: string | null; lastGood?: Config | null } = {},
+): Promise<Response> {
   if (url.pathname === '/api/status') {
     const services = (['proxy', 'gateway', 'cloudflared'] as ServiceName[]).map((name) => {
       const record = readService(ctx, name);
@@ -36,8 +42,19 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
 
   if (url.pathname === '/api/config') {
     try {
-      return json(200, redactConfig(createConfigStore(ctx.configFile, ctx.runtime).read()));
+      const body = redactConfig(createConfigStore(ctx.configFile, ctx.runtime).read()) as Record<string, unknown>;
+      // The service keeps running on the last good config; this reports the
+      // bad edit until the file parses again.
+      if (extra.reloadError) body._reload_error = extra.reloadError;
+      return json(200, body);
     } catch (e) {
+      // A broken edit: keep the dashboard usable by showing the last good
+      // config with the error attached, instead of failing the whole page.
+      if (extra.lastGood) {
+        const body = redactConfig(extra.lastGood) as Record<string, unknown>;
+        body._reload_error = String((e as Error).message);
+        return json(200, body);
+      }
       return json(500, { error: String((e as Error).message) });
     }
   }

@@ -23,7 +23,7 @@ not immutability.
 |---|-------|-----|--------|
 | 1 | Runtime ports (Bun adapters, packages agnostic) | [`phases/runtime.md`](./phases/runtime.md) | **shipped** |
 | 2 | Build + CLI skeleton (registry, help, completions) | [`phases/cli.md`](./phases/cli.md) | **shipped** |
-| 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **shipped** (migrate/hot reload pending) |
+| 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **shipped** |
 | 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **shipped** (core; node-token hashing pending) |
 | 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **shipped** |
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
@@ -57,7 +57,6 @@ Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
 ## Parked (needs collaboration or a later pass)
 
 - Remaining dashboard CRUD: clients, upstreams, policies, tunnels.
-- `config migrate`, hot reload.
 - npm publish (package is prepared and passes `npm pack --dry-run`).
 
 ## Reference snapshots (disposable)

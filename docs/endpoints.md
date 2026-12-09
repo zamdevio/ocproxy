@@ -37,7 +37,7 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 |--------|------|-------|
 | GET | `/api/session` | `{ "csrf": string }` |
 | GET | `/api/status` | version, platform, paths, services |
-| GET | `/api/config` | Redacted config |
+| GET | `/api/config` | Redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/upstreams` | Upstream views (credentials stripped) |
 | POST | `/api/upstreams` | Create (built-ins refuse with 409) |
 | DELETE | `/api/upstreams/:name` | Remove (built-ins refuse with 409) |

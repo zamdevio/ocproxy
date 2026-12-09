@@ -1,4 +1,12 @@
-import { ConfigSchema, createConfigStore, loadConfig, parseValue, redactConfig as redact } from '@ocproxy/core';
+import {
+  ConfigSchema,
+  type MigrationResult,
+  createConfigStore,
+  loadConfig,
+  migrateConfigRaw,
+  parseValue,
+  redactConfig as redact,
+} from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import { kv, table } from '../style';
 import type { CliContext } from '../types';
@@ -153,6 +161,45 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
     case 'export': {
       const cfg = store.read();
       print(JSON.stringify(ctx.flags['include-secrets'] ? cfg : redact(cfg), null, 2), ctx.opts);
+      return;
+    }
+    case 'migrate': {
+      if (ctx.runtime.fs.statKind(ctx.configFile) !== 'file') {
+        ok('no config file; nothing to migrate', ctx.opts);
+        return;
+      }
+      let raw: Record<string, unknown>;
+      try {
+        raw = JSON.parse(ctx.runtime.fs.readText(ctx.configFile)) as Record<string, unknown>;
+      } catch (e) {
+        fail(`invalid JSON: ${String((e as Error).message)}`, ctx.opts);
+      }
+      let result: MigrationResult;
+      try {
+        result = migrateConfigRaw(raw);
+      } catch (e) {
+        fail(String((e as Error).message), ctx.opts);
+      }
+      if (result.applied.length === 0) {
+        ok(`already at schema_version ${result.config.schema_version}`, ctx.opts);
+        return;
+      }
+      if (ctx.flags['dry-run']) {
+        print(`would migrate v${result.from} → v${result.config.schema_version}:`, ctx.opts);
+        for (const migration of result.applied)
+          print(`  v${migration.from}→v${migration.to}  ${migration.summary}`, ctx.opts);
+        return;
+      }
+      // Backup first: a migration is a rewrite, and the old file is cheap to keep.
+      const stamp = new Date(ctx.runtime.system.now()).toISOString().replace(/[:.]/g, '-');
+      const backup = `${ctx.configFile}.bak.${stamp}`;
+      ctx.runtime.fs.writeText(backup, ctx.runtime.fs.readText(ctx.configFile));
+      const parsed = ConfigSchema.safeParse(result.config);
+      if (!parsed.success) fail(`migrated config is invalid: ${parsed.error.message}`, ctx.opts);
+      store.write(parsed.data);
+      ok(`migrated v${result.from} → v${result.config.schema_version} (backup: ${backup})`, ctx.opts);
+      for (const migration of result.applied)
+        print(`  v${migration.from}→v${migration.to}  ${migration.summary}`, ctx.opts);
       return;
     }
     default:

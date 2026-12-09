@@ -1,8 +1,9 @@
 import {
   type Config,
+  type ConfigLoader,
+  createConfigLoader,
   createConfigStore,
   hasAdminToken,
-  loadConfig,
   mintAdminToken,
   readUsage,
   verifyAdminToken,
@@ -100,7 +101,13 @@ The API endpoints on this port still work.</p></div></body></html>`;
  * `/api/*`, pairing and login routes. Session state is in memory; config is
  * reloaded per request so token changes apply without a restart.
  */
-export function createDashboardHandler(ctx: CliContext): (req: Request) => Promise<Response> {
+export function createDashboardHandler(
+  ctx: CliContext,
+  sharedLoader?: ConfigLoader,
+): (req: Request) => Promise<Response> {
+  // Hot reload with a last-good fallback: a bad edit keeps the dashboard up
+  // and is reported on /api/config until the file parses again.
+  const configLoader = sharedLoader ?? createConfigLoader(ctx.configFile, ctx.runtime);
   // The pairing hash lives only in this process's memory. At boot a `0600`
   // runtime file (the legacy CLI→server handoff) is consumed if present; from
   // then on `pair` mints fresh links over the local control route below, so
@@ -134,7 +141,7 @@ export function createDashboardHandler(ctx: CliContext): (req: Request) => Promi
   return async function dashboardFetch(req: Request): Promise<Response> {
     let config: Config;
     try {
-      config = loadConfig(ctx.configFile, ctx.runtime);
+      config = configLoader.load();
     } catch {
       return new Response(JSON.stringify({ error: 'Invalid configuration' }), {
         status: 500,
@@ -320,7 +327,7 @@ export function createDashboardHandler(ctx: CliContext): (req: Request) => Promi
     }
 
     if (url.pathname.startsWith('/api/')) {
-      return handleApi(ctx, req, url);
+      return handleApi(ctx, req, url, { reloadError: configLoader.error(), lastGood: configLoader.lastGood() });
     }
 
     const root = webDist(ctx);

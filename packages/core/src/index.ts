@@ -3,6 +3,8 @@ export * from './config';
 export * from './logger';
 export type * from './runtime/contracts';
 export * from './config-store';
+export * from './config-loader';
+export * from './migrations';
 export * from './tokens';
 export * from './auth';
 export * from './audit';
