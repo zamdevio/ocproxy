@@ -288,18 +288,6 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
   ok(`dashboard on http://${host}:${port}`, ctx.opts);
 }
 
-/** First run (or an emptied token): mint one and return the plaintext once. */
-export function ensureUiToken(ctx: CliContext): string | null {
-  const store = createConfigStore(ctx.configFile, ctx.runtime);
-  if (hasAdminToken(store.read())) return null;
-  const minted = mintAdminToken(ctx.runtime);
-  store.update((draft) => {
-    draft.ui = { ...draft.ui, token_hash: minted.token_hash, token_prefix: minted.token_prefix };
-    if (draft.ui) draft.ui.token = undefined;
-  });
-  return minted.token;
-}
-
 export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? 'show';
   const store = createConfigStore(ctx.configFile, ctx.runtime);
@@ -322,7 +310,7 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
       print(token, ctx.opts);
       print('  store it now: it is shown once and only the hash is saved', ctx.opts);
     }
-    print('  restart the dashboard: ocproxy ui stop && ocproxy ui', ctx.opts);
+    print('  restart the dashboard: ocproxy pair rotate', ctx.opts);
     return;
   }
   if (sub === 'show') {
@@ -359,23 +347,7 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
 }
 
 export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {
-  const sub = args[0] ?? 'start';
-  if (sub === 'start') {
-    const created = ensureUiToken(ctx);
-    if (created) {
-      ok('generated dashboard token', ctx.opts);
-      print(created, ctx.opts);
-      print('  store it now: it is shown once and only the hash is saved', ctx.opts);
-    }
-    await startService(ctx, 'ui', {
-      entryArgs: ['__ui-serve'],
-      preferredPort: Number(ctx.flags.port ?? 7411),
-      host: String(ctx.flags.host ?? '127.0.0.1'),
-      foreground: Boolean(ctx.flags.fg ?? ctx.flags.foreground),
-      foregroundRun: () => uiServeCommand(ctx),
-    });
-    return;
-  }
+  const sub = args[0] ?? '';
   if (sub === 'status') return serviceStatus(ctx, 'ui');
   if (sub === 'stop') {
     await stopService(ctx, 'ui');
@@ -389,11 +361,5 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
     return;
   }
   if (sub === 'token') return uiTokenCommand(ctx, args.slice(1));
-  if (sub === 'attach') {
-    const record = readService(ctx, 'ui');
-    if (!isRunning(ctx, record)) fail('ui is not running', ctx.opts);
-    ok(`ui running (pid ${record.pid}) on http://${record.host}:${record.port}`, ctx.opts);
-    return;
-  }
-  fail(`ui ${sub}: planned, not implemented yet`, ctx.opts);
+  fail(`pair ${sub}: unknown subcommand (start, status, stop, logout, rotate, token, url)`, ctx.opts);
 }

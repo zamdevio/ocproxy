@@ -24,8 +24,40 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * and a QR code. The nonce never touches config; the dashboard deletes the
  * file once it has loaded the hash, so a restart invalidates every link.
  */
+/**
+ * `pair url`: print the current reachability URLs of a running dashboard
+ * without minting anything. Fresh single-use links come from `pair rotate`.
+ */
+async function pairUrlCommand(ctx: CliContext): Promise<void> {
+  const record = readService(ctx, 'ui');
+  if (!isRunning(ctx, record)) fail('ui is not running: run `ocproxy pair`', ctx.opts);
+
+  const port = record.port;
+  const tailnetIp = await tailscaleIp(ctx.runtime.process);
+  const tunnelUrl = quickUrl(ctx);
+  const lines = [`local   http://127.0.0.1:${port}`];
+  if (tailnetIp) lines.push(`tailnet http://${tailnetIp}:${port}`);
+  if (tunnelUrl) lines.push(`tunnel  ${tunnelUrl}`);
+
+  if (ctx.opts.json) {
+    print(
+      {
+        local: `http://127.0.0.1:${port}`,
+        tailnet: tailnetIp ? `http://${tailnetIp}:${port}` : null,
+        tunnel: tunnelUrl,
+        port,
+      },
+      ctx.opts,
+    );
+    return;
+  }
+  for (const line of lines) print(line);
+  print('a fresh single-use pairing link: ocproxy pair rotate', ctx.opts);
+}
+
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
+  if (sub === 'url') return pairUrlCommand(ctx);
   if (sub !== 'start' && sub !== 'rotate') {
     await uiCommand(ctx, args);
     return;

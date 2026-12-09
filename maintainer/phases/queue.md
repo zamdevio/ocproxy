@@ -17,7 +17,7 @@ gates; order is.
     expiry.
   - Done when: second use fails, restart invalidates links, no secret in
     config or logs.
-- [ ] **P1.2 Pair command surface**
+- [x] **P1.2 Pair command surface**
   - `pair start|status|stop|logout|rotate|token|url`; no `ui` command.
   - `--remote auto|tailscale|cloudflared`; auto prefers tailscale when
     available.
@@ -92,5 +92,4 @@ gates; order is.
 
 ## Exact next step
 
-P1.2: `pair start|status|stop|logout|rotate|token|url` surface with `--remote`
-and links carrying the pairing secret.
+P2.1: built-in upstream registry with `opencode-free` always present.

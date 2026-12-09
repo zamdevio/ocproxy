@@ -35,6 +35,12 @@ function group(name: string, summary: string, commands: CommandSpec[], run?: Com
 
 const PORT = { flags: '--port <n>', summary: 'Listen port', default: '7410' };
 const HOST = { flags: '--host <addr>', summary: 'Listen address', default: '127.0.0.1' };
+const REMOTE = {
+  flags: '--remote <mode>',
+  summary: 'Remote surface: auto, tailscale, or cloudflared',
+  default: 'auto',
+};
+const DASH_PORT = { flags: '--port <n>', summary: 'Dashboard port', default: '7411' };
 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
@@ -189,12 +195,13 @@ export function buildRegistry(): CommandSpec {
         'pair',
         'Pair a client with the dashboard',
         [
-          leaf('start', 'Start the dashboard and print a pairing link'),
+          leaf('start', 'Start the dashboard and print a pairing link', undefined, [REMOTE, DASH_PORT]),
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
-          leaf('rotate', 'Re-mint the pairing link (restarts the dashboard)'),
+          leaf('rotate', 'Re-mint the pairing link (restarts the dashboard)', undefined, [REMOTE, DASH_PORT]),
           leaf('token', 'Set, show, or remove the dashboard token'),
+          leaf('url', 'Print the dashboard URLs'),
         ],
         pairCommand,
       ),

@@ -156,3 +156,7 @@ Receipts for completed phases. Add one per phase.
   Nothing lands in config or logs. `pair` prints local, tailnet and tunnel URLs
   plus a terminal QR code (half-block renderer, `@ocproxy/core` QR encoder,
   verified against Nayuki's reference and jsQR).
+- P1.2 completed the surface: `pair start|status|stop|logout|rotate|token|url`
+  (no `ui` command), `--remote auto|tailscale|cloudflared` documented in help,
+  and `pair url` re-prints the current dashboard URLs (local/tailnet/tunnel,
+  no secret) with a rotate hint.

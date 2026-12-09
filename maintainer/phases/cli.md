@@ -34,7 +34,7 @@ Every command and subcommand below is registered once and gets `--help`.
 | `tunnel` | `login check list use create set clear status dns route` | cloudflared tunnels |
 | `nodes` | `list add rm enable disable probe wake status rotate set` | quota pool |
 | `egress` | `list add rm probe reset` | exit rotation |
-| `pair` | `start status stop logout token` | dashboard + pairing link, optional `--remote auto\|tailscale\|cloudflared` |
+| `pair` | `start status stop logout rotate token url` | dashboard + pairing link, optional `--remote auto\|tailscale\|cloudflared` |
 | `capture`, `selftest` | | free-lane fingerprint refresh and offline check |
 | `service` | `install uninstall status` | systemd user unit |
 | `doctor` (alias `deps`) | `check install` | environment checks |
