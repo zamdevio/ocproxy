@@ -2,6 +2,7 @@ import {
   UpstreamError,
   type UpstreamType,
   VERSION,
+  appendAudit,
   createConfigStore,
   createUpstreamAccessor,
   isBuiltinUpstream,
@@ -20,7 +21,7 @@ function json(status: number, body: unknown): Response {
 
 export async function handleApi(ctx: CliContext, req: Request, url: URL): Promise<Response> {
   if (url.pathname === '/api/status') {
-    const services = (['proxy', 'ui', 'gateway', 'cloudflared'] as ServiceName[]).map((name) => {
+    const services = (['proxy', 'gateway', 'cloudflared'] as ServiceName[]).map((name) => {
       const record = readService(ctx, name);
       const running = isRunning(ctx, record);
       return { name, running, pid: running ? record.pid : null, port: running ? record.port : null };
@@ -119,11 +120,18 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
       draft.clients[body.name as string] = {
         token_hash: minted.token_hash,
         token_prefix: minted.token_prefix,
+        scopes: ['proxy'],
         protocol: 'openai',
         upstreams: body.upstreams,
         upstream: body.upstreams?.[0],
         expires_at: body.expires ?? 'never',
       };
+    });
+    appendAudit(ctx.runtime, {
+      actor: 'dashboard',
+      event: 'token.created',
+      name: body.name,
+      prefix: minted.token_prefix,
     });
     return json(200, { name: body.name, token: minted.token, expires: body.expires ?? 'never' });
   }
@@ -135,6 +143,7 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
     store.update((draft) => {
       delete draft.clients[name];
     });
+    appendAudit(ctx.runtime, { actor: 'dashboard', event: 'token.removed', name });
     return json(200, { ok: true });
   }
 
@@ -150,12 +159,15 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
       client.token_prefix = minted.token_prefix;
       client.token = undefined;
     });
+    appendAudit(ctx.runtime, { actor: 'dashboard', event: 'token.rotated', name, prefix: minted.token_prefix });
     return json(200, { name, token: minted.token });
   }
 
   if (url.pathname === '/api/upstreams' && req.method === 'GET') {
     return json(200, {
-      upstreams: createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).list(),
+      upstreams: createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard')
+        .list()
+        .map((view) => ({ ...view, cfg: { ...view.cfg, api_key: undefined, session: undefined } })),
     });
   }
 
@@ -170,13 +182,16 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
     };
     if (!body.name || !body.type) return json(400, { error: 'name and type are required' });
     try {
-      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).create(body.name, {
-        type: body.type as UpstreamType,
-        baseUrl: body.base_url,
-        apiKey: body.api_key,
-        session: body.session,
-        requiresSession: body.requires_session,
-      });
+      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard').create(
+        body.name,
+        {
+          type: body.type as UpstreamType,
+          baseUrl: body.base_url,
+          apiKey: body.api_key,
+          session: body.session,
+          requiresSession: body.requires_session,
+        },
+      );
     } catch (e) {
       if (e instanceof UpstreamError) return json(409, { error: e.message });
       throw e;
@@ -187,7 +202,7 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
   if (url.pathname.startsWith('/api/upstreams/') && req.method === 'DELETE') {
     const name = decodeURIComponent(url.pathname.slice('/api/upstreams/'.length));
     try {
-      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).remove(name);
+      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard').remove(name);
     } catch (e) {
       if (e instanceof UpstreamError) {
         return json(name && isBuiltinUpstream(name) ? 409 : 404, { error: e.message });
@@ -200,7 +215,7 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
   if (url.pathname.startsWith('/api/upstreams/') && url.pathname.endsWith('/default') && req.method === 'POST') {
     const name = decodeURIComponent(url.pathname.slice('/api/upstreams/'.length, -'/default'.length));
     try {
-      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).setDefault(name);
+      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard').setDefault(name);
     } catch (e) {
       if (e instanceof UpstreamError) return json(400, { error: e.message });
       throw e;

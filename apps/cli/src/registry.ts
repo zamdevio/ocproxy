@@ -16,7 +16,6 @@ import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand 
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
-import { uiServeCommand } from './commands/ui';
 import { upgradeCommand } from './commands/upgrade';
 import { upstreamCommand } from './commands/upstream';
 import { usageCommand } from './commands/usage';
@@ -37,10 +36,10 @@ const PORT = { flags: '--port <n>', summary: 'Listen port', default: '7410' };
 const HOST = { flags: '--host <addr>', summary: 'Listen address', default: '127.0.0.1' };
 const REMOTE = {
   flags: '--remote <mode>',
-  summary: 'Remote surface: auto, tailscale, or cloudflared',
+  summary: 'Remote surface: auto, tailscale, cloudflared, or local',
   default: 'auto',
 };
-const DASH_PORT = { flags: '--port <n>', summary: 'Dashboard port', default: '7411' };
+const DASH_PORT = { flags: '--port <n>', summary: 'Server port', default: '7410' };
 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
@@ -56,14 +55,23 @@ export function buildRegistry(): CommandSpec {
         'token',
         'Manage client tokens',
         [
-          leaf('add', 'Create a token'),
+          leaf('add', 'Create a token', undefined, [
+            { flags: '--scopes <list>', summary: 'proxy and/or gateway', default: 'proxy' },
+            { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m', default: 'never' },
+          ]),
           leaf('list', 'List tokens'),
           leaf('get', 'Show one token'),
           leaf('remove', 'Remove a token'),
           leaf('rename', 'Rename a token'),
-          leaf('update', 'Update token settings'),
-          leaf('rotate', 'Rotate a token'),
+          leaf('update', 'Update token settings', undefined, [
+            { flags: '--scopes <list>', summary: 'proxy and/or gateway' },
+          ]),
+          leaf('rotate', 'Rotate a token (old one keeps a grace window)', undefined, [
+            { flags: '--grace <hours>', summary: 'How long the old token stays valid', default: '24' },
+            { flags: '--no-grace', summary: 'Invalidate the old token immediately' },
+          ]),
           leaf('migrate', 'Hash any legacy plaintext tokens'),
+          leaf('audit', 'Show the token/upstream audit trail'),
         ],
         tokenCommand,
       ),
@@ -225,12 +233,11 @@ export function buildRegistry(): CommandSpec {
       leaf('upgrade', 'Check for updates', upgradeCommand),
       leaf('version', 'Print the version', versionCommand),
       leaf('help', 'Show help'),
-      { name: '__serve', summary: 'Internal: run the proxy in the foreground', hidden: true, run: serveCommand },
       {
-        name: '__ui-serve',
-        summary: 'Internal: run the dashboard in the foreground',
+        name: '__serve',
+        summary: 'Internal: run the unified server in the foreground',
         hidden: true,
-        run: uiServeCommand,
+        run: serveCommand,
       },
       {
         name: '__gateway-serve',

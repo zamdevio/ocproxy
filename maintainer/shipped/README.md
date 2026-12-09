@@ -166,6 +166,35 @@ Receipts for completed phases. Add one per phase.
   configs migrate on first write, unsetting removes the secret, `config
   export`/`list` stay redacted, and the proxy still sees effective values.
 
+## Token model (P3.2)
+
+- Scopes (`proxy`, `gateway`) on every client credential: the data plane
+  requires `proxy`, the gateway requires `gateway`; missing scopes get a clear
+  403. `token add|update --scopes`.
+- Rotation with a grace window: `token rotate NAME --grace 24` keeps the old
+  hash valid until `grace_expires_at` (`--no-grace` kills it immediately);
+  `token list` shows the `grace` status. Verification checks the primary hash
+  first, then the previous hash inside its window.
+- Audit trail without secrets: `<state>/audit.jsonl`, one JSONL line per token
+  or upstream mutation (`token.created`, `token.rotated`, `upstream.enabled`,
+  …) with credential prefixes only. `token audit [NAME]` reads it back.
+
+## Unified server + feedback pass
+
+- One port: dashboard at `/`, `/api/*` admin routes, and the full data plane
+  (`/openai/v1`, `/v1`, `/anthropic/v1`, `/google|gemini/v1beta`, and
+  `/<upstream>/<format>/*` path-forced upstreams). `pair start` and
+  `ocproxy start` run the same service; tailnet mode binds `0.0.0.0` so both
+  printed URLs work.
+- QR renderer is full-block (no half-block seams) and prints only when a
+  remote surface exists.
+- Feedback: unknown flags get a typo suggestion (`--expired → --expires`);
+  `token add|update` warn when a referenced upstream is missing or disabled;
+  `/models` answers 403 with the enable command when every upstream for the
+  client is disabled and lists `disabled_upstreams` on partial disables; the
+  `models` command shows an `enabled` column; disabled upstreams are skipped
+  there with a hint.
+
 ## Dashboard node CRUD
 
 - `POST /api/nodes` and `DELETE /api/nodes/:name` (CSRF-protected) plus an add
@@ -181,21 +210,35 @@ Receipts for completed phases. Add one per phase.
 
 ## Pairing flow
 
-- `ocproxy pair [--remote auto|tailscale|cloudflared]` mints a fresh dashboard
-  token on every run, valid for 5 minutes, prints `...?token=` links for one-click
-  access, and starts the dashboard. `--remote auto` prefers tailscale when it is
-  available, else a cloudflared quick tunnel.
+- `ocproxy pair [--remote auto|tailscale|cloudflared|local]` starts the unified
+  server (dashboard + data plane on one port) and prints a fresh single-use
+  pairing link (5-minute TTL). `--remote auto` prefers tailscale when it is
+  available, else a cloudflared quick tunnel; `local` stays on loopback.
+  Tailnet mode binds `0.0.0.0` so the printed local and tailnet URLs both work.
+- The terminal QR renders only when a remote surface exists (tailnet or tunnel
+  link): a loopback QR cannot be scanned by another device. Full-block
+  rendering (`@ocproxy/core` QR encoder, verified against Nayuki's reference
+  and jsQR) so phone cameras accept it; `pair url` shows a QR of the current
+  remote link too.
 - The `ui` command group is merged into `pair`; `pair token|status|stop|logout`
   manage it. `start --expose` is gone.
 - P1.1 hardened it into an ephemeral pairing secret: `pair start|rotate` mints a
   single-use nonce (`ocpair_…`, 5-minute TTL); only its hash reaches the
-  dashboard through a `0600` runtime file that the dashboard deletes on load.
+  server through a `0600` runtime file that the server deletes on load.
   `?pair=<nonce>` signs in once, sets the HttpOnly session cookie and redirects
   to `/`; second use redirects to `/login`; a restart invalidates every link.
-  Nothing lands in config or logs. `pair` prints local, tailnet and tunnel URLs
-  plus a terminal QR code (half-block renderer, `@ocproxy/core` QR encoder,
-  verified against Nayuki's reference and jsQR).
+  Nothing lands in config or logs.
 - P1.2 completed the surface: `pair start|status|stop|logout|rotate|token|url`
-  (no `ui` command), `--remote auto|tailscale|cloudflared` documented in help,
-  and `pair url` re-prints the current dashboard URLs (local/tailnet/tunnel,
-  no secret) with a rotate hint.
+  (no `ui` command), `--remote auto|tailscale|cloudflared|local` documented in
+  help, and `pair url` re-prints the current URLs (local/tailnet/tunnel, no
+  secret) with a rotate hint.
+
+## Unified single-port server
+
+- `ocproxy start` (and `pair start`) run ONE server on the configured port:
+  dashboard SPA at `/`, admin API at `/api/*`, and the provider data plane at
+  `/openai/v1/*`, `/v1/*`, `/anthropic/v1/*`, `/google|gemini/v1beta/*`, plus
+  `/<upstream>/<format>/*` to force an upstream by path. `apps/cli/src/server.ts`
+  dispatches between the dashboard handler (`createDashboardHandler`) and the
+  proxy handler; the dashboard reloads config per request so token changes
+  apply without a restart. The gateway keeps its own port.

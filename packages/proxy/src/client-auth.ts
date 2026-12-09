@@ -1,13 +1,23 @@
-import { type ClientConfig, type Config, type RuntimeAdapters, isExpired, verifyToken } from '@ocproxy/core';
+import {
+  type ClientConfig,
+  type Config,
+  type RuntimeAdapters,
+  isExpired,
+  verifyPreviousToken,
+  verifyToken,
+} from '@ocproxy/core';
 
 export function findClient(
   config: Config,
   token: string,
   runtime: RuntimeAdapters,
 ): (ClientConfig & { name: string }) | null {
+  const now = runtime.system.now();
   for (const [name, client] of Object.entries(config.clients)) {
-    if (!verifyToken(runtime.crypto, token, client)) continue;
-    if (isExpired(runtime.system.now(), client.expires_at)) return null;
+    if (!verifyToken(runtime.crypto, token, client) && !verifyPreviousToken(runtime.crypto, token, client, now)) {
+      continue;
+    }
+    if (isExpired(now, client.expires_at)) return null;
     return { name, ...client };
   }
   return null;

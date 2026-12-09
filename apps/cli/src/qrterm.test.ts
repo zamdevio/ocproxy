@@ -2,19 +2,19 @@ import { describe, expect, test } from 'bun:test';
 import { renderQrTerminal } from './qrterm';
 
 describe('renderQrTerminal', () => {
-  test('renders a square character grid with a quiet zone', () => {
+  test('one line per module row, two chars per module, quiet zone included', () => {
     const out = renderQrTerminal('HELLO WORLD', { color: false });
     const lines = out.split('\n');
-    // version 1 is 21 modules + 8 quiet-zone modules, doubled horizontally
-    expect(lines.length).toBe(Math.ceil(29 / 2));
+    // version 1 is 21 modules + 8 quiet-zone modules
+    expect(lines.length).toBe(29);
     for (const line of lines) expect(line.length).toBe(58);
-    // corners of the quiet zone are blank
+    // quiet-zone corners are blank
     expect(lines[0]?.trim()).toBe('');
-    // finder top edge: dark module row above a light ring row
-    expect(lines[2]?.includes('██▀▀▀▀▀▀▀▀▀▀██')).toBe(true);
+    // finder top edge is a solid dark run
+    expect(lines[4]?.includes('██████████████')).toBe(true);
   });
 
-  test('colour mode wraps modules in explicit ANSI colours', () => {
+  test('colour mode paints explicit black-on-white cells', () => {
     const out = renderQrTerminal('a', { color: true });
     expect(out).toContain('\x1b[30m');
     expect(out).toContain('\x1b[107m');

@@ -1,4 +1,4 @@
-import { PAIRING_TTL_MS, mintPairingSecret, writePairingRecord } from '@ocproxy/core';
+import { PAIRING_TTL_MS, loadConfig, mintPairingSecret, writePairingRecord } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/expose';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
@@ -19,18 +19,12 @@ function quickUrl(ctx: CliContext): string | null {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * `pair start|rotate`: mint a fresh single-use pairing nonce, hand only its
- * hash to the dashboard process through a 0600 runtime file, print the links
- * and a QR code. The nonce never touches config; the dashboard deletes the
- * file once it has loaded the hash, so a restart invalidates every link.
- */
-/**
- * `pair url`: print the current reachability URLs of a running dashboard
+ * `pair url`: print the current reachability URLs of a running server
  * without minting anything. Fresh single-use links come from `pair rotate`.
  */
 async function pairUrlCommand(ctx: CliContext): Promise<void> {
-  const record = readService(ctx, 'ui');
-  if (!isRunning(ctx, record)) fail('ui is not running: run `ocproxy pair`', ctx.opts);
+  const record = readService(ctx, 'proxy');
+  if (!isRunning(ctx, record)) fail('server is not running: run `ocproxy pair` or `ocproxy start`', ctx.opts);
 
   const port = record.port;
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
@@ -52,9 +46,22 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     return;
   }
   for (const line of lines) print(line);
+  // QR only for a remote surface: a loopback URL is useless from a phone.
+  const remoteLink = tunnelUrl ?? (tailnetIp ? `http://${tailnetIp}:${port}` : null);
+  if (remoteLink && !ctx.opts.quiet) {
+    print('');
+    print(renderQrTerminal(remoteLink));
+    print('');
+  }
   print('a fresh single-use pairing link: ocproxy pair rotate', ctx.opts);
 }
 
+/**
+ * `pair start|rotate`: start the unified server (dashboard + data plane on one
+ * port) with a fresh single-use pairing nonce. Only the nonce's hash reaches
+ * the server, through a 0600 runtime file; the nonce never touches config or
+ * logs, and a restart invalidates every printed link.
+ */
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
   if (sub === 'url') return pairUrlCommand(ctx);
@@ -63,30 +70,34 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     return;
   }
   const raw = typeof ctx.flags.remote === 'string' ? ctx.flags.remote : 'auto';
-  if (!['auto', 'tailscale', 'cloudflared'].includes(raw)) {
-    fail('--remote must be auto, tailscale, or cloudflared', ctx.opts);
+  if (!['auto', 'tailscale', 'cloudflared', 'local'].includes(raw)) {
+    fail('--remote must be auto, tailscale, cloudflared, or local', ctx.opts);
   }
 
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
   const remote = raw === 'auto' ? (tailnetIp ? 'tailscale' : 'cloudflared') : raw;
   if (remote === 'tailscale' && !tailnetIp) fail('tailscale is not available', ctx.opts);
+  const cfg = loadConfig(ctx.configFile, ctx.runtime);
 
-  // A fresh nonce per run: stop a running dashboard so its in-memory hash and
+  // A fresh nonce per run: stop a running server so its in-memory hash and
   // sessions are dropped and only the new link works.
-  const existing = readService(ctx, 'ui');
-  if (isRunning(ctx, existing)) await stopService(ctx, 'ui');
+  const existing = readService(ctx, 'proxy');
+  if (isRunning(ctx, existing)) await stopService(ctx, 'proxy');
 
   const { nonce, record } = mintPairingSecret(ctx.runtime);
   record.expires_at = new Date(ctx.runtime.system.now() + PAIRING_TTL_MS).toISOString();
   writePairingRecord(ctx.runtime, ctx.paths, record);
 
-  const host = remote === 'tailscale' && tailnetIp ? tailnetIp : '127.0.0.1';
-  await startService(ctx, 'ui', {
-    entryArgs: ['__ui-serve'],
-    preferredPort: Number(ctx.flags.port ?? 7411),
+  // The dashboard must be reachable from wherever the links point: tailnet
+  // mode listens on all interfaces, local and cloudflared stay on loopback.
+  const host = remote === 'tailscale' ? '0.0.0.0' : String(ctx.flags.host ?? cfg.host ?? '127.0.0.1');
+  await startService(ctx, 'proxy', {
+    entryArgs: ['__serve'],
+    preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
     host,
+    configFile: ctx.configFile,
   });
-  const port = readService(ctx, 'ui')?.port ?? Number(ctx.flags.port ?? 7411);
+  const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);
   const pair = encodeURIComponent(nonce);
 
   const local = `http://127.0.0.1:${port}/?pair=${pair}`;
@@ -122,8 +133,17 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   if (tunnel) print(`tunnel  ${tunnel}`);
   else if (remote === 'cloudflared') print('tunnel  starting; run `ocproxy tunnel url` in a moment');
 
-  print('');
-  print(renderQrTerminal(local));
-  print('');
-  print('open a link or scan the code; the nonce is single-use and never stored');
+  // Only a remote surface is scannable from a phone: a QR of a loopback URL
+  // points another device at itself. Remote mode prints the QR of the best
+  // remote link; `--remote local` or plain `pair` skips it.
+  const remoteLink = tunnel ?? tailnet;
+  if (remoteLink && remote !== 'local') {
+    print('');
+    print(renderQrTerminal(remoteLink));
+    print('');
+    print('scan to pair from a phone; the nonce is single-use and never stored');
+  } else {
+    print('');
+    print('open the link on this machine to pair; --remote prints a scannable QR for phones');
+  }
 }

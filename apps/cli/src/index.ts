@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { assertRuntimeAdapters } from '@ocproxy/core/runtime';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
-import { parseArgs } from './args';
+import { parseArgs, unknownFlagHints } from './args';
 import { renderHelp, resolveCommand } from './help';
 import { usageError } from './output';
 import { resolvePaths } from './paths';
@@ -13,6 +13,9 @@ assertRuntimeAdapters(runtime);
 
 const argv = runtime.system.argv.slice(2);
 const { flags, positional } = parseArgs(argv);
+for (const hint of unknownFlagHints(flags)) {
+  process.stderr.write(`⚠ ${hint}\n`);
+}
 const opts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
 const root = buildRegistry();
 

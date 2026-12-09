@@ -162,11 +162,34 @@ function withRelease(body: ReadableStream<Uint8Array> | null, release: () => voi
   });
 }
 
-function routeProtocol(pathname: string): { protocol: 'openai' | 'anthropic' | 'google'; rest: string } | null {
+export function routeProtocol(pathname: string): { protocol: 'openai' | 'anthropic' | 'google'; rest: string } | null {
   if (pathname.startsWith('/openai/')) return { protocol: 'openai', rest: pathname.slice('/openai'.length) };
   if (pathname.startsWith('/anthropic/')) return { protocol: 'anthropic', rest: pathname.slice('/anthropic'.length) };
   if (pathname.startsWith('/gemini/')) return { protocol: 'google', rest: pathname.slice('/gemini'.length) };
   if (pathname.startsWith('/google/')) return { protocol: 'google', rest: pathname.slice('/google'.length) };
+  if (pathname.startsWith('/v1/')) return { protocol: 'openai', rest: pathname };
+  return null;
+}
+
+/**
+ * `/:upstream/<format>/*` forces an upstream by URL path, e.g.
+ * `/opencode-free/v1/chat/completions`. The format segment picks the protocol:
+ * a bare version means OpenAI-style paths, otherwise it is the protocol name.
+ */
+export function routeUpstreamPath(
+  pathname: string,
+  config: Config,
+): { protocol: 'openai' | 'anthropic' | 'google'; rest: string; upstream: string } | null {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments.length < 2) return null;
+  const name = segments[0] as string;
+  if (!config.upstreams[name]) return null;
+  const rest = `/${segments.slice(1).join('/')}`;
+  const second = segments[1] as string;
+  if (second === 'v1') return { protocol: 'openai', rest, upstream: name };
+  if (second === 'v1beta') return { protocol: 'google', rest, upstream: name };
+  const inner = routeProtocol(rest);
+  if (inner) return { ...inner, upstream: name };
   return null;
 }
 
@@ -228,12 +251,22 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     protocol: 'openai' | 'anthropic' | 'google',
     client: ClientConfig,
     config: Config,
+    forcedUpstream?: string,
   ): Promise<Response> {
-    const names = client.upstreams ?? (client.upstream ? [client.upstream] : []);
+    const requested = client.upstreams ?? (client.upstream ? [client.upstream] : []);
+    const names = forcedUpstream ? [forcedUpstream] : requested;
+    const disabled = names.filter((name) => config.upstreams[name]?.enabled === false);
+    const active = names.filter((name) => config.upstreams[name] && config.upstreams[name]?.enabled !== false);
+    if (names.length > 0 && active.length === 0) {
+      return sendJson(403, {
+        error: 'All upstreams for this client are disabled',
+        disabled,
+        hint: disabled.map((name) => `ocproxy upstream enable ${name}`).join(' ; '),
+      });
+    }
     const seen = new Map<string, string>();
-    for (const name of names) {
-      const cfg = config.upstreams[name];
-      if (!cfg || cfg.enabled === false) continue;
+    for (const name of active) {
+      const cfg = config.upstreams[name] as UpstreamConfig;
       for (const id of await loadModelIds(name, cfg, config)) {
         if (!seen.has(id)) seen.set(id, name);
       }
@@ -253,6 +286,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     return sendJson(200, {
       object: 'list',
       data: entries.map((entry) => ({ id: entry.id, object: 'model', owned_by: entry.upstream })),
+      ...(disabled.length > 0 ? { disabled_upstreams: disabled } : {}),
     });
   }
 
@@ -291,14 +325,16 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     client: ClientConfig,
     config: Config,
     model: string,
+    forcedUpstream?: string,
   ): Promise<ResolvedUpstream | null> {
-    const names = client.upstreams
+    const requested = client.upstreams
       ? Array.isArray(client.upstreams)
         ? client.upstreams
         : [client.upstreams]
       : client.upstream
         ? [client.upstream]
         : [];
+    const names = forcedUpstream ? [forcedUpstream] : requested;
     if (names.length === 0) return null;
     const known: Record<string, UpstreamConfig | undefined> = {};
     for (const name of names) known[name] = config.upstreams[name];
@@ -342,13 +378,14 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/health') return sendJson(200, { ok: true });
 
-    const route = routeProtocol(url.pathname);
+    const route = routeProtocol(url.pathname) ?? routeUpstreamPath(url.pathname, config);
     if (!route) {
       return sendJson(404, {
         error: 'unsupported path',
-        hint: 'use /openai/v1, /anthropic/v1, /gemini/v1beta, or /google/v1beta',
+        hint: 'use /openai/v1, /anthropic/v1, /gemini/v1beta, /google/v1beta, or /<upstream>/v1/*',
       });
     }
+    const forcedUpstream = 'upstream' in route ? (route.upstream as string) : undefined;
 
     const hopIds = (req.headers.get('x-ocproxy-hop') ?? '')
       .split(',')
@@ -372,7 +409,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     }
 
     if (req.method === 'GET' && route.rest.endsWith('/models')) {
-      return serveModels(route.protocol, client, config);
+      return serveModels(route.protocol, client, config, forcedUpstream);
     }
 
     const maxBody = client.max_body_bytes ?? MAX_BODY_BYTES;
@@ -409,13 +446,19 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         return sendJson(403, { error: 'Model not allowed for this client', model: bareModel });
       }
 
-      const resolved = await resolveUpstream(client, config, requestedModel);
+      const resolved = await resolveUpstream(client, config, requestedModel, forcedUpstream);
       if (!resolved?.cfg) {
+        const disabledNames = (forcedUpstream ? [forcedUpstream] : (resolved?.names ?? [])).filter(
+          (name) => config.upstreams[name]?.enabled === false,
+        );
         return sendJson(400, {
           error: 'Model not found in any configured upstream',
           model: requestedModel,
-          upstreams: resolved?.names ?? [],
-          hint: 'Use <upstream>:<model> to force an upstream',
+          upstreams: forcedUpstream ? [forcedUpstream] : (resolved?.names ?? []),
+          ...(disabledNames.length > 0 ? { disabled_upstreams: disabledNames } : {}),
+          ...(disabledNames.length > 0
+            ? { hint: `Enable: ${disabledNames.map((n) => `ocproxy upstream enable ${n}`).join(' ; ')}` }
+            : { hint: 'Use <upstream>:<model> to force an upstream' }),
         });
       }
       if (resolved.cfg.enabled === false) {

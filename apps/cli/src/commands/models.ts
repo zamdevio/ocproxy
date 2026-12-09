@@ -10,11 +10,17 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
   if (names.length === 0) fail('no upstreams configured: ocproxy upstream add …', ctx.opts);
 
   const cacheDir = ctx.runtime.path.join(ctx.paths.cache, 'models');
-  const rows: Array<{ upstream: string; count: number; sample: string; error?: string }> = [];
+  const rows: Array<{ upstream: string; count: number; sample: string; enabled: boolean; error?: string }> = [];
 
   for (const name of names) {
     const cfg = config.upstreams[name];
     if (!cfg) continue;
+    const enabled = cfg.enabled !== false;
+    if (!enabled && !ctx.opts.json) {
+      // Disabled upstreams serve nothing; show the state instead of fetching.
+      rows.push({ upstream: name, count: 0, sample: '', enabled: false });
+      continue;
+    }
     const file = ctx.runtime.path.join(cacheDir, `${name.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);
     let ids: string[] = [];
     if (!ctx.flags.refresh && ctx.runtime.fs.statKind(file) === 'file') {
@@ -39,11 +45,11 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
         ctx.runtime.fs.mkdirp(cacheDir);
         ctx.runtime.fs.writeText(file, JSON.stringify(ids));
       } catch (e) {
-        rows.push({ upstream: name, count: 0, sample: '', error: String((e as Error).message) });
+        rows.push({ upstream: name, count: 0, sample: '', enabled, error: String((e as Error).message) });
         continue;
       }
     }
-    rows.push({ upstream: name, count: ids.length, sample: ids.slice(0, 4).join(', ') });
+    rows.push({ upstream: name, count: ids.length, sample: ids.slice(0, 4).join(', '), enabled });
   }
 
   if (ctx.opts.json) {
@@ -52,9 +58,21 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
   }
   print(
     table(
-      ['upstream', 'models', 'sample'],
-      rows.map((row) => [row.upstream, row.error ? 'error' : String(row.count), row.error ?? row.sample]),
+      ['upstream', 'enabled', 'models', 'sample'],
+      rows.map((row) => [
+        row.upstream,
+        row.enabled ? 'yes' : 'no',
+        row.error ? 'error' : String(row.count),
+        row.error ?? row.sample,
+      ]),
     ),
     ctx.opts,
   );
+  const disabled = rows.filter((row) => !row.enabled);
+  if (disabled.length > 0) {
+    print(
+      `\ndisabled: ${disabled.map((row) => row.upstream).join(', ')} — enable with ocproxy upstream enable <name>`,
+      ctx.opts,
+    );
+  }
 }

@@ -1,4 +1,5 @@
 import {
+  type Config,
   createConfigStore,
   hasAdminToken,
   loadConfig,
@@ -14,7 +15,7 @@ import {
   verifyPairingHash,
 } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
-import { isRunning, readService, serviceStatus, startService, stopService } from '../services';
+import { isRunning, readService, serviceStatus, stopService } from '../services';
 import type { CliContext } from '../types';
 import { handleApi } from './ui-api';
 
@@ -85,207 +86,223 @@ link (five minutes, single use), or paste a dashboard token.</p>
 </form></body></html>`;
 }
 
-export async function uiServeCommand(ctx: CliContext): Promise<void> {
-  const config = loadConfig(ctx.configFile, ctx.runtime);
-  const hasToken = hasAdminToken(config);
+function assetsMissingPage(): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ocproxy</title></head>
+<body style="font:15px/1.5 system-ui,sans-serif;background:#0b0b0c;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0">
+<div><h1>ocproxy</h1><p>Dashboard assets are missing (run <code>pnpm web:build</code>).
+The API endpoints on this port still work.</p></div></body></html>`;
+}
 
-  // Load the ephemeral pairing secret and delete the file immediately: the
-  // hash lives only in this process's memory, so a restart invalidates every
-  // printed link until `pair` mints a new one.
+/**
+ * The dashboard side of the unified server: static SPA at `/`, admin API at
+ * `/api/*`, pairing and login routes. Session state is in memory; config is
+ * reloaded per request so token changes apply without a restart.
+ */
+export function createDashboardHandler(ctx: CliContext): (req: Request) => Promise<Response> {
+  // Load the ephemeral pairing secret once and delete the file immediately:
+  // the hash lives only in this process's memory, so a restart invalidates
+  // every printed link until `pair` mints a new one.
   let pairing: PairingState | null = null;
   const record = readPairingRecord(ctx.runtime, ctx.paths);
   if (record) {
     clearPairingRecord(ctx.runtime, ctx.paths);
     if (!isPairingExpired(ctx.runtime, record)) pairing = { record, used: false };
   }
-  if (!hasToken && !pairing) {
-    fail('nothing to pair with: run `ocproxy pair` first (or set a dashboard token)', ctx.opts);
-  }
-  const root = webDist(ctx);
-  if (!root) fail('web assets missing: run `pnpm web:build`', ctx.opts);
 
-  const port = Number(ctx.flags.port ?? config.ui?.port ?? 7411);
-  const host = String(ctx.flags.host ?? '127.0.0.1');
-  const ttlMs = config.ui?.session_ttl_ms ?? 12 * 60 * 60 * 1000;
   const sessions = new Map<string, Session>();
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
   const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
 
-  const secureCookie = (req: Request) =>
-    req.headers.get('x-forwarded-proto') === 'https' || new URL(req.url).protocol === 'https:';
-
-  const cookie = (req: Request, name: string, value: string, options: { httpOnly?: boolean; maxAge?: number } = {}) => {
-    const parts = [
-      `${name}=${encodeURIComponent(value)}`,
-      'Path=/',
-      'SameSite=Strict',
-      `Max-Age=${options.maxAge ?? Math.floor(ttlMs / 1000)}`,
-    ];
-    if (options.httpOnly !== false) parts.push('HttpOnly');
-    if (secureCookie(req)) parts.push('Secure');
-    return parts.join('; ');
-  };
-
-  function currentSession(req: Request): { id: string; session: Session } | null {
-    const id = parseCookies(req.headers.get('cookie')).ocproxy_session;
-    if (!id) return null;
-    const session = sessions.get(id);
-    if (!session) return null;
-    const now = ctx.runtime.system.now();
-    if (now - session.seen > ttlMs || now - session.created > ttlMs * 8) {
-      sessions.delete(id);
-      return null;
+  return async function dashboardFetch(req: Request): Promise<Response> {
+    let config: Config;
+    try {
+      config = loadConfig(ctx.configFile, ctx.runtime);
+    } catch {
+      return new Response(JSON.stringify({ error: 'Invalid configuration' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      });
     }
-    session.seen = now;
-    return { id, session };
-  }
+    const ttlMs = config.ui?.session_ttl_ms ?? 12 * 60 * 60 * 1000;
 
-  function createSession(req: Request): string {
-    const id = ctx.runtime.crypto.randomToken(24);
-    const now = ctx.runtime.system.now();
-    sessions.set(id, { csrf: ctx.runtime.crypto.randomToken(18), created: now, seen: now });
-    return cookie(req, 'ocproxy_session', id, { httpOnly: true });
-  }
+    const secureCookie = (req2: Request) =>
+      req2.headers.get('x-forwarded-proto') === 'https' || new URL(req2.url).protocol === 'https:';
 
-  ctx.runtime.server.serve({
-    port,
-    host,
-    async fetch(req) {
-      const url = new URL(req.url);
+    const cookie = (
+      req2: Request,
+      name: string,
+      value: string,
+      options: { httpOnly?: boolean; maxAge?: number } = {},
+    ) => {
+      const parts = [
+        `${name}=${encodeURIComponent(value)}`,
+        'Path=/',
+        'SameSite=Strict',
+        `Max-Age=${options.maxAge ?? Math.floor(ttlMs / 1000)}`,
+      ];
+      if (options.httpOnly !== false) parts.push('HttpOnly');
+      if (secureCookie(req2)) parts.push('Secure');
+      return parts.join('; ');
+    };
 
-      if (url.pathname === '/health') {
-        return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+    function currentSession(req2: Request): { id: string; session: Session } | null {
+      const id = parseCookies(req2.headers.get('cookie')).ocproxy_session;
+      if (!id) return null;
+      const session = sessions.get(id);
+      if (!session) return null;
+      const now = ctx.runtime.system.now();
+      if (now - session.seen > ttlMs || now - session.created > ttlMs * 8) {
+        sessions.delete(id);
+        return null;
       }
+      session.seen = now;
+      return { id, session };
+    }
 
-      if (url.pathname === '/login' && req.method === 'GET') {
-        return html(loginPage());
+    function createSession(req2: Request): string {
+      const id = ctx.runtime.crypto.randomToken(24);
+      const now = ctx.runtime.system.now();
+      sessions.set(id, { csrf: ctx.runtime.crypto.randomToken(18), created: now, seen: now });
+      return cookie(req2, 'ocproxy_session', id, { httpOnly: true });
+    }
+
+    const url = new URL(req.url);
+
+    if (url.pathname === '/login' && req.method === 'GET') {
+      return html(loginPage());
+    }
+
+    if (url.pathname === '/login' && req.method === 'POST') {
+      const now = ctx.runtime.system.now();
+      const peer = peerOf(req);
+      const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
+      if (now < entry.blockedUntil) {
+        return html(loginPage('too many attempts, wait a moment'), 429);
       }
-
-      if (url.pathname === '/login' && req.method === 'POST') {
-        const now = ctx.runtime.system.now();
-        const peer = peerOf(req);
-        const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
-        if (now < entry.blockedUntil) {
-          return html(loginPage('too many attempts, wait a moment'), 429);
+      const form = new URLSearchParams(await req.text());
+      const candidate = form.get('token') ?? '';
+      if (!hasAdminToken(config) || !verifyAdminToken(ctx.runtime, config, candidate)) {
+        entry.count++;
+        if (entry.count >= 5) {
+          entry.blockedUntil = now + 30_000;
+          entry.count = 0;
         }
-        const form = new URLSearchParams(await req.text());
-        const candidate = form.get('token') ?? '';
-        if (!verifyAdminToken(ctx.runtime, config, candidate)) {
-          entry.count++;
-          if (entry.count >= 5) {
-            entry.blockedUntil = now + 30_000;
-            entry.count = 0;
-          }
-          loginFailures.set(peer, entry);
-          return html(loginPage('invalid token'), 401);
-        }
-        loginFailures.delete(peer);
-        return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
+        loginFailures.set(peer, entry);
+        return html(loginPage('invalid token'), 401);
       }
+      loginFailures.delete(peer);
+      return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
+    }
 
-      // Convenience: ?token= signs in and is stripped from the URL.
-      if (url.searchParams.has('token') && req.method === 'GET') {
-        if (verifyAdminToken(ctx.runtime, config, url.searchParams.get('token') ?? '')) {
-          url.searchParams.delete('token');
-          return new Response(null, {
-            status: 302,
-            headers: { location: `${url.pathname}${url.search}`, 'set-cookie': createSession(req) },
-          });
-        }
-      }
-
-      // Pairing: ?pair=<nonce> is single-use and short-lived; it signs in,
-      // sets the session cookie and redirects to / so the secret leaves the
-      // URL and browser history.
-      if (url.searchParams.has('pair') && req.method === 'GET') {
-        const presented = url.searchParams.get('pair') ?? '';
-        const valid =
-          pairing !== null &&
-          !pairing.used &&
-          !isPairingExpired(ctx.runtime, pairing.record) &&
-          verifyPairingHash(ctx.runtime.crypto, presented, pairing.record);
-        if (valid && pairing) {
-          pairing.used = true;
-          return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
-        }
-        return new Response(null, { status: 302, headers: { location: '/login' } });
-      }
-
-      const active = currentSession(req);
-      if (!active) {
-        if (url.pathname.startsWith('/api/')) {
-          return new Response(JSON.stringify({ error: 'unauthorized' }), {
-            status: 401,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-        return new Response(null, { status: 302, headers: { location: '/login' } });
-      }
-
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        const header = req.headers.get('x-ocproxy-csrf') ?? '';
-        let formCsrf = '';
-        if (!header) {
-          const clone = req.clone();
-          formCsrf = new URLSearchParams(await clone.text()).get('_csrf') ?? '';
-        }
-        if (!ctx.runtime.crypto.timingSafeEqual(header || formCsrf, active.session.csrf)) {
-          return new Response(JSON.stringify({ error: 'csrf' }), {
-            status: 403,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-      }
-
-      if (url.pathname === '/logout' && req.method === 'POST') {
-        sessions.delete(active.id);
+    // Convenience: ?token= signs in and is stripped from the URL.
+    if (url.searchParams.has('token') && req.method === 'GET') {
+      if (verifyAdminToken(ctx.runtime, config, url.searchParams.get('token') ?? '')) {
+        url.searchParams.delete('token');
         return new Response(null, {
           status: 302,
-          headers: { location: '/login', 'set-cookie': cookie(req, 'ocproxy_session', '', { maxAge: 0 }) },
+          headers: { location: `${url.pathname}${url.search}`, 'set-cookie': createSession(req) },
         });
       }
+    }
 
-      if (url.pathname === '/api/session') {
-        return new Response(JSON.stringify({ csrf: active.session.csrf }), {
+    // Pairing: ?pair=<nonce> is single-use and short-lived; it signs in,
+    // sets the session cookie and redirects to / so the secret leaves the
+    // URL and browser history.
+    if (url.searchParams.has('pair') && req.method === 'GET') {
+      const presented = url.searchParams.get('pair') ?? '';
+      const valid =
+        pairing !== null &&
+        !pairing.used &&
+        !isPairingExpired(ctx.runtime, pairing.record) &&
+        verifyPairingHash(ctx.runtime.crypto, presented, pairing.record);
+      if (valid && pairing) {
+        pairing.used = true;
+        return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
+      }
+      return new Response(null, { status: 302, headers: { location: '/login' } });
+    }
+
+    const active = currentSession(req);
+    if (!active) {
+      if (url.pathname.startsWith('/api/')) {
+        if (!hasAdminToken(config) && !pairing) {
+          return new Response(
+            JSON.stringify({ error: 'dashboard not configured: run `ocproxy pair` to generate a link' }),
+            { status: 503, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          status: 401,
           headers: { 'content-type': 'application/json' },
         });
       }
+      return new Response(null, { status: 302, headers: { location: '/login' } });
+    }
 
-      if (url.pathname === '/metrics') {
-        if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
-        const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
-        const lines = [
-          '# HELP ocproxy_requests_total Upstream requests in the last 7 days.',
-          '# TYPE ocproxy_requests_total counter',
-          `ocproxy_requests_total ${usage.totals.requests}`,
-          '# TYPE ocproxy_errors_total counter',
-          `ocproxy_errors_total ${usage.totals.errors}`,
-          '# TYPE ocproxy_bytes_in_total counter',
-          `ocproxy_bytes_in_total ${usage.totals.bytesIn}`,
-          '# TYPE ocproxy_bytes_out_total counter',
-          `ocproxy_bytes_out_total ${usage.totals.bytesOut}`,
-          ...Object.entries(usage.byUpstream).map(
-            ([name, totals]) => `ocproxy_upstream_requests_total{upstream="${name}"} ${totals.requests}`,
-          ),
-          '',
-        ];
-        return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; version=0.0.4' } });
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const header = req.headers.get('x-ocproxy-csrf') ?? '';
+      let formCsrf = '';
+      if (!header) {
+        const clone = req.clone();
+        formCsrf = new URLSearchParams(await clone.text()).get('_csrf') ?? '';
       }
-
-      if (url.pathname.startsWith('/api/')) {
-        return handleApi(ctx, req, url);
+      if (!ctx.runtime.crypto.timingSafeEqual(header || formCsrf, active.session.csrf)) {
+        return new Response(JSON.stringify({ error: 'csrf' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        });
       }
+    }
 
-      const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
-      let file = ctx.runtime.path.join(root as string, rel);
-      if (ctx.runtime.fs.statKind(file) !== 'file') file = ctx.runtime.path.join(root as string, 'index.html');
-      const ext = ctx.runtime.path.extname(file);
-      return new Response(ctx.runtime.fs.readText(file), {
-        headers: { 'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream' },
+    if (url.pathname === '/logout' && req.method === 'POST') {
+      sessions.delete(active.id);
+      return new Response(null, {
+        status: 302,
+        headers: { location: '/login', 'set-cookie': cookie(req, 'ocproxy_session', '', { maxAge: 0 }) },
       });
-    },
-  });
-  ok(`dashboard on http://${host}:${port}`, ctx.opts);
+    }
+
+    if (url.pathname === '/api/session') {
+      return new Response(JSON.stringify({ csrf: active.session.csrf }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+
+    if (url.pathname === '/metrics') {
+      if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
+      const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
+      const lines = [
+        '# HELP ocproxy_requests_total Upstream requests in the last 7 days.',
+        '# TYPE ocproxy_requests_total counter',
+        `ocproxy_requests_total ${usage.totals.requests}`,
+        '# TYPE ocproxy_errors_total counter',
+        `ocproxy_errors_total ${usage.totals.errors}`,
+        '# TYPE ocproxy_bytes_in_total counter',
+        `ocproxy_bytes_in_total ${usage.totals.bytesIn}`,
+        '# TYPE ocproxy_bytes_out_total counter',
+        `ocproxy_bytes_out_total ${usage.totals.bytesOut}`,
+        ...Object.entries(usage.byUpstream).map(
+          ([name, totals]) => `ocproxy_upstream_requests_total{upstream="${name}"} ${totals.requests}`,
+        ),
+        '',
+      ];
+      return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; version=0.0.4' } });
+    }
+
+    if (url.pathname.startsWith('/api/')) {
+      return handleApi(ctx, req, url);
+    }
+
+    const root = webDist(ctx);
+    if (!root) return html(assetsMissingPage());
+    const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+    let file = ctx.runtime.path.join(root, rel);
+    if (ctx.runtime.fs.statKind(file) !== 'file') file = ctx.runtime.path.join(root, 'index.html');
+    const ext = ctx.runtime.path.extname(file);
+    return new Response(ctx.runtime.fs.readText(file), {
+      headers: { 'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream' },
+    });
+  };
 }
 
 export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -343,21 +360,21 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
     ok('dashboard token removed', ctx.opts);
     return;
   }
-  fail(`ui token ${sub}: unknown subcommand`, ctx.opts);
+  fail(`pair token ${sub}: unknown subcommand`, ctx.opts);
 }
 
 export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? '';
-  if (sub === 'status') return serviceStatus(ctx, 'ui');
+  if (sub === 'status') return serviceStatus(ctx, 'proxy');
   if (sub === 'stop') {
-    await stopService(ctx, 'ui');
+    await stopService(ctx, 'proxy');
     clearPairingRecord(ctx.runtime, ctx.paths);
     return;
   }
   if (sub === 'logout') {
-    await stopService(ctx, 'ui');
+    await stopService(ctx, 'proxy');
     clearPairingRecord(ctx.runtime, ctx.paths);
-    ok('dashboard sessions are dropped when the ui stops', ctx.opts);
+    ok('dashboard sessions are dropped when the server stops', ctx.opts);
     return;
   }
   if (sub === 'token') return uiTokenCommand(ctx, args.slice(1));

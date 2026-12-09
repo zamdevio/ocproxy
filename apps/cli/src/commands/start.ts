@@ -1,37 +1,32 @@
 import { loadConfig } from '@ocproxy/core';
-import { startServer } from '@ocproxy/proxy';
+import { listen } from '../server';
 import { serviceStatus, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 
-function forward(ctx: CliContext): ReturnType<typeof startServer> {
-  const cfg = loadConfig(ctx.configFile, ctx.runtime);
-  const port = Number(ctx.flags.port ?? cfg.port);
-  const host = String(ctx.flags.host ?? cfg.host);
-  return startServer({ port, host, configPath: ctx.configFile, runtime: ctx.runtime });
-}
-
+/**
+ * `ocproxy start` runs the unified server: the dashboard (paired via `pair`)
+ * and the provider data plane share one port. `pair start` is the same server
+ * plus a fresh pairing link.
+ */
 export async function startCommand(ctx: CliContext): Promise<void> {
   const cfg = loadConfig(ctx.configFile, ctx.runtime);
   await startService(ctx, 'proxy', {
-    entryArgs: ['__serve', '--config', ctx.configFile],
+    entryArgs: ['__serve'],
     preferredPort: Number(ctx.flags.port ?? cfg.port),
     host: String(ctx.flags.host ?? cfg.host),
     foreground: Boolean(ctx.flags.fg ?? ctx.flags.foreground),
-    foregroundRun: () => {
-      forward(ctx);
-    },
+    foregroundRun: () => serveCommand(ctx),
     configFile: ctx.configFile,
   });
 }
 
 export async function serveCommand(ctx: CliContext): Promise<void> {
-  const cfg = loadConfig(ctx.configFile, ctx.runtime);
-  const port = Number(ctx.flags.port ?? cfg.port);
-  const host = String(ctx.flags.host ?? cfg.host);
-  process.stdout.write(`[ocproxy] proxy listening on http://${host}:${port} (pid ${ctx.runtime.system.pid})\n`);
-  const handle = forward(ctx);
+  const server = listen(ctx);
+  process.stdout.write(
+    `[ocproxy] listening on http://${server.host}:${server.port} — dashboard at /, data plane at /openai/v1 (pid ${ctx.runtime.system.pid})\n`,
+  );
   const shutdown = () => {
-    Promise.resolve(handle.stop()).finally(() => process.exit(0));
+    Promise.resolve(server.stop()).finally(() => process.exit(0));
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);

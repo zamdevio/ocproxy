@@ -1,0 +1,63 @@
+import { type UpstreamConfig, isBuiltinUpstream } from './config';
+import { resolvePathSet } from './paths';
+import type { RuntimeAdapters } from './runtime/contracts';
+import type { StoredTokenFields } from './tokens';
+
+/**
+ * Configuration audit trail: one JSONL line per token or upstream mutation.
+ * Never carries secrets — credentials appear as prefixes only.
+ */
+
+export interface AuditEntry {
+  actor: 'cli' | 'dashboard' | 'proxy';
+  event:
+    | 'token.created'
+    | 'token.rotated'
+    | 'token.updated'
+    | 'token.renamed'
+    | 'token.removed'
+    | 'token.migrated'
+    | 'upstream.created'
+    | 'upstream.updated'
+    | 'upstream.enabled'
+    | 'upstream.disabled'
+    | 'upstream.removed'
+    | 'upstream.default';
+  name?: string;
+  /** Credential prefix (never the secret). */
+  prefix?: string;
+  detail?: string;
+}
+
+/** Append one line; auditing must never break the command that triggers it. */
+export function appendAudit(runtime: RuntimeAdapters, entry: AuditEntry): void {
+  try {
+    const paths = resolvePathSet(runtime);
+    runtime.fs.mkdirp(paths.state);
+    const line = JSON.stringify({
+      ts: new Date(runtime.system.now()).toISOString(),
+      actor: entry.actor,
+      event: entry.event,
+      ...(entry.name !== undefined ? { name: entry.name } : {}),
+      ...(entry.prefix !== undefined ? { prefix: entry.prefix } : {}),
+      ...(entry.detail !== undefined ? { detail: entry.detail } : {}),
+    });
+    runtime.fs.appendText(runtime.path.join(paths.state, 'audit.jsonl'), `${line}\n`);
+  } catch {
+    /* never throw from auditing */
+  }
+}
+
+/** Describe a credential for the audit log without exposing it. */
+export function auditPrefix(stored: StoredTokenFields): string | undefined {
+  return stored.token_prefix ?? undefined;
+}
+
+/** Describe an upstream mutation without its credentials. */
+export function upstreamDetail(cfg: UpstreamConfig): string {
+  const parts = [`type=${cfg.type}`];
+  if (cfg.base_url) parts.push(`base_url=${cfg.base_url}`);
+  if (isBuiltinUpstream(cfg.type) || cfg.type === 'opencode-free') parts.push('builtin');
+  if (cfg.enabled === false) parts.push('disabled');
+  return parts.join(' ');
+}

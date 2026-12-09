@@ -1,3 +1,4 @@
+import { appendAudit, upstreamDetail } from './audit';
 import { type UpstreamConfig, builtinDefaults, isBuiltinUpstream, stripBuiltinDefaultFields } from './config';
 import type { RuntimeAdapters } from './runtime/contracts';
 
@@ -88,7 +89,11 @@ function normalizeBaseUrl(raw: string | undefined): string | null {
   return trimmed;
 }
 
-export function createUpstreamAccessor(store: UpstreamStore, runtime: RuntimeAdapters): UpstreamAccessor {
+export function createUpstreamAccessor(
+  store: UpstreamStore,
+  runtime: RuntimeAdapters,
+  actor: 'cli' | 'dashboard' = 'cli',
+): UpstreamAccessor {
   const healthCache = new Map<string, UpstreamHealth>();
 
   const viewOf = (name: string, cfg: UpstreamConfig): UpstreamView => ({
@@ -172,9 +177,17 @@ export function createUpstreamAccessor(store: UpstreamStore, runtime: RuntimeAda
       if (!flags.type && !baseUrl) {
         throw new UpstreamError('openai-compatible upstreams need a --base-url (or pass --type)');
       }
+      let created: UpstreamConfig | null = null;
       store.update((draft) => {
         draft.upstreams[name] = { type: flags.type ?? 'openai-compatible' };
         applyFlags(draft.upstreams[name] as UpstreamConfig, flags);
+        created = draft.upstreams[name];
+      });
+      appendAudit(runtime, {
+        actor,
+        event: 'upstream.created',
+        name,
+        detail: created ? upstreamDetail(created) : undefined,
       });
     },
     update(name, flags) {
@@ -186,6 +199,7 @@ export function createUpstreamAccessor(store: UpstreamStore, runtime: RuntimeAda
       const baseUrl = normalizeBaseUrl(flags.baseUrl);
       const duplicate = findDuplicate(name, baseUrl);
       if (duplicate) throw new UpstreamError(`base URL already used by upstream '${duplicate}'`);
+      let updated: UpstreamConfig | null = null;
       if (defaults) {
         // Built-ins persist only the user delta; compiled defaults stay in code.
         store.update((draft) => {
@@ -193,12 +207,20 @@ export function createUpstreamAccessor(store: UpstreamStore, runtime: RuntimeAda
           const delta = stripBuiltinDefaultFields(name, existing);
           applyFlags(delta, flags);
           draft.upstreams[name] = delta;
+          updated = delta;
         });
-        return;
+      } else {
+        store.update((draft) => {
+          const existing = draft.upstreams[name];
+          if (existing) applyFlags(existing, flags);
+          updated = existing ?? null;
+        });
       }
-      store.update((draft) => {
-        const existing = draft.upstreams[name];
-        if (existing) applyFlags(existing, flags);
+      appendAudit(runtime, {
+        actor,
+        event: 'upstream.updated',
+        name,
+        detail: updated ? upstreamDetail(updated) : undefined,
       });
     },
     remove(name) {
@@ -210,6 +232,7 @@ export function createUpstreamAccessor(store: UpstreamStore, runtime: RuntimeAda
         delete draft.upstreams[name];
         if (draft.defaults?.upstream === name && draft.defaults) draft.defaults.upstream = undefined;
       });
+      appendAudit(runtime, { actor, event: 'upstream.removed', name });
     },
     setEnabled(name, enabled) {
       assertKnown(name);
@@ -220,11 +243,16 @@ export function createUpstreamAccessor(store: UpstreamStore, runtime: RuntimeAda
           delta.enabled = enabled;
           draft.upstreams[name] = delta;
         });
-        return;
+      } else {
+        store.update((draft) => {
+          const existing = draft.upstreams[name];
+          if (existing) existing.enabled = enabled;
+        });
       }
-      store.update((draft) => {
-        const existing = draft.upstreams[name];
-        if (existing) existing.enabled = enabled;
+      appendAudit(runtime, {
+        actor,
+        event: enabled ? 'upstream.enabled' : 'upstream.disabled',
+        name,
       });
     },
     setDefault(name) {
@@ -235,6 +263,7 @@ export function createUpstreamAccessor(store: UpstreamStore, runtime: RuntimeAda
       store.update((draft) => {
         draft.defaults = { ...draft.defaults, upstream: name };
       });
+      appendAudit(runtime, { actor, event: 'upstream.default', name });
     },
     clearDefault(name) {
       store.update((draft) => {

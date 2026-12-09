@@ -1,8 +1,13 @@
 import { qrMatrix } from '@ocproxy/core';
 
 /**
- * Renders a URL as a scannable terminal QR code using half-block characters:
- * one character holds two module rows, which keeps the symbol roughly square.
+ * Renders a URL as a scannable terminal QR code.
+ *
+ * One text line per module row, two characters per module for the terminal's
+ * ~1:2 cell aspect, full block characters only. Half-block rendering leaves
+ * hairline seams between rows on terminals with non-zero line spacing, which
+ * phone cameras refuse to scan; full blocks do not.
+ *
  * Colours are explicit (black on white) so it scans on any terminal theme;
  * without colour support it degrades to plain block characters.
  */
@@ -28,21 +33,15 @@ export function renderQrTerminal(text: string, options: { color?: boolean } = {}
     return matrix[y]?.[x] === true;
   };
 
+  const width = size + QUIET_ZONE * 2;
   const lines: string[] = [];
-  for (let y = -QUIET_ZONE; y < size + QUIET_ZONE; y += 2) {
+  for (let y = -QUIET_ZONE; y < size + QUIET_ZONE; y++) {
     let line = color ? BLACK_FG : '';
     for (let x = -QUIET_ZONE; x < size + QUIET_ZONE; x++) {
-      const top = at(x, y);
-      const bottom = at(x, y + 1);
       if (color) {
-        // Foreground paints the upper half (▀) or the whole block (█); the
-        // background paints the lower half. Background follows the bottom
-        // module, foreground is always black.
-        const bg = bottom ? BLACK_BG : WHITE_BG;
-        const glyph = top && bottom ? '█' : top ? '▀' : bottom ? '▄' : ' ';
-        line += `${bg}${glyph}`;
+        line += at(x, y) ? `${BLACK_BG}  ` : `${WHITE_BG}  `;
       } else {
-        line += top && bottom ? '██' : top ? '▀▀' : bottom ? '▄▄' : '  ';
+        line += at(x, y) ? '██' : '  ';
       }
     }
     if (color) line += RESET;

@@ -19,10 +19,10 @@ Every command and subcommand below is registered once and gets `--help`.
 
 | Command | Subcommands | Purpose |
 |---------|-------------|---------|
-| `start` | | run the proxy (`--port --host --expose --detach`) |
-| `stop`, `restart`, `status` | | lifecycle and health |
+| `start` | | run the unified server (`--port --host --fg`): dashboard at `/`, data plane at `/openai/v1`, `/v1`, `/anthropic/v1`, `/google/v1beta`, `/<upstream>/v1` |
+| `stop`, `restart`, `status` | | lifecycle and health of the unified server |
 | `logs` | `delete` | read, follow, filter, prune logs |
-| `token` | `add list get remove rename update rotate` | client tokens, `--expires never\|30d` |
+| `token` | `add list get remove rename update rotate migrate audit` | client tokens, `--scopes proxy\|gateway`, `--expires never\|30d`, `--grace` rotation |
 | `upstream` | `add list set remove default test` | providers |
 | `policy` | `client upstream rule` | limits, allow/deny, ordered rules |
 | `models` | | catalogs, `--refresh`, `--json` |
@@ -34,7 +34,7 @@ Every command and subcommand below is registered once and gets `--help`.
 | `tunnel` | `login check list use create set clear status dns route` | cloudflared tunnels |
 | `nodes` | `list add rm enable disable probe wake status rotate set` | quota pool |
 | `egress` | `list add rm probe reset` | exit rotation |
-| `pair` | `start status stop logout rotate token url` | dashboard + pairing link, optional `--remote auto\|tailscale\|cloudflared` |
+| `pair` | `start status stop logout rotate token url` | unified server + pairing link, optional `--remote auto\|tailscale\|cloudflared\|local`; QR only when a remote surface exists |
 | `capture`, `selftest` | | free-lane fingerprint refresh and offline check |
 | `service` | `install uninstall status` | systemd user unit |
 | `doctor` (alias `deps`) | `check install` | environment checks |

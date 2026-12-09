@@ -3,6 +3,78 @@ export interface ParsedArgs {
   positional: string[];
 }
 
+/** Flags any command may accept; unknown ones draw a typo hint on stderr. */
+const KNOWN_FLAGS = new Set([
+  'allow',
+  'api-key',
+  'base-url',
+  'cap',
+  'config',
+  'concurrency',
+  'context-window',
+  'denied',
+  'deny',
+  'dry-run',
+  'expires',
+  'expires-in',
+  'fg',
+  'foreground',
+  'grace',
+  'host',
+  'include-secrets',
+  'json',
+  'lines',
+  'max-body',
+  'merge',
+  'metrics',
+  'model',
+  'no-grace',
+  'port',
+  'quiet',
+  'refresh',
+  'remote',
+  'requires-session',
+  'rpm',
+  'scopes',
+  'session',
+  'token',
+  'type',
+  'upstream',
+  'upstreams',
+  'url',
+  'verbose',
+  'weight',
+  'j',
+  'v',
+  'q',
+  'h',
+  'help',
+]);
+
+/** Nearest known flag within one edit (typos like --expires vs --expired). */
+function suggest(flag: string): string | null {
+  for (const known of KNOWN_FLAGS) {
+    if (known.length !== flag.length) continue;
+    let diff = 0;
+    for (let i = 0; i < known.length; i++) {
+      if (known[i] !== flag[i]) diff++;
+      if (diff > 1) break;
+    }
+    if (diff === 1) return known;
+  }
+  return null;
+}
+
+export function unknownFlagHints(flags: Record<string, string | boolean>): string[] {
+  const hints: string[] = [];
+  for (const flag of Object.keys(flags)) {
+    if (KNOWN_FLAGS.has(flag)) continue;
+    const suggestion = suggest(flag);
+    hints.push(suggestion ? `unknown flag --${flag}; did you mean --${suggestion}?` : `unknown flag --${flag}`);
+  }
+  return hints;
+}
+
 export function parseArgs(argv: string[]): ParsedArgs {
   const flags: Record<string, string | boolean> = {};
   const positional: string[] = [];

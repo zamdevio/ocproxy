@@ -38,8 +38,14 @@ export const ClientSchema = z
     token: z.string().optional(),
     token_hash: z.string().optional(),
     token_prefix: z.string().optional(),
+    // Rotation grace: the previous credential keeps working until this point.
+    previous_token_hash: z.string().optional(),
+    previous_token_prefix: z.string().optional(),
+    grace_expires_at: z.union([z.string(), z.literal('never')]).optional(),
     upstream: z.string().optional(),
     upstreams: z.array(z.string()).optional(),
+    // What this credential may do: use the data plane, the node-pool gateway.
+    scopes: z.array(z.enum(['proxy', 'gateway'])).default(['proxy']),
     protocol: z.enum(['openai', 'anthropic', 'google']).default('openai'),
     rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
     allowed_models: z.array(z.string()).optional(),
@@ -48,7 +54,7 @@ export const ClientSchema = z
     expires_at: z.union([z.string(), z.literal('never')]).optional(),
     context: ContextSchema.partial().optional(),
   })
-  .refine((client) => Boolean(client.token || client.token_hash), {
+  .refine((client) => Boolean(client.token || client.token_hash || client.previous_token_hash), {
     message: 'client needs token or token_hash',
   });
 

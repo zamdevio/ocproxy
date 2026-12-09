@@ -5,10 +5,18 @@ export interface TokenRecord {
   token_prefix: string;
 }
 
+export interface RotationRecord extends TokenRecord {
+  previous_token_hash: string;
+  previous_token_prefix: string;
+  grace_expires_at: string;
+}
+
 export interface StoredTokenFields {
   token?: string;
   token_hash?: string;
   token_prefix?: string;
+  previous_token_hash?: string;
+  grace_expires_at?: string;
 }
 
 export const TOKEN_PREFIX = 'ocp_';
@@ -26,11 +34,50 @@ export function mintToken(cryptoPort: RuntimeCryptoPort, bytes = 32): { token: s
   return { token, token_hash: tokenHash(cryptoPort, token), token_prefix: tokenPrefix(token) };
 }
 
+/**
+ * Rotate a credential. The previous hash keeps working until
+ * `now + graceMs`, so clients can switch over without an outage.
+ */
+export function rotateToken(
+  cryptoPort: RuntimeCryptoPort,
+  stored: StoredTokenFields,
+  nowMs: number,
+  graceMs = 24 * 3_600_000,
+): { token: string } & RotationRecord {
+  const minted = mintToken(cryptoPort);
+  const previous = {
+    previous_token_hash: stored.token_hash ?? (stored.token ? tokenHash(cryptoPort, stored.token) : ''),
+    previous_token_prefix: stored.token_prefix ?? (stored.token ? tokenPrefix(stored.token) : ''),
+    grace_expires_at: new Date(nowMs + graceMs).toISOString(),
+  };
+  return { ...minted, token: minted.token, ...previous };
+}
+
 /** Constant-time check; supports legacy plaintext records during migration. */
-export function verifyToken(cryptoPort: RuntimeCryptoPort, presented: string, stored: StoredTokenFields): boolean {
+export function verifyToken(
+  cryptoPort: RuntimeCryptoPort,
+  presented: string,
+  stored: StoredTokenFields,
+  nowMs?: number,
+): boolean {
   if (stored.token_hash) return cryptoPort.timingSafeEqual(tokenHash(cryptoPort, presented), stored.token_hash);
   if (stored.token) return cryptoPort.timingSafeEqual(presented, stored.token);
   return false;
+}
+
+/**
+ * Grace-window check: true when `presented` matches the previous hash and the
+ * grace window is still open. Callers combine it with `verifyToken`.
+ */
+export function verifyPreviousToken(
+  cryptoPort: RuntimeCryptoPort,
+  presented: string,
+  stored: StoredTokenFields,
+  nowMs: number,
+): boolean {
+  if (!stored.previous_token_hash) return false;
+  if (!cryptoPort.timingSafeEqual(tokenHash(cryptoPort, presented), stored.previous_token_hash)) return false;
+  return !isExpired(nowMs, stored.grace_expires_at);
 }
 
 export function isExpired(nowMs: number, expiresAt?: string): boolean {

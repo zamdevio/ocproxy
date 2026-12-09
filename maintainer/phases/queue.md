@@ -45,7 +45,7 @@ gates; order is.
 - [x] **P3.1 Secrets split**
   - `config.json` stays exportable and redacted by construction; secrets live in
     a `0600` secrets file.
-- [ ] **P3.2 Token model**
+- [x] **P3.2 Token model**
   - Scopes, per-token limits, expiry (with explicit `never`), rotation with a
     grace window, and an audit trail without secrets.
 
@@ -92,5 +92,5 @@ gates; order is.
 
 ## Exact next step
 
-P3.2: token model — scopes, per-token limits, explicit `never` expiry,
-rotation with a grace window, audit trail without secrets.
+P4: config lifecycle — `schema_version` migrations, `config migrate`, hot
+reload with a last-good fallback.
