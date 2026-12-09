@@ -34,7 +34,7 @@ export async function doctorCommand(ctx: CliContext): Promise<void> {
     checks.push({ name: 'config', ok: false, detail: String((e as Error).message) });
   }
 
-  for (const name of ['proxy', 'ui'] as ServiceName[]) {
+  for (const name of ['proxy', 'gateway'] as ServiceName[]) {
     const record = readService(ctx, name);
     const running = isRunning(ctx, record);
     checks.push({
@@ -44,10 +44,7 @@ export async function doctorCommand(ctx: CliContext): Promise<void> {
     });
   }
 
-  for (const [name, port] of [
-    ['proxy port', 7410],
-    ['ui port', 7411],
-  ] as Array<[string, number]>) {
+  for (const [name, port] of [['proxy port', 7410]] as Array<[string, number]>) {
     const free = await runtime.server.isPortAvailable(port, '127.0.0.1');
     checks.push({ name, ok: true, detail: free ? `${port} free` : `${port} in use` });
   }

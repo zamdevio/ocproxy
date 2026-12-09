@@ -6,8 +6,11 @@
   verifies the checksum, installs to `~/.local/bin`.
 - `ocproxy doctor` checks Bun/Node, cloudflared, tailscale, ports, file
   permissions, config validity, and clock skew; each failure prints the fix.
-- `ocproxy service install|uninstall|status` writes a systemd user unit
-  (`deploy/systemd`), so start-on-boot does not need hand-written units.
+- `ocproxy service start|stop|restart|status|logs` runs the unified service as
+  a detached, cross-platform background process (pid record in the runtime
+  dir) — no systemd, no platform-specific unit files. `pair` connects to the
+  running service and mints links over its loopback control route instead of
+  restarting it.
 - `ocproxy upgrade` checks the latest release and prints or applies the update.
 - Data lives in XDG dirs: config `~/.config/ocproxy`, state `~/.local/share/ocproxy`;
   `--data-dir` and `OCPROXY_HOME` override.

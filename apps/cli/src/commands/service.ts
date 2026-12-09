@@ -1,61 +1,92 @@
+import { loadConfig } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
+import { listen } from '../server';
+import {
+  type ServiceName,
+  isRunning,
+  logFile,
+  logsService,
+  readService,
+  serviceStatus,
+  startService,
+  stopService,
+} from '../services';
 import type { CliContext } from '../types';
 
-function unitPath(ctx: CliContext): string {
-  return ctx.runtime.path.join(ctx.runtime.system.homedir(), '.config', 'systemd', 'user', 'ocproxy.service');
+/**
+ * `ocproxy service`: the one background service (dashboard + data plane on a
+ * single port). Cross-platform by design — no systemd, no platform-specific
+ * unit files; the detached process and its pid record live in the runtime
+ * dir. `pair` talks to the running service instead of restarting it.
+ */
+
+/** `service --fg`: run the server in the foreground (the service record is written so status works). */
+export async function serveCommand(ctx: CliContext): Promise<void> {
+  const server = listen(ctx);
+  process.stdout.write(
+    `[ocproxy] listening on http://${server.host}:${server.port} — dashboard at /, data plane at /openai/v1 (pid ${ctx.runtime.system.pid})\n`,
+  );
+  const shutdown = () => {
+    Promise.resolve(server.stop()).finally(() => process.exit(0));
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
-function unitContent(ctx: CliContext): string {
-  const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
-  return `[Unit]
-Description=ocproxy local proxy
-After=network-online.target
+export async function serviceStart(ctx: CliContext): Promise<void> {
+  const cfg = loadConfig(ctx.configFile, ctx.runtime);
+  await startService(ctx, 'proxy', {
+    entryArgs: ['__serve'],
+    preferredPort: Number(ctx.flags.port ?? cfg.port),
+    host: String(ctx.flags.host ?? cfg.host),
+    foreground: Boolean(ctx.flags.fg ?? ctx.flags.foreground),
+    foregroundRun: () => serveCommand(ctx),
+    configFile: ctx.configFile,
+  });
+}
 
-[Service]
-Type=simple
-ExecStart=${ctx.runtime.system.execPath} ${entry} __serve --config ${ctx.configFile}
-Restart=on-failure
-RestartSec=2
-WorkingDirectory=${ctx.runtime.system.cwd()}
+export async function serviceStop(ctx: CliContext): Promise<void> {
+  await stopService(ctx, 'proxy');
+}
 
-[Install]
-WantedBy=default.target
-`;
+export async function serviceRestart(ctx: CliContext): Promise<void> {
+  await stopService(ctx, 'proxy');
+  await serviceStart(ctx);
+}
+
+const LOG_NAMES: ServiceName[] = ['proxy', 'cloudflared', 'gateway'];
+
+export async function serviceLogs(ctx: CliContext, args: string[]): Promise<void> {
+  if (ctx.flags.clear) {
+    for (const name of LOG_NAMES) {
+      const file = logFile(ctx, name);
+      if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.deleteFile(file);
+    }
+    ok('logs cleared', ctx.opts);
+    return;
+  }
+  const name = (args[0] ?? 'proxy') as ServiceName;
+  if (!LOG_NAMES.includes(name)) fail(`unknown log '${name}' (one of: ${LOG_NAMES.join(', ')})`, ctx.opts);
+  await logsService(ctx, name, {
+    follow: Boolean(ctx.flags.follow ?? ctx.flags.f),
+    lines: Number(ctx.flags.lines ?? ctx.flags.n ?? 50),
+  });
 }
 
 export async function serviceCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? 'status';
-  if (ctx.runtime.system.platform !== 'linux') {
-    fail('the systemd service is Linux-only; use `ocproxy start` on this platform', ctx.opts);
+  switch (sub) {
+    case 'start':
+      return serviceStart(ctx);
+    case 'stop':
+      return serviceStop(ctx);
+    case 'restart':
+      return serviceRestart(ctx);
+    case 'status':
+      return serviceStatus(ctx, 'proxy');
+    case 'logs':
+      return serviceLogs(ctx, args.slice(1));
+    default:
+      fail(`service ${sub}: unknown subcommand (start|stop|restart|status|logs)`, ctx.opts);
   }
-  const run = ctx.runtime.process;
-
-  if (sub === 'install') {
-    const file = unitPath(ctx);
-    ctx.runtime.fs.mkdirp(ctx.runtime.path.dirname(file));
-    ctx.runtime.fs.writeText(file, unitContent(ctx));
-    ctx.runtime.fs.chmod(file, 0o644);
-    await run.run('systemctl', ['--user', 'daemon-reload']);
-    const result = await run.run('systemctl', ['--user', 'enable', '--now', 'ocproxy.service']);
-    if (result.exitCode !== 0) fail(result.stderr.trim() || 'systemctl enable failed', ctx.opts);
-    ok(`installed ${file}`, ctx.opts);
-    return;
-  }
-
-  if (sub === 'uninstall') {
-    await run.run('systemctl', ['--user', 'disable', '--now', 'ocproxy.service']);
-    const file = unitPath(ctx);
-    if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.deleteFile(file);
-    await run.run('systemctl', ['--user', 'daemon-reload']);
-    ok('service removed', ctx.opts);
-    return;
-  }
-
-  if (sub === 'status') {
-    const result = await run.run('systemctl', ['--user', 'status', 'ocproxy.service', '--no-pager']);
-    print(result.stdout.trim() || result.stderr.trim(), ctx.opts);
-    return;
-  }
-
-  fail(`service ${sub}: unknown subcommand`, ctx.opts);
 }

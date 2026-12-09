@@ -6,6 +6,14 @@
 
 **Pairing and built-in upstreams.** Work the queue in order; no skipping ahead.
 
+Service model (owner decision, 2026-12-09): one persistent background
+service, opencode-style — `ocproxy service start` starts it once; `pair`,
+the dashboard and the data plane use it while it runs; after a restart
+everything reconnects normally. No systemd — the service is a detached
+process with a pid record in the runtime dir, so the CLI stays
+cross-platform. `pair` mints links over the loopback control route
+`/api/pair/mint` without restarting the service.
+
 Decision: `opencode-free` is built in. It is always present in the registry and
 cannot be removed, but it can be disabled, and its base URL, credential,
 session and context window can be overridden. "Built-in" is about presence,
@@ -27,7 +35,7 @@ not immutability.
 | 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | **shipped** (estimator, budget, 4 strategies, CLI) |
 | 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | **partial** (W1 theme, clients + nodes CRUD, overview, config, logs, usage, service controls; W2/W3 and more pages pending) |
 | 14 | Testing hardening | [`phases/testing.md`](./phases/testing.md) | ongoing |
-| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (install guide, doctor, service, upgrade check) |
+| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (install guide, doctor, cross-platform service, upgrade check; systemd removed) |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | **ready** (pack check passes; not published) |
 | 18 | Public docs site (VitePress, Pages) | [`phases/docs.md`](./phases/docs.md) | pending |

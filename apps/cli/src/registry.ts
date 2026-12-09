@@ -6,14 +6,12 @@ import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
 import { exposeCommand } from './commands/expose';
 import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
-import { logsCommand } from './commands/logs';
 import { modelsCommand } from './commands/models';
 import { nodesCommand } from './commands/nodes';
 import { pairCommand } from './commands/pair';
 import { policyCommand } from './commands/policy';
 import { selftestCommand } from './commands/selftest';
-import { serviceCommand } from './commands/service';
-import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand } from './commands/start';
+import { serveCommand, serviceCommand } from './commands/service';
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
@@ -35,6 +33,7 @@ function group(name: string, summary: string, commands: CommandSpec[], run?: Com
 
 const PORT = { flags: '--port <n>', summary: 'Listen port', default: '7410' };
 const HOST = { flags: '--host <addr>', summary: 'Listen address', default: '127.0.0.1' };
+const FG = { flags: '--fg', summary: 'Run in the foreground' };
 const REMOTE = {
   flags: '--remote <mode>',
   summary: 'Remote surface: auto, tailscale, cloudflared, or local',
@@ -47,11 +46,22 @@ export function buildRegistry(): CommandSpec {
     name: 'ocproxy',
     summary: 'Local proxy with client tokens, upstreams, policies, tunnels, and a dashboard.',
     commands: [
-      leaf('start', 'Run the proxy', startCommand, [PORT, HOST]),
-      leaf('stop', 'Stop the background proxy', stopCommand),
-      leaf('restart', 'Restart the background proxy', restartCommand),
-      leaf('status', 'Show proxy status', statusCommand),
-      group('logs', 'Read and prune logs', [leaf('delete', 'Delete log ranges')], logsCommand),
+      group(
+        'service',
+        'The unified background service (dashboard + data plane on one port)',
+        [
+          leaf('start', 'Start the service', undefined, [PORT, HOST, FG]),
+          leaf('stop', 'Stop the service'),
+          leaf('restart', 'Restart the service'),
+          leaf('status', 'Show service status'),
+          leaf('logs', 'Read service logs (proxy, cloudflared, gateway)', undefined, [
+            { flags: '--follow, -f', summary: 'Keep streaming new lines' },
+            { flags: '--lines <n>', summary: 'How many lines to tail', default: '50' },
+            { flags: '--clear', summary: 'Delete the log files' },
+          ]),
+        ],
+        serviceCommand,
+      ),
       group(
         'token',
         'Manage client tokens',
@@ -210,7 +220,7 @@ export function buildRegistry(): CommandSpec {
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
-          leaf('rotate', 'Re-mint the pairing link (restarts the dashboard)', undefined, [REMOTE, DASH_PORT]),
+          leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [REMOTE, DASH_PORT]),
           leaf('token', 'Set, show, or remove the dashboard token'),
           leaf('url', 'Print the dashboard URLs'),
         ],
@@ -218,12 +228,6 @@ export function buildRegistry(): CommandSpec {
       ),
       leaf('capture', 'Refresh the free-lane fingerprint', captureCommand),
       leaf('selftest', 'Offline fingerprint check', selftestCommand),
-      group(
-        'service',
-        'systemd user unit',
-        [leaf('install', 'Install the unit'), leaf('uninstall', 'Remove the unit'), leaf('status', 'Show the unit')],
-        serviceCommand,
-      ),
       group(
         'doctor',
         'Environment checks',

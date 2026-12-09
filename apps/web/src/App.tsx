@@ -35,7 +35,7 @@ interface NodeRow {
 }
 
 const TABS: Tab[] = ['overview', 'clients', 'upstreams', 'config', 'nodes', 'egress', 'models', 'logs', 'usage'];
-const SERVICES = ['proxy', 'ui', 'gateway', 'cloudflared'];
+const SERVICES = ['proxy', 'gateway', 'cloudflared'];
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(path, { credentials: 'same-origin' });

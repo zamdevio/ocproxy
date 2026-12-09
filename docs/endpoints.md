@@ -1,14 +1,15 @@
 # Endpoints
 
-One unified server (default `127.0.0.1:7410`, `ocproxy start` or `ocproxy pair`)
-plus the node-pool gateway on its own port. All JSON errors look like
-`{ "error": string }`.
+One unified server (default `127.0.0.1:7410`, `ocproxy service start` or
+`ocproxy pair`) plus the node-pool gateway on its own port. All JSON errors
+look like `{ "error": string }`.
 
-## Unified server (`ocproxy start`, one port)
+## Unified server (`ocproxy service start`, one port)
 
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/health` | `{"ok":true}` only |
+| POST | `/api/pair/mint` | loopback-only control route: mints a fresh single-use pairing nonce (opencode-style; no restart) |
 | * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane, forwarded to the resolved upstream |
 | * | `/anthropic/v1/*` | Anthropic data plane |
 | * | `/gemini/v1beta/*`, `/google/v1beta/*` | Google data plane |

@@ -2,7 +2,7 @@ import { serviceLogFile, serviceStateFile } from '@ocproxy/core';
 import { fail, ok, print } from './output';
 import type { CliContext } from './types';
 
-export type ServiceName = 'proxy' | 'ui' | 'gateway' | 'cloudflared';
+export type ServiceName = 'proxy' | 'gateway' | 'cloudflared';
 
 export interface ServiceRecord {
   name: ServiceName;
@@ -72,7 +72,7 @@ export async function startService(
   const existing = readService(ctx, name);
   if (isRunning(ctx, existing)) {
     ok(`${name} already running (pid ${existing.pid}) on http://${existing.host}:${existing.port}`, ctx.opts);
-    if (!ctx.opts.json) print(`  logs: ocproxy logs ${name} --follow`, ctx.opts);
+    if (!ctx.opts.json) print('  logs: ocproxy service logs --follow', ctx.opts);
     return;
   }
   clearService(ctx, name);
@@ -134,7 +134,7 @@ export async function startService(
     fail(`${name} exited during startup; see ${record.logFile}`, ctx.opts);
   }
   ok(`${name} started (pid ${pid}) on http://${options.host}:${port}`, ctx.opts);
-  if (!ctx.opts.json) print(`  logs: ocproxy logs ${name} --follow`, ctx.opts);
+  if (!ctx.opts.json) print('  logs: ocproxy service logs --follow', ctx.opts);
 }
 
 export async function stopService(ctx: CliContext, name: ServiceName): Promise<void> {

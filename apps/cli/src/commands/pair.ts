@@ -1,4 +1,4 @@
-import { PAIRING_TTL_MS, loadConfig, mintPairingSecret, writePairingRecord } from '@ocproxy/core';
+import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/expose';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
@@ -19,14 +19,44 @@ function quickUrl(ctx: CliContext): string | null {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Mint a fresh pairing link on the running service over its loopback control
+ * route. The nonce lives only in the service's memory; no handoff file, and
+ * the service keeps running so existing sessions survive.
+ */
+async function mintPairingLink(
+  runtime: RuntimeAdapters,
+  paths: PathSet,
+  port: number,
+): Promise<{ nonce: string; expires_at: string }> {
+  const url = `http://127.0.0.1:${port}/api/pair/mint`;
+  let lastError = '';
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      const res = await runtime.network.fetch(url, {
+        method: 'POST',
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok) {
+        return (await res.json()) as { nonce: string; expires_at: string };
+      }
+      lastError = `HTTP ${res.status}`;
+    } catch (e) {
+      lastError = String((e as Error).message);
+    }
+    await sleep(250);
+  }
+  throw new Error(`the service did not accept a pairing mint on 127.0.0.1:${port} (${lastError})`);
+}
+
+/**
  * `pair url`: print the current reachability URLs of a running server
  * without minting anything. Fresh single-use links come from `pair rotate`.
  */
 async function pairUrlCommand(ctx: CliContext): Promise<void> {
   const record = readService(ctx, 'proxy');
-  if (!isRunning(ctx, record)) fail('server is not running: run `ocproxy pair` or `ocproxy start`', ctx.opts);
+  if (!isRunning(ctx, record)) fail('server is not running: run `ocproxy service start`', ctx.opts);
 
-  const port = record.port;
+  const port = record?.port;
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
   const tunnelUrl = quickUrl(ctx);
   const lines = [`local   http://127.0.0.1:${port}`];
@@ -54,18 +84,14 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     print('');
   }
   print('a fresh single-use pairing link: ocproxy pair rotate', ctx.opts);
-  if (!remoteLink && tailnetIp === null) {
-    print('');
-    print('over SSH? forward the port, then open the link on your machine:');
-    print(`ssh -L ${port}:127.0.0.1:${port} <host>`);
-  }
 }
 
 /**
- * `pair start|rotate`: start the unified server (dashboard + data plane on one
- * port) with a fresh single-use pairing nonce. Only the nonce's hash reaches
- * the server, through a 0600 runtime file; the nonce never touches config or
- * logs, and a restart invalidates every printed link.
+ * `pair start|rotate`: make sure the unified service is running, then mint a
+ * fresh single-use pairing nonce over its loopback control route and print
+ * the links (local, tailnet, tunnel) plus a terminal QR for the remote one.
+ * The service keeps running: pair never restarts it, so existing dashboard
+ * sessions survive; a restart (service restart) invalidates every link.
  */
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
@@ -84,26 +110,37 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   if (remote === 'tailscale' && !tailnetIp) fail('tailscale is not available', ctx.opts);
   const cfg = loadConfig(ctx.configFile, ctx.runtime);
 
-  // A fresh nonce per run: stop a running server so its in-memory hash and
-  // sessions are dropped and only the new link works.
+  // The service is the long-lived thing: start it once, reuse it after that.
+  // A restart only happens when the bind address must change (tailscale needs
+  // all interfaces) — that invalidates links, like any restart.
   const existing = readService(ctx, 'proxy');
-  if (isRunning(ctx, existing)) await stopService(ctx, 'proxy');
-
-  const { nonce, record } = mintPairingSecret(ctx.runtime);
-  record.expires_at = new Date(ctx.runtime.system.now() + PAIRING_TTL_MS).toISOString();
-  writePairingRecord(ctx.runtime, ctx.paths, record);
-
-  // The dashboard must be reachable from wherever the links point: tailnet
-  // mode listens on all interfaces, local and cloudflared stay on loopback.
-  const host = remote === 'tailscale' ? '0.0.0.0' : String(ctx.flags.host ?? cfg.host ?? '127.0.0.1');
-  await startService(ctx, 'proxy', {
-    entryArgs: ['__serve'],
-    preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
-    host,
-    configFile: ctx.configFile,
-  });
+  const desiredHost = remote === 'tailscale' ? '0.0.0.0' : String(ctx.flags.host ?? cfg.host ?? '127.0.0.1');
+  if (!isRunning(ctx, existing)) {
+    await startService(ctx, 'proxy', {
+      entryArgs: ['__serve'],
+      preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
+      host: desiredHost,
+      configFile: ctx.configFile,
+    });
+  } else if (existing && existing.host !== desiredHost && existing.host !== '0.0.0.0' && desiredHost === '0.0.0.0') {
+    await stopService(ctx, 'proxy');
+    await startService(ctx, 'proxy', {
+      entryArgs: ['__serve'],
+      preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
+      host: desiredHost,
+      configFile: ctx.configFile,
+    });
+  }
   const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);
-  const pair = encodeURIComponent(nonce);
+
+  let minted: { nonce: string; expires_at: string };
+  try {
+    minted = await mintPairingLink(ctx.runtime, ctx.paths, port);
+  } catch (e) {
+    fail(String((e as Error).message), ctx.opts);
+    return;
+  }
+  const pair = encodeURIComponent(minted.nonce);
 
   const local = `http://127.0.0.1:${port}/?pair=${pair}`;
   const tailnet = remote === 'tailscale' && tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null;
@@ -128,12 +165,12 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   }
 
   if (ctx.opts.json) {
-    print({ local, tailnet, tunnel, expires_at: record.expires_at, port }, ctx.opts);
+    print({ local, tailnet, tunnel, expires_at: minted.expires_at, port }, ctx.opts);
     return;
   }
 
   print('');
-  print('open a link to pair. links work once and expire in 5 minutes.');
+  print(`open a link to pair. links work once and expire at ${minted.expires_at}.`);
   print('');
   print(`local   ${local}`);
   if (tailnet) print(`tailnet ${tailnet}`);

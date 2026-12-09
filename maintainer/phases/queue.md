@@ -44,19 +44,29 @@ until the base is stable.
 - Done: side-by-side density matches opencode, phone scans (same matrix,
   same scanner), tests updated.
 
-### S3 · Service command surface (PROPOSAL — needs owner's call)
+### S3 · Service command surface — **shipped 2026-12-09** (owner: yes, plus systemd removal)
 
-- **Proposal:** remove top-level `start|stop|restart|status` and move them
-  under `ocproxy service`:
-  - `service start|stop|restart|status|logs [--port --host --fg]` → the
-    unified server (dashboard + data plane, one port);
-  - `service install|uninstall` → the systemd user unit (unchanged name);
-  - `pair` stays the dashboard-facing entry into the same service (links +
-    QR); `gateway` stays its own group.
-- Same commit must update: help, completions, `doctor`, `/api/service`,
-  service docs, README, `logs` naming.
-- **Decision needed:** yes/no, and whether `service logs` replaces
-  `logs proxy`. No work until approved.
+- Owner's call: drop systemd entirely (cross-platform CLI), and adopt
+  opencode's model — the service starts once; `pair` and the rest connect to
+  it and reconnect normally after a restart.
+- Top-level `start|stop|restart|status` and `logs` are gone;
+  `ocproxy service start|stop|restart|status|logs [--port --host --fg]`
+  runs the unified server. `service logs` covers proxy, cloudflared and
+  gateway (`--follow --lines --clear`).
+- systemd is gone: no `service install|uninstall`, no `deploy/systemd`, no
+  platform manager helpers. The detached process + pid record live in the
+  runtime dir, same on every platform.
+- opencode-style reconnect: `pair`/`pair rotate` never restart the service;
+  they mint fresh links over the loopback-only control route
+  `POST /api/pair/mint` (peer-guarded, rejects forwarded calls). A restart
+  (only when the bind address must change, e.g. tailscale) invalidates links
+  as before; the legacy `0600` handoff file is still consumed at boot.
+- Same commit updated: help, completions (generated from the tree),
+  `doctor`, the dashboard's `/api/service` + services list (`ui` leftovers
+  pruned), service docs, README quick start, `docs/endpoints.md`,
+  `service logs` naming.
+- Done: help documents every subcommand; smoke-tested stop/start/status,
+  mint-without-restart (pid survives), single-use link, forwarded-mint 403.
 
 ### S4 · Leftover cleanup inventory (fold into every slice)
 
@@ -156,5 +166,6 @@ until the base is stable.
 
 ## Exact next step
 
-S3 waits for the owner's call (service command surface). Until then, fold S4
-leftovers into any slice; P4 (config lifecycle) is next in phase order.
+Stabilization queue is done through S4's per-slice folds; next phase in order
+is P4 (config lifecycle: `schema_version` migrations, `config migrate`, hot
+reload with a last-good fallback).

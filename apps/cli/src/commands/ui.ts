@@ -8,9 +8,11 @@ import {
   verifyAdminToken,
 } from '@ocproxy/core';
 import {
+  PAIRING_TTL_MS,
   type PairingRecord,
   clearPairingRecord,
   isPairingExpired,
+  mintPairingSecret,
   readPairingRecord,
   verifyPairingHash,
 } from '@ocproxy/core';
@@ -99,15 +101,31 @@ The API endpoints on this port still work.</p></div></body></html>`;
  * reloaded per request so token changes apply without a restart.
  */
 export function createDashboardHandler(ctx: CliContext): (req: Request) => Promise<Response> {
-  // Load the ephemeral pairing secret once and delete the file immediately:
-  // the hash lives only in this process's memory, so a restart invalidates
-  // every printed link until `pair` mints a new one.
+  // The pairing hash lives only in this process's memory. At boot a `0600`
+  // runtime file (the legacy CLI→server handoff) is consumed if present; from
+  // then on `pair` mints fresh links over the local control route below, so
+  // the service does not restart and existing sessions survive.
   let pairing: PairingState | null = null;
   const record = readPairingRecord(ctx.runtime, ctx.paths);
   if (record) {
     clearPairingRecord(ctx.runtime, ctx.paths);
     if (!isPairingExpired(ctx.runtime, record)) pairing = { record, used: false };
   }
+
+  const mintPairing = (): { nonce: string; expires_at: string } => {
+    const { nonce, record: fresh } = mintPairingSecret(ctx.runtime);
+    fresh.expires_at = new Date(ctx.runtime.system.now() + PAIRING_TTL_MS).toISOString();
+    pairing = { record: fresh, used: false };
+    return { nonce, expires_at: fresh.expires_at };
+  };
+
+  // Only a loopback peer may mint pairing links: a remote caller could mint a
+  // link and pair itself. The server runtime stamps the peer address.
+  const canMint = (req: Request): boolean => {
+    if (req.headers.get('x-forwarded-for')) return false;
+    const peer = peerOf(req);
+    return peer === 'local' || peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+  };
 
   const sessions = new Map<string, Session>();
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
@@ -170,6 +188,18 @@ export function createDashboardHandler(ctx: CliContext): (req: Request) => Promi
 
     if (url.pathname === '/login' && req.method === 'GET') {
       return html(loginPage());
+    }
+
+    // Local control route: `pair` mints fresh links through it without
+    // restarting the service (opencode-style). Loopback peers only.
+    if (url.pathname === '/api/pair/mint' && req.method === 'POST') {
+      if (!canMint(req)) {
+        return new Response(JSON.stringify({ error: 'pairing links can only be minted from this machine' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(mintPairing()), { headers: { 'content-type': 'application/json' } });
     }
 
     if (url.pathname === '/login' && req.method === 'POST') {
@@ -366,14 +396,9 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
 export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? '';
   if (sub === 'status') return serviceStatus(ctx, 'proxy');
-  if (sub === 'stop') {
-    await stopService(ctx, 'proxy');
-    clearPairingRecord(ctx.runtime, ctx.paths);
-    return;
-  }
+  if (sub === 'stop') return stopService(ctx, 'proxy');
   if (sub === 'logout') {
     await stopService(ctx, 'proxy');
-    clearPairingRecord(ctx.runtime, ctx.paths);
     ok('dashboard sessions are dropped when the server stops', ctx.opts);
     return;
   }

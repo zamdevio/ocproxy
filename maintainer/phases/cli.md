@@ -34,9 +34,9 @@ Every command and subcommand below is registered once and gets `--help`.
 | `tunnel` | `login check list use create set clear status dns route` | cloudflared tunnels |
 | `nodes` | `list add rm enable disable probe wake status rotate set` | quota pool |
 | `egress` | `list add rm probe reset` | exit rotation |
-| `pair` | `start status stop logout rotate token url` | unified server + pairing link, optional `--remote auto\|tailscale\|cloudflared\|local`; QR only when a remote surface exists |
+| `pair` | `start status stop logout rotate token url` | mint fresh links on the running service (no restart); optional `--remote auto\|tailscale\|cloudflared\|local`; QR only when a remote surface exists |
 | `capture`, `selftest` | | free-lane fingerprint refresh and offline check |
-| `service` | `install uninstall status` | systemd user unit |
+| `service` | `start stop restart status logs` | the unified background service (`--fg`, `--port`, `--host`; logs: proxy, cloudflared, gateway) |
 | `doctor` (alias `deps`) | `check install` | environment checks |
 | `completions` | `bash zsh fish` | shell completions |
 | `upgrade`, `version`, `help` | | maintenance |

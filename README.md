@@ -62,7 +62,7 @@ rebuilds the web assets and the single-file CLI bundle.
 ```bash
 ocproxy upstream add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
-ocproxy start
+ocproxy service start
 ```
 
 Point your client at `http://127.0.0.1:7410/v1` with the client token as the API key.
