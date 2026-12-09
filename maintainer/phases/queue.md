@@ -26,7 +26,7 @@ gates; order is.
 
 ## P2 · Built-in upstreams
 
-- [ ] **P2.1 Registry**
+- [x] **P2.1 Registry**
   - Built-ins are defined in code and merged on load; `opencode-free` is always
     present.
   - `upstream remove opencode-free` refuses with a clear message.
@@ -92,4 +92,4 @@ gates; order is.
 
 ## Exact next step
 
-P2.1: built-in upstream registry with `opencode-free` always present.
+P2.2: one typed accessor for upstreams (no command hand-edits raw JSON).

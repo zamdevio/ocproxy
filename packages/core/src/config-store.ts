@@ -1,3 +1,4 @@
+import { stripDefaultedBuiltins } from './config';
 import { type Config, ConfigSchema, loadConfig } from './config';
 import type { RuntimeAdapters } from './runtime/contracts';
 
@@ -98,6 +99,9 @@ export function createConfigStore(filePath: string, runtime: RuntimeAdapters): C
     read: () => loadConfig(filePath, runtime),
     write(cfg) {
       const parsed = ConfigSchema.parse(cfg);
+      // Built-ins stay in code: persist only entries that differ from their
+      // compiled defaults (i.e. real user overrides).
+      parsed.upstreams = stripDefaultedBuiltins(parsed.upstreams);
       const tmp = `${filePath}.${runtime.system.pid}.tmp`;
       runtime.fs.writeText(tmp, `${JSON.stringify(parsed, null, 2)}\n`);
       runtime.fs.chmod(tmp, 0o600);

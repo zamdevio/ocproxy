@@ -127,6 +127,23 @@ Receipts for completed phases. Add one per phase.
   counters from the usage rollups.
 - Verified: 5 bad logins → 401, 6th → 429; metrics served a valid exposition.
 
+## Built-in upstream registry (P2.1)
+
+- Built-ins are defined in code (`packages/core/src/config.ts`,
+  `BUILTIN_UPSTREAMS`) and merged on load; `opencode-free` is always present.
+  It ships disabled — the free lane is opt-in and never a default (`upstream
+  default opencode-free` refuses).
+- `upstream remove|add opencode-free` refuse with a pointer to disable/set;
+  `upstream enable|disable opencode-free` toggle it (any upstream can be
+  toggled). Requests to a disabled upstream get a clear 403 with the enable
+  hint; disabled upstreams are invisible to model-catalog matching.
+- Users override base URL, credential, session and context window with
+  `upstream set`; only the user delta is persisted — fields equal to the
+  compiled defaults collapse away on write, and the merge restores them on
+  load. Verified: remove fails, disabling blocks (403, forced prefix too),
+  overriding works.
+- Handler regression tests cover the disabled 403 and the enabled pass-through.
+
 ## Dashboard node CRUD
 
 - `POST /api/nodes` and `DELETE /api/nodes/:name` (CSRF-protected) plus an add

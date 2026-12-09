@@ -233,7 +233,7 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
     const seen = new Map<string, string>();
     for (const name of names) {
       const cfg = config.upstreams[name];
-      if (!cfg) continue;
+      if (!cfg || cfg.enabled === false) continue;
       for (const id of await loadModelIds(name, cfg, config)) {
         if (!seen.has(id)) seen.set(id, name);
       }
@@ -316,9 +316,10 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
       return { name, cfg: known[name] ?? null, model: stripUpstreamAlias(name, model) ?? model };
     }
     if (model) {
+      // Disabled upstreams are invisible to catalog matching.
       for (const name of names) {
         const cfg = known[name];
-        if (!cfg) continue;
+        if (!cfg || cfg.enabled === false) continue;
         const ids = await loadModelIds(name, cfg, config);
         const candidate = stripUpstreamAlias(name, model);
         if (ids.includes(model)) return { name, cfg, model };
@@ -415,6 +416,13 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
           model: requestedModel,
           upstreams: resolved?.names ?? [],
           hint: 'Use <upstream>:<model> to force an upstream',
+        });
+      }
+      if (resolved.cfg.enabled === false) {
+        return sendJson(403, {
+          error: `Upstream '${resolved.name}' is disabled`,
+          upstream: resolved.name,
+          hint: `Enable it with: ocproxy upstream enable ${resolved.name}`,
         });
       }
 

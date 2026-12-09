@@ -29,6 +29,7 @@ export const UpstreamSchema = z.object({
   concurrency: z.number().optional(),
   weight: z.number().optional(),
   context_window: z.number().optional(),
+  enabled: z.boolean().optional(),
 });
 
 export const ClientSchema = z
@@ -116,6 +117,87 @@ export type ClientConfig = z.infer<typeof ClientSchema>;
 export type UpstreamConfig = z.infer<typeof UpstreamSchema>;
 export type RuleConfig = z.infer<typeof RuleSchema>;
 
+/**
+ * Built-in upstreams. Defined in code, merged on load: they are always present
+ * in the registry and cannot be removed, but every field can be overridden and
+ * they can be disabled. `opencode-free` is second-class by product rule: it is
+ * present but disabled until the user opts in, and it is never a default.
+ */
+
+export interface BuiltinUpstream {
+  name: string;
+  summary: string;
+  defaults: UpstreamConfig;
+}
+
+export const BUILTIN_UPSTREAMS: BuiltinUpstream[] = [
+  {
+    name: 'opencode-free',
+    summary: 'Free-tier OpenCode lane (opt-in, second-class, never a default)',
+    defaults: {
+      type: 'opencode-free',
+      base_url: 'https://opencode.ai/inference/openai/v1',
+      context_window: 128_000,
+      enabled: false,
+    },
+  },
+];
+
+export const BUILTIN_NAMES: string[] = BUILTIN_UPSTREAMS.map((builtin) => builtin.name);
+
+export function isBuiltinUpstream(name: string): boolean {
+  return BUILTIN_NAMES.includes(name);
+}
+
+export function builtinDefaults(name: string): UpstreamConfig | null {
+  return BUILTIN_UPSTREAMS.find((builtin) => builtin.name === name)?.defaults ?? null;
+}
+
+/** Field-wise: compiled defaults under, user overrides on top. */
+export function mergeBuiltinUpstreams(user: Record<string, UpstreamConfig>): Record<string, UpstreamConfig> {
+  const merged: Record<string, UpstreamConfig> = {};
+  for (const builtin of BUILTIN_UPSTREAMS) {
+    merged[builtin.name] = { ...builtin.defaults, ...(user[builtin.name] ?? {}) };
+  }
+  for (const [name, cfg] of Object.entries(user)) {
+    if (!isBuiltinUpstream(name)) merged[name] = cfg;
+  }
+  return merged;
+}
+
+/** Remove fields whose value equals the compiled default, keeping the user delta. */
+export function stripBuiltinDefaultFields(name: string, cfg: UpstreamConfig): UpstreamConfig {
+  const defaults = builtinDefaults(name);
+  if (!defaults) return cfg;
+  const out: Record<string, unknown> = { type: cfg.type };
+  for (const [key, value] of Object.entries(cfg)) {
+    if (key === 'type') continue;
+    if (key in defaults && JSON.stringify(defaults[key as keyof UpstreamConfig]) === JSON.stringify(value)) continue;
+    out[key] = value;
+  }
+  return out as unknown as UpstreamConfig;
+}
+
+/**
+ * Built-in entries collapse to their user delta on write: a value equal to the
+ * compiled default is dropped, and an entry with no real override is dropped
+ * entirely. The merge on load restores the same effective state.
+ */
+export function stripDefaultedBuiltins(user: Record<string, UpstreamConfig>): Record<string, UpstreamConfig> {
+  const out: Record<string, UpstreamConfig> = {};
+  for (const [name, cfg] of Object.entries(user)) {
+    if (isBuiltinUpstream(name)) {
+      const delta = stripBuiltinDefaultFields(name, cfg);
+      const overrides = Object.keys(delta).filter((key) => key !== 'type');
+      if (overrides.length === 0) continue;
+      out[name] = delta;
+      continue;
+    }
+    out[name] = cfg;
+  }
+  return out;
+}
+
 export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
   const raw: Record<string, unknown> = runtime.fs.exists(filePath) ? JSON.parse(runtime.fs.readText(filePath)) : {};
   const env = runtime.system.env;
@@ -135,6 +217,9 @@ export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
 
   const parsed = ConfigSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`Invalid config: ${parsed.error.message}`);
+  // Built-in upstreams are always present in the effective config; user
+  // entries override their compiled defaults field by field.
+  parsed.data.upstreams = mergeBuiltinUpstreams(parsed.data.upstreams);
   return parsed.data;
 }
 
