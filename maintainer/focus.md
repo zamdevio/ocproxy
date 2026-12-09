@@ -20,7 +20,7 @@ not immutability.
 | 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **shipped** |
 | 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
 | 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (upstream CLI shipped; free-lane capture parked) |
-| 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | **parked** (adapter/session/egress shipped; `capture` needs a live OpenCode CLI session) |
+| 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (capture imports the CLI identity offline; body+header fingerprint matches the CLI) |
 | 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** (nodes CLI, gateway router, egress) |
 | 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **shipped** |
 | 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI; metrics pending) |
@@ -51,9 +51,6 @@ Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
 - Remaining dashboard CRUD: clients, upstreams, policies, tunnels.
 - `config migrate`, hot reload.
 - npm publish (package is prepared and passes `npm pack --dry-run`).
-- Free-lane `capture` is being redefined in queue S1 as *import the local
-  OpenCode CLI identity*; the adapter/session/egress work is shipped, only the
-  credential path is blocked on that redefinition.
 
 ## Reference snapshots (disposable)
 

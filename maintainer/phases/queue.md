@@ -12,27 +12,24 @@ single-port server. The items below map the known issues so nothing stays
 half-built. Planning agreed with the owner: work in this order, no new features
 until the base is stable.
 
-### S1 · opencode-free impersonator (critical, first)
+### S1 · opencode-free impersonator (critical, first) — **shipped 2026-12-09**
 
 - **Symptom:** the OpenCode CLI on this same machine streams `big-pickle`
   fine, but the same model through ocproxy gets OpenCode's
   `FreeUsageLimitError` 429. So the impersonation is off, not the account.
-- **Meaning:** OpenCode's limit is keyed on something our request gets wrong —
-  most likely the anonymous credential (we send none/stale), the session id
-  (we mint a fresh one per request; the CLI keeps one), or a fingerprint
-  detail (user-agent, client/org/project headers, harness prompt, tool
-  roster, stream flag).
-- **Plan (measure, then fix):**
-  1. Record a real working CLI request (sniff locally or via OpenCode debug
-     logs): exact URL, headers, body.
-  2. Record our proxy's outgoing request the same way.
-  3. Diff header-by-header and body-by-body; fix the adapter to match.
-  4. Redefine `capture` as *import the local OpenCode CLI identity* (read its
-     own files) instead of requiring a live capture session — this removes the
-     parked blocker.
-- **Done when:** a chat completion via ocproxy with `big-pickle` streams 200
-  like the CLI, twice in a row (so it is not luck), and `capture` works
-  offline.
+- **What the measurement found (both requests sniffed locally):**
+  headers were almost right (after `capture` + the sticky session +
+  `x-session-id`/`x-session-affinity` and the `/zen/v1` base URL fixes), but
+  the *body* was not agent-shaped. Prompt-only, tools-only, and bare bodies
+  all 429; the full CLI shape (harness prompt + tool roster + forced
+  streaming) gets 200. The gate scores the body, not just the headers.
+- **Fix:** `capture` imports the local CLI identity offline (SQLite read);
+  the free lane injects the captured harness prompt, merges the CLI tool
+  roster (`tools_mode`), forces streaming upstream and aggregates for
+  stream:false callers, reuses a valid client `ses_` hint or rotates per
+  caller.
+- [x] Done: a chat completion via ocproxy with `big-pickle` streams 200
+  twice in a row, and `capture` works offline.
 
 ### S2 · QR rendering parity (small)
 
@@ -158,5 +155,6 @@ until the base is stable.
 
 ## Exact next step
 
-S1: record a real OpenCode CLI request and our proxy's request, diff them, fix
-the impersonator. S2 (QR parity) right after; S3 waits for the owner's call.
+S2 (QR parity): one character per module, compact quiet zone, opencode-style
+intro/copy order — then S4 leftovers fold into it. S3 waits for the owner's
+call.
