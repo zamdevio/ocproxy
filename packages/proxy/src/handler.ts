@@ -11,6 +11,9 @@ import {
 } from '@ocproxy/core';
 import { audit } from './audit';
 import { type ContextStrategy, applyContext } from './context';
+import { aggregateStream } from './free-lane/aggregate';
+import { buildFreeBody, sanitizeMessages } from './free-lane/body';
+import { FREE_TEMPLATE } from './free-lane/template';
 import { getUpstreamAdapter } from './upstreams';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -573,6 +576,29 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         }
       }
 
+      // Free lane: shape the body like the CLI's agent request — harness
+      // system prompt first, template tool roster merged, forced streaming
+      // with usage. Without this the gate answers FreeUsageLimitError even
+      // with perfect header parity (measured, queue S1). Non-streaming
+      // clients get the SSE aggregated back into one completion.
+      let freeLaneAggregate = false;
+      let freeLaneMergedTools = false;
+      if (upstreamType === 'opencode-free' && json && Array.isArray(json.messages)) {
+        const clientWantsStream = json.stream === true;
+        const sanitized = sanitizeMessages(json.messages);
+        const { body: freeBody, merged } = buildFreeBody(
+          resolvedModel,
+          sanitized,
+          json.tools,
+          Number(json.max_completion_tokens ?? json.max_tokens) || undefined,
+          config.tools_mode ?? 'merge',
+        );
+        json = { ...json, ...freeBody } as typeof json;
+        freeLaneAggregate = !clientWantsStream;
+        freeLaneMergedTools = merged;
+        body = new TextEncoder().encode(JSON.stringify(json));
+      }
+
       const adapterCtx = {
         cfg: upstreamCfg,
         config,
@@ -580,15 +606,6 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         incomingPath: `${route.rest}${url.search}`,
         now: system.now(),
       };
-      // Body parity for the free lane: the CLI always asks for usage in the
-      // stream, and the gate counts a bare stream against the fingerprint.
-      if (upstreamType === 'opencode-free' && json?.stream === true) {
-        const streamOptions = (json.stream_options ?? {}) as Record<string, unknown>;
-        if (streamOptions.include_usage !== true) {
-          json.stream_options = { ...streamOptions, include_usage: true };
-          body = new TextEncoder().encode(JSON.stringify(json));
-        }
-      }
       const upstreamUrl = adapter.buildUrl(adapterCtx);
       const headers = new Headers();
       req.headers.forEach((value, key) => {
@@ -656,6 +673,26 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         return sendJson(502, { error: 'Upstream error' });
       }
 
+      // Free lane fallback: if the gate rejects the merged tool roster, retry
+      // once with the exact CLI template (legacy behaviour).
+      if (
+        upstreamType === 'opencode-free' &&
+        json &&
+        freeLaneMergedTools &&
+        (upstreamRes.status === 400 || upstreamRes.status === 403)
+      ) {
+        json.tools = FREE_TEMPLATE.tools;
+        body = new TextEncoder().encode(JSON.stringify(json ?? {}));
+        const retryHeaders = new Headers(headers);
+        retryHeaders.set('x-opencode-retry', '1');
+        upstreamRes = await network.fetch(upstreamUrl, {
+          method: req.method,
+          headers: retryHeaders,
+          body,
+          signal: req.signal,
+        });
+      }
+
       const outHeaders = new Headers(upstreamRes.headers);
       for (const key of ['content-encoding', 'content-length', 'transfer-encoding', 'connection']) {
         outHeaders.delete(key);
@@ -681,13 +718,28 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         bytesIn: body.length,
         bytesOut: Number(upstreamRes.headers.get('content-length') ?? 0) || 0,
       });
+      if (upstreamType === 'opencode-free' && freeLaneAggregate && upstreamRes.ok && upstreamRes.body) {
+        // The upstream is always streamed (gate fingerprint); clients that
+        // asked for stream:false get one aggregated completion back.
+        const text = await upstreamRes.text();
+        release();
+        return sendJson(200, aggregateStream(text, resolvedModel));
+      }
       const stream = withRelease(upstreamRes.body as ReadableStream<Uint8Array> | null, release);
       return new Response(stream, {
         status: upstreamRes.status,
         statusText: upstreamRes.statusText,
         headers: outHeaders,
       });
-    } catch {
+    } catch (e) {
+      audit(runtime, {
+        id,
+        level: 'error',
+        event: 'request',
+        status: 500,
+        client: client.name,
+        detail: String((e as Error).message).slice(0, 200),
+      });
       return sendJson(500, { error: 'Internal proxy error' });
     }
   };

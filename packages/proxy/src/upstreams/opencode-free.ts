@@ -41,7 +41,22 @@ function trace(): { b3: string; traceparent: string } {
   return { b3: `${id}-${span}-1-${rand(HEX, 16)}`, traceparent: `00-${id}-${span}-01` };
 }
 
-let stickySession: string | undefined;
+// ---- caller sessions: reuse a valid client-provided id, else rotate per caller
+const HINT_RE = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/;
+const callerSessions = new Map<string, { id: string; at: number }>();
+
+function sessionFor(now: number, ttl: number, hint: string | null, ip: string, ua: string): string {
+  if (hint && HINT_RE.test(hint)) return hint;
+  const key = `${ip}|${ua}`;
+  const cur = callerSessions.get(key);
+  if (!cur || now - cur.at > ttl) {
+    const next = { id: freeSessionId(now), at: now };
+    callerSessions.set(key, next);
+    return next.id;
+  }
+  cur.at = now;
+  return cur.id;
+}
 
 export const opencodeFreeAdapter: UpstreamAdapter = {
   type: 'opencode-free',
@@ -54,13 +69,14 @@ export const opencodeFreeAdapter: UpstreamAdapter = {
     if (identity.client) headers.set('x-opencode-client', identity.client);
     if (identity.org) headers.set('x-opencode-org-id', identity.org);
     if (identity.project) headers.set('x-opencode-project', identity.project);
-    // One sticky session per server process, like the CLI keeping one per
-    // session; an explicit override in the upstream config still wins.
-    let session = ctx.cfg.session;
-    if (!session) {
-      stickySession ||= freeSessionId(ctx.now);
-      session = stickySession;
-    }
+    // Session parity with the CLI: reuse a valid client-provided ses_ id
+    // (opencode-as-client keeps one per session); otherwise rotate per caller
+    // identity with a TTL, like the legacy impostor.
+    const callerUa = headers.get('user-agent') ?? 'unknown';
+    const ttl = Number(ctx.config.session_ttl_ms ?? 1_800_000);
+    const ip =
+      headers.get('x-forwarded-for') ?? headers.get('cf-connecting-ip') ?? headers.get('x-ocproxy-peer') ?? 'local';
+    const session = ctx.cfg.session ?? sessionFor(ctx.now, ttl, headers.get('x-opencode-session'), ip, callerUa);
     headers.set('x-opencode-session', session);
     headers.set('x-opencode-session-id', session);
     // The CLI also tags every request with these; the fingerprint was missing

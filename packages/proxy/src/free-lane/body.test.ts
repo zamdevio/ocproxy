@@ -1,0 +1,79 @@
+import { expect, test } from 'bun:test';
+import { aggregateStream } from './aggregate';
+import { buildFreeBody, buildTools, sanitizeMessages } from './body';
+import { HARNESS_RAW } from './harness';
+import { FREE_TEMPLATE } from './template';
+
+test('buildFreeBody puts the harness first and forces the CLI stream shape', () => {
+  const { body, merged } = buildFreeBody(
+    'big-pickle',
+    sanitizeMessages([
+      { role: 'system', content: 'client system' },
+      { role: 'developer', content: 'dev rule' },
+      { role: 'user', content: 'hi' },
+    ]),
+    [{ function: { name: 'custom_tool', parameters: {} } }],
+    1000,
+    'merge',
+  );
+  expect(body.model).toBe('big-pickle');
+  expect(body.stream).toBe(true);
+  expect(body.stream_options).toEqual({ include_usage: true });
+  expect(body.max_completion_tokens).toBe(1000);
+  expect(body.messages[0].role).toBe('system');
+  expect(String(body.messages[0].content)).toContain('# Your Model');
+  expect(String(body.messages[0].content)).toContain('Model ID: big-pickle');
+  expect(String(body.messages[0].content)).not.toContain('Model ID: beam-contributor');
+  // client system follows the harness, developer folds into system
+  expect(body.messages[1]).toEqual({ role: 'system', content: 'client system' });
+  expect(body.messages[2]).toEqual({ role: 'system', content: 'dev rule' });
+  expect(body.messages[3]).toEqual({ role: 'user', content: 'hi' });
+  // template roster first, unknown client tool appended
+  expect(body.tools.length).toBe(FREE_TEMPLATE.tools.length + 1);
+  expect(merged).toBe(true);
+});
+
+test('template mode uses the exact CLI roster and reports nothing merged', () => {
+  const { tools, merged } = buildTools([{ function: { name: 'custom_tool' } }], 'template');
+  expect(tools).toEqual(FREE_TEMPLATE.tools);
+  expect(merged).toBe(false);
+});
+
+test('client mode keeps only the caller tools', () => {
+  const incoming = [{ function: { name: 'custom_tool' } }];
+  const { tools, merged } = buildTools(incoming, 'client');
+  expect(tools).toEqual(incoming);
+  expect(merged).toBe(true);
+});
+
+test('sanitizeMessages folds developer roles and drops junk entries', () => {
+  const out = sanitizeMessages([null, { role: 'developer', content: 'd' }, { role: 'user', content: 'u' }, 'junk']);
+  expect(out).toEqual([
+    { role: 'system', content: 'd' },
+    { role: 'user', content: 'u' },
+  ]);
+});
+
+test('the captured harness is intact and contains the model block', () => {
+  expect(HARNESS_RAW.length).toBeGreaterThan(10_000);
+  expect(HARNESS_RAW).toMatch(/# Your Model\n- Name: .*\n- Provider ID: opencode\n- Model ID: .*/);
+});
+
+test('aggregateStream folds SSE chunks into one completion', () => {
+  const sse = [
+    'data: {"choices":[{"index":0,"delta":{"role":"assistant","content":"he"}}]}',
+    'data: {"choices":[{"index":0,"delta":{"content":"llo","tool_calls":[{"index":0,"id":"c1","function":{"name":"shell","arguments":"{\\"cmd\\":"}}]}}]}',
+    'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\\"ls\\"}"}}]},"finish_reason":null}]}',
+    'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"usage":{"total_tokens":42}}',
+    'data: [DONE]',
+  ].join('\n');
+  const out = aggregateStream(sse, 'big-pickle');
+  expect(out.object).toBe('chat.completion');
+  expect(out.choices[0].message.content).toBe('hello');
+  expect(out.choices[0].finish_reason).toBe('tool_calls');
+  const toolCall = (out.choices[0].message.tool_calls as Array<Record<string, unknown>>)[0];
+  expect(toolCall.id).toBe('c1');
+  expect((toolCall.function as Record<string, unknown>).name).toBe('shell');
+  expect((toolCall.function as Record<string, unknown>).arguments).toBe('{"cmd":"ls"}');
+  expect(out.usage).toEqual({ total_tokens: 42 });
+});

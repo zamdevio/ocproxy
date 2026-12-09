@@ -39,17 +39,23 @@ test('applyAuth replays the CLI fingerprint headers', () => {
   expect(headers.get('traceparent')).toBe(`00-${traceId}-${spanId}-01`);
 });
 
-test('an explicit session override wins and stays stable across the sticky session', () => {
+test('an explicit session override wins; rotation is stable per caller between requests', () => {
   const first = new Headers();
   opencodeFreeAdapter.applyAuth(ctx(), first);
   const override = new Headers();
   opencodeFreeAdapter.applyAuth(ctx({ session: 'ses_override' }), override);
   expect(override.get('x-opencode-session')).toBe('ses_override');
   expect(override.get('x-session-id')).toBe('ses_override');
-  // The sticky session does not leak between processes' calls in one run.
-  const sticky = new Headers();
-  opencodeFreeAdapter.applyAuth(ctx(), sticky);
-  expect(sticky.get('x-opencode-session')).toBe(first.get('x-opencode-session'));
+  // A valid client hint (ses_ + 12 hex + 14 base62) is reused as-is.
+  const hinted = new Headers({ 'x-opencode-session': 'ses_da4a71627ffe2XjUztBiOQBpzC' });
+  opencodeFreeAdapter.applyAuth(ctx(), hinted);
+  expect(hinted.get('x-opencode-session')).toBe('ses_da4a71627ffe2XjUztBiOQBpzC');
+  // Without a hint, the caller identity keeps one session across requests.
+  const again = new Headers({ 'user-agent': 'same-ua' });
+  opencodeFreeAdapter.applyAuth(ctx(), again);
+  const again2 = new Headers({ 'user-agent': 'same-ua' });
+  opencodeFreeAdapter.applyAuth(ctx(), again2);
+  expect(again2.get('x-opencode-session')).toBe(again.get('x-opencode-session'));
 });
 
 test('the compiled base URL matches the CLI zen endpoint', () => {
