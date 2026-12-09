@@ -48,12 +48,12 @@ Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
 
 ## Parked (needs collaboration or a later pass)
 
-- Free-lane `capture`: requires a live OpenCode CLI session to record and
-  verify a real request. The adapter, session minting and egress rotation are
-  already shipped; only the capture/refresh command is blocked.
 - Remaining dashboard CRUD: clients, upstreams, policies, tunnels.
 - `config migrate`, hot reload.
 - npm publish (package is prepared and passes `npm pack --dry-run`).
+- Free-lane `capture` is being redefined in queue S1 as *import the local
+  OpenCode CLI identity*; the adapter/session/egress work is shipped, only the
+  credential path is blocked on that redefinition.
 
 ## Reference snapshots (disposable)
 
