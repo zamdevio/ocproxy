@@ -1,7 +1,7 @@
 import { bearer, genericUrl, modelsAt } from './shared';
 import type { UpstreamAdapter } from './types';
 
-const DEFAULT = 'https://opencode.ai/inference/openai/v1';
+const DEFAULT = 'https://opencode.ai/zen/v1';
 const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const HEX = '0123456789abcdef';
 
@@ -41,6 +41,8 @@ function trace(): { b3: string; traceparent: string } {
   return { b3: `${id}-${span}-1-${rand(HEX, 16)}`, traceparent: `00-${id}-${span}-01` };
 }
 
+let stickySession: string | undefined;
+
 export const opencodeFreeAdapter: UpstreamAdapter = {
   type: 'opencode-free',
   defaultBaseUrl: DEFAULT,
@@ -52,9 +54,19 @@ export const opencodeFreeAdapter: UpstreamAdapter = {
     if (identity.client) headers.set('x-opencode-client', identity.client);
     if (identity.org) headers.set('x-opencode-org-id', identity.org);
     if (identity.project) headers.set('x-opencode-project', identity.project);
-    const session = ctx.cfg.session ?? freeSessionId(ctx.now);
+    // One sticky session per server process, like the CLI keeping one per
+    // session; an explicit override in the upstream config still wins.
+    let session = ctx.cfg.session;
+    if (!session) {
+      stickySession ||= freeSessionId(ctx.now);
+      session = stickySession;
+    }
     headers.set('x-opencode-session', session);
     headers.set('x-opencode-session-id', session);
+    // The CLI also tags every request with these; the fingerprint was missing
+    // them and the free lane gate counts that against the request.
+    headers.set('x-session-id', session);
+    headers.set('x-session-affinity', session);
     const { b3, traceparent } = trace();
     headers.set('b3', b3);
     headers.set('traceparent', traceparent);

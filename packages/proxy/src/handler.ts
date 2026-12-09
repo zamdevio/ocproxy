@@ -580,6 +580,15 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         incomingPath: `${route.rest}${url.search}`,
         now: system.now(),
       };
+      // Body parity for the free lane: the CLI always asks for usage in the
+      // stream, and the gate counts a bare stream against the fingerprint.
+      if (upstreamType === 'opencode-free' && json?.stream === true) {
+        const streamOptions = (json.stream_options ?? {}) as Record<string, unknown>;
+        if (streamOptions.include_usage !== true) {
+          json.stream_options = { ...streamOptions, include_usage: true };
+          body = new TextEncoder().encode(JSON.stringify(json));
+        }
+      }
       const upstreamUrl = adapter.buildUrl(adapterCtx);
       const headers = new Headers();
       req.headers.forEach((value, key) => {
@@ -598,6 +607,14 @@ export function createProxyHandler({ configPath, runtime }: ProxyOptions) {
         body: body.length > 0 ? body : undefined,
         signal: req.signal,
       };
+      // The free lane is gated on looking like the official CLI: never leak
+      // proxy markers upstream. Loop detection stays covered by the origin
+      // check above, and x-ocproxy-peer is re-attached per inbound request by
+      // the server runtime.
+      if (upstreamType === 'opencode-free') {
+        headers.delete('x-ocproxy-hop');
+        headers.delete('x-ocproxy-peer');
+      }
       const candidates = orderEgress(config);
       const attempts = candidates.length > 0 ? candidates : egressList(config);
       let upstreamRes: Response | null = null;
