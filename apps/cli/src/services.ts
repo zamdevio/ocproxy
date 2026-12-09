@@ -1,4 +1,4 @@
-import { serviceLogFile, serviceStateFile } from '@ocproxy/core';
+import { rotateIfNeeded, serviceLogFile, serviceStateFile } from '@ocproxy/core';
 import { fail, ok, print } from './output';
 import type { CliContext } from './types';
 
@@ -101,6 +101,10 @@ export async function startService(
   }
 
   ctx.runtime.fs.mkdirp(ctx.paths.logs);
+  // Keep the previous run's log as .1 (and older copies bounded) instead of
+  // growing one file forever; the running process holds the fd, so rotation
+  // happens here, at start.
+  rotateIfNeeded(ctx.runtime, logFile(ctx, name), { maxBytes: 10 * 1024 * 1024, keep: 2 });
   const exec = options.command?.exec ?? ctx.runtime.system.execPath;
   const commandArgs = options.command?.args ?? [
     entry,

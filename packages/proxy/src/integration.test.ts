@@ -224,6 +224,61 @@ describe('integration: fake upstream', () => {
     expect(upstream.calls.length).toBe(1);
   });
 
+  test('header cap: too many headers get 431 before anything else', async () => {
+    const upstream = fakeUpstream(() => new Response('{}'));
+    const { configPath, token } = setup({
+      upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+    });
+    const many: Record<string, string> = {};
+    for (let i = 0; i < 120; i++) many[`x-h-${i}`] = 'v';
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      CHAT,
+      many,
+    );
+    expect(res.status).toBe(431);
+    expect(upstream.calls.length).toBe(0);
+  });
+
+  test('metadata guard: a cloud metadata upstream is refused with 403', async () => {
+    const { configPath, token } = setup({
+      upstreams: { 'opencode-free': { type: 'opencode-free', base_url: 'http://169.254.169.254/v1', enabled: true } },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      CHAT,
+    );
+    expect(res.status).toBe(403);
+  });
+
+  test('timeout: a slow upstream gets 504, not a hang', async () => {
+    const upstream = fakeUpstream(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return new Response('{}');
+    });
+    const { configPath, token } = setup({
+      upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+    });
+    const prev = process.env.UPSTREAM_TIMEOUT_MS;
+    process.env.UPSTREAM_TIMEOUT_MS = '100';
+    try {
+      const res = await chat(
+        createProxyHandler({ configPath, runtime }),
+        'http://127.0.0.1:7410/openai/v1/chat/completions',
+        token,
+        CHAT,
+      );
+      expect(res.status).toBe(504);
+    } finally {
+      if (prev === undefined) Reflect.deleteProperty(process.env, 'UPSTREAM_TIMEOUT_MS');
+      else process.env.UPSTREAM_TIMEOUT_MS = prev;
+    }
+  });
+
   test('gateway failover: a dead node is skipped and the live one serves', async () => {
     const upstream = fakeUpstream(
       () => new Response('{"served":"live"}', { headers: { 'content-type': 'application/json' } }),

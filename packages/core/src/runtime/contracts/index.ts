@@ -12,6 +12,7 @@ export interface RuntimeFsPort {
   readText(filePath: string): string;
   writeText(filePath: string, content: string): void;
   statKind(filePath: string): 'missing' | 'file' | 'directory' | 'other';
+  fileSize(filePath: string): number;
   listDir(dirPath: string): RuntimeDirEntry[];
   mkdirp(dirPath: string): void;
   deleteFile(filePath: string): void;

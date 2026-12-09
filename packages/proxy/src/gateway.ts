@@ -1,5 +1,6 @@
 import { type Config, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { bearerClient } from './client-auth';
+import { checkUpstreamUrl } from './guards';
 import { type NodeStateMap, type PoolNode, markFailure, markSuccess, selectNode } from './node-router';
 
 export interface GatewayOptions {
@@ -83,6 +84,12 @@ export function createGatewayHandler({ runtime, configPath, nodesPath }: Gateway
       tried.add(node.name);
 
       const target = new URL(`${url.pathname}${url.search}`, node.url);
+      const nodeCheck = checkUpstreamUrl(target);
+      if (!nodeCheck.ok) {
+        markFailure(states, node, now, options);
+        lastStatus = 502;
+        continue;
+      }
       const headers = new Headers(req.headers);
       headers.delete('host');
       headers.delete('content-length');

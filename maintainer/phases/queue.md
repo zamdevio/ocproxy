@@ -154,10 +154,24 @@ until the base is stable.
 
 ## P6 · Hardening
 
-- [ ] One documented error taxonomy.
-- [ ] SSRF and self-URL guards on every upstream path.
-- [ ] Header smuggling, header-count/size limits, timeouts.
-- [ ] Log rotation and retention.
+- [x] One documented error taxonomy.
+  - `maintainer/systems/errors.md`: the single `{ error, ...details }` shape,
+    every HTTP status the proxy/gateway/dashboard can emit, config errors,
+    and the rule that upstream error bodies are forwarded verbatim.
+- [x] SSRF and self-URL guards on every upstream path.
+  - `packages/proxy/src/guards.ts` `checkUpstreamUrl`: http(s) only, cloud
+    metadata endpoints always refused, self-origin refused (loop). Applied
+    on the chat path (508 for self, 403 otherwise), the model catalog fetch,
+    and gateway node targets. Localhost stays allowed (self-hosted upstreams).
+- [x] Header smuggling, header-count/size limits, timeouts.
+  - >100 headers or >32 KiB of header bytes → 431 before forwarding;
+    hop-by-hop headers stripped (existing), content-length/authorization
+    rebuilt; `UPSTREAM_TIMEOUT_MS` (default 15 min) aborts a hung upstream →
+    504 instead of hanging.
+- [x] Log rotation and retention.
+  - `packages/core/src/logs.ts`: size-based rotation for `audit.jsonl` and
+    `proxy.jsonl` (5 MiB × 3), service logs rotated at start (10 MiB × 2),
+    usage day-files pruned to 14 days. No mtime dependency (cross-platform).
 
 ## P7 · Web
 
@@ -184,5 +198,5 @@ until the base is stable.
 
 ## Exact next step
 
-P6 (hardening): error taxonomy, SSRF/self-URL guards, header limits, log
-rotation.
+P7 (web): finish the dashboard queue (W4 pages, W5 auth UX, W6 polish, W7
+serving), then P8/P9/P10.

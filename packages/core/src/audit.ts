@@ -1,4 +1,5 @@
 import { type UpstreamConfig, isBuiltinUpstream } from './config';
+import { AUDIT_RETENTION, rotateIfNeeded } from './logs';
 import { resolvePathSet } from './paths';
 import type { RuntimeAdapters } from './runtime/contracts';
 import type { StoredTokenFields } from './tokens';
@@ -42,7 +43,9 @@ export function appendAudit(runtime: RuntimeAdapters, entry: AuditEntry): void {
       ...(entry.prefix !== undefined ? { prefix: entry.prefix } : {}),
       ...(entry.detail !== undefined ? { detail: entry.detail } : {}),
     });
-    runtime.fs.appendText(runtime.path.join(paths.state, 'audit.jsonl'), `${line}\n`);
+    const file = runtime.path.join(paths.state, 'audit.jsonl');
+    rotateIfNeeded(runtime, file, AUDIT_RETENTION);
+    runtime.fs.appendText(file, `${line}\n`);
   } catch {
     /* never throw from auditing */
   }

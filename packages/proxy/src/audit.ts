@@ -1,4 +1,4 @@
-import { type RuntimeAdapters, resolvePathSet } from '@ocproxy/core';
+import { AUDIT_RETENTION, type RuntimeAdapters, resolvePathSet, rotateIfNeeded } from '@ocproxy/core';
 
 export interface AuditRecord {
   id: string;
@@ -23,7 +23,9 @@ export function audit(runtime: RuntimeAdapters, record: AuditRecord): void {
       ts: new Date(runtime.system.now()).toISOString(),
       ...record,
     });
-    runtime.fs.appendText(runtime.path.join(paths.logs, 'proxy.jsonl'), `${line}\n`);
+    const file = runtime.path.join(paths.logs, 'proxy.jsonl');
+    rotateIfNeeded(runtime, file, AUDIT_RETENTION);
+    runtime.fs.appendText(file, `${line}\n`);
   } catch {
     /* never throw from logging */
   }

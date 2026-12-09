@@ -13,6 +13,7 @@ export const sharedFsRuntime: RuntimeFsPort = {
     if (st.isDirectory()) return 'directory';
     return 'other';
   },
+  fileSize: (filePath) => fs.statSync(filePath).size,
   listDir: (dirPath) =>
     fs.readdirSync(dirPath, { withFileTypes: true }).map((entry) => {
       const full = path.join(dirPath, entry.name);

@@ -15,9 +15,23 @@ import { type ContextStrategy, applyContext } from './context';
 import { aggregateStream } from './free-lane/aggregate';
 import { buildFreeBody, sanitizeMessages } from './free-lane/body';
 import { FREE_TEMPLATE } from './free-lane/template';
+import { checkUpstreamUrl } from './guards';
 import { getUpstreamAdapter } from './upstreams';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
+const MAX_HEADER_COUNT = 100;
+const MAX_HEADER_BYTES = 32 * 1024;
+
+/** Header-count/size cap before anything is forwarded (smuggling surface). */
+function headersOverLimit(req: Request): boolean {
+  let count = 0;
+  let bytes = 0;
+  req.headers.forEach((value, key) => {
+    count++;
+    bytes += key.length + value.length + 4;
+  });
+  return count > MAX_HEADER_COUNT || bytes > MAX_HEADER_BYTES;
+}
 
 const HOP_BY_HOP = new Set([
   'connection',
@@ -231,6 +245,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       .sort((a, b) => eg(a).lastUsed - eg(b).lastUsed);
   }
   const upstreamInflight = new Map<string, number>();
+  const upstreamTimeoutMs = Number(system.env('UPSTREAM_TIMEOUT_MS') ?? 15 * 60 * 1000);
+  const upstreamSignal = (req: Request): AbortSignal => {
+    const timeout = AbortSignal.timeout(upstreamTimeoutMs);
+    return typeof AbortSignal.any === 'function' ? AbortSignal.any([req.signal, timeout]) : timeout;
+  };
   let requestSeq = 0;
   const nextRequestId = () => `req_${Date.now().toString(36)}_${(++requestSeq).toString(36)}`;
 
@@ -303,6 +322,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
     const adapterCtx = { cfg, config, protocol: 'openai', incomingPath: '', now: system.now() };
     const endpoint = adapter.modelsUrl(adapterCtx);
     if (!endpoint) return [];
+    if (!checkUpstreamUrl(endpoint).ok) return [];
     const cacheDir = path.join(resolvePathSet(runtime).cache, 'models');
     const cacheFile = path.join(cacheDir, `${name.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);
     try {
@@ -385,6 +405,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
 
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/health') return sendJson(200, { ok: true });
+    if (headersOverLimit(req)) return sendJson(431, { error: 'Request headers too large' });
 
     const route = routeProtocol(url.pathname) ?? routeUpstreamPath(url.pathname, config);
     if (!route) {
@@ -515,8 +536,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
       if (!baseUrl) return sendJson(500, { error: 'Upstream has no base URL' });
 
-      if (new URL(baseUrl).origin === url.origin) {
-        return sendJson(508, { error: 'Loop detected: upstream is this proxy' });
+      const upstreamCheck = checkUpstreamUrl(baseUrl, url.origin);
+      if (!upstreamCheck.ok) {
+        return sendJson(upstreamCheck.kind === 'self' ? 508 : 403, { error: upstreamCheck.message });
       }
 
       const upstreamKey =
@@ -627,7 +649,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         method: req.method,
         headers,
         body: body.length > 0 ? body : undefined,
-        signal: req.signal,
+        signal: upstreamSignal(req),
       };
       // The free lane is gated on looking like the official CLI: never leak
       // proxy markers upstream. Loop detection stays covered by the origin
@@ -641,6 +663,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       const attempts = candidates.length > 0 ? candidates : egressList(config);
       let upstreamRes: Response | null = null;
       let usedEgress = 'direct';
+      let timedOut = false;
       for (const egress of attempts) {
         const state = eg(egress);
         try {
@@ -659,6 +682,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
           state.ok++;
           break;
         } catch (e) {
+          if ((e as Error).name === 'TimeoutError') timedOut = true;
           state.coolingUntil = system.now() + egressCooldownMs;
           state.lastErr = String((e as Error).message);
         }
@@ -669,13 +693,13 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
           id,
           level: 'error',
           event: 'upstream',
-          status: 502,
+          status: timedOut ? 504 : 502,
           client: client.name,
           upstream: upstreamName,
           model: resolvedModel,
           ms: system.now() - startedAt,
         });
-        return sendJson(502, { error: 'Upstream error' });
+        return timedOut ? sendJson(504, { error: 'Upstream timeout' }) : sendJson(502, { error: 'Upstream error' });
       }
 
       // Free lane fallback: if the gate rejects the merged tool roster, retry
@@ -694,7 +718,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
           method: req.method,
           headers: retryHeaders,
           body,
-          signal: req.signal,
+          signal: upstreamSignal(req),
         });
       }
 

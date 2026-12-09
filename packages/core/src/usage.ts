@@ -1,3 +1,4 @@
+import { USAGE_RETENTION_DAYS, pruneDayFiles } from './logs';
 import type { PathSet } from './paths';
 import type { RuntimeAdapters } from './runtime/contracts';
 
@@ -49,6 +50,7 @@ export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: Usa
     const dir = usageDir(runtime, paths);
     runtime.fs.mkdirp(dir);
     runtime.fs.appendText(runtime.path.join(dir, `${dayOf(event.ts)}.jsonl`), `${JSON.stringify(event)}\n`);
+    pruneDayFiles(runtime, dir, 'jsonl', USAGE_RETENTION_DAYS);
   } catch {
     /* usage must never break a request */
   }
