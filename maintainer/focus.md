@@ -4,7 +4,12 @@
 
 ## Active phase
 
-**Foundation.** Work the queue below in order; no skipping ahead.
+**Pairing and built-in upstreams.** Work the queue in order; no skipping ahead.
+
+Decision: `opencode-free` is built in. It is always present in the registry and
+cannot be removed, but it can be disabled, and its base URL, credential,
+session and context window can be overridden. "Built-in" is about presence,
+not immutability.
 
 | # | Phase | Doc | Status |
 |---|-------|-----|--------|
