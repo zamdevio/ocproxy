@@ -148,3 +148,11 @@ Receipts for completed phases. Add one per phase.
   available, else a cloudflared quick tunnel.
 - The `ui` command group is merged into `pair`; `pair token|status|stop|logout`
   manage it. `start --expose` is gone.
+- P1.1 hardened it into an ephemeral pairing secret: `pair start|rotate` mints a
+  single-use nonce (`ocpair_…`, 5-minute TTL); only its hash reaches the
+  dashboard through a `0600` runtime file that the dashboard deletes on load.
+  `?pair=<nonce>` signs in once, sets the HttpOnly session cookie and redirects
+  to `/`; second use redirects to `/login`; a restart invalidates every link.
+  Nothing lands in config or logs. `pair` prints local, tailnet and tunnel URLs
+  plus a terminal QR code (half-block renderer, `@ocproxy/core` QR encoder,
+  verified against Nayuki's reference and jsQR).

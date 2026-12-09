@@ -1,11 +1,10 @@
-import { createConfigStore, mintAdminToken } from '@ocproxy/core';
+import { PAIRING_TTL_MS, mintPairingSecret, writePairingRecord } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/expose';
 import { fail, print } from '../output';
-import { logFile, readService, startService } from '../services';
+import { renderQrTerminal } from '../qrterm';
+import { isRunning, logFile, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 import { uiCommand } from './ui';
-
-const TTL_MS = 5 * 60 * 1000;
 
 function quickUrl(ctx: CliContext): string | null {
   try {
@@ -19,9 +18,15 @@ function quickUrl(ctx: CliContext): string | null {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * `pair start|rotate`: mint a fresh single-use pairing nonce, hand only its
+ * hash to the dashboard process through a 0600 runtime file, print the links
+ * and a QR code. The nonce never touches config; the dashboard deletes the
+ * file once it has loaded the hash, so a restart invalidates every link.
+ */
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
-  if (sub !== 'start') {
+  if (sub !== 'start' && sub !== 'rotate') {
     await uiCommand(ctx, args);
     return;
   }
@@ -34,19 +39,14 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   const remote = raw === 'auto' ? (tailnetIp ? 'tailscale' : 'cloudflared') : raw;
   if (remote === 'tailscale' && !tailnetIp) fail('tailscale is not available', ctx.opts);
 
-  // Fresh dashboard token on every run, valid for five minutes.
-  const store = createConfigStore(ctx.configFile, ctx.runtime);
-  const minted = mintAdminToken(ctx.runtime);
-  const expiresAt = new Date(ctx.runtime.system.now() + TTL_MS).toISOString();
-  store.update((draft) => {
-    draft.ui = {
-      ...draft.ui,
-      token_hash: minted.token_hash,
-      token_prefix: minted.token_prefix,
-      token_expires_at: expiresAt,
-    };
-    if (draft.ui) draft.ui.token = undefined;
-  });
+  // A fresh nonce per run: stop a running dashboard so its in-memory hash and
+  // sessions are dropped and only the new link works.
+  const existing = readService(ctx, 'ui');
+  if (isRunning(ctx, existing)) await stopService(ctx, 'ui');
+
+  const { nonce, record } = mintPairingSecret(ctx.runtime);
+  record.expires_at = new Date(ctx.runtime.system.now() + PAIRING_TTL_MS).toISOString();
+  writePairingRecord(ctx.runtime, ctx.paths, record);
 
   const host = remote === 'tailscale' && tailnetIp ? tailnetIp : '127.0.0.1';
   await startService(ctx, 'ui', {
@@ -55,34 +55,43 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     host,
   });
   const port = readService(ctx, 'ui')?.port ?? Number(ctx.flags.port ?? 7411);
-  const token = encodeURIComponent(minted.token);
+  const pair = encodeURIComponent(nonce);
 
-  print(`token   ${minted.token}`, ctx.opts);
-  print(`expires ${expiresAt} (5 minutes)`, ctx.opts);
-  print(`local   http://127.0.0.1:${port}/?token=${token}`, ctx.opts);
+  const local = `http://127.0.0.1:${port}/?pair=${pair}`;
+  const tailnet = remote === 'tailscale' && tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null;
 
-  if (remote === 'tailscale') {
-    print(`tailnet http://${tailnetIp}:${port}/?token=${token}`, ctx.opts);
+  let tunnel: string | null = null;
+  if (remote === 'cloudflared') {
+    const running = readService(ctx, 'cloudflared');
+    if (!running) {
+      await startService(ctx, 'cloudflared', {
+        entryArgs: [],
+        preferredPort: port,
+        host: '127.0.0.1',
+        command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
+      });
+    }
+    let url = quickUrl(ctx);
+    for (let i = 0; i < 10 && !url; i++) {
+      await sleep(500);
+      url = quickUrl(ctx);
+    }
+    tunnel = url ? `${url}/?pair=${pair}` : null;
+  }
+
+  if (ctx.opts.json) {
+    print({ local, tailnet, tunnel, expires_at: record.expires_at, port }, ctx.opts);
     return;
   }
 
-  const tunnelRunning = readService(ctx, 'cloudflared');
-  if (!tunnelRunning) {
-    await startService(ctx, 'cloudflared', {
-      entryArgs: [],
-      preferredPort: port,
-      host: '127.0.0.1',
-      command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
-    });
-  }
-  let url = quickUrl(ctx);
-  for (let i = 0; i < 10 && !url; i++) {
-    await sleep(500);
-    url = quickUrl(ctx);
-  }
-  if (!url) {
-    print('tunnel  starting; run `ocproxy tunnel url` in a moment', ctx.opts);
-    return;
-  }
-  print(`remote  ${url}/?token=${token}`, ctx.opts);
+  print(`expires ${record.expires_at} (single use, 5 minutes)`);
+  print(`local   ${local}`);
+  if (tailnet) print(`tailnet ${tailnet}`);
+  if (tunnel) print(`tunnel  ${tunnel}`);
+  else if (remote === 'cloudflared') print('tunnel  starting; run `ocproxy tunnel url` in a moment');
+
+  print('');
+  print(renderQrTerminal(local));
+  print('');
+  print('open a link or scan the code; the nonce is single-use and never stored');
 }

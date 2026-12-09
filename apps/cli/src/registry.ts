@@ -193,6 +193,7 @@ export function buildRegistry(): CommandSpec {
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
+          leaf('rotate', 'Re-mint the pairing link (restarts the dashboard)'),
           leaf('token', 'Set, show, or remove the dashboard token'),
         ],
         pairCommand,

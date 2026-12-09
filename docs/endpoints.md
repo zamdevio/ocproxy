@@ -25,7 +25,7 @@ Three servers, three jobs. All JSON errors look like `{ "error": string }`.
 - Auth: `Bearer <client token>` from the gateway config.
 - Sticky per client, least-used first, cools a node on `429`/error, retries another.
 
-## Dashboard (`ocproxy ui`, default `127.0.0.1:7411`)
+## Dashboard (`ocproxy pair`, default `127.0.0.1:7411`)
 
 Public:
 
@@ -34,6 +34,12 @@ Public:
 | GET | `/health` | `{"ok":true}` |
 | GET | `/login` | Login form |
 | POST | `/login` | Sets the session cookie |
+| GET | `/?pair=<nonce>` | One-time pairing link: sets the session cookie and redirects to `/`; second use redirects to `/login` |
+
+The pairing nonce is minted per `pair` run (5 minutes, single use). Only its
+hash reaches the dashboard, through a `0600` runtime file that the dashboard
+deletes on load, so a restart invalidates every printed link. The nonce is
+never written to config or logs.
 
 Session required (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 

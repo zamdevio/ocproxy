@@ -6,6 +6,13 @@ import {
   readUsage,
   verifyAdminToken,
 } from '@ocproxy/core';
+import {
+  type PairingRecord,
+  clearPairingRecord,
+  isPairingExpired,
+  readPairingRecord,
+  verifyPairingHash,
+} from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import { isRunning, readService, serviceStatus, startService, stopService } from '../services';
 import type { CliContext } from '../types';
@@ -25,6 +32,11 @@ interface Session {
   csrf: string;
   created: number;
   seen: number;
+}
+
+interface PairingState {
+  record: PairingRecord;
+  used: boolean;
 }
 
 function webDist(ctx: CliContext): string | null {
@@ -65,7 +77,8 @@ button{cursor:pointer;background:#eee;color:#111;border:0;font-weight:600}.err{c
 </style></head>
 <body><form method="post" action="/login">
 <h1>ocproxy</h1>
-<p>Paste the dashboard token (<code>ocproxy ui token set</code> prints one).</p>
+<p>Pair with the dashboard: run <code>ocproxy pair</code> and open the printed
+link (five minutes, single use), or paste a dashboard token.</p>
 <input name="token" type="password" autofocus autocomplete="current-password" placeholder="token">
 <button type="submit">Sign in</button>
 <p class="err">${error}</p>
@@ -74,8 +87,19 @@ button{cursor:pointer;background:#eee;color:#111;border:0;font-weight:600}.err{c
 
 export async function uiServeCommand(ctx: CliContext): Promise<void> {
   const config = loadConfig(ctx.configFile, ctx.runtime);
-  if (!hasAdminToken(config)) {
-    fail('no dashboard token: run `ocproxy ui token set` first', ctx.opts);
+  const hasToken = hasAdminToken(config);
+
+  // Load the ephemeral pairing secret and delete the file immediately: the
+  // hash lives only in this process's memory, so a restart invalidates every
+  // printed link until `pair` mints a new one.
+  let pairing: PairingState | null = null;
+  const record = readPairingRecord(ctx.runtime, ctx.paths);
+  if (record) {
+    clearPairingRecord(ctx.runtime, ctx.paths);
+    if (!isPairingExpired(ctx.runtime, record)) pairing = { record, used: false };
+  }
+  if (!hasToken && !pairing) {
+    fail('nothing to pair with: run `ocproxy pair` first (or set a dashboard token)', ctx.opts);
   }
   const root = webDist(ctx);
   if (!root) fail('web assets missing: run `pnpm web:build`', ctx.opts);
@@ -168,6 +192,23 @@ export async function uiServeCommand(ctx: CliContext): Promise<void> {
             headers: { location: `${url.pathname}${url.search}`, 'set-cookie': createSession(req) },
           });
         }
+      }
+
+      // Pairing: ?pair=<nonce> is single-use and short-lived; it signs in,
+      // sets the session cookie and redirects to / so the secret leaves the
+      // URL and browser history.
+      if (url.searchParams.has('pair') && req.method === 'GET') {
+        const presented = url.searchParams.get('pair') ?? '';
+        const valid =
+          pairing !== null &&
+          !pairing.used &&
+          !isPairingExpired(ctx.runtime, pairing.record) &&
+          verifyPairingHash(ctx.runtime.crypto, presented, pairing.record);
+        if (valid && pairing) {
+          pairing.used = true;
+          return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
+        }
+        return new Response(null, { status: 302, headers: { location: '/login' } });
       }
 
       const active = currentSession(req);
@@ -336,9 +377,14 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
     return;
   }
   if (sub === 'status') return serviceStatus(ctx, 'ui');
-  if (sub === 'stop') return stopService(ctx, 'ui');
+  if (sub === 'stop') {
+    await stopService(ctx, 'ui');
+    clearPairingRecord(ctx.runtime, ctx.paths);
+    return;
+  }
   if (sub === 'logout') {
     await stopService(ctx, 'ui');
+    clearPairingRecord(ctx.runtime, ctx.paths);
     ok('dashboard sessions are dropped when the ui stops', ctx.opts);
     return;
   }

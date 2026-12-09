@@ -6,7 +6,7 @@ gates; order is.
 
 ## P1 · Pairing
 
-- [ ] **P1.1 Ephemeral pairing secret**
+- [x] **P1.1 Ephemeral pairing secret**
   - `pair` mints a nonce per run. Only its hash reaches the UI process, through
     a `0600` runtime file; nothing is written to config; the file is removed on
     stop.
@@ -92,4 +92,5 @@ gates; order is.
 
 ## Exact next step
 
-P1.1: move the pairing secret out of config into the UI process.
+P1.2: `pair start|status|stop|logout|rotate|token|url` surface with `--remote`
+and links carrying the pairing secret.

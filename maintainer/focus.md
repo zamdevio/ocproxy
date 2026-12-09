@@ -30,6 +30,7 @@ not immutability.
 | 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (install guide, doctor, service, upgrade check) |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | **ready** (pack check passes; not published) |
+| 18 | Public docs site (VitePress, Pages) | [`phases/docs.md`](./phases/docs.md) | pending |
 
 ## Working mode
 
