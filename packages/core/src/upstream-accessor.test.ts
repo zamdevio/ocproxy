@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { UpstreamError, type UpstreamFlags, createConfigStore, createUpstreamAccessor } from './index';
+import { createBunRuntimeAdapters } from './runtime/bun';
+
+const runtime = createBunRuntimeAdapters();
+const dirs: string[] = [];
+
+function setup(): { store: ReturnType<typeof createConfigStore>; file: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-acc-'));
+  dirs.push(dir);
+  const file = path.join(dir, 'config.json');
+  fs.writeFileSync(file, JSON.stringify({}));
+  return { store: createConfigStore(file, runtime), file };
+}
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const FLAGS: UpstreamFlags = { type: 'openai-compatible', baseUrl: 'https://api.example.com/v1/' };
+
+describe('upstream accessor', () => {
+  test('normalizes base URLs (trailing slash stripped, protocol required)', () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    expect(accessor.normalizeBaseUrl('https://x.example/v1/')).toBe('https://x.example/v1');
+    expect(accessor.normalizeBaseUrl(undefined)).toBeNull();
+    expect(() => accessor.normalizeBaseUrl('ftp://x.example')).toThrow(UpstreamError);
+  });
+
+  test('create detects duplicate names and base URLs', () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    accessor.create('a', FLAGS);
+    expect(() => accessor.create('a', FLAGS)).toThrow(UpstreamError);
+    expect(() => accessor.create('b', { type: 'openai-compatible', baseUrl: 'https://api.example.com/v1' })).toThrow(
+      /already used by upstream 'a'/,
+    );
+  });
+
+  test('built-in rules: cannot create over, cannot remove, never a default', () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    expect(() => accessor.create('opencode-free', FLAGS)).toThrow(/built in/);
+    expect(() => accessor.remove('opencode-free')).toThrow(/cannot be removed/);
+    expect(() => accessor.setDefault('opencode-free')).toThrow(/never a default/);
+    // non-built-in default works and remove clears it
+    accessor.create('paid', FLAGS);
+    accessor.setDefault('paid');
+    expect(store.read().defaults?.upstream).toBe('paid');
+    accessor.remove('paid');
+    expect(store.read().defaults?.upstream).toBeUndefined();
+    expect(store.read().upstreams.paid).toBeUndefined();
+  });
+
+  test('built-in update writes only the user delta and enable/disable round-trips', () => {
+    const { store, file } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    const raw = () => JSON.parse(fs.readFileSync(file, 'utf8')).upstreams;
+    accessor.update('opencode-free', { apiKey: 'sk-user', contextWindow: 64_000 });
+    expect(raw()['opencode-free']).toEqual({
+      type: 'opencode-free',
+      api_key: 'sk-user',
+      context_window: 64_000,
+    });
+    accessor.setEnabled('opencode-free', true);
+    expect(raw()['opencode-free']?.enabled).toBe(true);
+    accessor.setEnabled('opencode-free', false);
+    // back at the compiled default (disabled) -> the enable delta collapses away
+    expect(raw()['opencode-free']?.enabled).toBeUndefined();
+  });
+
+  test('type changes are refused and unknown upstreams fail', () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    expect(() => accessor.update('opencode-free', { type: 'openai' })).toThrow(/type cannot change/);
+    expect(() => accessor.remove('ghost')).toThrow(/not found/);
+    expect(() => accessor.setEnabled('ghost', true)).toThrow(/not found/);
+  });
+
+  test('list views expose typed fields and the built-in marker', () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    accessor.create('paid', FLAGS);
+    const views = accessor.list();
+    const paid = views.find((v) => v.name === 'paid');
+    expect(paid?.builtin).toBe(false);
+    expect(paid?.enabled).toBe(true);
+    expect(paid?.requiresCredential).toBe(true);
+    expect(paid?.baseUrl).toBe('https://api.example.com/v1');
+    const free = views.find((v) => v.name === 'opencode-free');
+    expect(free?.builtin).toBe(true);
+    expect(free?.enabled).toBe(false);
+    expect(free?.requiresCredential).toBe(false);
+  });
+
+  test('health results are cached per upstream within the TTL', async () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    accessor.create('paid', FLAGS);
+    let calls = 0;
+    const probe = () => {
+      calls++;
+      return Promise.resolve({ ok: true, status: 200, ms: 5 });
+    };
+    const first = await accessor.health('paid', probe);
+    expect(first.ok).toBe(true);
+    const second = await accessor.health('paid', probe);
+    expect(calls).toBe(1);
+    expect(second.checkedAt).toBe(first.checkedAt);
+    expect(accessor.cachedHealth('paid')?.status).toBe(200);
+  });
+});

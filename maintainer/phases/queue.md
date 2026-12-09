@@ -35,7 +35,7 @@ gates; order is.
   - Users may override base URL, credential/identity, session and context
     window; defaults are compiled in.
   - Done when: removing fails, disabling blocks, overriding works.
-- [ ] **P2.2 Accessor layer**
+- [x] **P2.2 Accessor layer**
   - One typed accessor for upstreams: normalized base URLs, duplicate
     detection, typed flags, and a cached health result per upstream.
   - Done when: no command hand-edits raw upstream JSON.
@@ -92,4 +92,4 @@ gates; order is.
 
 ## Exact next step
 
-P2.2: one typed accessor for upstreams (no command hand-edits raw JSON).
+P3.1: secrets split — redacted config.json, `0600` secrets file.

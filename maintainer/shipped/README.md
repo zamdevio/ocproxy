@@ -144,6 +144,18 @@ Receipts for completed phases. Add one per phase.
   overriding works.
 - Handler regression tests cover the disabled 403 and the enabled pass-through.
 
+## Upstream accessor layer (P2.2)
+
+- `packages/core/src/upstream-accessor.ts` is the one typed door to the
+  upstream registry: normalized base URLs (trailing slash stripped, http(s)
+  enforced), duplicate name and base-URL detection, typed flags, built-in
+  rules (no create-over, no remove, `opencode-free` never a default), and a
+  per-upstream health cache (60 s TTL, probe injected by the caller).
+- `upstream` CLI and the dashboard API (`/api/upstreams`) both go through it —
+  no command hand-edits raw upstream JSON anymore, and the dashboard now
+  refuses to create/delete built-ins (409) like the CLI does.
+- `upstream test` reports live health and caches the result for 60 s.
+
 ## Dashboard node CRUD
 
 - `POST /api/nodes` and `DELETE /api/nodes/:name` (CSRF-protected) plus an add

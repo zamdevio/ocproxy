@@ -1,4 +1,15 @@
-import { VERSION, createConfigStore, mintToken, nodesFile, readUsage, redactConfig } from '@ocproxy/core';
+import {
+  UpstreamError,
+  type UpstreamType,
+  VERSION,
+  createConfigStore,
+  createUpstreamAccessor,
+  isBuiltinUpstream,
+  mintToken,
+  nodesFile,
+  readUsage,
+  redactConfig,
+} from '@ocproxy/core';
 import { type ServiceName, isRunning, readService } from '../services';
 import type { CliContext } from '../types';
 import { readNodeStore, writeNodeStore } from './nodes';
@@ -142,6 +153,12 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
     return json(200, { name, token: minted.token });
   }
 
+  if (url.pathname === '/api/upstreams' && req.method === 'GET') {
+    return json(200, {
+      upstreams: createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).list(),
+    });
+  }
+
   if (url.pathname === '/api/upstreams' && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as {
       name?: string;
@@ -152,38 +169,42 @@ export async function handleApi(ctx: CliContext, req: Request, url: URL): Promis
       requires_session?: boolean;
     };
     if (!body.name || !body.type) return json(400, { error: 'name and type are required' });
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    if (store.read().upstreams[body.name]) return json(409, { error: 'upstream exists' });
-    store.update((draft) => {
-      draft.upstreams[body.name as string] = {
-        type: body.type as 'openai-compatible',
-        base_url: body.base_url,
-        api_key: body.api_key,
+    try {
+      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).create(body.name, {
+        type: body.type as UpstreamType,
+        baseUrl: body.base_url,
+        apiKey: body.api_key,
         session: body.session,
-        requires_session: body.requires_session,
-      };
-    });
+        requiresSession: body.requires_session,
+      });
+    } catch (e) {
+      if (e instanceof UpstreamError) return json(409, { error: e.message });
+      throw e;
+    }
     return json(200, { ok: true });
   }
 
   if (url.pathname.startsWith('/api/upstreams/') && req.method === 'DELETE') {
     const name = decodeURIComponent(url.pathname.slice('/api/upstreams/'.length));
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    if (!store.read().upstreams[name]) return json(404, { error: 'upstream not found' });
-    store.update((draft) => {
-      delete draft.upstreams[name];
-      if (draft.defaults?.upstream === name && draft.defaults) draft.defaults.upstream = undefined;
-    });
+    try {
+      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).remove(name);
+    } catch (e) {
+      if (e instanceof UpstreamError) {
+        return json(name && isBuiltinUpstream(name) ? 409 : 404, { error: e.message });
+      }
+      throw e;
+    }
     return json(200, { ok: true });
   }
 
   if (url.pathname.startsWith('/api/upstreams/') && url.pathname.endsWith('/default') && req.method === 'POST') {
     const name = decodeURIComponent(url.pathname.slice('/api/upstreams/'.length, -'/default'.length));
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    if (!store.read().upstreams[name]) return json(404, { error: 'upstream not found' });
-    store.update((draft) => {
-      draft.defaults = { ...draft.defaults, upstream: name };
-    });
+    try {
+      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).setDefault(name);
+    } catch (e) {
+      if (e instanceof UpstreamError) return json(400, { error: e.message });
+      throw e;
+    }
     return json(200, { ok: true });
   }
 
