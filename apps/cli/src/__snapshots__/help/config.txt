@@ -1,0 +1,23 @@
+ocproxy config <command> [options]
+
+Read and validate configuration
+
+Commands:
+  get       Read a value
+  set       Write a value
+  unset     Remove a value
+  list      Show the config
+  path      Print the config path
+  edit      Open the config
+  validate  Validate the config
+  migrate   Migrate an old config
+  export    Export the config
+  import    Import a config
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help config

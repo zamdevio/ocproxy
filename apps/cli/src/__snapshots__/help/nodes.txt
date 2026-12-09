@@ -1,0 +1,23 @@
+ocproxy nodes <command> [options]
+
+Quota-pool nodes
+
+Commands:
+  list     List nodes
+  add      Add a node
+  rm       Remove a node
+  enable   Enable a node
+  disable  Disable a node
+  probe    Probe reachability
+  wake     Probe and warm a node
+  status   Show ready/cooling/capped
+  rotate   Reset counters and cooldown
+  set      Update node fields
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help nodes

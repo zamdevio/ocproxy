@@ -1,0 +1,36 @@
+ocproxy <command> [options]
+
+Local proxy with client tokens, upstreams, policies, tunnels, and a dashboard.
+
+Commands:
+  service      The unified background service (dashboard + data plane on one port)
+  token        Manage client tokens
+  upstream     Manage upstream providers
+  policy       Limits, allowlists, and rules
+  models       List model catalogs
+  context      Context budgets and trimming
+  usage        Show counters and quotas
+  config       Read and validate configuration
+  expose       Choose the reachability surface
+  tailscale    Tailnet access
+  cloudflare   cloudflared binary
+  tunnel       Manage cloudflared tunnels
+  nodes        Quota-pool nodes
+  gateway      Node-pooling gateway
+  egress       Exit rotation
+  pair         Pair a client with the dashboard
+  capture      Refresh the free-lane fingerprint
+  selftest     Offline fingerprint check
+  doctor       Environment checks
+  completions  Shell completions
+  upgrade      Check for updates
+  version      Print the version
+  help         Show help
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help

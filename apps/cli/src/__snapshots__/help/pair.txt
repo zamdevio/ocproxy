@@ -1,0 +1,20 @@
+ocproxy pair <command> [options]
+
+Pair a client with the dashboard
+
+Commands:
+  start   Start the dashboard and print a pairing link
+  status  Show dashboard status
+  stop    Stop the dashboard
+  logout  Revoke dashboard sessions
+  rotate  Print a fresh pairing link (no restart)
+  token   Set, show, or remove the dashboard token
+  url     Print the dashboard URLs
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help pair

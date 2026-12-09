@@ -1,0 +1,13 @@
+ocproxy token rotate [options]
+
+Rotate a token (old one keeps a grace window)
+
+Options:
+  --grace <hours>  How long the old token stays valid (default: 24)
+  --no-grace       Invalidate the old token immediately
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
+
+Help: ocproxy help token rotate

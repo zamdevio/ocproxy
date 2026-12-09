@@ -142,9 +142,15 @@ until the base is stable.
 
 ## P5 · Testing
 
-- [ ] Integration harness with a fake upstream. Cover streaming, 429, expiry,
+- [x] Integration harness with a fake upstream. Cover streaming, 429, expiry,
   body cap, loop guard, context trimming, egress failover, gateway failover.
-- [ ] Every help command and subcommand has a generated snapshot test.
+  - `packages/proxy/src/integration.test.ts`: a real Bun HTTP fake upstream,
+    one test per behaviour (8), all through the actual fetch path.
+- [x] Every help command and subcommand has a generated snapshot test.
+  - `apps/cli/src/help.test.ts` walks the registry and pins one rendering per
+    visible path (113 files under `src/__snapshots__/help`, plus a coverage
+    check). Regenerate after intended changes with
+    `UPDATE_SNAPSHOTS=1 bun test src/help.test.ts`.
 
 ## P6 · Hardening
 
@@ -178,4 +184,5 @@ until the base is stable.
 
 ## Exact next step
 
-P5 (testing): integration harness with a fake upstream, then help snapshots.
+P6 (hardening): error taxonomy, SSRF/self-URL guards, header limits, log
+rotation.

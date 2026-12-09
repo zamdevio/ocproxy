@@ -1,0 +1,14 @@
+ocproxy service start [options]
+
+Start the service
+
+Options:
+  --port <n>     Listen port (default: 7410)
+  --host <addr>  Listen address (default: 127.0.0.1)
+  --fg           Run in the foreground
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help service start

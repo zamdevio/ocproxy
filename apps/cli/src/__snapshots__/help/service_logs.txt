@@ -1,0 +1,14 @@
+ocproxy service logs [options]
+
+Read service logs (proxy, cloudflared, gateway)
+
+Options:
+  --follow, -f   Keep streaming new lines
+  --lines <n>    How many lines to tail (default: 50)
+  --clear        Delete the log files
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help service logs

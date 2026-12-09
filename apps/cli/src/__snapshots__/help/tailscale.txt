@@ -1,0 +1,19 @@
+ocproxy tailscale <command> [options]
+
+Tailnet access
+
+Commands:
+  status  Show tailscale status
+  ip      Show the tailnet IPv4
+  serve   Serve the proxy on the tailnet
+  reset   Reset the serve config
+  on      Enable tailscale
+  off     Disable tailscale
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help tailscale

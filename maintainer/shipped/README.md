@@ -290,3 +290,14 @@ Receipts for completed phases. Add one per phase.
   last valid config when an edit is broken; `/api/config` returns it with
   `_reload_error` so the dashboard stays usable. Verified live: a corrupted
   config keeps the data plane streaming, restore applies without restart.
+
+## Test harness + help snapshots (P5, 2026-12-10)
+
+- `packages/proxy/src/integration.test.ts`: a real Bun HTTP fake upstream on a
+  random port, exercising the handler's actual fetch path. Covers streaming,
+  429 passthrough, token expiry, body cap, loop guard, context trimming, egress
+  failover and gateway node failover (with the pool record persisted).
+- `apps/cli/src/help.test.ts`: walks the registry and pins one help rendering
+  per visible command path (113 snapshots in `src/__snapshots__/help`) plus a
+  coverage check. This is the guardrail for command-tree changes; regenerate
+  with `UPDATE_SNAPSHOTS=1 bun test src/help.test.ts`.

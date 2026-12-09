@@ -1,0 +1,15 @@
+ocproxy expose <command> [options]
+
+Choose the reachability surface
+
+Commands:
+  status  Show the surface
+  use     Set local, tailscale, or cloudflared
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help expose

@@ -1,0 +1,16 @@
+ocproxy gateway <command> [options]
+
+Node-pooling gateway
+
+Commands:
+  start   Start the gateway
+  status  Show gateway status
+  stop    Stop the gateway
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help gateway

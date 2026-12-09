@@ -1,0 +1,13 @@
+ocproxy pair start [options]
+
+Start the dashboard and print a pairing link
+
+Options:
+  --remote <mode>  Remote surface: auto, tailscale, cloudflared, or local (default: auto)
+  --port <n>       Server port (default: 7410)
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
+
+Help: ocproxy help pair start

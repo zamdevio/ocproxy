@@ -1,0 +1,16 @@
+ocproxy cloudflare <command> [options]
+
+cloudflared binary
+
+Commands:
+  check    Check cloudflared
+  version  Print cloudflared version
+  install  Install cloudflared
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help cloudflare

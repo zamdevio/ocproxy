@@ -1,0 +1,13 @@
+ocproxy pair rotate [options]
+
+Print a fresh pairing link (no restart)
+
+Options:
+  --remote <mode>  Remote surface: auto, tailscale, cloudflared, or local (default: auto)
+  --port <n>       Server port (default: 7410)
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
+
+Help: ocproxy help pair rotate

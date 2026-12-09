@@ -1,0 +1,18 @@
+ocproxy egress <command> [options]
+
+Exit rotation
+
+Commands:
+  list   List egresses
+  add    Add an egress
+  rm     Remove an egress
+  probe  Probe an egress
+  reset  Reset cooldowns
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help egress

@@ -1,0 +1,13 @@
+ocproxy token add [options]
+
+Create a token
+
+Options:
+  --scopes <list>   proxy and/or gateway (default: proxy)
+  --expires <when>  never, an ISO date, or 30d/12h/30m (default: never)
+  -j, --json        Machine-readable output
+  -v, --verbose     Extra detail on stderr
+  -q, --quiet       Suppress success lines
+  -h, --help        Show help
+
+Help: ocproxy help token add

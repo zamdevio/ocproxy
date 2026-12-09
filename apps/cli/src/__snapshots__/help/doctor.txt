@@ -1,0 +1,15 @@
+ocproxy doctor <command> [options]
+
+Environment checks
+
+Commands:
+  check    Check the environment
+  install  Install missing deps
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help doctor

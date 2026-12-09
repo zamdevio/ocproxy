@@ -1,0 +1,21 @@
+ocproxy upstream <command> [options]
+
+Manage upstream providers
+
+Commands:
+  add      Add an upstream
+  list     List upstreams
+  set      Update an upstream
+  remove   Remove an upstream (built-ins refuse)
+  enable   Enable an upstream
+  disable  Disable an upstream (requests get 403)
+  default  Set the default upstream
+  test     Test an upstream
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help upstream

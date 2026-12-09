@@ -1,0 +1,16 @@
+ocproxy completions <command> [options]
+
+Shell completions
+
+Commands:
+  bash  Bash
+  zsh   Zsh
+  fish  Fish
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help completions

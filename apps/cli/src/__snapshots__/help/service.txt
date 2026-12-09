@@ -1,0 +1,18 @@
+ocproxy service <command> [options]
+
+The unified background service (dashboard + data plane on one port)
+
+Commands:
+  start    Start the service
+  stop     Stop the service
+  restart  Restart the service
+  status   Show service status
+  logs     Read service logs (proxy, cloudflared, gateway)
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help service

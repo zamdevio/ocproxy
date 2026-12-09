@@ -1,0 +1,23 @@
+ocproxy tunnel <command> [options]
+
+Manage cloudflared tunnels
+
+Commands:
+  login   Log in to Cloudflare
+  check   Check the login and tunnels
+  list    List tunnels
+  use     Use a tunnel
+  create  Create a tunnel
+  set     Set tunnel options
+  clear   Clear the tunnel setting
+  status  Show tunnel status
+  dns     Check DNS
+  route   Create the DNS route
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help tunnel

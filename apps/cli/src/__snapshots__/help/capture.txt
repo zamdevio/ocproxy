@@ -1,0 +1,11 @@
+ocproxy capture [options]
+
+Refresh the free-lane fingerprint
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help capture
