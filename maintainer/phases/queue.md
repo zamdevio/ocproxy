@@ -31,17 +31,18 @@ until the base is stable.
 - [x] Done: a chat completion via ocproxy with `big-pickle` streams 200
   twice in a row, and `capture` works offline.
 
-### S2 · QR rendering parity (small)
+### S2 · QR rendering parity (small) — **shipped 2026-12-09**
 
-- Our code scans (phone verified over tailscale) but looks heavy: two
-  characters per module plus a 4-module quiet zone ≈ double opencode's width.
-- Match opencode's style and sizing: one character per module, compact quiet
-  zone (~2 modules), same intro/copy structure: links first, one-line
-  explanation, QR last, then helpful hints (SSH forward line, the
-  `service set hostname 0.0.0.0`-style tip once S3 lands).
-- Keep: explicit black-on-white colours, remote-only QR rule.
-- Done when: side-by-side density matches opencode, phone still scans, tests
-  updated.
+- Rendered like opencode's `renderUnicodeCompact`: half-block glyphs
+  (█▀▄), one character per module, two module rows per line, quiet zone
+  2 modules — the printed code went from ~double opencode's width to the
+  same 41 columns on a realistic tailnet link. Explicit black-on-white
+  colours and the remote-only QR rule kept.
+- Copy mirrors opencode's structure: one-line explanation, links, QR,
+  then helpful hints (SSH forward line; the `service set hostname
+  0.0.0.0`-style tip stays out until S3 lands).
+- Done: side-by-side density matches opencode, phone scans (same matrix,
+  same scanner), tests updated.
 
 ### S3 · Service command surface (PROPOSAL — needs owner's call)
 
@@ -155,6 +156,5 @@ until the base is stable.
 
 ## Exact next step
 
-S2 (QR parity): one character per module, compact quiet zone, opencode-style
-intro/copy order — then S4 leftovers fold into it. S3 waits for the owner's
-call.
+S3 waits for the owner's call (service command surface). Until then, fold S4
+leftovers into any slice; P4 (config lifecycle) is next in phase order.

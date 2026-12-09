@@ -54,6 +54,11 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     print('');
   }
   print('a fresh single-use pairing link: ocproxy pair rotate', ctx.opts);
+  if (!remoteLink && tailnetIp === null) {
+    print('');
+    print('over SSH? forward the port, then open the link on your machine:');
+    print(`ssh -L ${port}:127.0.0.1:${port} <host>`);
+  }
 }
 
 /**
@@ -127,7 +132,9 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     return;
   }
 
-  print(`expires ${record.expires_at} (single use, 5 minutes)`);
+  print('');
+  print('open a link to pair. links work once and expire in 5 minutes.');
+  print('');
   print(`local   ${local}`);
   if (tailnet) print(`tailnet ${tailnet}`);
   if (tunnel) print(`tunnel  ${tunnel}`);
@@ -140,10 +147,9 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   if (remoteLink && remote !== 'local') {
     print('');
     print(renderQrTerminal(remoteLink));
-    print('');
-    print('scan to pair from a phone; the nonce is single-use and never stored');
-  } else {
-    print('');
-    print('open the link on this machine to pair; --remote prints a scannable QR for phones');
   }
+  print('');
+  print('scan the qr to pair from a phone; the nonce is single-use and never stored');
+  print('over SSH? forward the port, then open the link on your machine:');
+  print(`ssh -L ${port}:127.0.0.1:${port} <host>`);
 }
