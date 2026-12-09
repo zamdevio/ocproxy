@@ -3,7 +3,17 @@ import { KitchenSink } from './kitchen';
 import { Badge, DataTable, EmptyState } from './kitchen';
 import { Shell, useShell } from './shell';
 
-type Tab = 'overview' | 'clients' | 'upstreams' | 'config' | 'nodes' | 'egress' | 'models' | 'logs' | 'usage';
+type Tab =
+  | 'overview'
+  | 'clients'
+  | 'upstreams'
+  | 'config'
+  | 'nodes'
+  | 'egress'
+  | 'models'
+  | 'logs'
+  | 'usage'
+  | 'context';
 
 interface Status {
   version: string;
@@ -34,7 +44,18 @@ interface NodeRow {
   softCap: number;
 }
 
-const TABS: Tab[] = ['overview', 'clients', 'upstreams', 'config', 'nodes', 'egress', 'models', 'logs', 'usage'];
+const TABS: Tab[] = [
+  'overview',
+  'clients',
+  'upstreams',
+  'config',
+  'nodes',
+  'egress',
+  'models',
+  'logs',
+  'usage',
+  'context',
+];
 const SERVICES = ['proxy', 'gateway', 'cloudflared'];
 
 async function getJson<T>(path: string): Promise<T> {
@@ -43,17 +64,19 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function sendJson<T>(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const session = await getJson<{ csrf: string }>('/api/session');
   const res = await fetch(path, {
-    method: 'POST',
+    method,
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json', 'x-ocproxy-csrf': session.csrf },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return (await res.json()) as T;
 }
+
+const postJson = <T,>(path: string, body: unknown) => sendJson<T>('POST', path, body);
 
 type Theme = 'system' | 'dark' | 'light';
 const THEME_ORDER: Theme[] = ['system', 'dark', 'light'];
@@ -554,6 +577,99 @@ function Usage() {
   );
 }
 
+interface ContextConfig {
+  configured: boolean;
+  enabled: boolean;
+  strategy: string;
+  max_tokens: number | null;
+  reserve_output: number;
+  safety_margin: number;
+  keep_turns: number;
+  keep_tail: number;
+}
+
+const STRATEGIES = ['passthrough', 'drop-tool-results', 'trim-oldest', 'truncate-middle'];
+
+function Context() {
+  const [cfg, setCfg] = useState<ContextConfig | null>(null);
+  const [notice, setNotice] = useState('');
+  const load = useCallback(() => {
+    getJson<ContextConfig>('/api/context')
+      .then(setCfg)
+      .catch(() => setCfg(null));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  if (!cfg) return <p className="muted">loading context…</p>;
+  const patch = (next: Partial<ContextConfig>) => setCfg({ ...cfg, ...next });
+  const save = async () => {
+    try {
+      await postJson('/api/context', cfg);
+      setNotice('saved');
+      load();
+    } catch (e) {
+      setNotice(String(e));
+    }
+  };
+  const reset = async () => {
+    try {
+      await sendJson('DELETE', '/api/context');
+      setNotice('reset');
+      load();
+    } catch (e) {
+      setNotice(String(e));
+    }
+  };
+  const number = (key: keyof ContextConfig, label: string) => (
+    <label>
+      {label}{' '}
+      <input
+        type="number"
+        value={String(cfg[key] ?? '')}
+        onChange={(e) => patch({ [key]: e.target.value === '' ? null : Number(e.target.value) })}
+      />
+    </label>
+  );
+  return (
+    <section>
+      <h3>context</h3>
+      <p className="muted">
+        Trims conversations to the upstream window before forwarding. {cfg.configured ? '' : 'No settings yet.'}
+      </p>
+      <div className="row">
+        <label>
+          <input type="checkbox" checked={cfg.enabled} onChange={(e) => patch({ enabled: e.target.checked })} /> enabled
+        </label>
+        <label>
+          strategy{' '}
+          <select value={cfg.strategy} onChange={(e) => patch({ strategy: e.target.value })}>
+            {STRATEGIES.map((strategy) => (
+              <option key={strategy}>{strategy}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="row">
+        {number('max_tokens', 'max tokens')}
+        {number('reserve_output', 'reserve output')}
+        {number('safety_margin', 'safety margin')}
+        {number('keep_turns', 'keep turns')}
+        {number('keep_tail', 'keep tail')}
+      </div>
+      <div className="row">
+        <button type="button" onClick={save}>
+          save
+        </button>
+        <button type="button" onClick={reset}>
+          reset
+        </button>
+        {notice && <span className="muted">{notice}</span>}
+      </div>
+    </section>
+  );
+}
+
 export function App() {
   const [tab, setTab] = useState<Tab>('overview');
   const [hash, setHash] = useState(() => location.hash);
@@ -627,6 +743,7 @@ export function App() {
           {tab === 'models' && <Models />}
           {tab === 'logs' && <Logs />}
           {tab === 'usage' && <Usage />}
+          {tab === 'context' && <Context />}
         </main>
       </div>
     </Shell>

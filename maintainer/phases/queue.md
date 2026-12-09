@@ -179,6 +179,8 @@ until the base is stable.
 - [ ] **W3** primitives and `/kitchen-sink`.
 - [ ] **W4** pages: upstreams, policies, expose/tunnel, context, settings, logs
   viewer, playground.
+  - [x] context: `/api/context` (GET/POST/DELETE) + a dashboard page
+    (strategy, budgets, keep turns/tail, save/reset).
 - [ ] **W5** auth UX: styled login, expiry notice, CSRF client, 401 redirect.
 - [ ] **W6** polish: motion, a11y, responsive, error boundaries, lazy routes.
 - [ ] **W7** serving: cache headers, CSP, `dist/web` in the artifact.

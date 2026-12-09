@@ -59,6 +59,66 @@ export async function handleApi(
     }
   }
 
+  if (url.pathname === '/api/context') {
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    if (req.method === 'GET') {
+      const cfg = store.read().context;
+      return json(200, {
+        configured: Boolean(cfg),
+        enabled: cfg?.enabled ?? false,
+        strategy: cfg?.strategy ?? 'passthrough',
+        max_tokens: cfg?.max_tokens ?? null,
+        reserve_output: cfg?.reserve_output ?? 1024,
+        safety_margin: cfg?.safety_margin ?? 256,
+        keep_turns: cfg?.keep_turns ?? 3,
+        keep_tail: cfg?.keep_tail ?? 8,
+      });
+    }
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const strategies = ['passthrough', 'drop-tool-results', 'trim-oldest', 'truncate-middle'];
+      if (body.strategy !== undefined && !strategies.includes(String(body.strategy))) {
+        return json(400, { error: 'strategy must be passthrough, drop-tool-results, trim-oldest, or truncate-middle' });
+      }
+      const numeric = ['max_tokens', 'reserve_output', 'safety_margin', 'keep_turns', 'keep_tail'] as const;
+      for (const key of numeric) {
+        if (
+          body[key] !== undefined &&
+          body[key] !== null &&
+          (typeof body[key] !== 'number' || !Number.isFinite(body[key]))
+        ) {
+          return json(400, { error: `${key} must be a number` });
+        }
+      }
+      store.update((draft) => {
+        const cfg = draft.context ?? {
+          enabled: true,
+          strategy: 'passthrough' as const,
+          reserve_output: 1024,
+          safety_margin: 256,
+          keep_turns: 3,
+          keep_tail: 8,
+        };
+        if (typeof body.enabled === 'boolean') cfg.enabled = body.enabled;
+        if (body.strategy !== undefined) cfg.strategy = body.strategy as typeof cfg.strategy;
+        if (body.max_tokens === null) cfg.max_tokens = undefined;
+        else if (typeof body.max_tokens === 'number') cfg.max_tokens = body.max_tokens;
+        for (const key of ['reserve_output', 'safety_margin', 'keep_turns', 'keep_tail'] as const) {
+          if (typeof body[key] === 'number') cfg[key] = body[key];
+        }
+        draft.context = cfg;
+      });
+      return json(200, { ok: true });
+    }
+    if (req.method === 'DELETE') {
+      store.update((draft) => {
+        draft.context = undefined;
+      });
+      return json(200, { ok: true });
+    }
+    return json(405, { error: 'method not allowed' });
+  }
+
   if (url.pathname === '/api/nodes' && req.method === 'GET') {
     const file = nodesFile(ctx.runtime, ctx.paths);
     if (ctx.runtime.fs.statKind(file) !== 'file') return json(200, { nodes: [] });
