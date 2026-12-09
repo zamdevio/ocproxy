@@ -8,6 +8,7 @@ export * from './tokens';
 export * from './auth';
 export * from './pairing';
 export * from './qr';
+export * from './secrets';
 export * from './upstream-accessor';
 export * from './usage';
 export * from './redact';

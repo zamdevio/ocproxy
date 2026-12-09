@@ -156,6 +156,16 @@ Receipts for completed phases. Add one per phase.
   refuses to create/delete built-ins (409) like the CLI does.
 - `upstream test` reports live health and caches the result for 60 s.
 
+## Secrets split (P3.1)
+
+- `packages/core/src/secrets.ts`: `config.json` is redacted by construction —
+  every store write moves plaintext secrets (upstream `api_key`/`session`,
+  legacy client/admin tokens, `proxy_token`, `identity.authorization`) into a
+  `0600` `secrets.json` beside the config, and `loadConfig` overlays them back
+  before validation. Verified: new writes land in the secrets file, legacy
+  configs migrate on first write, unsetting removes the secret, `config
+  export`/`list` stay redacted, and the proxy still sees effective values.
+
 ## Dashboard node CRUD
 
 - `POST /api/nodes` and `DELETE /api/nodes/:name` (CSRF-protected) plus an add

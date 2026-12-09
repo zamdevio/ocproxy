@@ -1,6 +1,6 @@
-import { stripDefaultedBuiltins } from './config';
-import { type Config, ConfigSchema, loadConfig } from './config';
+import { type Config, ConfigSchema, loadConfig, stripDefaultedBuiltins } from './config';
 import type { RuntimeAdapters } from './runtime/contracts';
+import { secretsFileFor, splitSecrets, writeSecrets } from './secrets';
 
 export interface ConfigStore {
   filePath: string;
@@ -102,8 +102,12 @@ export function createConfigStore(filePath: string, runtime: RuntimeAdapters): C
       // Built-ins stay in code: persist only entries that differ from their
       // compiled defaults (i.e. real user overrides).
       parsed.upstreams = stripDefaultedBuiltins(parsed.upstreams);
+      // Secrets split: plaintext secrets move to the 0600 secrets file, so the
+      // config on disk stays exportable and redacted by construction.
+      const { config: clean, secrets } = splitSecrets(parsed as unknown as Record<string, unknown>);
+      writeSecrets(runtime, secretsFileFor(filePath, runtime), secrets);
       const tmp = `${filePath}.${runtime.system.pid}.tmp`;
-      runtime.fs.writeText(tmp, `${JSON.stringify(parsed, null, 2)}\n`);
+      runtime.fs.writeText(tmp, `${JSON.stringify(clean, null, 2)}\n`);
       runtime.fs.chmod(tmp, 0o600);
       runtime.fs.rename(tmp, filePath);
       runtime.fs.chmod(filePath, 0o600);

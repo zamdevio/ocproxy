@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { RuntimeAdapters } from './runtime/contracts';
+import { applySecrets, readSecrets, secretsFileFor } from './secrets';
 
 export const ContextSchema = z.object({
   enabled: z.boolean().default(true),
@@ -215,7 +216,11 @@ export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
   const egress = env('EGRESS');
   if (egress) raw.egress = egress;
 
-  const parsed = ConfigSchema.safeParse(raw);
+  // Overlay the secrets file before validation, so schema rules that depend on
+  // secret fields (client token presence) see the effective config.
+  const withSecrets = applySecrets(raw, readSecrets(runtime, secretsFileFor(filePath, runtime)));
+
+  const parsed = ConfigSchema.safeParse(withSecrets);
   if (!parsed.success) throw new Error(`Invalid config: ${parsed.error.message}`);
   // Built-in upstreams are always present in the effective config; user
   // entries override their compiled defaults field by field.

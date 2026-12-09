@@ -42,7 +42,7 @@ gates; order is.
 
 ## P3 · Tokens and secrets
 
-- [ ] **P3.1 Secrets split**
+- [x] **P3.1 Secrets split**
   - `config.json` stays exportable and redacted by construction; secrets live in
     a `0600` secrets file.
 - [ ] **P3.2 Token model**
@@ -92,4 +92,5 @@ gates; order is.
 
 ## Exact next step
 
-P3.1: secrets split — redacted config.json, `0600` secrets file.
+P3.2: token model — scopes, per-token limits, explicit `never` expiry,
+rotation with a grace window, audit trail without secrets.

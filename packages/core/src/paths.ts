@@ -102,6 +102,7 @@ export function ensurePathSet(runtime: RuntimeAdapters, paths: PathSet): void {
 
 export const FILES = {
   config: 'config.json',
+  secrets: 'secrets.json',
   nodes: 'nodes.json',
   modelsCache: 'models',
   fingerprint: 'fingerprint',
@@ -109,6 +110,11 @@ export const FILES = {
 
 export function configFile(runtime: RuntimeAdapters, paths: PathSet): string {
   return runtime.path.join(paths.config, FILES.config);
+}
+
+/** Secrets live beside the config file, so a custom `--config` path works too. */
+export function secretsFile(runtime: RuntimeAdapters, paths: PathSet): string {
+  return runtime.path.join(paths.config, FILES.secrets);
 }
 
 export function nodesFile(runtime: RuntimeAdapters, paths: PathSet): string {

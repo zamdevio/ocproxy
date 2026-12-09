@@ -61,11 +61,12 @@ describe('upstream accessor', () => {
     const accessor = createUpstreamAccessor(store, runtime);
     const raw = () => JSON.parse(fs.readFileSync(file, 'utf8')).upstreams;
     accessor.update('opencode-free', { apiKey: 'sk-user', contextWindow: 64_000 });
-    expect(raw()['opencode-free']).toEqual({
-      type: 'opencode-free',
-      api_key: 'sk-user',
-      context_window: 64_000,
-    });
+    // the credential lives in the 0600 secrets file, not in config.json
+    expect(raw()['opencode-free']).toEqual({ type: 'opencode-free', context_window: 64_000 });
+    const secretsFile = path.join(path.dirname(file), 'secrets.json');
+    expect(JSON.parse(fs.readFileSync(secretsFile, 'utf8')).upstreams['opencode-free']).toEqual({ api_key: 'sk-user' });
+    // and the effective view still carries it
+    expect(accessor.get('opencode-free')?.cfg.api_key).toBe('sk-user');
     accessor.setEnabled('opencode-free', true);
     expect(raw()['opencode-free']?.enabled).toBe(true);
     accessor.setEnabled('opencode-free', false);

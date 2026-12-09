@@ -34,3 +34,17 @@ Overrides: `OCPROXY_HOME` (all), then per-dir env vars
 - `ocproxy config get|set|unset|list|path|paths|validate|export` covers the
   file; `--json` on every command.
 - Hot reload on mtime change is planned in `phases/config-cli.md`.
+
+## Secrets split (P3.1)
+
+- Plaintext secrets — upstream `api_key`/`session`, legacy client `token`,
+  legacy `ui.token`, `proxy_token`, `identity.authorization` — live in a
+  `0600` `secrets.json` beside the config file (`packages/core/src/secrets.ts`).
+- `loadConfig` overlays the secrets file before validation (schema rules that
+  need a client token see the effective config). Overlay rule: the secrets file
+  fills unset fields; a plaintext secret still carried in `config.json` wins
+  during migration.
+- Every store write splits secrets out again, so `config.json` on disk never
+  holds them and stays exportable; `config export` redacts unless
+  `--include-secrets`. Unsetting a key removes it from the secrets file too.
+- Legacy configs keep working untouched; the first write migrates them.
