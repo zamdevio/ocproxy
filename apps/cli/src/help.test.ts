@@ -45,6 +45,7 @@ for (const entry of entries) {
       fs.writeFileSync(file, rendered);
       return;
     }
-    expect(rendered).toBe(fs.readFileSync(file, 'utf8'));
+    // Git may check the snapshots out with CRLF on Windows; the renderer is LF.
+    expect(rendered).toBe(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
   });
 }
