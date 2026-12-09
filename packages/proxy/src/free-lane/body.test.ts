@@ -20,14 +20,15 @@ test('buildFreeBody puts the harness first and forces the CLI stream shape', () 
   expect(body.stream).toBe(true);
   expect(body.stream_options).toEqual({ include_usage: true });
   expect(body.max_completion_tokens).toBe(1000);
-  expect(body.messages[0].role).toBe('system');
-  expect(String(body.messages[0].content)).toContain('# Your Model');
-  expect(String(body.messages[0].content)).toContain('Model ID: big-pickle');
-  expect(String(body.messages[0].content)).not.toContain('Model ID: beam-contributor');
-  // client system follows the harness, developer folds into system
-  expect(body.messages[1]).toEqual({ role: 'system', content: 'client system' });
-  expect(body.messages[2]).toEqual({ role: 'system', content: 'dev rule' });
-  expect(body.messages[3]).toEqual({ role: 'user', content: 'hi' });
+  expect(body.messages[0]?.role).toBe('system');
+  expect(String(body.messages[0]?.content)).toContain('# Your Model');
+  expect(String(body.messages[0]?.content)).toContain('Model ID: big-pickle');
+  expect(String(body.messages[0]?.content)).not.toContain('Model ID: beam-contributor'); // client system follows the harness, developer folds into system
+  const [harness, clientSys, devRule, userMsg] = body.messages;
+  expect(harness?.role).toBe('system');
+  expect(clientSys).toEqual({ role: 'system', content: 'client system' });
+  expect(devRule).toEqual({ role: 'system', content: 'dev rule' });
+  expect(userMsg).toEqual({ role: 'user', content: 'hi' });
   // template roster first, unknown client tool appended
   expect(body.tools.length).toBe(FREE_TEMPLATE.tools.length + 1);
   expect(merged).toBe(true);
@@ -69,11 +70,12 @@ test('aggregateStream folds SSE chunks into one completion', () => {
   ].join('\n');
   const out = aggregateStream(sse, 'big-pickle');
   expect(out.object).toBe('chat.completion');
-  expect(out.choices[0].message.content).toBe('hello');
-  expect(out.choices[0].finish_reason).toBe('tool_calls');
-  const toolCall = (out.choices[0].message.tool_calls as Array<Record<string, unknown>>)[0];
-  expect(toolCall.id).toBe('c1');
-  expect((toolCall.function as Record<string, unknown>).name).toBe('shell');
-  expect((toolCall.function as Record<string, unknown>).arguments).toBe('{"cmd":"ls"}');
+  const choice = out.choices[0];
+  expect(choice?.message.content).toBe('hello');
+  expect(choice?.finish_reason).toBe('tool_calls');
+  const toolCall = (choice?.message.tool_calls as Array<Record<string, unknown>> | undefined)?.[0];
+  expect(toolCall?.id).toBe('c1');
+  expect((toolCall?.function as Record<string, unknown>).name).toBe('shell');
+  expect((toolCall?.function as Record<string, unknown>).arguments).toBe('{"cmd":"ls"}');
   expect(out.usage).toEqual({ total_tokens: 42 });
 });
