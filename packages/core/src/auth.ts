@@ -13,5 +13,6 @@ export function mintAdminToken(runtime: RuntimeAdapters): { token: string } & To
 export function verifyAdminToken(runtime: RuntimeAdapters, config: Config, presented: string): boolean {
   const ui = config.ui;
   if (!ui) return false;
+  if (ui.token_expires_at && runtime.system.now() >= Date.parse(ui.token_expires_at)) return false;
   return verifyToken(runtime.crypto, presented, ui);
 }

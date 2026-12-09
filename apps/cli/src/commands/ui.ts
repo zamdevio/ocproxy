@@ -268,7 +268,12 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
     const minted = mintAdminToken(ctx.runtime);
     const token = provided ?? minted.token;
     store.update((draft) => {
-      draft.ui = { ...draft.ui, token_hash: ctx.runtime.crypto.sha256(token), token_prefix: token.slice(0, 12) };
+      draft.ui = {
+        ...draft.ui,
+        token_hash: ctx.runtime.crypto.sha256(token),
+        token_prefix: token.slice(0, 12),
+        token_expires_at: undefined,
+      };
       if (draft.ui) draft.ui.token = undefined;
     });
     ok('dashboard token saved', ctx.opts);

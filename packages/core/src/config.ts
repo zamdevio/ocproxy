@@ -89,6 +89,7 @@ export const ConfigSchema = z.object({
       token: z.string().optional(),
       token_hash: z.string().optional(),
       token_prefix: z.string().optional(),
+      token_expires_at: z.string().optional(),
       port: z.number().optional(),
       expose: z.boolean().optional(),
       session_ttl_ms: z.number().optional(),

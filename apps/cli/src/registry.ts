@@ -16,7 +16,7 @@ import { restartCommand, serveCommand, startCommand, statusCommand, stopCommand 
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
-import { uiCommand, uiServeCommand } from './commands/ui';
+import { uiServeCommand } from './commands/ui';
 import { upgradeCommand } from './commands/upgrade';
 import { upstreamCommand } from './commands/upstream';
 import { usageCommand } from './commands/usage';
@@ -186,16 +186,16 @@ export function buildRegistry(): CommandSpec {
         egressCommand,
       ),
       group(
-        'ui',
-        'Dashboard server',
+        'pair',
+        'Pair a client with the dashboard',
         [
-          leaf('start', 'Start the dashboard'),
+          leaf('start', 'Start the dashboard and print a pairing link'),
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
           leaf('token', 'Set, show, or remove the dashboard token'),
         ],
-        uiCommand,
+        pairCommand,
       ),
       leaf('capture', 'Refresh the free-lane fingerprint'),
       leaf('selftest', 'Offline fingerprint check', selftestCommand),
@@ -213,10 +213,6 @@ export function buildRegistry(): CommandSpec {
       ),
       group('completions', 'Shell completions', [leaf('bash', 'Bash'), leaf('zsh', 'Zsh'), leaf('fish', 'Fish')]),
       leaf('upgrade', 'Check for updates', upgradeCommand),
-      leaf('pair', 'Pair a client with the dashboard', pairCommand, [
-        { flags: '--remote <mode>', summary: 'tailscale or cloudflared' },
-        { flags: '--port <n>', summary: 'Dashboard port', default: '7411' },
-      ]),
       leaf('version', 'Print the version', versionCommand),
       leaf('help', 'Show help'),
       { name: '__serve', summary: 'Internal: run the proxy in the foreground', hidden: true, run: serveCommand },

@@ -139,3 +139,12 @@ Receipts for completed phases. Add one per phase.
   `DELETE /api/clients/:name` (CSRF-protected) and a Clients tab with add,
   copy-once secret, rotate and remove.
 - Verified: add returns a token, rotate returns a new one, delete clears it.
+
+## Pairing flow
+
+- `ocproxy pair [--remote auto|tailscale|cloudflared]` mints a fresh dashboard
+  token on every run, valid for 5 minutes, prints `...?token=` links for one-click
+  access, and starts the dashboard. `--remote auto` prefers tailscale when it is
+  available, else a cloudflared quick tunnel.
+- The `ui` command group is merged into `pair`; `pair token|status|stop|logout`
+  manage it. `start --expose` is gone.
