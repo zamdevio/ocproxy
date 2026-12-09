@@ -1,3 +1,4 @@
+import { captureCommand } from './commands/capture';
 import { cloudflareCommand } from './commands/cloudflare';
 import { configCommand } from './commands/config';
 import { contextCommand } from './commands/context';
@@ -215,7 +216,7 @@ export function buildRegistry(): CommandSpec {
         ],
         pairCommand,
       ),
-      leaf('capture', 'Refresh the free-lane fingerprint'),
+      leaf('capture', 'Refresh the free-lane fingerprint', captureCommand),
       leaf('selftest', 'Offline fingerprint check', selftestCommand),
       group(
         'service',
