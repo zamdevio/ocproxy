@@ -8,7 +8,7 @@
 - Optional per-token quotas: daily request or token budget, reset at a
   configurable hour; exceeding returns `429` with `retry-after`.
 - `ocproxy usage [--client N] [--upstream N] [--since 7d] [--json]`.
-- `ocproxy status --json` and the dashboard read the same snapshot.
+- `ocproxy service status --json` and the dashboard read the same snapshot.
 - Prometheus text at `/metrics`, admin-token protected, off by default.
-- Request log sampling and retention: `logs prune --older-than 14d`, plus an
-  automatic size cap on `data/run`.
+- Log retention is automatic: audit/proxy JSONL rotate at 5 MiB × 3, service
+  logs rotate at start, usage day-files are pruned to 14 days.

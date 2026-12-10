@@ -45,9 +45,19 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 | GET/POST/DELETE | `/api/nodes` | Node registry |
 | GET/POST/DELETE | `/api/clients` | Client tokens |
 | POST | `/api/clients/:name/rotate` | Rotate a client token |
+| GET/POST/DELETE | `/api/context` | Context settings (defaults, patch, reset) |
+| GET/POST | `/api/policies` | Ordered rules list / add |
+| DELETE | `/api/policies/:id` | Remove a rule |
+| GET/POST | `/api/expose` | Exposure state / set mode |
+| GET/POST | `/api/tunnel` | Quick-tunnel state / `{ action: "start"\|"stop" }` |
+| GET/POST | `/api/settings` | Port, host, metrics, session TTL |
 | GET | `/api/usage` | 7-day rollups |
 | GET | `/api/logs?name=&lines=` | Log tail |
 | POST | `/api/service` | `{ name: "proxy"\|"gateway", action: "start"\|"stop"\|"restart" }` |
+
+`POST /api/pair/mint` is the one unauthenticated admin route (above): it
+returns `{ nonce, expires_at }` to loopback callers only, and `pair` uses it to
+print fresh links without restarting the service.
 
 ## Gateway (`ocproxy gateway start`, default `127.0.0.1:7412`)
 

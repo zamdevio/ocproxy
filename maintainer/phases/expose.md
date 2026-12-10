@@ -25,8 +25,8 @@ Three owners, no overlap:
   `ocproxy cloudflare`).
   `login|check|list|use|create|set|clear|status|dns|route`.
 - `ocproxy cloudflare` is the binary/dependency surface: `check|version|install`.
-- `ocproxy start --expose <mode>` applies one mode for a run. `native` (local
-  bind only) is the default; `--host`/`--port` control it.
+- `ocproxy service start --host <addr> --port <n>` controls the bind; the
+  exposure mode (`ocproxy expose use <mode>`) decides which URL `pair` prints.
 
 ## cloudflared
 

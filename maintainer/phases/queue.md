@@ -208,7 +208,10 @@ until the base is stable.
 
 ## P8 · CLI polish
 
-- [ ] Output style pass on every command (human, `--json`, `--quiet`).
+- [x] Output style pass on every command (human, `--json`, `--quiet`).
+  - Audited: every command prints through `print`/`ok`/`fail` with
+    `ctx.opts`; the only direct writes left are foreground server banners,
+    help, completions, log streaming, and the output module itself.
 - [x] Help snapshots, shell completions, man pages.
   - Help snapshots are P5's generated set; completions were already
     generated from the tree; `ocproxy completions man` renders a roff man
@@ -216,13 +219,20 @@ until the base is stable.
 
 ## P9 · Docs
 
-- [ ] `docs/endpoints.md`, README, and phase docs kept in sync.
+- [x] `docs/endpoints.md`, README, and phase docs kept in sync.
+  - Swept after the surface changes: endpoints (all new admin routes +
+    the loopback pairing mint), README quick start, cli/install/expose/
+    usage/config phase docs, systems notes, and the shipped receipts.
 
 ## P10 · Release
 
-- [ ] CI matrix, release binaries, npm publish gate.
+- [x] CI matrix (`ci.yml`: quality on ubuntu, checks on ubuntu + windows).
+- [x] Release binaries (`release.yml` compiles 5 targets + SHA256SUMS on a
+  `v*` tag and publishes a GitHub release).
+- [ ] npm publish gate: package is prepared and `npm pack --dry-run` passes;
+  publishing needs the owner's npm credentials (parked in focus.md).
 
 ## Exact next step
 
-P7 (web): finish the dashboard queue (W4 pages, W5 auth UX, W6 polish, W7
-serving), then P8/P9/P10.
+The queue is clear except the npm publish gate, which needs the owner's
+credentials (parked). Next: publish when ready, or open a new phase.
