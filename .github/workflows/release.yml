@@ -31,6 +31,7 @@ jobs:
       # binary inside each archive (webDist also looks beside the executable).
       - name: Package archives
         run: |
+          cp -r apps/cli/dist/web dist/web
           cd dist
           for name in ocproxy-linux-x64 ocproxy-linux-arm64 ocproxy-darwin-x64 ocproxy-darwin-arm64; do
             tar -czf "$name.tar.gz" "$name" web
