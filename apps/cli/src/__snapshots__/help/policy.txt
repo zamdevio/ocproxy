@@ -3,9 +3,9 @@ ocproxy policy <command> [options]
 Limits, allowlists, and rules
 
 Commands:
-  client    Client policy
-  upstream  Upstream policy
-  rule      Ordered rules
+  client    Client policy: show or update one client
+  upstream  Upstream policy: show or update one upstream
+  rule      Ordered rules (first match wins)
 
 Options:
   -j, --json     Machine-readable output

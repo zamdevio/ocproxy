@@ -2,9 +2,15 @@
 
 **Contributor-only.** User docs live in [`../README.md`](../README.md).
 
-## Active phase
+## What is left
 
-**Pairing and built-in upstreams.** Work the queue in order; no skipping ahead.
+Ordered; the queue lives in [`phases/queue.md`](./phases/queue.md).
+
+1. Public docs site (VitePress → Cloudflare Pages).
+2. npm publish (parked: owner credentials).
+
+Everything else in the phase table below is shipped; receipts are in
+[`shipped/README.md`](./shipped/README.md).
 
 Service model (owner decision, 2026-12-09): one persistent background
 service, opencode-style — `ocproxy service start` starts it once; `pair`,
@@ -14,29 +20,31 @@ process with a pid record in the runtime dir, so the CLI stays
 cross-platform. `pair` mints links over the loopback control route
 `/api/pair/mint` without restarting the service.
 
-Decision: `opencode-free` is built in. It is always present in the registry and
-cannot be removed, but it can be disabled, and its base URL, credential,
-session and context window can be overridden. "Built-in" is about presence,
-not immutability.
+`opencode-free` is built in: always present in the registry and never
+removable, but it can be disabled, and its base URL, credential, session and
+context window can be overridden. "Built-in" is about presence, not
+immutability. It exposes only genuinely free models.
+
+## Phases
 
 | # | Phase | Doc | Status |
 |---|-------|-----|--------|
 | 1 | Runtime ports (Bun adapters, packages agnostic) | [`phases/runtime.md`](./phases/runtime.md) | **shipped** |
 | 2 | Build + CLI skeleton (registry, help, completions) | [`phases/cli.md`](./phases/cli.md) | **shipped** |
-| 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **shipped** |
-| 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **shipped** (core; node-token hashing pending) |
+| 3 | Config store + `config` command | [`phases/config-cli.md`](./phases/config-cli.md) | **shipped** (migrations, hot reload) |
+| 4 | Auth: hashed tokens, expiry, admin login | [`phases/auth.md`](./phases/auth.md) | **shipped** |
 | 5 | Data plane (fetch handler, limits, streaming) | [`phases/data-plane.md`](./phases/data-plane.md) | **shipped** |
-| 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | pending |
-| 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (upstream CLI shipped; free-lane capture parked) |
-| 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (capture imports the CLI identity offline; body+header fingerprint matches the CLI) |
-| 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** (nodes CLI, gateway router, egress) |
+| 6 | Policies + rules | [`phases/policies.md`](./phases/policies.md) | **shipped** (client/upstream policy, ordered rules, CLI + dashboard) |
+| 7 | Upstreams + routing + model discovery | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** |
+| 8 | Free-tier lane (fingerprint, capture, egress) | [`phases/upstreams.md`](./phases/upstreams.md) | **shipped** (CLI-identical body+header fingerprint, free models only) |
+| 9 | Nodes + router + egress commands | [`phases/nodes.md`](./phases/nodes.md) | **shipped** |
 | 10 | Expose: cloudflared tunnels + tailscale | [`phases/expose.md`](./phases/expose.md) | **shipped** |
-| 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI; metrics pending) |
-| 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | **shipped** (estimator, budget, 4 strategies, CLI) |
-| 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | **partial** (W1 theme, clients + nodes CRUD, overview, config, logs, usage, service controls; W2/W3 and more pages pending) |
-| 14 | Testing hardening | [`phases/testing.md`](./phases/testing.md) | ongoing |
-| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (install guide, doctor, cross-platform service, upgrade check; systemd removed) |
-| 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | pending |
+| 11 | Usage + observability | [`phases/usage.md`](./phases/usage.md) | **shipped** (counters, CLI, `/metrics`) |
+| 12 | Context management (optional) | [`phases/context.md`](./phases/context.md) | **shipped** (estimator, budget, 4 strategies, CLI + dashboard) |
+| 13 | Web dashboard | [`phases/web.md`](./phases/web.md) | **shipped** (W1–W7: shell, primitives, all pages, auth UX, polish, serving) |
+| 14 | Testing hardening | [`phases/testing.md`](./phases/testing.md) | ongoing (integration harness + help snapshots in place) |
+| 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (cross-platform service, no systemd) |
+| 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | **shipped** (ci on 3 OSes, architecture, release archives) |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | **ready** (pack check passes; not published) |
 | 18 | Public docs site (VitePress, Pages) | [`phases/docs.md`](./phases/docs.md) | pending |
 
@@ -56,8 +64,7 @@ Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
 
 ## Parked (needs collaboration or a later pass)
 
-- Remaining dashboard CRUD: clients, upstreams, policies, tunnels.
-- npm publish (package is prepared and passes `npm pack --dry-run`).
+- npm publish (needs the owner's npm credentials; the package is prepared).
 
 ## Reference snapshots (disposable)
 

@@ -1,6 +1,6 @@
 ocproxy policy upstream [options]
 
-Upstream policy
+Upstream policy: show or update one upstream
 
 Options:
   -j, --json     Machine-readable output

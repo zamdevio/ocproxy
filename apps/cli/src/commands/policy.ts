@@ -11,7 +11,10 @@ function csv(value: string | boolean | undefined): string[] | undefined {
 }
 
 function num(value: string | boolean | undefined): number | undefined {
-  return value === undefined ? undefined : Number(value);
+  // A bare flag (--rpm with no value) is boolean true: never read it as 1.
+  if (value === undefined) return undefined;
+  if (typeof value === 'boolean') return Number.NaN;
+  return Number(value);
 }
 
 export async function policyCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -70,9 +73,30 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (scope === 'rule') {
-    const action = rest[0] ?? 'list';
+    const action = name ?? 'list';
     if (action === 'list') {
-      print(store.read().rules, ctx.opts);
+      const rules = store.read().rules;
+      if (ctx.opts.json) print(rules, ctx.opts);
+      else if (rules.length === 0) print('no rules (first match wins; empty means unrestricted)', ctx.opts);
+      else
+        print(
+          rules
+            .map(
+              (rule, index) =>
+                `${index}  ${rule.id}  ${rule.action}  client=${rule.match.client ?? '*'}  model=${rule.match.model ?? '*'}${
+                  rule.limit
+                    ? `  limit=${[
+                        rule.limit.rpm ? `${rule.limit.rpm}rpm` : '',
+                        rule.limit.max_output_tokens ? `${rule.limit.max_output_tokens}out` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(',')}`
+                    : ''
+                }`,
+            )
+            .join('\n'),
+          ctx.opts,
+        );
       return;
     }
     if (action === 'add') {
@@ -81,23 +105,41 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       const matchClient = typeof ctx.flags.client === 'string' ? ctx.flags.client : undefined;
       const ruleAction = String(ctx.flags.action ?? 'deny');
       if (!['allow', 'deny', 'limit'].includes(ruleAction)) fail('--action must be allow, deny, or limit', ctx.opts);
+      const rpm = num(ctx.flags.rpm);
+      const maxOutput = num(ctx.flags['max-output']);
+      for (const [flag, value] of [
+        ['--rpm', rpm],
+        ['--max-output', maxOutput],
+      ] as const) {
+        if (value !== undefined && (!Number.isFinite(value) || value <= 0))
+          fail(`${flag} must be a positive number`, ctx.opts);
+      }
+      if (ruleAction === 'limit' && rpm === undefined && maxOutput === undefined) {
+        fail('a limit rule needs --rpm and/or --max-output', ctx.opts);
+      }
+      if (store.read().rules.some((rule) => rule.id === id)) fail(`rule '${id}' already exists`, ctx.opts);
       store.update((draft) => {
         draft.rules.push({
           id,
           match: { ...(matchModel ? { model: matchModel } : {}), ...(matchClient ? { client: matchClient } : {}) },
           action: ruleAction as 'allow' | 'deny' | 'limit',
-          limit: {
-            ...(ctx.flags.rpm !== undefined ? { rpm: num(ctx.flags.rpm) } : {}),
-            ...(ctx.flags['max-output'] !== undefined ? { max_output_tokens: num(ctx.flags['max-output']) } : {}),
-          },
+          ...(ruleAction === 'limit'
+            ? {
+                limit: {
+                  ...(rpm !== undefined ? { rpm } : {}),
+                  ...(maxOutput !== undefined ? { max_output_tokens: maxOutput } : {}),
+                },
+              }
+            : {}),
         });
       });
       ok(`added rule ${id}`, ctx.opts);
       return;
     }
     if (action === 'rm') {
-      const id = rest[1];
+      const id = rest[0];
       if (!id) fail('usage: ocproxy policy rule rm ID', ctx.opts);
+      if (!store.read().rules.some((rule) => rule.id === id)) fail(`rule '${id}' not found`, ctx.opts);
       store.update((draft) => {
         draft.rules = draft.rules.filter((rule) => rule.id !== id);
       });

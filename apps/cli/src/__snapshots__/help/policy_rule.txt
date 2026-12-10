@@ -1,6 +1,11 @@
-ocproxy policy rule [options]
+ocproxy policy rule <command> [options]
 
-Ordered rules
+Ordered rules (first match wins)
+
+Commands:
+  list  Show the ordered rules
+  add   Append a rule
+  rm    Remove a rule by id
 
 Options:
   -j, --json     Machine-readable output

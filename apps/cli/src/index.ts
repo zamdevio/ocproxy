@@ -13,11 +13,11 @@ assertRuntimeAdapters(runtime);
 
 const argv = runtime.system.argv.slice(2);
 const { flags, positional } = parseArgs(argv);
-for (const hint of unknownFlagHints(flags)) {
-  process.stderr.write(`⚠ ${hint}\n`);
-}
 const opts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
 const root = buildRegistry();
+for (const hint of unknownFlagHints(flags, root)) {
+  process.stderr.write(`⚠ ${hint}\n`);
+}
 
 if (positional[0] === 'help') {
   const target = resolveCommand(root, positional.slice(1));

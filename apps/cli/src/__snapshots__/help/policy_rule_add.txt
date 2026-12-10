@@ -1,0 +1,17 @@
+ocproxy policy rule add [options]
+
+Append a rule
+
+Options:
+  --action <a>      allow, deny, or limit (default: deny)
+  --id <id>         Rule id (default: generated)
+  --client <name>   Match one client
+  --model <glob>    Match a model glob
+  --rpm <n>         Limit: requests per minute
+  --max-output <n>  Limit: max output tokens
+  -j, --json        Machine-readable output
+  -v, --verbose     Extra detail on stderr
+  -q, --quiet       Suppress success lines
+  -h, --help        Show help
+
+Help: ocproxy help policy rule add

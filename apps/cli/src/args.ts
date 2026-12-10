@@ -1,75 +1,48 @@
+import type { CommandSpec } from './types';
+
 export interface ParsedArgs {
   flags: Record<string, string | boolean>;
   positional: string[];
 }
 
 /** Flags any command may accept; unknown ones draw a typo hint on stderr. */
-const KNOWN_FLAGS = new Set([
-  'allow',
-  'api-key',
-  'base-url',
-  'cap',
-  'config',
-  'concurrency',
-  'context-window',
-  'denied',
-  'deny',
-  'dry-run',
-  'expires',
-  'expires-in',
-  'fg',
-  'foreground',
-  'grace',
-  'host',
-  'include-secrets',
-  'json',
-  'lines',
-  'max-body',
-  'merge',
-  'metrics',
-  'model',
-  'no-grace',
-  'port',
-  'quiet',
-  'refresh',
-  'remote',
-  'requires-session',
-  'rpm',
-  'scopes',
-  'session',
-  'token',
-  'type',
-  'upstream',
-  'upstreams',
-  'url',
-  'verbose',
-  'weight',
-  'j',
-  'v',
-  'q',
-  'h',
-  'help',
-]);
 
 /** Nearest known flag within one edit (typos like --expires vs --expired). */
-function suggest(flag: string): string | null {
-  for (const known of KNOWN_FLAGS) {
-    if (known.length !== flag.length) continue;
+function suggest(flag: string, known: Set<string>): string | null {
+  for (const candidate of known) {
+    if (candidate.length !== flag.length) continue;
     let diff = 0;
-    for (let i = 0; i < known.length; i++) {
-      if (known[i] !== flag[i]) diff++;
+    for (let i = 0; i < candidate.length; i++) {
+      if (candidate[i] !== flag[i]) diff++;
       if (diff > 1) break;
     }
-    if (diff === 1) return known;
+    if (diff === 1) return candidate;
   }
   return null;
 }
 
-export function unknownFlagHints(flags: Record<string, string | boolean>): string[] {
+/** Every option flag declared anywhere in the command tree, plus globals. */
+function knownFlags(root: CommandSpec): Set<string> {
+  const known = new Set(['json', 'j', 'verbose', 'v', 'quiet', 'q', 'help', 'h', 'config']);
+  const walk = (spec: CommandSpec) => {
+    for (const option of spec.options ?? []) {
+      for (const part of option.flags.split(/[\s,]+/)) {
+        const name = part.replace(/^-+/, '').replace(/[<>=].*$/, '');
+        if (name) known.add(name);
+      }
+    }
+    for (const child of spec.commands ?? []) walk(child);
+  };
+  walk(root);
+  return known;
+}
+
+export function unknownFlagHints(flags: Record<string, string | boolean>, root?: CommandSpec): string[] {
+  const known = root ? knownFlags(root) : new Set<string>();
   const hints: string[] = [];
   for (const flag of Object.keys(flags)) {
-    if (KNOWN_FLAGS.has(flag)) continue;
-    const suggestion = suggest(flag);
+    if (known.has(flag)) continue;
+    const suggestion = suggest(flag, known);
     hints.push(suggestion ? `unknown flag --${flag}; did you mean --${suggestion}?` : `unknown flag --${flag}`);
   }
   return hints;

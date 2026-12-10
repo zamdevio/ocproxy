@@ -1,6 +1,6 @@
 ocproxy policy client [options]
 
-Client policy
+Client policy: show or update one client
 
 Options:
   -j, --json     Machine-readable output

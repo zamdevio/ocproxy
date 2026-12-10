@@ -104,7 +104,22 @@ export function buildRegistry(): CommandSpec {
       group(
         'policy',
         'Limits, allowlists, and rules',
-        [leaf('client', 'Client policy'), leaf('upstream', 'Upstream policy'), leaf('rule', 'Ordered rules')],
+        [
+          leaf('client', 'Client policy: show or update one client'),
+          leaf('upstream', 'Upstream policy: show or update one upstream'),
+          group('rule', 'Ordered rules (first match wins)', [
+            leaf('list', 'Show the ordered rules'),
+            leaf('add', 'Append a rule', undefined, [
+              { flags: '--action <a>', summary: 'allow, deny, or limit', default: 'deny' },
+              { flags: '--id <id>', summary: 'Rule id (default: generated)' },
+              { flags: '--client <name>', summary: 'Match one client' },
+              { flags: '--model <glob>', summary: 'Match a model glob' },
+              { flags: '--rpm <n>', summary: 'Limit: requests per minute' },
+              { flags: '--max-output <n>', summary: 'Limit: max output tokens' },
+            ]),
+            leaf('rm', 'Remove a rule by id'),
+          ]),
+        ],
         policyCommand,
       ),
       leaf('models', 'List model catalogs', modelsCommand),
