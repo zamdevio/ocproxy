@@ -215,9 +215,14 @@ export async function handleApi(
       for (const entry of ctx.runtime.fs.listDir(dir)) {
         if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
         try {
-          models[entry.name.replace(/\.json$/, '')] = JSON.parse(
-            ctx.runtime.fs.readText(ctx.runtime.path.join(dir, entry.name)),
-          );
+          const parsed = JSON.parse(ctx.runtime.fs.readText(ctx.runtime.path.join(dir, entry.name))) as unknown;
+          // Current cache shape is { v, at, ids }; older plain arrays still read.
+          const ids = Array.isArray(parsed)
+            ? parsed
+            : Array.isArray((parsed as { ids?: unknown }).ids)
+              ? (parsed as { ids: string[] }).ids
+              : [];
+          models[entry.name.replace(/\.json$/, '')] = ids as string[];
         } catch {
           /* skip broken cache */
         }

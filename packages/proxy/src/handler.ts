@@ -14,6 +14,7 @@ import { audit } from './audit';
 import { type ContextStrategy, applyContext } from './context';
 import { aggregateStream } from './free-lane/aggregate';
 import { buildFreeBody, sanitizeMessages } from './free-lane/body';
+import { freeCatalogEntries } from './free-lane/catalog';
 import { FREE_TEMPLATE } from './free-lane/template';
 import { checkUpstreamUrl } from './guards';
 import { getUpstreamAdapter } from './upstreams';
@@ -317,6 +318,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
     });
   }
 
+  const MODEL_CACHE_VERSION = 2;
+  const MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
   async function loadModelIds(name: string, cfg: UpstreamConfig, config: Config): Promise<string[]> {
     const adapter = getUpstreamAdapter(cfg.type ?? 'openai-compatible');
     const adapterCtx = { cfg, config, protocol: 'openai', incomingPath: '', now: system.now() };
@@ -327,8 +331,19 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
     const cacheFile = path.join(cacheDir, `${name.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);
     try {
       if (fs.statKind(cacheFile) === 'file') {
-        const cached = JSON.parse(fs.readText(cacheFile));
-        if (Array.isArray(cached)) return cached as string[];
+        const cached = JSON.parse(fs.readText(cacheFile)) as unknown;
+        // Versioned shape only: a pre-filter cache (plain array) is ignored so
+        // the free lane cannot serve paid model ids from a stale file.
+        if (
+          cached &&
+          typeof cached === 'object' &&
+          !Array.isArray(cached) &&
+          (cached as { v?: number }).v === MODEL_CACHE_VERSION &&
+          Array.isArray((cached as { ids?: unknown }).ids) &&
+          system.now() - Number((cached as { at?: number }).at ?? 0) < MODEL_CACHE_TTL_MS
+        ) {
+          return (cached as { ids: string[] }).ids;
+        }
       }
     } catch {
       /* no cache */
@@ -339,10 +354,15 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { data?: Array<{ id?: string }> };
-      const ids = (data.data ?? []).map((m) => m.id).filter((v): v is string => Boolean(v));
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string; type?: string; cost?: { text?: { input?: { price?: number } } } }>;
+      };
+      const entries = data.data ?? [];
+      const ids = (cfg.type === 'opencode-free' ? freeCatalogEntries(entries) : entries)
+        .map((m) => m.id)
+        .filter((v): v is string => Boolean(v));
       fs.mkdirp(cacheDir);
-      fs.writeText(cacheFile, JSON.stringify(ids));
+      fs.writeText(cacheFile, JSON.stringify({ v: MODEL_CACHE_VERSION, at: system.now(), ids }));
       return ids;
     } catch {
       return [];
