@@ -6,6 +6,7 @@ import {
   hasAdminToken,
   mintAdminToken,
   readUsage,
+  tailscaleIp,
   verifyAdminToken,
 } from '@ocproxy/core';
 import {
@@ -17,9 +18,12 @@ import {
   readPairingRecord,
   verifyPairingHash,
 } from '@ocproxy/core';
+import { EventHub, sseStream } from '../events';
 import { fail, ok, print } from '../output';
+import { quickTunnelUrl } from '../services';
 import { isRunning, readService, serviceStatus, stopService } from '../services';
 import type { CliContext } from '../types';
+import { tailscaleServeUrl } from './tailscale';
 import { handleApi } from './ui-api';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -111,17 +115,32 @@ button{cursor:pointer;background:#eee;color:#111;border:0;font-weight:600}
 button:hover{background:#fff}
 .notice{color:#fbbf24}.err{color:#f87171;min-height:1.2em}
 .hint{font-size:13px;color:#8a8a92;text-align:center}
+.how{font-size:13px;color:#8a8a92}
+.how summary{cursor:pointer;color:#b9b9c0}
+.how ol{margin:8px 0 0 18px;padding:0;display:grid;gap:8px}
+.how code{font-size:12px}
+.how li b{color:#ddd}
 </style></head>
 <body><main>
 <div class="brand"><span class="mark"></span> ocproxy</div>
 <form method="post" action="/login">
 ${notice ? `<p class="notice">${escapeHtml(notice)}</p>` : ''}
-<p>Pair with the dashboard: run <code>ocproxy pair</code> and open the printed
-link (five minutes, single use), or paste a dashboard token.</p>
-<input name="token" type="password" autofocus autocomplete="current-password" placeholder="token">
+<p>Paste a dashboard token below, or skip the form entirely with a
+single-use pairing link.</p>
+<input name="token" type="password" autofocus autocomplete="current-password" placeholder="dashboard token">
 <button type="submit">Sign in</button>
 <p class="err">${escapeHtml(error)}</p>
 </form>
+<details class="how">
+<summary>How to get a token</summary>
+<ol>
+<li><b>Fastest:</b> run <code>ocproxy pair rotate</code> and open the printed
+link &mdash; it signs you in directly (single use, expires in 5 minutes).</li>
+<li>Run <code>ocproxy pair token --new</code> to mint a fresh dashboard
+token (shown once); paste it above or open <code>http://&lt;host&gt;:&lt;port&gt;/?token=&lt;token&gt;</code>
+which signs in and strips itself from the URL.</li>
+</ol>
+</details>
 <p class="hint">The token stays on this machine.</p>
 </main></body></html>`;
 }
@@ -145,6 +164,8 @@ export function createDashboardHandler(
   // Hot reload with a last-good fallback: a bad edit keeps the dashboard up
   // and is reported on /api/config until the file parses again.
   const configLoader = sharedLoader ?? createConfigLoader(ctx.configFile, ctx.runtime);
+  // Live event hub: logs + inspector traces stream over /api/events (SSE).
+  const events = new EventHub(ctx.runtime, ctx.paths);
   // The pairing hash lives only in this process's memory. At boot a `0600`
   // runtime file (the legacy CLI→server handoff) is consumed if present; from
   // then on `pair` mints fresh links over the local control route below, so
@@ -230,6 +251,19 @@ export function createDashboardHandler(
 
     const url = new URL(req.url);
 
+    // `?token=` signs in on any path, including the login page itself, and is
+    // stripped from the URL so the secret never lingers in history.
+    if (url.searchParams.has('token') && req.method === 'GET') {
+      if (verifyAdminToken(ctx.runtime, config, url.searchParams.get('token') ?? '')) {
+        url.searchParams.delete('token');
+        const target = url.pathname === '/login' ? '/' : `${url.pathname}${url.search}`;
+        return new Response(null, {
+          status: 302,
+          headers: { location: target, 'set-cookie': createSession(req) },
+        });
+      }
+    }
+
     if (url.pathname === '/login' && req.method === 'GET') {
       const expired = url.searchParams.has('expired') ? 'your session expired; sign in again' : '';
       return html(loginPage('', expired));
@@ -267,17 +301,6 @@ export function createDashboardHandler(
       }
       loginFailures.delete(peer);
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
-    }
-
-    // Convenience: ?token= signs in and is stripped from the URL.
-    if (url.searchParams.has('token') && req.method === 'GET') {
-      if (verifyAdminToken(ctx.runtime, config, url.searchParams.get('token') ?? '')) {
-        url.searchParams.delete('token');
-        return new Response(null, {
-          status: 302,
-          headers: { location: `${url.pathname}${url.search}`, 'set-cookie': createSession(req) },
-        });
-      }
     }
 
     // Pairing: ?pair=<nonce> is single-use and short-lived; it signs in,
@@ -343,6 +366,11 @@ export function createDashboardHandler(
       });
     }
 
+    // Live push channel (session-protected): logs, inspector traces, health.
+    if (url.pathname === '/api/events') {
+      return sseStream(events, ctx.runtime, ctx.paths);
+    }
+
     if (url.pathname === '/metrics') {
       if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
       const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
@@ -385,12 +413,45 @@ export function createDashboardHandler(
   };
 }
 
-export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<void> {
-  const sub = args[0] ?? 'show';
-  const store = createConfigStore(ctx.configFile, ctx.runtime);
+/** After minting a dashboard token, hand back ready-to-open signed-in links
+ * for every surface (local, tailnet direct, tailscale serve, tunnel). */
+async function printTokenLinks(ctx: CliContext, token: string): Promise<void> {
+  try {
+    const record = readService(ctx, 'proxy');
+    if (!isRunning(ctx, record)) return;
+    const port = record?.port ?? 7410;
+    const q = `?token=${encodeURIComponent(token)}`;
+    const tailnetIp = await tailscaleIp(ctx.runtime.process);
+    const serveUrl = await tailscaleServeUrl(ctx.runtime.process);
+    const tunnel = quickTunnelUrl(ctx);
+    print('', ctx.opts);
+    print('open to sign in:', ctx.opts);
+    print(`local   http://127.0.0.1:${port}/${q}`, ctx.opts);
+    if (tailnetIp) print(`tailnet http://${tailnetIp}:${port}/${q}`, ctx.opts);
+    if (serveUrl) print(`serve   ${serveUrl}/${q}`, ctx.opts);
+    if (tunnel) print(`tunnel  ${tunnel}/${q}`, ctx.opts);
+  } catch {}
+}
 
-  if (sub === 'set') {
-    const provided = args[1];
+export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<void> {
+  const store = createConfigStore(ctx.configFile, ctx.runtime);
+  const setNew = ctx.flags.new === true || ctx.flags.new === 'true';
+  const provided = typeof ctx.flags.new === 'string' && ctx.flags.new !== 'true' ? ctx.flags.new : args[0];
+  const remove = ctx.flags.remove === true || ctx.flags.remove === 'true';
+
+  if (remove) {
+    store.update((draft) => {
+      if (draft.ui) {
+        draft.ui.token_hash = undefined;
+        draft.ui.token_prefix = undefined;
+        draft.ui.token = undefined;
+      }
+    });
+    ok('dashboard token removed (pairing links still work)', ctx.opts);
+    return;
+  }
+
+  if (setNew || provided !== undefined) {
     const minted = mintAdminToken(ctx.runtime);
     const token = provided ?? minted.token;
     store.update((draft) => {
@@ -404,43 +465,24 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
     });
     ok('dashboard token saved', ctx.opts);
     if (!provided) {
-      print(token, ctx.opts);
+      print(token);
       print('  store it now: it is shown once and only the hash is saved', ctx.opts);
     }
-    print('  restart the dashboard: ocproxy pair rotate', ctx.opts);
+    print('  sign in with it on the dashboard, or re-run: ocproxy pair token --new');
+    await printTokenLinks(ctx, token);
     return;
   }
-  if (sub === 'show') {
-    const ui = store.read().ui;
-    if (!hasAdminToken(store.read())) {
-      const minted = mintAdminToken(ctx.runtime);
-      store.update((draft) => {
-        draft.ui = { ...draft.ui, token_hash: minted.token_hash, token_prefix: minted.token_prefix };
-        if (draft.ui) draft.ui.token = undefined;
-      });
-      ok('generated dashboard token', ctx.opts);
-      print(minted.token, ctx.opts);
-      print('  store it now: it is shown once and only the hash is saved', ctx.opts);
-      return;
-    }
-    print(
-      `${ui?.token_prefix ?? (ui?.token ? 'legacy' : '-')}…  (prefix only; the full token is shown once when created)`,
-      ctx.opts,
-    );
-    return;
-  }
-  if (sub === 'remove') {
-    store.update((draft) => {
-      if (draft.ui) {
-        draft.ui.token_hash = undefined;
-        draft.ui.token_prefix = undefined;
-        draft.ui.token = undefined;
-      }
-    });
-    ok('dashboard token removed', ctx.opts);
-    return;
-  }
-  fail(`pair token ${sub}: unknown subcommand`, ctx.opts);
+
+  // Bare `pair token`: help + what is currently configured.
+  const ui = store.read().ui;
+  print('usage: ocproxy pair token [--new [TOKEN]] [--remove]', ctx.opts);
+  print('  --new            generate a fresh dashboard token (shown once)', ctx.opts);
+  print('  --new TOKEN      set a specific dashboard token', ctx.opts);
+  print('  --remove         clear the dashboard token (pairing links still work)', ctx.opts);
+  print('', ctx.opts);
+  print(`current   ${hasAdminToken(store.read()) ? (ui?.token_prefix ?? '-') : 'not set'}`, ctx.opts);
+  print('  the full token is never stored; grab a fresh one with --new', ctx.opts);
+  print('  or skip the token entirely with a single-use link: ocproxy pair rotate', ctx.opts);
 }
 
 export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {

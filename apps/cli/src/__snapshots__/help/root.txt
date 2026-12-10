@@ -19,6 +19,7 @@ Commands:
   gateway      Node-pooling gateway
   egress       Exit rotation
   pair         Pair a client with the dashboard
+  inspector    Request inspector (traces + replay)
   capture      Refresh the free-lane fingerprint
   selftest     Offline fingerprint check
   doctor       Environment checks

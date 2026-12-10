@@ -1,5 +1,6 @@
 import { formatCliFailure, tailscaleIp, tailscaleStatus } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
+import { readService } from '../services';
 import type { CliContext } from '../types';
 
 /**
@@ -66,7 +67,9 @@ function loginUrl(output: string): string | undefined {
 }
 
 export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise<void> {
-  const sub = args[0] ?? 'status';
+  let sub = args[0] ?? 'status';
+  if (sub === 'up') sub = 'on';
+  if (sub === 'down') sub = 'off';
   const run = ctx.runtime.process;
 
   if (!(await binaryAvailable(ctx))) {
@@ -108,13 +111,26 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
     return;
   }
   if (sub === 'serve') {
-    const localPort = Number(ctx.flags['local-port'] ?? ctx.flags.port ?? 7410);
+    // Serve the *running* proxy (fall back to the config/default port), not a
+    // stale default: pairing links and the HTTPS surface must agree.
+    const runningPort = readService(ctx, 'proxy');
+    const localPort = Number(ctx.flags['local-port'] ?? ctx.flags.port ?? runningPort?.port ?? 7410);
     const target = `http://127.0.0.1:${localPort}`;
     const serveArgs = ['serve', '--bg', ...(ctx.flags.http ? [`--http=${ctx.flags.http}`] : []), target];
-    const result = await run.run('tailscale', serveArgs);
-    if (result.exitCode !== 0) cliFail(ctx, result, 'tailscale serve failed');
+    const result = await run.run('tailscale', serveArgs, { timeoutMs: 8000 });
+    const out = `${result.stdout}\n${result.stderr}`.trim();
+    if (out) print(out, ctx.opts);
+    const needsEnable = /serve is not enabled|login\.tailscale\.com/i.test(out);
+    if (needsEnable) {
+      ok(
+        'tailscale serve requires enabling on your tailnet; open the URL above, then re-run: ocproxy tailscale serve',
+        ctx.opts,
+      );
+      return;
+    }
+    if (result.exitCode !== 0 && result.exitCode !== 124 && result.exitCode !== 143)
+      cliFail(ctx, result, 'tailscale serve failed');
     ok(`tailscale is serving ${target}`, ctx.opts);
-    if (result.stdout.trim()) print(result.stdout.trim(), ctx.opts);
     return;
   }
   if (sub === 'reset') {
@@ -130,4 +146,21 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
     return;
   }
   fail(`tailscale ${sub}: unknown subcommand`, ctx.opts);
+}
+
+/**
+ * HTTPS URL tailscale serve exposes for the proxy (if one is configured), so
+ * every pairing surface (local, direct tailnet, serve domain) can carry the
+ * same single-use `?pair=` nonce.
+ */
+export async function tailscaleServeUrl(run: CliContext['runtime']['process']): Promise<string | null> {
+  try {
+    const result = await run.run('tailscale', ['serve', 'status'], { timeoutMs: 5000 });
+    if (result.exitCode !== 0) return null;
+    const text = `${result.stdout}\n${result.stderr}`;
+    const match = text.match(/https:\/\/\S+\.ts\.net/i);
+    return match ? (match[0] as string) : null;
+  } catch {
+    return null;
+  }
 }

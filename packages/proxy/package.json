@@ -11,5 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json --outDir dist --declaration",
     "test": "bun test --pass-with-no-tests"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0"
   }
 }

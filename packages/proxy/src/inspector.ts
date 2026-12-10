@@ -1,0 +1,419 @@
+import type { RuntimeAdapters } from '@ocproxy/core';
+import { resolvePathSet } from '@ocproxy/core';
+
+/**
+ * Request inspector: the data plane records one JSONL line per proxied
+ * completion under the data dir, with request/response headers, body
+ * previews, timing and media captures. Media blobs (images/video/audio/pdf
+ * from either side) are written to `data/inspector-media/<traceId>/…` and
+ * referenced from the record; the dashboard streams them back through
+ * `/api/inspector/media/...`.
+ */
+
+export interface TraceTiming {
+  /** ISO timestamp of request start. */
+  start: string;
+  /** Time to first upstream response byte. */
+  ttfb_ms?: number;
+  /** Total request duration (ms). */
+  total_ms: number;
+}
+
+export interface TraceMedia {
+  kind: 'image' | 'video' | 'audio' | 'file';
+  direction: 'request' | 'response';
+  name: string;
+  mime: string;
+  bytes: number;
+  truncated?: boolean;
+}
+
+export interface TraceRecord {
+  id: string;
+  timestamp: string;
+  client: string;
+  model: string;
+  upstream: string;
+  protocol?: string;
+  method: string;
+  path: string;
+  status: number;
+  status_text?: string;
+  egress?: string;
+  streaming?: boolean;
+  request_headers?: Record<string, string>;
+  request_body?: string;
+  response_headers?: Record<string, string>;
+  response_content_type?: string;
+  response_body?: string;
+  media?: TraceMedia[];
+  bytes?: number;
+  latency_ms: number;
+  ttfb_ms?: number;
+  prompt?: string;
+}
+
+export const TEXT_PREVIEW_LIMIT = 32 * 1024;
+export const MEDIA_CAPTURE_LIMIT = 10 * 1024 * 1024;
+
+/** Headers we never persist. */
+const REDACTED = new Set(['authorization', 'x-api-key', 'cookie', 'x-goog-api-key', 'proxy-authorization']);
+const KEEP_REQUEST_HEADERS = [
+  'user-agent',
+  'content-type',
+  'accept',
+  'x-stainless-lang',
+  'x-stainless-package-version',
+];
+
+export function traceFile(runtime: RuntimeAdapters): string {
+  return runtime.path.join(resolvePathSet(runtime).data, 'inspector.jsonl');
+}
+
+export function mediaDir(runtime: RuntimeAdapters, traceId: string): string {
+  return runtime.path.join(resolvePathSet(runtime).data, 'inspector-media', traceId);
+}
+
+export function sanitizeHeaders(headers: Headers): Record<string, string> {
+  const out: Record<string, string> = {};
+  headers.forEach((value, key) => {
+    if (REDACTED.has(key.toLowerCase())) {
+      out[key] = '***';
+      return;
+    }
+    out[key] = value.length > 512 ? `${value.slice(0, 512)}…` : value;
+  });
+  return out;
+}
+
+export function mediaKindOf(mime: string): TraceMedia['kind'] | null {
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/')) return 'audio';
+  if (mime === 'application/pdf' || mime === 'application/zip') return 'file';
+  return null;
+}
+
+function extensionOf(mime: string): string {
+  const map: Record<string, string> = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm',
+    'audio/mpeg': 'mp3',
+    'audio/wav': 'wav',
+    'audio/ogg': 'ogg',
+    'application/pdf': 'pdf',
+    'application/zip': 'zip',
+  };
+  return map[mime] ?? (mime.split('/')[1] ?? 'bin').split(';')[0] ?? 'bin';
+}
+
+/** Persist one trace, trimming the file to the newest MAX_LINES entries.
+ * Media captures of dropped traces are removed so disk cannot grow forever. */
+export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void {
+  const file = traceFile(runtime);
+  try {
+    let existing: string[] = [];
+    try {
+      if (runtime.fs.statKind(file) === 'file') existing = runtime.fs.readText(file).split('\n').filter(Boolean);
+    } catch {}
+    existing.push(JSON.stringify(record));
+    const dropped = existing.slice(0, Math.max(existing.length - 200, 0));
+    const keep = existing.slice(-200);
+    runtime.fs.mkdirp(runtime.path.dirname(file));
+    runtime.fs.writeText(file, `${keep.join('\n')}\n`);
+    for (const line of dropped) {
+      try {
+        const old = JSON.parse(line) as { id?: string };
+        if (old.id) {
+          const dir = mediaDir(runtime, old.id);
+          if (runtime.fs.statKind(dir) === 'directory') {
+            for (const entry of runtime.fs.listDir(dir)) {
+              runtime.fs.deleteFile(runtime.path.join(dir, entry.name));
+            }
+          }
+        }
+      } catch {}
+    }
+  } catch {
+    /* inspector must never break the data plane */
+  }
+}
+
+/** Read the newest traces, oldest first. */
+export function readTraces(runtime: RuntimeAdapters, limit = 200): TraceRecord[] {
+  const file = traceFile(runtime);
+  try {
+    if (runtime.fs.statKind(file) !== 'file') return [];
+    const lines = runtime.fs.readText(file).split('\n').filter(Boolean);
+    return lines.slice(-limit).map((line) => JSON.parse(line) as TraceRecord);
+  } catch {
+    return [];
+  }
+}
+
+/** Resolve a media capture to its absolute path (path-traversal safe). */
+export function readMedia(
+  runtime: RuntimeAdapters,
+  traceId: string,
+  name: string,
+): { bytes: Uint8Array; mime: string } | null {
+  if (!/^[A-Za-z0-9._-]+$/.test(traceId) || !/^[A-Za-z0-9._-]+$/.test(name)) return null;
+  const file = runtime.path.join(mediaDir(runtime, traceId), name);
+  try {
+    if (runtime.fs.statKind(file) !== 'file') return null;
+    return { bytes: runtime.fs.readBinary(file), mime: 'application/octet-stream' };
+  } catch {
+    return null;
+  }
+}
+
+export interface BaseTrace {
+  id: string;
+  startedAt: number;
+  timestamp: string;
+  client: string;
+  model: string;
+  upstream: string;
+  protocol?: string;
+  method: string;
+  path: string;
+  egress?: string;
+  bytes?: number;
+  request_headers?: Record<string, string>;
+  request_body?: string;
+  prompt?: string;
+  streaming?: boolean;
+  media?: TraceMedia[];
+}
+
+/**
+ * Tee the upstream response: pass everything through to the client while
+ * capturing a text preview (json / sse / plain text) or the full media blob.
+ * Returns the stream to forward plus a promise that resolves when capture
+ * finishes; the caller should then call `recordTrace`.
+ */
+export function captureUpstreamResponse(
+  runtime: RuntimeAdapters,
+  base: BaseTrace,
+  res: Response,
+  status: number,
+  ttfbMs: number,
+  totalMs: number,
+): { body: ReadableStream<Uint8Array> | null; done: Promise<TraceRecord> } {
+  const contentType = (res.headers.get('content-type') ?? 'application/octet-stream').toLowerCase();
+  const response_headers = sanitizeHeaders(res.headers);
+  const mediaKind = mediaKindOf(contentType);
+  const isText = contentType.startsWith('text/') || contentType.includes('json') || contentType.includes('xml');
+  const baseRecord: TraceRecord = {
+    ...base,
+    status,
+    status_text: res.statusText || undefined,
+    response_headers,
+    response_content_type: contentType,
+    latency_ms: totalMs,
+    ttfb_ms: ttfbMs,
+  };
+
+  if (isText) {
+    const collect = captureText(res.body, TEXT_PREVIEW_LIMIT);
+    const body = collect.stream;
+    const done = collect.done.then((text) => ({
+      ...baseRecord,
+      response_body: text || undefined,
+    }));
+    return { body, done };
+  }
+
+  if (mediaKind) {
+    const collect = captureBinary(res.body, MEDIA_CAPTURE_LIMIT);
+    const body = collect.stream;
+    const done = collect.done.then(async ({ chunks, truncated }) => {
+      const bytes = chunks.reduce((sum, c) => sum + c.length, 0);
+      const name = `response.${extensionOf(contentType)}`;
+      const media: TraceMedia[] = [];
+      if (bytes > 0) {
+        try {
+          runtime.fs.mkdirp(mediaDir(runtime, base.id));
+          const file = runtime.path.join(mediaDir(runtime, base.id), name);
+          const merged = new Uint8Array(bytes);
+          let offset = 0;
+          for (const chunk of chunks) {
+            merged.set(chunk, offset);
+            offset += chunk.length;
+          }
+          runtime.fs.writeBinary(file, merged);
+          media.push({
+            kind: mediaKind,
+            direction: 'response',
+            name,
+            mime: contentType.split(';')[0] ?? contentType,
+            bytes,
+            truncated: truncated || undefined,
+          });
+        } catch {
+          /* capture must never break the response */
+        }
+      }
+      return { ...baseRecord, media: media.length ? media : undefined };
+    });
+    return { body, done };
+  }
+
+  // Unknown binary: forward untouched, headers only.
+  return { body: res.body, done: Promise.resolve(baseRecord) };
+}
+
+/** Tee a text stream, keeping the first `limit` bytes. */
+function captureText(
+  body: ReadableStream<Uint8Array> | null,
+  limit: number,
+): { stream: ReadableStream<Uint8Array> | null; done: Promise<string> } {
+  if (!body) return { stream: null, done: Promise.resolve('') };
+  const decoder = new TextDecoder();
+  let text = '';
+  let captured = 0;
+  let settled = false;
+  const reader = body.getReader();
+  let settle: (value: string) => void = () => {};
+  const done = new Promise<string>((resolve) => {
+    settle = resolve;
+  });
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done: finished, value } = await reader.read();
+      if (finished) {
+        controller.close();
+        if (!settled) {
+          settled = true;
+          settle(text);
+        }
+        return;
+      }
+      if (captured < limit) {
+        text += decoder.decode(value, { stream: true });
+        captured += value.length;
+        if (captured >= limit) text += '\n… (preview truncated)';
+      }
+      controller.enqueue(value);
+    },
+    cancel() {
+      if (!settled) {
+        settled = true;
+        settle(text);
+      }
+      void reader.cancel();
+    },
+  });
+  return { stream, done };
+}
+
+/** Tee a binary stream, keeping up to `limit` bytes. */
+function captureBinary(
+  body: ReadableStream<Uint8Array> | null,
+  limit: number,
+): { stream: ReadableStream<Uint8Array> | null; done: Promise<{ chunks: Uint8Array[]; truncated: boolean }> } {
+  if (!body) return { stream: null, done: Promise.resolve({ chunks: [], truncated: false }) };
+  const chunks: Uint8Array[] = [];
+  let captured = 0;
+  let truncated = false;
+  let settled = false;
+  const reader = body.getReader();
+  let settle: (value: { chunks: Uint8Array[]; truncated: boolean }) => void = () => {};
+  const done = new Promise<{ chunks: Uint8Array[]; truncated: boolean }>((resolve) => {
+    settle = resolve;
+  });
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done: finished, value } = await reader.read();
+      if (finished) {
+        controller.close();
+        if (!settled) {
+          settled = true;
+          settle({ chunks, truncated });
+        }
+        return;
+      }
+      if (captured < limit) {
+        chunks.push(value);
+        captured += value.length;
+      } else {
+        truncated = true;
+      }
+      controller.enqueue(value);
+    },
+    cancel() {
+      if (!settled) {
+        settled = true;
+        settle({ chunks, truncated });
+      }
+      void reader.cancel();
+    },
+  });
+  return { stream, done };
+}
+
+const DATA_URL = /^data:([^;,]+);base64,(.*)$/s;
+
+interface ContentPart {
+  type?: string;
+  text?: unknown;
+  image_url?: { url?: string } | string;
+  input_image?: { image_url?: string } | string;
+  file?: { file_data?: string; filename?: string };
+}
+
+/** Persist request-side media attachments (base64 data URLs) to disk. */
+export function captureRequestMedia(
+  runtime: RuntimeAdapters,
+  traceId: string,
+  json: Record<string, unknown> | null,
+): TraceMedia[] {
+  const media: TraceMedia[] = [];
+  if (!json || !Array.isArray(json.messages)) return media;
+  try {
+    runtime.fs.mkdirp(mediaDir(runtime, traceId));
+  } catch {
+    return media;
+  }
+  let index = 0;
+  for (const raw of json.messages as Array<{ content?: unknown }>) {
+    const content = raw?.content;
+    if (!Array.isArray(content)) continue;
+    for (const part of content as ContentPart[]) {
+      if (!part || typeof part !== 'object') continue;
+      let dataUrl: string | undefined;
+      let mime = 'application/octet-stream';
+      if (typeof part.image_url === 'string') dataUrl = part.image_url;
+      else if (part.image_url && typeof part.image_url === 'object') dataUrl = part.image_url.url;
+      else if (typeof part.input_image === 'string') dataUrl = part.input_image;
+      else if (part.input_image && typeof part.input_image === 'object') dataUrl = part.input_image.image_url;
+      else if (part.file?.file_data) dataUrl = part.file.file_data;
+      if (!dataUrl?.startsWith('data:')) continue;
+      const match = DATA_URL.exec(dataUrl);
+      if (!match) continue;
+      mime = match[1] ?? mime;
+      const kind = mediaKindOf(mime);
+      if (!kind) continue;
+      try {
+        const bytes = Uint8Array.from(atob(match[2] ?? ''), (c) => c.charCodeAt(0));
+        const name = `request-${index}.${extensionOf(mime)}`;
+        index += 1;
+        runtime.fs.writeBinary(runtime.path.join(mediaDir(runtime, traceId), name), bytes);
+        media.push({
+          kind,
+          direction: 'request',
+          name,
+          mime,
+          bytes: bytes.length,
+        });
+      } catch {
+        /* skip malformed attachment */
+      }
+    }
+  }
+  return media;
+}

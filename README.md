@@ -63,9 +63,29 @@ rebuilds the web assets and the single-file CLI bundle.
 ocproxy upstream add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
 ocproxy service start
+ocproxy completions install   # shell completions (fish/bash/zsh), idempotent
 ```
 
 Point your client at `http://127.0.0.1:7410/v1` with the client token as the API key.
+
+## Dashboard
+
+`ocproxy pair` starts the service and prints a single-use, 5-minute pairing
+link (QR included) for local, tailnet and tunnel surfaces; `ocproxy pair
+rotate` mints fresh links without a restart, and `ocproxy pair token --new`
+prints a dashboard token for `?token=` sign-ins. The dashboard ships:
+
+- an **Overview** with KPI cards and hand-rolled SVG charts,
+- a **request inspector** (timing waterfall, request/response headers, body
+  previews, image/video captures with download, one-click replay to the
+  upstream) fed live over Server-Sent Events,
+- a **models catalog** normalized per provider (pricing, context,
+  capabilities) with search and detail dialogs,
+- editable **egress allowlist** and **failover** config (the data plane reads
+  the failover file live and walks same-type upstreams on 429/5xx/network
+  errors), plus a streaming **Playground** and live **logs**.
+
+See [`docs/endpoints.md`](./docs/endpoints.md) for every route.
 
 ## Layout
 

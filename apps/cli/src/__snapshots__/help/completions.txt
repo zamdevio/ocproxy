@@ -3,10 +3,12 @@ ocproxy completions <command> [options]
 Shell completions and man page
 
 Commands:
-  bash  Bash
-  zsh   Zsh
-  fish  Fish
-  man   Man page (roff)
+  install  Install completions for your shell (idempotent)
+  status   Show what is installed and where
+  bash     Bash
+  zsh      Zsh
+  fish     Fish
+  man      Man page (roff)
 
 Options:
   -j, --json     Machine-readable output

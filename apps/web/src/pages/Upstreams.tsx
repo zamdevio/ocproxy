@@ -1,0 +1,256 @@
+import { type FormEvent, useEffect, useState } from 'react';
+import { api } from '../api';
+import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { EmptyState } from '../components/EmptyState';
+import { useToast } from '../components/Toasts';
+
+export function UpstreamsView() {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const [name, setName] = useState('');
+  const [type, setType] = useState('openai');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [apiKey, setApiKey] = useState('');
+
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const { showToast } = useToast();
+
+  const loadUpstreams = async () => {
+    try {
+      setLoading(true);
+      const res = await api.getUpstreams();
+      setData(res);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to load upstreams', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadUpstreams();
+  }, []);
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    try {
+      await api.createUpstream({
+        name: name.trim(),
+        type,
+        base_url: baseUrl.trim() || undefined,
+        api_key: apiKey.trim() || undefined,
+      });
+      setCreateOpen(false);
+      setName('');
+      setBaseUrl('');
+      setApiKey('');
+      loadUpstreams();
+      showToast('Upstream created successfully', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to create upstream', 'error');
+    }
+  };
+
+  const handleSetDefault = async (upstreamName: string) => {
+    try {
+      await api.setDefaultUpstream(upstreamName);
+      loadUpstreams();
+      showToast(`Default upstream set to ${upstreamName}`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to set default upstream', 'error');
+    }
+  };
+
+  const handleDelete = async (upstreamName: string) => {
+    try {
+      await api.deleteUpstream(upstreamName);
+      loadUpstreams();
+      showToast(`Upstream ${upstreamName} deleted`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Cannot delete built-in upstream', 'error');
+    }
+  };
+
+  if (loading && !data) {
+    return <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading upstreams...</div>;
+  }
+
+  const upstreams = data?.upstreams || [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)]">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Upstream Providers</h1>
+          <p className="text-xs text-[var(--muted)] mt-0.5">
+            Configure upstream AI model providers and route destinations.
+          </p>
+        </div>
+        <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+          Add Upstream
+        </button>
+      </div>
+
+      {upstreams.length === 0 ? (
+        <EmptyState
+          title="No upstreams configured"
+          description="Add an upstream provider like Anthropic, OpenAI, or a custom LLM gateway."
+          actionText="Add Upstream"
+          onAction={() => setCreateOpen(true)}
+        />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+                <th className="py-3 px-3 font-semibold">Name</th>
+                <th className="py-3 px-3 font-semibold">Type</th>
+                <th className="py-3 px-3 font-semibold">Base URL</th>
+                <th className="py-3 px-3 font-semibold">Status</th>
+                <th className="py-3 px-3 font-semibold">Kind</th>
+                <th className="py-3 px-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--rule)] font-mono-data">
+              {upstreams.map((u: any) => {
+                const isEnabled = u.cfg?.enabled !== false;
+                return (
+                  <tr key={u.name} className="hover:bg-[var(--surface-2)] transition-colors">
+                    <td className="py-3 px-3 font-semibold text-[var(--ink)] flex items-center gap-2">
+                      <span>{u.name}</span>
+                      {u.default && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)] text-white">default</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-[var(--muted)]">{u.cfg?.type}</td>
+                    <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={u.cfg?.base_url}>
+                      {u.cfg?.base_url || '—'}
+                    </td>
+                    <td className="py-3 px-3">
+                      <span className="inline-flex items-center gap-2">
+                        <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+                          {isEnabled ? (
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
+                          ) : (
+                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
+                          )}
+                        </span>
+                        <span className={isEnabled ? 'text-[var(--live)]' : 'text-[var(--muted)]'}>
+                          {isEnabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-[var(--muted)]">{u.builtin ? 'Built-in' : 'Custom'}</td>
+                    <td className="py-3 px-3 text-right space-x-2">
+                      {!u.default && (
+                        <button
+                          type="button"
+                          onClick={() => handleSetDefault(u.name)}
+                          className="btn-secondary text-[11px] py-1 px-2"
+                        >
+                          Set Default
+                        </button>
+                      )}
+                      {!u.builtin && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(u.name)}
+                          className="btn-danger text-[11px] py-1 px-2"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Create Upstream Modal */}
+      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Add Upstream Provider">
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div>
+            <label htmlFor="Upstreams-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Upstream Name
+            </label>
+            <input
+              id="Upstreams-field-0"
+              type="text"
+              required
+              placeholder="e.g. custom-llm, corporate-proxy"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div>
+            <label htmlFor="Upstreams-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Type
+            </label>
+            <select
+              id="Upstreams-field-1"
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              className="w-full font-mono-data cursor-pointer"
+            >
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="gemini">Gemini</option>
+              <option value="ollama">Ollama (Local)</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="Upstreams-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Base URL (optional)
+            </label>
+            <input
+              id="Upstreams-field-2"
+              type="text"
+              placeholder="https://api.openai.com/v1"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div>
+            <label htmlFor="Upstreams-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              API Key (password)
+            </label>
+            <input
+              id="Upstreams-field-3"
+              type="password"
+              placeholder="sk-..."
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary">
+              Save Upstream
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
+        title="Delete Upstream Provider"
+        message={`Are you sure you want to delete upstream "${deleteTarget}"?`}
+        confirmText="Delete Upstream"
+        isDanger
+      />
+    </div>
+  );
+}

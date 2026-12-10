@@ -55,6 +55,23 @@ test('sanitizeMessages folds developer roles and drops junk entries', () => {
   ]);
 });
 
+test('tool-result envelopes flatten to plain strings on both content and output', () => {
+  const out = sanitizeMessages([
+    {
+      role: 'tool',
+      tool_call_id: 'c1',
+      content: JSON.stringify({ output: "Error: can't find server", status: { failed: {} } }),
+    },
+    { role: 'tool', tool_call_id: 'c2', content: { output: { detail: 'nested object result' } } },
+    { role: 'tool', tool_call_id: 'c3', content: 'plain string result' },
+  ]);
+  const [envelope, nested, plain] = out;
+  expect(envelope?.output).toBe("Error: can't find server");
+  expect(envelope?.content).toBe("Error: can't find server");
+  expect(nested?.output).toBe(JSON.stringify({ detail: 'nested object result' }));
+  expect(plain?.output).toBe('plain string result');
+});
+
 test('the captured harness is intact and contains the model block', () => {
   expect(HARNESS_RAW.length).toBeGreaterThan(10_000);
   expect(HARNESS_RAW).toMatch(/# Your Model\n- Name: .*\n- Provider ID: opencode\n- Model ID: .*/);

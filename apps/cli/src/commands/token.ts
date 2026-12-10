@@ -102,14 +102,33 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
     const token = provided ?? minted.token;
     const expires = expiryFlag(ctx, now) ?? 'never';
     const scopes = scopesFlag(ctx) ?? ['proxy'];
-    warnUpstreamHealth(ctx, csv(ctx.flags.upstreams) ?? csv(ctx.flags.upstream));
+    // Default routing: an explicit flag wins; otherwise the config's default
+    // upstream, else every enabled upstream. A client with no upstreams 404s
+    // on every request, which is a bad first-run experience.
+    const upstreamFlags = csv(ctx.flags.upstreams) ?? csv(ctx.flags.upstream);
+    let defaultUpstreams: string[] | undefined = upstreamFlags;
+    if (!defaultUpstreams) {
+      const cfg = store.read();
+      const configDefault = cfg.defaults?.upstream;
+      const enabled = Object.entries(cfg.upstreams)
+        .filter(([, u]) => (u as { enabled?: boolean })?.enabled !== false)
+        .map(([n]) => n);
+      defaultUpstreams =
+        configDefault !== undefined
+          ? [configDefault]
+          : enabled.length > 1
+            ? enabled.filter((n) => n !== 'opencode-free')
+            : enabled;
+      if (!defaultUpstreams.length) defaultUpstreams = enabled.length ? enabled : undefined;
+    }
+    warnUpstreamHealth(ctx, upstreamFlags ?? defaultUpstreams);
     store.update((draft) => {
       draft.clients[name] = {
         token_hash: ctx.runtime.crypto.sha256(token),
         token_prefix: token.slice(0, 12),
         scopes,
         protocol: (ctx.flags.protocol as 'openai' | 'anthropic' | 'google') ?? 'openai',
-        upstreams: csv(ctx.flags.upstreams) ?? csv(ctx.flags.upstream),
+        upstreams: defaultUpstreams,
         expires_at: expires,
         ...(ctx.flags.rpm !== undefined ? { rate_limit: { requests_per_minute: Number(ctx.flags.rpm) } } : {}),
       };

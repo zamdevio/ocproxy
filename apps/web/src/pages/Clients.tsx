@@ -1,0 +1,259 @@
+import { type FormEvent, useEffect, useState } from 'react';
+import { api } from '../api';
+import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { EmptyState } from '../components/EmptyState';
+import { useToast } from '../components/Toasts';
+
+export function ClientsView() {
+  const [config, setConfig] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newUpstreams, setNewUpstreams] = useState('anthropic, openai');
+  const [newExpires, setNewExpires] = useState('');
+
+  const [tokenModalData, setTokenModalData] = useState<{ name: string; token: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+
+  const { showToast } = useToast();
+
+  const loadConfig = async () => {
+    try {
+      setLoading(true);
+      const c = await api.getConfig();
+      setConfig(c);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to load clients config', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadConfig();
+  }, []);
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    try {
+      const upstreamsArr = newUpstreams
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await api.createClient({
+        name: newName.trim(),
+        upstreams: upstreamsArr.length > 0 ? upstreamsArr : undefined,
+        expires: newExpires || undefined,
+      });
+      setTokenModalData({ name: res.name, token: res.token });
+      setCreateOpen(false);
+      setNewName('');
+      setNewUpstreams('anthropic, openai');
+      setNewExpires('');
+      loadConfig();
+      showToast(`Client ${res.name} created successfully`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to create client', 'error');
+    }
+  };
+
+  const handleRotate = async (name: string) => {
+    try {
+      const res = await api.rotateClientToken(name);
+      setTokenModalData({ name: res.name, token: res.token });
+      showToast(`Token rotated for ${name}`, 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to rotate token', 'error');
+    }
+  };
+
+  const handleDelete = async (name: string) => {
+    try {
+      await api.deleteClient(name);
+      showToast(`Client ${name} deleted`, 'success');
+      loadConfig();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to delete client', 'error');
+    }
+  };
+
+  if (loading && !config) {
+    return <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading clients...</div>;
+  }
+
+  const clients = config?.clients || {};
+  const clientEntries = Object.entries(clients);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)]">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Clients & Tokens</h1>
+          <p className="text-xs text-[var(--muted)] mt-0.5">
+            Manage authenticated `ocp_…` tokens and their upstream permissions.
+          </p>
+        </div>
+        <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+          Create Client
+        </button>
+      </div>
+
+      {clientEntries.length === 0 ? (
+        <EmptyState
+          title="No clients configured"
+          description="Create a client token to start routing API requests through ocproxy."
+          actionText="Create Client"
+          onAction={() => setCreateOpen(true)}
+        />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+                <th className="py-3 px-3 font-semibold">Name</th>
+                <th className="py-3 px-3 font-semibold">Prefix</th>
+                <th className="py-3 px-3 font-semibold">Upstreams</th>
+                <th className="py-3 px-3 font-semibold">Scopes</th>
+                <th className="py-3 px-3 font-semibold text-right">Rate Limit</th>
+                <th className="py-3 px-3 font-semibold">Expires</th>
+                <th className="py-3 px-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--rule)] font-mono-data">
+              {clientEntries.map(([name, data]: [string, any]) => (
+                <tr key={name} className="hover:bg-[var(--surface-2)] transition-colors">
+                  <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
+                  <td className="py-3 px-3 text-[var(--muted)]">{data.token_prefix}…</td>
+                  <td
+                    className="py-3 px-3 text-[var(--muted)] truncate max-w-xs"
+                    title={data.upstreams?.join(', ') || data.upstream}
+                  >
+                    {data.upstreams?.join(', ') || data.upstream || 'all'}
+                  </td>
+                  <td className="py-3 px-3 text-[var(--muted)]">{data.scopes?.join(', ') || 'chat'}</td>
+                  <td className="py-3 px-3 text-right tabular-nums">
+                    {data.rate_limit ? `${data.rate_limit} rpm` : 'Unlimited'}
+                  </td>
+                  <td className="py-3 px-3 text-[var(--muted)]">
+                    {data.expires_at ? new Date(data.expires_at).toLocaleDateString() : 'Never'}
+                  </td>
+                  <td className="py-3 px-3 text-right space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRotate(name)}
+                      className="btn-secondary text-[11px] py-1 px-2"
+                    >
+                      Rotate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(name)}
+                      className="btn-danger text-[11px] py-1 px-2"
+                    >
+                      Revoke
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Create Client Modal */}
+      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Create New Client">
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div>
+            <label htmlFor="Clients-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Client Name
+            </label>
+            <input
+              id="Clients-field-0"
+              type="text"
+              required
+              placeholder="e.g. cursor-ide, my-script"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div>
+            <label htmlFor="Clients-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Allowed Upstreams (comma-separated)
+            </label>
+            <input
+              id="Clients-field-1"
+              type="text"
+              placeholder="anthropic, openai, gemini"
+              value={newUpstreams}
+              onChange={(e) => setNewUpstreams(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div>
+            <label htmlFor="Clients-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Expiration (ISO string or YYYY-MM-DD)
+            </label>
+            <input
+              id="Clients-field-2"
+              type="text"
+              placeholder="2027-12-31 (optional)"
+              value={newExpires}
+              onChange={(e) => setNewExpires(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary">
+              Generate Token
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* One-Time Token Reveal Modal */}
+      <Dialog isOpen={Boolean(tokenModalData)} onClose={() => setTokenModalData(null)} title="Client Token Generated">
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--danger)] font-medium">Copy this token now. It will never be shown again!</p>
+          <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-xs break-all select-all">
+            {tokenModalData?.token}
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (tokenModalData?.token) {
+                  navigator.clipboard.writeText(tokenModalData.token);
+                  setCopied(true);
+                  showToast('Token copied to clipboard', 'success');
+                  setTimeout(() => setCopied(false), 2000);
+                }
+              }}
+              className="btn-primary"
+            >
+              {copied ? 'Copied!' : 'Copy to Clipboard'}
+            </button>
+            <button type="button" onClick={() => setTokenModalData(null)} className="btn-secondary">
+              Close
+            </button>
+          </div>
+        </div>
+      </Dialog>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
+        title="Revoke Client Token"
+        message={`Are you sure you want to revoke and delete client "${deleteTarget}"? Any active connections using this token will fail immediately.`}
+        confirmText="Revoke Client"
+        isDanger
+      />
+    </div>
+  );
+}

@@ -15,8 +15,9 @@ look like `{ "error": string }`.
 | * | `/gemini/v1beta/*`, `/google/v1beta/*` | Google data plane |
 | * | `/<upstream>/v1/*`, `/<upstream>/<format>/*` | Force an upstream by path (e.g. `/opencode-free/v1/...`) |
 | GET | `/?pair=<nonce>` | One-time pairing link: session cookie + redirect to `/`; second use redirects to `/login` |
+| GET | `?token=<dashboard token>` | Signs in on any path (including `/login`), sets the session cookie, redirects, and strips the token from the URL |
 | GET | `/`, SPA assets | Dashboard (session-protected; login page otherwise) |
-| GET/POST | `/login` | Login form / sets the session cookie |
+| GET/POST | `/login` | Login form / sets the session cookie. Accepts `?token=`; the page explains both sign-in paths (`ocproxy pair rotate`, `ocproxy pair token --new`) |
 | POST | `/logout` | Drops the session |
 | GET | `/metrics` | Prometheus text, only when `ui.metrics` is true |
 
@@ -30,6 +31,13 @@ allow/deny lists and rules apply.
 - Disabled upstreams return a clear 403 naming the upstream and the enable
   command; a client whose upstreams are all disabled gets the same on `/models`.
 - Streaming responses are passed through unchanged.
+- Failover: on `429`, `5xx`, network error or timeout, the request walks the
+  client's remaining same-type upstreams (`data/failover.json`:
+  `enabled`, `max_retries`); the upstream's own error response reaches the
+  client when every candidate fails.
+- Free-lane shaping normalizes tool results to plain strings on both
+  `content` and `output`, so agent clients that wrap tool output in an
+  envelope stay valid for the gate.
 
 Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 
@@ -54,6 +62,15 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 | GET | `/api/usage` | 7-day rollups |
 | GET | `/api/logs?name=&lines=` | Log tail |
 | POST | `/api/service` | `{ name: "proxy"\|"gateway", action: "start"\|"stop"\|"restart" }` |
+| GET | `/api/events` | Server-Sent Events (`text/event-stream`): `{ type: "log"\|"request"\|"health" }` frames; recent snapshot first, 20s heartbeat |
+| GET | `/api/models?rich=1[&refresh=1]` | Normalized per-upstream model catalog (name, description, pricing, context, capabilities) with cache |
+| GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`); `POST { reset: true }` clears |
+| GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) — the data plane reads this file live |
+| GET | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) |
+| POST | `/api/inspector/replay` | `{ id }` — re-sends the captured body to the recorded upstream with its own auth; returns the upstream's real response |
+| GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
+| GET | `/api/export` | Full config as JSON |
+| POST | `/api/import` | `{ config }` — validate and apply an imported config |
 
 `POST /api/pair/mint` is the one unauthenticated admin route (above): it
 returns `{ nonce, expires_at }` to loopback callers only, and `pair` uses it to

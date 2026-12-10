@@ -1,8 +1,10 @@
 ocproxy pair token [options]
 
-Set, show, or remove the dashboard token
+Get a dashboard token (bare shows help; --new mints one)
 
 Options:
+  --new [token]  Mint (or set) a fresh dashboard token; shown once
+  --remove       Clear the dashboard token
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines

@@ -1,11 +1,13 @@
 import { captureCommand } from './commands/capture';
 import { cloudflareCommand } from './commands/cloudflare';
+import { completionsCommand } from './commands/completions';
 import { configCommand } from './commands/config';
 import { contextCommand } from './commands/context';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
 import { exposeCommand } from './commands/expose';
 import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
+import { inspectorCommand } from './commands/inspector';
 import { modelsCommand } from './commands/models';
 import { nodesCommand } from './commands/nodes';
 import { pairCommand } from './commands/pair';
@@ -19,7 +21,6 @@ import { upgradeCommand } from './commands/upgrade';
 import { upstreamCommand } from './commands/upstream';
 import { usageCommand } from './commands/usage';
 import { versionCommand } from './commands/version';
-import { generateCompletions, generateManPage } from './completions';
 import { resolveCommand } from './help';
 import type { CommandSpec, OptionSpec } from './types';
 
@@ -250,10 +251,23 @@ export function buildRegistry(): CommandSpec {
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
           leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [REMOTE, DASH_PORT]),
-          leaf('token', 'Set, show, or remove the dashboard token'),
+          leaf('token', 'Get a dashboard token (bare shows help; --new mints one)', undefined, [
+            { flags: '--new [token]', summary: 'Mint (or set) a fresh dashboard token; shown once' },
+            { flags: '--remove', summary: 'Clear the dashboard token' },
+          ]),
           leaf('url', 'Print the dashboard URLs'),
         ],
         pairCommand,
+      ),
+      group(
+        'inspector',
+        'Request inspector (traces + replay)',
+        [
+          leaf('list', 'List recent request traces'),
+          leaf('show', 'Show one trace (prompt, status, latency)'),
+          leaf('clear', 'Delete stored traces'),
+        ],
+        inspectorCommand,
       ),
       leaf('capture', 'Refresh the free-lane fingerprint', captureCommand),
       leaf('selftest', 'Offline fingerprint check', selftestCommand),
@@ -264,6 +278,8 @@ export function buildRegistry(): CommandSpec {
         doctorCommand,
       ),
       group('completions', 'Shell completions and man page', [
+        leaf('install', 'Install completions for your shell (idempotent)'),
+        leaf('status', 'Show what is installed and where'),
         leaf('bash', 'Bash'),
         leaf('zsh', 'Zsh'),
         leaf('fish', 'Fish'),
@@ -289,11 +305,7 @@ export function buildRegistry(): CommandSpec {
 
   const completions = resolveCommand(root, ['completions'])?.spec;
   if (completions) {
-    completions.run = (ctx, args) => {
-      const shell = args[0] ?? 'bash';
-      process.stdout.write(shell === 'man' ? generateManPage(root) : generateCompletions(root, shell));
-      void ctx;
-    };
+    completions.run = (ctx, args) => completionsCommand(ctx, args, root);
   }
   return root;
 }

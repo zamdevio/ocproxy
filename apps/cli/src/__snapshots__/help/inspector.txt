@@ -1,0 +1,16 @@
+ocproxy inspector <command> [options]
+
+Request inspector (traces + replay)
+
+Commands:
+  list   List recent request traces
+  show   Show one trace (prompt, status, latency)
+  clear  Delete stored traces
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Help: ocproxy help inspector

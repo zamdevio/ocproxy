@@ -11,6 +11,9 @@ export interface RuntimeFsPort {
   exists(filePath: string): boolean;
   readText(filePath: string): string;
   writeText(filePath: string, content: string): void;
+  /** Binary capture support (inspector media snapshots). */
+  writeBinary(filePath: string, data: Uint8Array): void;
+  readBinary(filePath: string): Uint8Array;
   statKind(filePath: string): 'missing' | 'file' | 'directory' | 'other';
   fileSize(filePath: string): number;
   listDir(dirPath: string): RuntimeDirEntry[];

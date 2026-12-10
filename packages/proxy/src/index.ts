@@ -5,3 +5,5 @@ export * from './node-router';
 export * from './context';
 export { getUpstreamAdapter } from './upstreams';
 export { freeSessionId } from './upstreams/opencode-free';
+export { readTraces, readMedia, recordTrace, traceFile, type TraceRecord } from './inspector';
+export { readFailoverConfig, shouldFailOver, failoverFile, type FailoverConfig } from './failover';

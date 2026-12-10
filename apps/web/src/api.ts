@@ -1,0 +1,824 @@
+/**
+ * ocproxy typed fetch layer and in-memory mock data store.
+ */
+
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'; // Set VITE_USE_MOCK=true for preview without daemon
+
+export interface OcproxyEvent {
+  type: 'log' | 'request' | 'health';
+  name?: string;
+  line?: string;
+  trace?: any;
+  service?: string;
+  running?: boolean;
+}
+
+/**
+ * Live push channel (SSE). EventSource sends the session cookie same-origin
+ * automatically; callers get a close function and use polling as fallback.
+ */
+export function subscribeEvents(handlers: {
+  onEvent?: (event: OcproxyEvent) => void;
+  onOpen?: () => void;
+  onError?: () => void;
+}): () => void {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') return () => {};
+  try {
+    const source = new EventSource('/api/events');
+    source.onmessage = (message) => {
+      try {
+        handlers.onEvent?.(JSON.parse(message.data) as OcproxyEvent);
+      } catch {}
+    };
+    source.onopen = () => handlers.onOpen?.();
+    source.onerror = () => handlers.onError?.();
+    return () => source.close();
+  } catch {
+    return () => {};
+  }
+}
+
+export function notifyNotImplemented(path: string) {
+  try {
+    window.dispatchEvent(new CustomEvent('ocp:not-implemented', { detail: { path } }));
+  } catch {}
+}
+
+let csrfToken = 'ocp_csrf_token_mock_99a8f';
+
+interface ClientConfig {
+  token_prefix: string;
+  scopes: string[];
+  upstreams: string[];
+  upstream: string;
+  protocol: string;
+  expires_at: string;
+  rate_limit?: number;
+  max_body_bytes?: number;
+  budget_limit_tokens?: number;
+  [key: string]: any;
+}
+
+interface MockDb {
+  status: {
+    version: string;
+    platform: string;
+    paths: Record<string, string>;
+    services: Array<{
+      name: 'proxy' | 'gateway' | 'cloudflared';
+      running: boolean;
+      pid: number | null;
+      port: number | null;
+    }>;
+  };
+  config: {
+    port: number;
+    host: string;
+    metrics: boolean;
+    session_ttl_ms: number | null;
+    _reload_error: string;
+    egress: string[];
+    clients: Record<string, ClientConfig>;
+    upstreams: Array<any>;
+    nodes: Array<any>;
+    models: Record<string, string[]>;
+    usage: {
+      totals: {
+        requests: number;
+        errors: number;
+        ms: number;
+        bytesIn: number;
+        bytesOut: number;
+        deltaRequests?: number;
+      };
+      series: Array<{ day: string; requests: number; errors: number }>;
+      byClient: Record<string, any>;
+      byUpstream: Record<string, any>;
+    };
+    contextBudget: any;
+    failover: {
+      enabled: boolean;
+      max_retries: number;
+      fallback_chain: Array<{ upstream: string; fallback: string; condition: string }>;
+      circuit_breakers: Array<{ name: string; state: 'CLOSED' | 'HALF_OPEN' | 'TRIPPED'; failures: number }>;
+    };
+    inspector: Array<{
+      id: string;
+      timestamp: string;
+      client: string;
+      model: string;
+      upstream: string;
+      status: number;
+      latency_ms: number;
+      tokens: number;
+      prompt: string;
+      response: string;
+    }>;
+    policies: Array<any>;
+    expose: {
+      mode: 'local' | 'tailscale' | 'cloudflared';
+      tailscale: string | null;
+      cloudflared: boolean;
+      tunnel: { running: boolean; url: string | null };
+    };
+    logs: Record<string, string[]>;
+  };
+}
+
+// In-memory mock database state
+const mockDb: MockDb = {
+  status: {
+    version: '0.9.4-beta',
+    platform: 'darwin-arm64',
+    paths: {
+      config: '/Users/developer/.ocproxy/config.yaml',
+      data: '/Users/developer/.ocproxy/data',
+      state: '/Users/developer/.ocproxy/state.db',
+      cache: '/Users/developer/.ocproxy/cache',
+      logs: '/Users/developer/.ocproxy/logs',
+      runtime: '/Users/developer/.ocproxy/run',
+    },
+    services: [
+      { name: 'proxy', running: true, pid: 48912, port: 7410 },
+      { name: 'gateway', running: true, pid: 48914, port: 7411 },
+      { name: 'cloudflared', running: false, pid: null, port: null },
+    ],
+  },
+  config: {
+    port: 7410,
+    host: '127.0.0.1',
+    metrics: true,
+    session_ttl_ms: 86400000,
+    _reload_error: '',
+    egress: ['https://api.openai.com', 'https://api.anthropic.com', 'https://generativelanguage.googleapis.com'],
+    clients: {
+      'cursor-agent': {
+        token_prefix: 'ocp_7f8a',
+        scopes: ['chat', 'embeddings'],
+        upstreams: ['anthropic', 'openai'],
+        upstream: 'anthropic',
+        protocol: 'openai',
+        expires_at: '2026-12-31T23:59:59Z',
+        rate_limit: 60,
+        max_body_bytes: 10485760,
+        budget_limit_tokens: 500000,
+      },
+      'dev-script': {
+        token_prefix: 'ocp_3b21',
+        scopes: ['chat'],
+        upstreams: ['gemini'],
+        upstream: 'gemini',
+        protocol: 'openai',
+        expires_at: '2026-06-30T00:00:00Z',
+        rate_limit: 30,
+        max_body_bytes: 5242880,
+        budget_limit_tokens: 100000,
+      },
+    },
+    upstreams: [
+      {
+        name: 'anthropic',
+        cfg: { type: 'anthropic', base_url: 'https://api.anthropic.com', enabled: true, context_window: 200000 },
+        builtin: true,
+        default: true,
+        health: { status: 'healthy', latency_ms: 124 },
+      },
+      {
+        name: 'openai',
+        cfg: { type: 'openai', base_url: 'https://api.openai.com/v1', enabled: true, context_window: 128000 },
+        builtin: true,
+        default: false,
+        health: { status: 'healthy', latency_ms: 89 },
+      },
+      {
+        name: 'gemini',
+        cfg: {
+          type: 'gemini',
+          base_url: 'https://generativelanguage.googleapis.com/v1beta',
+          enabled: true,
+          context_window: 1048576,
+        },
+        builtin: true,
+        default: false,
+        health: { status: 'healthy', latency_ms: 156 },
+      },
+      {
+        name: 'local-ollama',
+        cfg: { type: 'ollama', base_url: 'http://127.0.0.1:11434', enabled: true, context_window: 32768 },
+        builtin: false,
+        default: false,
+        health: { status: 'degraded', latency_ms: 450 },
+      },
+    ],
+    nodes: [
+      {
+        name: 'node-us-west-1',
+        url: 'https://proxy-us1.ocproxy.dev',
+        enabled: true,
+        usedToday: 42150,
+        softCap: 100000,
+      },
+      {
+        name: 'node-eu-central',
+        url: 'https://proxy-eu1.ocproxy.dev',
+        enabled: true,
+        usedToday: 18900,
+        softCap: 100000,
+        cooldownUntil: '2026-12-10T08:00:00Z',
+      },
+    ],
+    models: {
+      anthropic: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229'],
+      openai: ['gpt-4o', 'gpt-4o-mini', 'o1-preview', 'o3-mini'],
+      gemini: ['gemini-2.5-pro', 'gemini-2.5-flash'],
+      'local-ollama': ['llama3.3:70b', 'deepseek-r1:70b'],
+    },
+    usage: {
+      totals: { requests: 14280, errors: 42, ms: 312, bytesIn: 48920100, bytesOut: 124891020, deltaRequests: 12.4 },
+      series: [
+        { day: 'Mon', requests: 1820, errors: 4 },
+        { day: 'Tue', requests: 2100, errors: 6 },
+        { day: 'Wed', requests: 1950, errors: 3 },
+        { day: 'Thu', requests: 2400, errors: 8 },
+        { day: 'Fri', requests: 2280, errors: 5 },
+        { day: 'Sat', requests: 1750, errors: 2 },
+        { day: 'Sun', requests: 1980, errors: 14 },
+      ],
+      byClient: {
+        'cursor-agent': { requests: 9420, errors: 12, ms: 290, bytesIn: 32100000, bytesOut: 94000000 },
+        'dev-script': { requests: 4860, errors: 30, ms: 350, bytesIn: 16820100, bytesOut: 30891020 },
+      },
+      byUpstream: {
+        anthropic: { requests: 8100, errors: 10, ms: 275, bytesIn: 28000000, bytesOut: 82000000, share: 57 },
+        openai: { requests: 4200, errors: 18, ms: 210, bytesIn: 14000000, bytesOut: 31000000, share: 29 },
+        gemini: { requests: 1980, errors: 14, ms: 420, bytesIn: 6920100, bytesOut: 11891020, share: 14 },
+      },
+    },
+    contextBudget: {
+      configured: true,
+      enabled: true,
+      strategy: 'smart_truncate',
+      max_tokens: 128000,
+      reserve_output: 4096,
+      safety_margin: 0.1,
+      keep_turns: 8,
+      keep_tail: 4,
+    },
+    failover: {
+      enabled: true,
+      max_retries: 3,
+      fallback_chain: [
+        { upstream: 'anthropic', fallback: 'openai', condition: 'rate_limit_or_5xx' },
+        { upstream: 'openai', fallback: 'local-ollama', condition: 'timeout_or_offline' },
+      ],
+      circuit_breakers: [
+        { name: 'anthropic', state: 'CLOSED', failures: 0 },
+        { name: 'openai', state: 'CLOSED', failures: 1 },
+        { name: 'gemini', state: 'CLOSED', failures: 0 },
+        { name: 'local-ollama', state: 'HALF_OPEN', failures: 3 },
+      ],
+    },
+    inspector: [
+      {
+        id: 'req_992a1',
+        timestamp: '2026-12-10T07:11:00Z',
+        client: 'cursor-agent',
+        model: 'claude-3-5-sonnet-20241022',
+        upstream: 'anthropic',
+        status: 200,
+        latency_ms: 142,
+        tokens: 128,
+        prompt: 'Explain proxy middleware architecture in 2 sentences.',
+        response:
+          'A proxy middleware sits between incoming client requests and upstream endpoints to inspect, validate, and route traffic securely. It provides centralized rate limiting, context budgeting, and auth enforcement.',
+      },
+      {
+        id: 'req_881b2',
+        timestamp: '2026-12-10T07:09:15Z',
+        client: 'dev-script',
+        model: 'gemini-2.5-flash',
+        upstream: 'gemini',
+        status: 200,
+        latency_ms: 189,
+        tokens: 84,
+        prompt: 'Summarize JSON log payload.',
+        response: 'Log event processed successfully with 0 exceptions.',
+      },
+      {
+        id: 'req_773c4',
+        timestamp: '2026-12-10T07:05:30Z',
+        client: 'cursor-agent',
+        model: 'gpt-4o',
+        upstream: 'openai',
+        status: 429,
+        latency_ms: 95,
+        tokens: 12,
+        prompt: 'Generate code snippet for SSE reader.',
+        response:
+          'Error: Rate limit exceeded (HTTP 429). Upstream failover engaged fallback chain to OpenAI secondary.',
+      },
+    ],
+    policies: [
+      {
+        id: 'pol_1',
+        match: { client: 'cursor-agent', model: 'claude-*' },
+        action: 'allow',
+        limit: { rpm: 120, max_output_tokens: 8192 },
+      },
+      {
+        id: 'pol_2',
+        match: { client: '*', model: 'o1-*' },
+        action: 'limit',
+        limit: { rpm: 15, max_output_tokens: 4096 },
+      },
+      {
+        id: 'pol_3',
+        match: { client: 'untrusted-*' },
+        action: 'deny',
+      },
+    ],
+    expose: {
+      mode: 'tailscale',
+      tailscale: 'ocproxy-dev.tail1234.ts.net',
+      cloudflared: true,
+      tunnel: { running: false, url: null },
+    },
+    logs: {
+      proxy: [
+        '[2026-12-10T05:48:00Z] INFO [proxy] starting listener on 127.0.0.1:7410',
+        '[2026-12-10T05:48:02Z] INFO [router] loaded 4 upstreams, default=anthropic',
+        '[2026-12-10T05:48:15Z] REQ [cursor-agent] POST /openai/v1/chat/completions -> anthropic (claude-3-5-sonnet-20241022) 200 OK [142ms]',
+        '[2026-12-10T05:49:10Z] REQ [dev-script] POST /openai/v1/chat/completions -> gemini (gemini-2.5-flash) 200 OK [189ms]',
+      ],
+      gateway: [
+        '[2026-12-10T05:48:00Z] INFO [gateway] auth daemon active on port 7411',
+        '[2026-12-10T05:48:01Z] INFO [session] table synchronized with local key store',
+      ],
+      cloudflared: ['[2026-12-10T05:48:00Z] INFO [tunnel] cloudflared binary ready'],
+    },
+  },
+};
+
+async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  if (USE_MOCK) {
+    await new Promise((r) => setTimeout(r, 150));
+    return handleMockRequest<T>(path, options);
+  }
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+
+  if (options?.method && options.method !== 'GET' && path !== '/api/session') {
+    try {
+      const session = await apiFetch<{ csrf: string }>('/api/session');
+      if (session?.csrf) csrfToken = session.csrf;
+    } catch {
+      // fall back to cached token
+    }
+    headers['x-ocproxy-csrf'] = csrfToken;
+  }
+
+  const res = await fetch(path, {
+    credentials: 'same-origin',
+    ...options,
+    headers,
+  });
+
+  if (res.status === 401) {
+    window.location.href = '/login?expired=1';
+    throw new Error('Unauthorized');
+  }
+
+  if (!res.ok) {
+    if (res.status === 404) {
+      notifyNotImplemented(path);
+    }
+    const errBody = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(
+      typeof errBody.error === 'string' ? errBody.error : JSON.stringify(errBody.error || res.statusText),
+    );
+  }
+
+  return res.json();
+}
+
+function handleMockRequest<T>(path: string, options?: RequestInit): T {
+  const method = options?.method || 'GET';
+  const body = options?.body ? JSON.parse(options.body as string) : null;
+
+  if (path === '/api/session' && method === 'GET') {
+    return { csrf: csrfToken } as unknown as T;
+  }
+
+  if (path === '/api/status' && method === 'GET') {
+    return mockDb.status as unknown as T;
+  }
+
+  if (path === '/api/config' && method === 'GET') {
+    const cfgRedacted = {
+      port: mockDb.config.port,
+      host: mockDb.config.host,
+      metrics: mockDb.config.metrics,
+      session_ttl_ms: mockDb.config.session_ttl_ms,
+      _reload_error: mockDb.config._reload_error,
+      egress: mockDb.config.egress,
+      clients: mockDb.config.clients,
+    };
+    return cfgRedacted as unknown as T;
+  }
+
+  if (path === '/api/clients' && method === 'POST') {
+    const name = body.name || `client-${Date.now()}`;
+    const token = `ocp_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
+    const expires = body.expires || '2027-01-01T00:00:00Z';
+    mockDb.config.clients[name] = {
+      token_prefix: token.substring(0, 8),
+      scopes: ['chat'],
+      upstreams: body.upstreams || ['anthropic'],
+      upstream: 'anthropic',
+      protocol: 'openai',
+      expires_at: expires,
+      rate_limit: 60,
+      budget_limit_tokens: body.budget_limit_tokens || 100000,
+    };
+    return { name, token, expires } as unknown as T;
+  }
+
+  if (path.startsWith('/api/clients/') && path.endsWith('/rotate') && method === 'POST') {
+    const name = path.split('/')[3];
+    const token = `ocp_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
+    if (mockDb.config.clients[name]) {
+      mockDb.config.clients[name].token_prefix = token.substring(0, 8);
+    }
+    return { name, token } as unknown as T;
+  }
+
+  if (path.startsWith('/api/clients/') && method === 'DELETE') {
+    const name = path.split('/')[3];
+    delete mockDb.config.clients[name];
+    return { ok: true } as unknown as T;
+  }
+
+  if (path === '/api/upstreams' && method === 'GET') {
+    return { upstreams: mockDb.config.upstreams } as unknown as T;
+  }
+
+  if (path === '/api/upstreams' && method === 'POST') {
+    const { name, type, base_url, api_key } = body;
+    if (!name) throw new Error('Upstream name required');
+    if (mockDb.config.upstreams.some((u) => u.name === name)) {
+      const err = new Error('Upstream already exists');
+      (err as any).status = 409;
+      throw err;
+    }
+    mockDb.config.upstreams.push({
+      name,
+      cfg: { type, base_url: base_url || '', enabled: true, context_window: 128000, api_key },
+      builtin: false,
+      default: false,
+      health: { status: 'healthy', latency_ms: 100 },
+    });
+    return { ok: true } as unknown as T;
+  }
+
+  if (path.startsWith('/api/upstreams/') && path.endsWith('/default') && method === 'POST') {
+    const name = path.split('/')[3];
+    for (const u of mockDb.config.upstreams) {
+      u.default = u.name === name;
+    }
+    return { ok: true } as unknown as T;
+  }
+
+  if (path.startsWith('/api/upstreams/') && method === 'DELETE') {
+    const name = path.split('/')[3];
+    const u = mockDb.config.upstreams.find((x) => x.name === name);
+    if (u?.builtin) {
+      throw new Error('Cannot delete built-in upstream');
+    }
+    mockDb.config.upstreams = mockDb.config.upstreams.filter((x) => x.name !== name);
+    return { ok: true } as unknown as T;
+  }
+
+  if (path === '/api/nodes' && method === 'GET') {
+    return { nodes: mockDb.config.nodes } as unknown as T;
+  }
+  if (path === '/api/nodes' && method === 'POST') {
+    const { name, url, cap } = body;
+    mockDb.config.nodes.push({ name, url, enabled: true, usedToday: 0, softCap: cap || 100000 });
+    return { nodes: mockDb.config.nodes } as unknown as T;
+  }
+  if (path.startsWith('/api/nodes/') && method === 'DELETE') {
+    const name = path.split('/')[3];
+    mockDb.config.nodes = mockDb.config.nodes.filter((n: any) => n.name !== name);
+    return { nodes: mockDb.config.nodes } as unknown as T;
+  }
+
+  if (path === '/api/models' && method === 'GET') {
+    return { models: mockDb.config.models } as unknown as T;
+  }
+  if (path === '/api/usage' && method === 'GET') {
+    return mockDb.config.usage as unknown as T;
+  }
+
+  if (path === '/api/failover' && method === 'GET') {
+    return mockDb.config.failover as unknown as T;
+  }
+  if (path === '/api/failover' && method === 'POST') {
+    Object.assign(mockDb.config.failover, body);
+    return { ok: true } as unknown as T;
+  }
+
+  if (path === '/api/inspector' && method === 'GET') {
+    return { traces: mockDb.config.inspector } as unknown as T;
+  }
+  if (path === '/api/inspector/replay' && method === 'POST') {
+    const { id } = body;
+    const trace = mockDb.config.inspector.find((t) => t.id === id) || mockDb.config.inspector[0];
+    return {
+      status: 200,
+      replayed_at: new Date().toISOString(),
+      trace,
+      reply: { choices: [{ message: { content: trace.response } }] },
+    } as unknown as T;
+  }
+
+  if (path === '/api/export' && method === 'GET') {
+    return {
+      exported_at: new Date().toISOString(),
+      version: mockDb.status.version,
+      config: mockDb.config,
+    } as unknown as T;
+  }
+
+  if (path === '/api/import' && method === 'POST') {
+    if (body.config) {
+      Object.assign(mockDb.config, body.config);
+    }
+    return { ok: true, message: 'Configuration bundle imported successfully' } as unknown as T;
+  }
+
+  if (path.startsWith('/api/logs') && method === 'GET') {
+    const urlObj = new URL(`http://localhost${path}`);
+    const name = urlObj.searchParams.get('name') || 'proxy';
+    const lines = mockDb.config.logs[name] || ['[INFO] no logs available'];
+    return { name, lines } as unknown as T;
+  }
+
+  if (path === '/api/service' && method === 'POST') {
+    const { name, action } = body;
+    const srv = mockDb.status.services.find((s) => s.name === name);
+    if (srv) {
+      srv.running = action === 'start' || action === 'restart';
+      srv.pid = srv.running ? Math.floor(10000 + Math.random() * 50000) : null;
+      srv.port = srv.running ? (name === 'proxy' ? 7410 : 7411) : null;
+    }
+    return { exitCode: 0, stdout: `service ${name} ${action}ed successfully`, stderr: '' } as unknown as T;
+  }
+
+  if (path === '/api/context' && method === 'GET') {
+    return mockDb.config.contextBudget as unknown as T;
+  }
+  if (path === '/api/context' && method === 'POST') {
+    Object.assign(mockDb.config.contextBudget, body);
+    return { ok: true } as unknown as T;
+  }
+  if (path === '/api/context' && method === 'DELETE') {
+    mockDb.config.contextBudget = {
+      configured: false,
+      enabled: false,
+      strategy: 'smart_truncate',
+      max_tokens: 128000,
+      reserve_output: 4096,
+      safety_margin: 0.1,
+      keep_turns: 8,
+      keep_tail: 4,
+    };
+    return { ok: true } as unknown as T;
+  }
+
+  if (path === '/api/policies' && method === 'GET') {
+    return { rules: mockDb.config.policies } as unknown as T;
+  }
+  if (path === '/api/policies' && method === 'POST') {
+    const rule = {
+      id: body.id || `pol_${Date.now()}`,
+      match: body.match || {},
+      action: body.action || 'allow',
+      limit: body.limit,
+    };
+    mockDb.config.policies.push(rule);
+    return { ok: true, rule } as unknown as T;
+  }
+  if (path.startsWith('/api/policies/') && method === 'DELETE') {
+    const id = path.split('/')[3];
+    mockDb.config.policies = mockDb.config.policies.filter((p: any) => p.id !== id);
+    return { ok: true } as unknown as T;
+  }
+
+  if (path === '/api/expose' && method === 'GET') {
+    return mockDb.config.expose as unknown as T;
+  }
+  if (path === '/api/expose' && method === 'POST') {
+    mockDb.config.expose.mode = body.mode;
+    return { ok: true } as unknown as T;
+  }
+  if (path === '/api/tunnel' && method === 'GET') {
+    return mockDb.config.expose.tunnel as unknown as T;
+  }
+  if (path === '/api/tunnel' && method === 'POST') {
+    const running = body.action === 'start';
+    mockDb.config.expose.tunnel = {
+      running,
+      url: running ? 'https://ocproxy-tunnel-demo.trycloudflare.com' : null,
+    };
+    const cf = mockDb.status.services.find((s) => s.name === 'cloudflared');
+    if (cf) {
+      cf.running = running;
+      cf.pid = running ? 98211 : null;
+      cf.port = running ? 8080 : null;
+    }
+    return { ok: true } as unknown as T;
+  }
+
+  if (path === '/api/settings' && method === 'GET') {
+    return {
+      port: mockDb.config.port,
+      host: mockDb.config.host,
+      metrics: mockDb.config.metrics,
+      session_ttl_ms: mockDb.config.session_ttl_ms,
+    } as unknown as T;
+  }
+  if (path === '/api/settings' && method === 'POST') {
+    Object.assign(mockDb.config, body);
+    return { ok: true } as unknown as T;
+  }
+
+  if (path === '/openai/v1/chat/completions' && method === 'POST') {
+    const model = body.model || 'claude-3-5-sonnet-20241022';
+    const content = `Mock reply from ocproxy routing model [${model}]. Your prompt was received successfully and routed through upstream provider.`;
+    return {
+      id: `chatcmpl-${Date.now()}`,
+      object: 'chat.completion',
+      created: Math.floor(Date.now() / 1000),
+      model,
+      choices: [
+        {
+          index: 0,
+          message: { role: 'assistant', content },
+          finish_reason: 'stop',
+        },
+      ],
+      usage: { prompt_tokens: 42, completion_tokens: 38, total_tokens: 80 },
+    } as unknown as T;
+  }
+
+  throw new Error(`Unhandled mock route: ${method} ${path}`);
+}
+
+export const api = {
+  getSession: () => apiFetch<{ csrf: string }>('/api/session'),
+  getStatus: () => apiFetch<any>('/api/status'),
+  getConfig: () => apiFetch<any>('/api/config'),
+  createClient: (data: { name: string; upstreams?: string[]; expires?: string; budget_limit_tokens?: number }) =>
+    apiFetch<{ name: string; token: string; expires: string }>('/api/clients', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  deleteClient: (name: string) => apiFetch<{ ok: boolean }>(`/api/clients/${name}`, { method: 'DELETE' }),
+  rotateClientToken: (name: string) =>
+    apiFetch<{ name: string; token: string }>(`/api/clients/${name}/rotate`, { method: 'POST' }),
+  getUpstreams: () => apiFetch<any>('/api/upstreams'),
+  createUpstream: (data: any) => apiFetch<any>('/api/upstreams', { method: 'POST', body: JSON.stringify(data) }),
+  deleteUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${name}`, { method: 'DELETE' }),
+  setDefaultUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${name}/default`, { method: 'POST' }),
+  getNodes: () => apiFetch<any>('/api/nodes'),
+  createNode: (data: any) => apiFetch<any>('/api/nodes', { method: 'POST', body: JSON.stringify(data) }),
+  deleteNode: (name: string) => apiFetch<any>(`/api/nodes/${name}`, { method: 'DELETE' }),
+  getModels: () => apiFetch<any>('/api/models'),
+  getModelsRich: (refresh = false) => apiFetch<any>(`/api/models?rich=1${refresh ? '&refresh=1' : ''}`),
+  getEgress: () => apiFetch<any>('/api/egress'),
+  addEgress: (eurl: string) => apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ url: eurl }) }),
+  removeEgress: (eurl: string) => apiFetch<any>(`/api/egress?url=${encodeURIComponent(eurl)}`, { method: 'DELETE' }),
+  resetEgress: () => apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ reset: true }) }),
+  getUsage: () => apiFetch<any>('/api/usage'),
+  getFailover: () => apiFetch<any>('/api/failover'),
+  saveFailover: (data: any) => apiFetch<any>('/api/failover', { method: 'POST', body: JSON.stringify(data) }),
+  getInspectorTraces: () => apiFetch<any>('/api/inspector'),
+  replayInspectorTrace: (id: string) =>
+    apiFetch<any>('/api/inspector/replay', { method: 'POST', body: JSON.stringify({ id }) }),
+  exportConfig: () => apiFetch<any>('/api/export'),
+  importConfig: (config: any) => apiFetch<any>('/api/import', { method: 'POST', body: JSON.stringify({ config }) }),
+  getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
+  controlService: (name: string, action: 'start' | 'stop' | 'restart') =>
+    apiFetch<any>('/api/service', { method: 'POST', body: JSON.stringify({ name, action }) }),
+  getContextBudget: () => apiFetch<any>('/api/context'),
+  saveContextBudget: (data: any) => apiFetch<any>('/api/context', { method: 'POST', body: JSON.stringify(data) }),
+  resetContextBudget: () => apiFetch<any>('/api/context', { method: 'DELETE' }),
+  getPolicies: () => apiFetch<any>('/api/policies'),
+  savePolicy: (data: any) => apiFetch<any>('/api/policies', { method: 'POST', body: JSON.stringify(data) }),
+  deletePolicy: (id: string) => apiFetch<any>(`/api/policies/${id}`, { method: 'DELETE' }),
+  getExpose: () => apiFetch<any>('/api/expose'),
+  setExposeMode: (mode: string) => apiFetch<any>('/api/expose', { method: 'POST', body: JSON.stringify({ mode }) }),
+  getTunnel: () => apiFetch<any>('/api/tunnel'),
+  controlTunnel: (action: 'start' | 'stop') =>
+    apiFetch<any>('/api/tunnel', { method: 'POST', body: JSON.stringify({ action }) }),
+  getSettings: () => apiFetch<any>('/api/settings'),
+  saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
+  chatCompletion: (token: string, data: any) => {
+    if (USE_MOCK) {
+      return handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
+    }
+    return fetch('/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(data),
+    }).then(async (res) => {
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: res.statusText }));
+        throw new Error(typeof err.error === 'string' ? err.error : JSON.stringify(err.error));
+      }
+      return res.json();
+    });
+  },
+
+  /**
+   * Streaming variant of `chatCompletion`. Consumes the SSE body itself and
+   * invokes `onToken` for every assistant delta so the UI can render tokens
+   * as they arrive. Resolves with the full text once the stream closes.
+   */
+  chatCompletionStream: async (
+    token: string,
+    data: any,
+    onToken?: (delta: string, full: string) => void,
+  ): Promise<string> => {
+    if (USE_MOCK) {
+      const res = handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
+      const text = res?.choices?.[0]?.message?.content ?? '';
+      onToken?.(text, text);
+      return text;
+    }
+    const res = await fetch('/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(typeof err.error === 'string' ? err.error : JSON.stringify(err.error));
+    }
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('text/event-stream') || !res.body) {
+      const json = await res.json().catch(() => null);
+      const text = json?.choices?.[0]?.message?.content ?? JSON.stringify(json, null, 2);
+      onToken?.(text, text);
+      return text;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let full = '';
+
+    const handleEvent = (payload: string): void => {
+      if (payload === '[DONE]') return;
+      try {
+        const chunk = JSON.parse(payload);
+        // OpenAI-style delta; tolerate Anthropic-style content blocks.
+        const delta =
+          chunk?.choices?.[0]?.delta?.content ?? chunk?.choices?.[0]?.message?.content ?? chunk?.delta?.text ?? '';
+        if (typeof delta === 'string' && delta) {
+          full += delta;
+          onToken?.(delta, full);
+        }
+      } catch {
+        // Ignore keep-alive or malformed lines.
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sep = buffer.indexOf('\n');
+      while (sep !== -1) {
+        const line = buffer.slice(0, sep).replace(/\r$/, '');
+        buffer = buffer.slice(sep + 1);
+        sep = buffer.indexOf('\n');
+        if (line.startsWith('data:')) handleEvent(line.slice(5).trim());
+      }
+    }
+    if (buffer.startsWith('data:')) handleEvent(buffer.slice(5).trim());
+    return full;
+  },
+
+  subscribeEvents,
+};

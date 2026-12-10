@@ -6,6 +6,8 @@ export const sharedFsRuntime: RuntimeFsPort = {
   exists: (filePath) => fs.existsSync(filePath),
   readText: (filePath) => fs.readFileSync(filePath, 'utf8'),
   writeText: (filePath, content) => fs.writeFileSync(filePath, content, 'utf8'),
+  writeBinary: (filePath, data) => fs.writeFileSync(filePath, data),
+  readBinary: (filePath) => new Uint8Array(fs.readFileSync(filePath)),
   statKind: (filePath) => {
     if (!fs.existsSync(filePath)) return 'missing';
     const st = fs.statSync(filePath);

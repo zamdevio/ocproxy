@@ -25,7 +25,13 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
     let ids: string[] = [];
     if (!ctx.flags.refresh && ctx.runtime.fs.statKind(file) === 'file') {
       try {
-        ids = JSON.parse(ctx.runtime.fs.readText(file)) as string[];
+        const parsed = JSON.parse(ctx.runtime.fs.readText(file)) as unknown;
+        // Cache shape differs by writer: `[id…]` (this command) or
+        // `{ v, at, ids: [id…] }` (the proxy's shared catalog cache).
+        if (Array.isArray(parsed)) ids = parsed as string[];
+        else if (parsed && typeof parsed === 'object' && Array.isArray((parsed as { ids?: unknown }).ids)) {
+          ids = (parsed as { ids: string[] }).ids;
+        } else ids = [];
       } catch {
         ids = [];
       }

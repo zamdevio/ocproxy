@@ -1,0 +1,332 @@
+import type React from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { type ThemeMode, useTheme } from '../theme';
+import { BrandMark } from './BrandMark';
+import { CommandPalette } from './CommandPalette';
+import { ConfirmDialog } from './Dialog';
+import {
+  IconClients,
+  IconContext,
+  IconEgress,
+  IconExpose,
+  IconLogs,
+  IconModels,
+  IconNodes,
+  IconOverview,
+  IconPlayground,
+  IconPolicies,
+  IconSettings,
+  IconUpstreams,
+  IconUsage,
+} from './Icons';
+import { useToast } from './Toasts';
+
+interface ShellProps {
+  currentView: string;
+  onNavigate: (view: string) => void;
+  children: React.ReactNode;
+}
+
+const NAV_ITEMS = [
+  { id: 'overview', label: 'Overview', icon: IconOverview },
+  { id: 'inspector', label: 'Inspector', icon: IconLogs },
+  { id: 'failover', label: 'Failover', icon: IconPolicies },
+  { id: 'clients', label: 'Clients', icon: IconClients },
+  { id: 'upstreams', label: 'Upstreams', icon: IconUpstreams },
+  { id: 'models', label: 'Models', icon: IconModels },
+  { id: 'nodes', label: 'Nodes', icon: IconNodes },
+  { id: 'policies', label: 'Policies', icon: IconPolicies },
+  { id: 'context', label: 'Context', icon: IconContext },
+  { id: 'expose', label: 'Expose', icon: IconExpose },
+  { id: 'logs', label: 'Logs', icon: IconLogs },
+  { id: 'usage', label: 'Usage', icon: IconUsage },
+  { id: 'settings', label: 'Settings', icon: IconSettings },
+  { id: 'playground', label: 'Playground', icon: IconPlayground },
+  { id: 'egress', label: 'Egress', icon: IconEgress },
+];
+
+const MOBILE_PRIMARY = ['overview', 'inspector', 'failover', 'clients', 'upstreams', 'playground'];
+
+export function Shell({ currentView, onNavigate, children }: ShellProps) {
+  const { theme, setTheme } = useTheme();
+  const [isCmdOpen, setIsCmdOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [version, setVersion] = useState('0.9.4');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    api
+      .getStatus()
+      .then((s) => {
+        if (s?.version) setVersion(s.version);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Ctrl+B shortcut to toggle sidebar collapse
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'b') {
+        e.preventDefault();
+        setSidebarCollapsed((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleLogoutConfirm = () => {
+    showToast('Session terminated. Redirecting to login...', 'info');
+    setTimeout(() => {
+      window.location.href = '/login?logged_out=1';
+    }, 1000);
+  };
+
+  return (
+    <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-[var(--bg)] text-[var(--ink)]">
+      {/* Command Palette */}
+      <CommandPalette isOpen={isCmdOpen} onClose={() => setIsCmdOpen(false)} onNavigate={onNavigate} />
+
+      {/* Logout Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+        onConfirm={handleLogoutConfirm}
+        title="Sign Out of Control Room"
+        message="Are you sure you want to terminate your current ocproxy session? You will need to re-authenticate to access administrative routes."
+        confirmText="Sign Out"
+        isDanger
+      />
+
+      {/* Smoothly Collapsible Sidebar (<aside>) */}
+      <aside
+        className={`hidden md:flex md:sticky md:top-0 md:h-screen md:flex-col md:overflow-hidden bg-[var(--surface)] border-r border-[var(--rule)] shrink-0 transition-all duration-200 ease-out ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-[220px]'
+        }`}
+      >
+        {/* Brand header */}
+        <div className="p-4 border-b border-[var(--rule)] flex items-center justify-between shrink-0 bg-[var(--surface)]">
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="text-[var(--ink)] shrink-0">
+              <BrandMark className="w-5 h-5" />
+            </div>
+            {!sidebarCollapsed && (
+              <div className="flex flex-col truncate">
+                <span className="font-bold text-xs tracking-tight font-mono-data">ocproxy</span>
+                <span className="text-[10px] font-mono-data text-[var(--muted)]">v{version}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Navigation list (independently scrollable) */}
+        <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = currentView === item.id;
+            return (
+              <button
+                type="button"
+                key={item.id}
+                onClick={() => onNavigate(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                title={item.label}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors relative group ${
+                  isActive
+                    ? 'text-[var(--ink)] bg-[var(--surface-2)] font-semibold'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]/50'
+                }`}
+              >
+                {isActive && <div className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-[var(--accent)] rounded-r" />}
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[var(--accent)]' : 'text-[var(--muted)]'}`} />
+                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Rail Footer (Fixed at bottom of rail) */}
+        <div className="p-3 border-t border-[var(--rule)] space-y-2.5 shrink-0 bg-[var(--surface)]">
+          {/* Theme switcher when open */}
+          {!sidebarCollapsed && (
+            <div className="flex items-center bg-[var(--surface-2)] p-0.5 rounded-md border border-[var(--rule)]">
+              {(['system', 'light', 'dark'] as ThemeMode[]).map((m) => (
+                <button
+                  type="button"
+                  key={m}
+                  onClick={() => setTheme(m)}
+                  className={`flex-1 py-1 text-[10px] font-mono-data uppercase font-semibold rounded-[4px] transition-colors ${
+                    theme === m
+                      ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {m === 'system' ? 'Sys' : m === 'light' ? 'Light' : 'Dark'}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Row 1: Command Menu & Logout half and half */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setIsCmdOpen(true)}
+              title="Command Menu (⌘K)"
+              className="flex items-center justify-center py-1.5 px-2 rounded-md bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors font-mono-data text-[11px]"
+            >
+              {sidebarCollapsed ? '⌘K' : 'Cmds'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLogoutOpen(true)}
+              title="Logout"
+              className="flex items-center justify-center py-1.5 px-2 text-[11px] font-medium text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-md transition-colors"
+            >
+              {sidebarCollapsed ? 'Out' : 'Logout'}
+            </button>
+          </div>
+
+          {/* Row 2: Collapse / Expand full row with Ctrl+B */}
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            title="Toggle Sidebar (Ctrl+B)"
+            className="w-full flex items-center justify-center gap-2 py-1.5 px-2 rounded-md border border-[var(--rule)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors font-mono-data text-[10px]"
+          >
+            <svg
+              aria-hidden="true"
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${sidebarCollapsed ? 'rotate-180' : ''}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+            </svg>
+            {!sidebarCollapsed && <span>Collapse (Ctrl+B)</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Bottom Bar (<600px) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--surface)] border-t border-[var(--rule)] flex items-center justify-around py-2 px-1">
+        {MOBILE_PRIMARY.map((id) => {
+          const item = NAV_ITEMS.find((x) => x.id === id);
+          if (!item) return null;
+          const Icon = item.icon;
+          const isActive = currentView === id;
+          return (
+            <button
+              type="button"
+              key={id}
+              onClick={() => onNavigate(id)}
+              className={`flex flex-col items-center gap-1 p-1 text-[10px] font-medium ${
+                isActive ? 'text-[var(--accent)] font-semibold' : 'text-[var(--muted)]'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMoreOpen(!moreOpen)}
+          className="flex flex-col items-center gap-1 p-1 text-[10px] font-medium text-[var(--muted)]"
+        >
+          <svg aria-hidden="true" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          <span>More</span>
+        </button>
+      </div>
+
+      {/* More Drawer for Mobile */}
+      {moreOpen && (
+        <div className="md:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex flex-col justify-end">
+          <div className="bg-[var(--surface)] border-t border-[var(--rule)] rounded-t-xl p-4 max-h-[70vh] overflow-y-auto space-y-2">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--rule)]">
+              <span className="font-semibold text-xs uppercase tracking-wider text-[var(--muted)]">All Views</span>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                className="text-xs font-mono-data text-[var(--muted)] px-2 py-1"
+              >
+                Close
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = currentView === item.id;
+                return (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => {
+                      onNavigate(item.id);
+                      setMoreOpen(false);
+                    }}
+                    className={`flex items-center gap-2 p-2.5 rounded-md text-xs font-medium text-left ${
+                      isActive ? 'bg-[var(--surface-2)] text-[var(--ink)] font-semibold' : 'text-[var(--muted)]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Column (independently scrollable on desktop) */}
+      <div className="flex-1 flex flex-col md:h-screen md:overflow-y-auto min-w-0 pb-16 md:pb-0">
+        {/* Top Header */}
+        <header className="h-14 border-b border-[var(--rule)] bg-[var(--surface)] px-6 flex items-center justify-between shrink-0 sticky top-0 z-30">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold capitalize text-[var(--ink)]">
+              {NAV_ITEMS.find((n) => n.id === currentView)?.label || currentView}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')}
+              title={`Current theme: ${theme}. Click to cycle.`}
+              className="p-1.5 rounded-md border border-[var(--rule)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors"
+            >
+              <svg aria-hidden="true" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.75}
+                  d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
+                />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsCmdOpen(true)}
+              className="text-xs px-2.5 py-1.5 rounded-md border border-[var(--rule)] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors flex items-center gap-2"
+            >
+              <span>Command Menu</span>
+              <span className="text-[10px] px-1 py-0.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded">
+                ⌘K
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* View Viewport */}
+        <main className="flex-1 px-6 md:px-8 py-8 max-w-[1280px] w-full mx-auto space-y-8">{children}</main>
+      </div>
+    </div>
+  );
+}

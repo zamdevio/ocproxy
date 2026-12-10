@@ -17,14 +17,55 @@ export function harnessFor(model: string, name?: string): string {
   return MODEL_BLOCK.test(HARNESS_RAW) ? HARNESS_RAW.replace(MODEL_BLOCK, block) : `${HARNESS_RAW}\n${block}`;
 }
 
+/**
+ * Tool results must reach the gate as a plain string: the upstream converts
+ * them to Responses-API `function_call_output` items whose `output` only
+ * accepts string|array. Clients like the mobile app wrap results in an
+ * envelope ({ output, status: { failed } }) — flatten that or the whole
+ * conversation is rejected with `input/<n>/output` validation errors.
+ */
+function flattenToolContent(content: unknown): unknown {
+  if (typeof content === 'string') {
+    try {
+      const parsed = JSON.parse(content) as unknown;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        'output' in (parsed as Record<string, unknown>)
+      ) {
+        return flattenToolContent((parsed as Record<string, unknown>).output);
+      }
+    } catch {
+      /* plain string result */
+    }
+    return content;
+  }
+  if (content === undefined || content === null) return '';
+  if (typeof content === 'object' && !Array.isArray(content) && 'output' in (content as Record<string, unknown>)) {
+    return flattenToolContent((content as Record<string, unknown>).output);
+  }
+  if (typeof content === 'object') return JSON.stringify(content);
+  return content;
+}
+
 export function sanitizeMessages(input: unknown[]): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   for (const m of input) {
     if (!m || typeof m !== 'object' || typeof (m as Record<string, unknown>).role !== 'string') continue;
     const src = m as Record<string, unknown>;
-    const msg: Record<string, unknown> = { role: src.role === 'developer' ? 'system' : src.role };
+    const role = src.role === 'developer' ? 'system' : (src.role as string);
+    const msg: Record<string, unknown> = { role };
     for (const key of ['content', 'name', 'tool_call_id', 'tool_calls']) {
       if (src[key] !== undefined) msg[key] = src[key];
+    }
+    if (role === 'tool') {
+      // The gate converts tool turns to Responses `function_call_output`
+      // items and reads `output` (string|array) — the CLI's own shape.
+      // `content` stays in sync so both conventions are satisfied.
+      const flattened = flattenToolContent(msg.content);
+      msg.content = flattened;
+      msg.output = flattened;
     }
     out.push(msg);
   }

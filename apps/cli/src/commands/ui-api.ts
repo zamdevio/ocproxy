@@ -15,6 +15,8 @@ import {
   redactConfig,
 } from '@ocproxy/core';
 import { cloudflaredAvailable, tailscaleIp } from '@ocproxy/core';
+import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
+import { fetchRichCatalog } from '../models-rich';
 import { type ServiceName, isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 import { readNodeStore, writeNodeStore } from './nodes';
@@ -208,6 +210,10 @@ export async function handleApi(
     return json(200, { nodes: next });
   }
 
+  if (url.pathname === '/api/models' && url.searchParams.has('rich')) {
+    const rich = await fetchRichCatalog(ctx, url.searchParams.has('refresh'));
+    return json(200, { upstreams: rich });
+  }
   if (url.pathname === '/api/models') {
     const dir = ctx.runtime.path.join(ctx.paths.cache, 'models');
     const models: Record<string, string[]> = {};
@@ -472,6 +478,188 @@ export async function handleApi(
     const args = name === 'proxy' ? ['service', action] : ['gateway', action];
     const result = await ctx.runtime.process.run(exec, [entry, ...args], { timeoutMs: 30_000 });
     return json(200, result);
+  }
+
+  // Failover configuration (stored in a sidecar file under data dir).
+  if (url.pathname === '/api/failover') {
+    const failoverFile = ctx.runtime.path.join(ctx.paths.data, 'failover.json');
+    if (req.method === 'GET') {
+      let data = { enabled: true, max_retries: 3, fallback_chain: [] as any[], circuit_breakers: [] as any[] };
+      try {
+        if (ctx.runtime.fs.statKind(failoverFile) === 'file') {
+          data = JSON.parse(ctx.runtime.fs.readText(failoverFile));
+        }
+      } catch {}
+      return json(200, data);
+    }
+    if (req.method === 'POST') {
+      const body = await req.json().catch(() => ({}));
+      const current = await (async () => {
+        try {
+          if (ctx.runtime.fs.statKind(failoverFile) === 'file')
+            return JSON.parse(ctx.runtime.fs.readText(failoverFile));
+        } catch {}
+        return { enabled: true, max_retries: 3, fallback_chain: [], circuit_breakers: [] };
+      })();
+      const merged = { ...(current as any), ...(body as any) };
+      try {
+        ctx.runtime.fs.writeText(failoverFile, JSON.stringify(merged, null, 2));
+      } catch {}
+      return json(200, { ok: true });
+    }
+    return json(405, { error: 'method not allowed' });
+  }
+
+  // Request inspector traces: the data plane appends to data/inspector.jsonl.
+  if (url.pathname === '/api/inspector') {
+    const limit = Number(url.searchParams.get('limit') ?? 200) || 200;
+    return json(200, { traces: readTraces(ctx.runtime, limit).reverse() });
+  }
+  // Replay: re-send the captured body to the recorded upstream with the
+  // upstream's own auth (server-side; no client token needed) and return the
+  // upstream's response, truncated for display.
+  if (url.pathname === '/api/inspector/replay' && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as { id?: string };
+    const trace = readTraces(ctx.runtime, 400).find((t) => t.id === body.id);
+    if (!trace) return json(404, { error: `no trace ${body.id}` });
+    if (!trace.request_body) return json(400, { error: 'trace has no captured request body' });
+
+    const config = createConfigStore(ctx.configFile, ctx.runtime).read();
+    const cfg = config.upstreams[trace.upstream];
+    if (!cfg) return json(400, { error: `upstream '${trace.upstream}' no longer configured` });
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(trace.request_body) as Record<string, unknown>;
+    } catch {
+      return json(400, { error: 'captured body is truncated or not valid JSON' });
+    }
+
+    const adapter = getUpstreamAdapter(cfg.type ?? 'openai-compatible');
+    const adapterCtx = {
+      cfg,
+      config,
+      protocol: 'openai',
+      incomingPath: trace.path ?? '/chat/completions',
+      now: ctx.runtime.system.now(),
+    };
+    let target: URL;
+    try {
+      target = adapter.buildUrl(adapterCtx);
+    } catch (e) {
+      return json(400, { error: String((e as Error).message) });
+    }
+    const headers = new Headers({ 'content-type': 'application/json', accept: 'application/json' });
+    adapter.applyAuth(adapterCtx, headers);
+    if (!headers.has('user-agent')) headers.set('user-agent', 'ocproxy/1.0');
+
+    const startedAt = ctx.runtime.system.now();
+    try {
+      const res = await ctx.runtime.network.fetch(target, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(60_000),
+      });
+      const text = await res.text();
+      return json(200, {
+        ok: true,
+        id: trace.id,
+        status: res.status,
+        ms: ctx.runtime.system.now() - startedAt,
+        url: String(target),
+        reply: text.slice(0, 4000),
+      });
+    } catch (e) {
+      return json(200, {
+        ok: false,
+        id: trace.id,
+        status: 0,
+        ms: ctx.runtime.system.now() - startedAt,
+        url: String(target),
+        reply: String((e as Error).message),
+      });
+    }
+  }
+
+  // Egress allowlist: same store the `ocproxy egress` CLI writes.
+  if (url.pathname === '/api/egress') {
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    const current = (): string[] =>
+      (store.read().egress ?? 'direct')
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+    const save = (list: string[]): void => {
+      store.update((draft) => {
+        draft.egress = list.length ? list.join(',') : 'direct';
+      });
+    };
+    if (req.method === 'GET') {
+      return json(200, { egress: current(), mode: current().length ? 'allowlist' : 'direct' });
+    }
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { url?: string; reset?: boolean };
+      if (body.reset) {
+        save([]);
+        return json(200, { ok: true, egress: [] });
+      }
+      const added = (body.url ?? '').trim();
+      if (!added) return json(400, { error: 'url required' });
+      const list = current();
+      if (list.includes(added)) return json(409, { error: 'already present' });
+      save([...list, added]);
+      return json(200, { ok: true, egress: current() });
+    }
+    if (req.method === 'DELETE') {
+      const removed = url.searchParams.get('url') ?? '';
+      if (!removed) return json(400, { error: 'url query param required' });
+      save(current().filter((value) => value !== removed));
+      return json(200, { ok: true, egress: current() });
+    }
+    return json(405, { error: 'method not allowed' });
+  }
+
+  // Media captures for a trace (images/video/audio/pdf, request or response).
+  const mediaMatch = url.pathname.match(/^\/api\/inspector\/media\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+  if (mediaMatch && req.method === 'GET') {
+    const traceId = mediaMatch[1] as string;
+    const fileName = mediaMatch[2] as string;
+    const trace: TraceRecord | undefined = readTraces(ctx.runtime, 400).find((t) => t.id === traceId);
+    const capture = readMedia(ctx.runtime, traceId, fileName);
+    if (!trace || !capture) return json(404, { error: 'media capture not found' });
+    const info = trace?.media?.find((m) => m.name === fileName);
+    const mime = info?.mime ?? 'application/octet-stream';
+    const bytes = capture.bytes;
+    return new Response(bytes as unknown as any, {
+      headers: {
+        'content-type': mime,
+        'content-length': String(bytes.length),
+        'content-disposition': `inline; filename="${fileName}"`,
+        'cache-control': 'private, max-age=3600',
+      },
+    });
+  }
+
+  // Config export / import.
+  if (url.pathname === '/api/export' && req.method === 'GET') {
+    try {
+      const store = createConfigStore(ctx.configFile, ctx.runtime);
+      return json(200, store.read());
+    } catch (e) {
+      return json(500, { error: String((e as Error).message) });
+    }
+  }
+  if (url.pathname === '/api/import' && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as { config?: unknown };
+    if (!body.config) return json(400, { error: 'config required' });
+    try {
+      const store = createConfigStore(ctx.configFile, ctx.runtime);
+      store.update(() => body.config as Config);
+      return json(200, { ok: true, message: 'Configuration imported successfully' });
+    } catch (e) {
+      return json(400, { error: String((e as Error).message) });
+    }
   }
 
   return json(404, { error: 'not found' });

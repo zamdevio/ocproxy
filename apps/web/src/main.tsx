@@ -1,8 +1,7 @@
-import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import App from './App.tsx';
 import './styles.css';
 
-const el = document.getElementById('root');
-if (!el) throw new Error('root element missing');
-createRoot(el).render(<App />);
+const rootEl = document.getElementById('root');
+if (!rootEl) throw new Error('root element missing');
+createRoot(rootEl).render(<App />);

@@ -8,7 +8,7 @@ Commands:
   stop    Stop the dashboard
   logout  Revoke dashboard sessions
   rotate  Print a fresh pairing link (no restart)
-  token   Set, show, or remove the dashboard token
+  token   Get a dashboard token (bare shows help; --new mints one)
   url     Print the dashboard URLs
 
 Options:

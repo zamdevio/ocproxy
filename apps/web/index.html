@@ -1,5 +1,41 @@
 <!doctype html>
 <html lang="en">
-  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>ocproxy</title></head>
-  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ocproxy — Local Developer Proxy Control Room</title>
+    <meta name="description" content="Local developer AI proxy control room, managing tokens, upstreams, nodes, policies, and telemetry." />
+    <meta property="og:title" content="ocproxy — Local Developer Proxy Control Room" />
+    <meta property="og:description" content="Local developer AI proxy control room, managing tokens, upstreams, nodes, policies, and telemetry." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Apply the theme before first paint so reloads never flash white in
+      // dark mode. Source of truth: localStorage `ocp_theme`, falling back to
+      // the `theme` cookie, then the OS preference for `system`.
+      (function () {
+        var read = function (key) {
+          try {
+            var v = localStorage.getItem(key);
+            if (v === 'light' || v === 'dark' || v === 'system') return v;
+          } catch (e) {}
+          var m = document.cookie.match(/(?:^|; )theme=(light|dark|system)(?:;|$)/);
+          return m ? m[1] : 'system';
+        };
+        var theme = read('ocp_theme');
+        var dark =
+          theme === 'dark' ||
+          (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.dataset.theme = dark ? 'dark' : 'light';
+        root.style.backgroundColor = dark ? '#0E0F12' : '#FAF9F5';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
+

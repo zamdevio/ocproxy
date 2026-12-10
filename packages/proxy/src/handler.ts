@@ -12,11 +12,20 @@ import {
 } from '@ocproxy/core';
 import { audit } from './audit';
 import { type ContextStrategy, applyContext } from './context';
+import { readFailoverConfig, shouldFailOver } from './failover';
 import { aggregateStream } from './free-lane/aggregate';
 import { buildFreeBody, sanitizeMessages } from './free-lane/body';
 import { freeCatalogEntries } from './free-lane/catalog';
 import { FREE_TEMPLATE } from './free-lane/template';
 import { checkUpstreamUrl } from './guards';
+import {
+  type BaseTrace,
+  TEXT_PREVIEW_LIMIT,
+  captureRequestMedia,
+  captureUpstreamResponse,
+  recordTrace,
+  sanitizeHeaders,
+} from './inspector';
 import { getUpstreamAdapter } from './upstreams';
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -153,6 +162,34 @@ async function readCappedBody(req: Request, max: number): Promise<Uint8Array | n
     offset += chunk.byteLength;
   }
   return out;
+}
+
+/** Truncated text preview of the request body for the inspector. */
+function bodyPreview(bytes: Uint8Array): string | undefined {
+  if (bytes.length === 0) return undefined;
+  const slice = bytes.subarray(0, Math.min(bytes.length, TEXT_PREVIEW_LIMIT));
+  const text = new TextDecoder().decode(slice);
+  return bytes.length > TEXT_PREVIEW_LIMIT ? `${text}\n… (body truncated)` : text;
+}
+
+/** Short preview of the last user turn for the inspector (never the tools). */
+function lastUserPrompt(json: Record<string, unknown> | null): string | undefined {
+  const messages = json?.messages;
+  if (!Array.isArray(messages)) return undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i] as { role?: unknown; content?: unknown };
+    if (message?.role !== 'user') continue;
+    if (typeof message.content === 'string') return message.content.slice(0, 2000);
+    if (Array.isArray(message.content)) {
+      const text = (message.content as Array<{ type?: string; text?: unknown }>)
+        .filter((part) => part?.type === 'text')
+        .map((part) => String(part.text ?? ''))
+        .join('\n');
+      return text.slice(0, 2000) || undefined;
+    }
+    return undefined;
+  }
+  return undefined;
 }
 
 function withRelease(body: ReadableStream<Uint8Array> | null, release: () => void): ReadableStream<Uint8Array> | null {
@@ -518,8 +555,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         });
       }
 
-      const upstreamName = resolved.name as string;
-      const upstreamCfg = resolved.cfg;
+      let upstreamName = resolved.name as string;
+      let upstreamCfg = resolved.cfg as UpstreamConfig;
       const resolvedModel = resolved.model || requestedModel;
       let body = bodyBytes;
       if (json && requestedModel && requestedModel !== resolvedModel) {
@@ -550,41 +587,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       }
       if (rulesChangedBody) body = new TextEncoder().encode(JSON.stringify(json));
 
-      const upstreamType = upstreamCfg.type ?? 'openai-compatible';
-      const protocol = route.protocol;
-      const adapter = getUpstreamAdapter(upstreamType);
-      const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
-      if (!baseUrl) return sendJson(500, { error: 'Upstream has no base URL' });
-
-      const upstreamCheck = checkUpstreamUrl(baseUrl, url.origin);
-      if (!upstreamCheck.ok) {
-        return sendJson(upstreamCheck.kind === 'self' ? 508 : 403, { error: upstreamCheck.message });
-      }
-
-      const upstreamKey =
-        upstreamCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
-      if (!upstreamKey && upstreamType !== 'opencode-free') return sendJson(500, { error: 'Upstream has no API key' });
-
-      const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamCfg.rate_limit?.requests_per_minute);
-      if (!upstreamRate.ok) return rateLimited(`upstream:${upstreamName}`, upstreamRate.retryAfter);
-
-      const concurrency = upstreamCfg.concurrency;
-      const inFlight = upstreamInflight.get(upstreamName) ?? 0;
-      if (concurrency && inFlight >= concurrency) return rateLimited(`upstream:${upstreamName}`, 1);
-      if (concurrency) upstreamInflight.set(upstreamName, inFlight + 1);
-      let released = false;
-      const release = () => {
-        if (released || !concurrency) return;
-        released = true;
-        upstreamInflight.set(upstreamName, Math.max(0, (upstreamInflight.get(upstreamName) ?? 1) - 1));
-      };
-
-      if (json && Array.isArray(json.messages)) {
-        const result = normalizeMessages(json.messages);
-        json.messages = result.messages;
-        body = new TextEncoder().encode(JSON.stringify(json));
-      }
-
+      // Context budgeting: trim the conversation before it leaves, so the
+      // upstream never sees an over-budget history.
       const contextCfg = {
         ...(config.context ?? {}),
         ...(client.context ?? {}),
@@ -625,12 +629,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
 
       // Free lane: shape the body like the CLI's agent request — harness
       // system prompt first, template tool roster merged, forced streaming
-      // with usage. Without this the gate answers FreeUsageLimitError even
-      // with perfect header parity (measured, queue S1). Non-streaming
-      // clients get the SSE aggregated back into one completion.
+      // with usage in the stream. Non-streaming clients get the SSE
+      // aggregated back into one completion.
       let freeLaneAggregate = false;
       let freeLaneMergedTools = false;
-      if (upstreamType === 'opencode-free' && json && Array.isArray(json.messages)) {
+      if (upstreamCfg.type === 'opencode-free' && json && Array.isArray(json.messages)) {
         const clientWantsStream = json.stream === true;
         const sanitized = sanitizeMessages(json.messages);
         const { body: freeBody, merged } = buildFreeBody(
@@ -646,69 +649,185 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         body = new TextEncoder().encode(JSON.stringify(json));
       }
 
-      const adapterCtx = {
-        cfg: upstreamCfg,
-        config,
-        protocol,
-        incomingPath: `${route.rest}${url.search}`,
-        now: system.now(),
-      };
-      const upstreamUrl = adapter.buildUrl(adapterCtx);
-      const headers = new Headers();
-      req.headers.forEach((value, key) => {
-        if (HOP_BY_HOP.has(key.toLowerCase())) return;
-        headers.set(key, value);
-      });
-      headers.delete('content-length');
-      headers.delete('authorization');
-      adapter.applyAuth(adapterCtx, headers);
-      if (!headers.has('user-agent')) headers.set('user-agent', 'ocproxy/1.0');
-      headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
+      let upstreamType = upstreamCfg.type ?? 'openai-compatible';
+      const protocol = route.protocol;
+      const adapter = getUpstreamAdapter(upstreamType);
+      const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
+      if (!baseUrl) return sendJson(500, { error: 'Upstream has no base URL' });
 
-      const init = {
-        method: req.method,
-        headers,
-        body: body.length > 0 ? body : undefined,
-        signal: upstreamSignal(req),
-      };
-      // The free lane is gated on looking like the official CLI: never leak
-      // proxy markers upstream. Loop detection stays covered by the origin
-      // check above, and x-ocproxy-peer is re-attached per inbound request by
-      // the server runtime.
-      if (upstreamType === 'opencode-free') {
-        headers.delete('x-ocproxy-hop');
-        headers.delete('x-ocproxy-peer');
+      const upstreamCheck = checkUpstreamUrl(baseUrl, url.origin);
+      if (!upstreamCheck.ok) {
+        return sendJson(upstreamCheck.kind === 'self' ? 508 : 403, { error: upstreamCheck.message });
       }
-      const candidates = orderEgress(config);
-      const attempts = candidates.length > 0 ? candidates : egressList(config);
+
+      const upstreamKey =
+        upstreamCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
+      if (!upstreamKey && upstreamType !== 'opencode-free') return sendJson(500, { error: 'Upstream has no API key' });
+
+      const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamCfg.rate_limit?.requests_per_minute);
+      if (!upstreamRate.ok) return rateLimited(`upstream:${upstreamName}`, upstreamRate.retryAfter);
+
+      // One upstream attempt: its own inflight accounting, adapter URL/auth
+      // and the egress walk. Failover walks same-type candidates afterwards.
+      const attemptUpstream = async (
+        candName: string,
+        candCfg: UpstreamConfig,
+      ): Promise<{
+        res: Response | null;
+        usedEgress: string;
+        timedOut: boolean;
+        networkError: boolean;
+        release: () => void;
+      }> => {
+        const candAdapter = getUpstreamAdapter(candCfg.type ?? 'openai-compatible');
+        const concurrency = candCfg.concurrency;
+        const inFlight = upstreamInflight.get(candName) ?? 0;
+        const releaseNoop = (): void => {};
+        if (concurrency && inFlight >= concurrency) {
+          return { res: null, usedEgress: 'direct', timedOut: false, networkError: false, release: releaseNoop };
+        }
+        if (concurrency) upstreamInflight.set(candName, inFlight + 1);
+        let released = false;
+        const releaseCand = () => {
+          if (released || !concurrency) return;
+          released = true;
+          upstreamInflight.set(candName, Math.max(0, (upstreamInflight.get(candName) ?? 1) - 1));
+        };
+        const candCtx = {
+          cfg: candCfg,
+          config,
+          protocol,
+          incomingPath: `${route.rest}${url.search}`,
+          now: system.now(),
+        };
+        let candUrl: URL;
+        try {
+          candUrl = candAdapter.buildUrl(candCtx);
+        } catch {
+          releaseCand();
+          return { res: null, usedEgress: 'direct', timedOut: false, networkError: false, release: releaseCand };
+        }
+        const candHeaders = new Headers();
+        req.headers.forEach((value, key) => {
+          if (HOP_BY_HOP.has(key.toLowerCase())) return;
+          candHeaders.set(key, value);
+        });
+        candHeaders.delete('content-length');
+        candHeaders.delete('authorization');
+        candAdapter.applyAuth(candCtx, candHeaders);
+        if (!candHeaders.has('user-agent')) candHeaders.set('user-agent', 'ocproxy/1.0');
+        candHeaders.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
+        // The free lane is gated on looking like the official CLI: never leak
+        // proxy markers upstream.
+        if ((candCfg.type ?? 'openai-compatible') === 'opencode-free') {
+          candHeaders.delete('x-ocproxy-hop');
+          candHeaders.delete('x-ocproxy-peer');
+        }
+        const candInit = {
+          method: req.method,
+          headers: candHeaders,
+          body: body.length > 0 ? body : undefined,
+          signal: upstreamSignal(req),
+        };
+        const egressAttempts = orderEgress(config);
+        const egressSeq = egressAttempts.length > 0 ? egressAttempts : egressList(config);
+        let res: Response | null = null;
+        let usedEgress = 'direct';
+        let timedOut = false;
+        let networkError = false;
+        for (const egress of egressSeq) {
+          const state = eg(egress);
+          try {
+            res =
+              egress !== 'direct' && network.fetchViaProxy
+                ? await network.fetchViaProxy(candUrl, candInit, egress)
+                : await network.fetch(candUrl, candInit);
+            usedEgress = egress;
+            state.lastUsed = system.now();
+            if (res.status === 429) {
+              state.coolingUntil = system.now() + egressCooldownMs;
+              state.n429++;
+              state.lastErr = '429';
+              continue;
+            }
+            state.ok++;
+            break;
+          } catch (e) {
+            if ((e as Error).name === 'TimeoutError') timedOut = true;
+            networkError = true;
+            state.coolingUntil = system.now() + egressCooldownMs;
+            state.lastErr = String((e as Error).message);
+          }
+        }
+        return { res, usedEgress, timedOut, networkError, release: releaseCand };
+      };
+
+      // Failover: walk the client's remaining same-type upstreams when the
+      // primary answers 429/5xx or the network fails. Configuration lives in
+      // data/failover.json, shared with the dashboard's Failover page.
+      const failoverCfg = readFailoverConfig(runtime);
+      const clientUpstreamNames = (
+        client.upstreams
+          ? Array.isArray(client.upstreams)
+            ? client.upstreams
+            : [client.upstreams]
+          : client.upstream
+            ? [client.upstream]
+            : []
+      ) as string[];
+      const candidates = [upstreamName, ...clientUpstreamNames.filter((n) => n && n !== upstreamName)].filter(
+        (name) => (config.upstreams[name]?.type ?? 'openai-compatible') === upstreamType,
+      );
+      const maxAttempts = Math.max(
+        1,
+        Math.min(candidates.length, failoverCfg.enabled ? Math.max(failoverCfg.max_retries, 1) : 1),
+      );
+
       let upstreamRes: Response | null = null;
       let usedEgress = 'direct';
       let timedOut = false;
-      for (const egress of attempts) {
-        const state = eg(egress);
-        try {
-          upstreamRes =
-            egress !== 'direct' && network.fetchViaProxy
-              ? await network.fetchViaProxy(upstreamUrl, init, egress)
-              : await network.fetch(upstreamUrl, init);
-          usedEgress = egress;
-          state.lastUsed = system.now();
-          if (upstreamRes.status === 429) {
-            state.coolingUntil = system.now() + egressCooldownMs;
-            state.n429++;
-            state.lastErr = '429';
-            continue;
-          }
-          state.ok++;
-          break;
-        } catch (e) {
-          if ((e as Error).name === 'TimeoutError') timedOut = true;
-          state.coolingUntil = system.now() + egressCooldownMs;
-          state.lastErr = String((e as Error).message);
+      let failoverFrom: string | undefined;
+      let release: () => void = (): void => {};
+      // The last real upstream response is kept even when every candidate
+      // fails: the client should see the gate's own 429/5xx, not a generic
+      // 502 from us.
+      let lastFailed: { res: Response; usedEgress: string } | null = null;
+      for (const candName of candidates.slice(0, maxAttempts)) {
+        const candCfg = config.upstreams[candName];
+        if (!candCfg || candCfg.enabled === false) continue;
+        const candKey =
+          candCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
+        if (!candKey && upstreamType !== 'opencode-free') continue;
+        const attempt = await attemptUpstream(candName, candCfg as UpstreamConfig);
+        upstreamRes = attempt.res;
+        usedEgress = attempt.usedEgress;
+        timedOut = attempt.timedOut;
+        release = attempt.release;
+        if (upstreamName !== candName && upstreamRes) failoverFrom = failoverFrom ?? upstreamName;
+        upstreamName = candName;
+        upstreamCfg = candCfg as UpstreamConfig;
+        if (upstreamRes && !shouldFailOver(upstreamRes.status, attempt.networkError, failoverCfg)) break;
+        if (upstreamRes) {
+          audit(runtime, {
+            id,
+            level: 'warn',
+            event: 'failover',
+            status: upstreamRes.status,
+            client: client.name,
+            upstream: candName,
+            detail: `failed over after ${upstreamRes.status}`,
+          });
+          lastFailed = { res: upstreamRes, usedEgress };
+          release();
+          upstreamRes = null;
         }
       }
+      if (!upstreamRes && lastFailed) {
+        upstreamRes = lastFailed.res;
+        usedEgress = lastFailed.usedEgress;
+      }
+      upstreamType = upstreamCfg.type ?? 'openai-compatible';
       if (!upstreamRes) {
-        release();
         audit(runtime, {
           id,
           level: 'error',
@@ -718,12 +837,35 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
           upstream: upstreamName,
           model: resolvedModel,
           ms: system.now() - startedAt,
+          ...(failoverFrom ? { detail: `failover from ${failoverFrom} exhausted` } : {}),
         });
         return timedOut ? sendJson(504, { error: 'Upstream timeout' }) : sendJson(502, { error: 'Upstream error' });
       }
 
       // Free lane fallback: if the gate rejects the merged tool roster, retry
-      // once with the exact CLI template (legacy behaviour).
+      // once with the exact CLI template (legacy behaviour). Rebuild the
+      // request for the chosen upstream, since failover may have switched it.
+      const retryCtx = {
+        cfg: upstreamCfg,
+        config,
+        protocol,
+        incomingPath: `${route.rest}${url.search}`,
+        now: system.now(),
+      };
+      const retryUrl = getUpstreamAdapter(upstreamType).buildUrl(retryCtx);
+      const baseHeaders = new Headers();
+      req.headers.forEach((value, key) => {
+        if (HOP_BY_HOP.has(key.toLowerCase())) return;
+        baseHeaders.set(key, value);
+      });
+      baseHeaders.delete('content-length');
+      baseHeaders.delete('authorization');
+      getUpstreamAdapter(upstreamType).applyAuth(retryCtx, baseHeaders);
+      if (!baseHeaders.has('user-agent')) baseHeaders.set('user-agent', 'ocproxy/1.0');
+      if (upstreamType === 'opencode-free') {
+        baseHeaders.delete('x-ocproxy-hop');
+        baseHeaders.delete('x-ocproxy-peer');
+      }
       if (
         upstreamType === 'opencode-free' &&
         json &&
@@ -732,9 +874,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       ) {
         json.tools = FREE_TEMPLATE.tools;
         body = new TextEncoder().encode(JSON.stringify(json ?? {}));
-        const retryHeaders = new Headers(headers);
+        const retryHeaders = new Headers(baseHeaders);
         retryHeaders.set('x-opencode-retry', '1');
-        upstreamRes = await network.fetch(upstreamUrl, {
+        upstreamRes = await network.fetch(retryUrl, {
           method: req.method,
           headers: retryHeaders,
           body,
@@ -767,14 +909,54 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         bytesIn: body.length,
         bytesOut: Number(upstreamRes.headers.get('content-length') ?? 0) || 0,
       });
+      const ttfbMs = system.now() - startedAt;
+      const baseTrace: BaseTrace = {
+        id,
+        startedAt,
+        timestamp: new Date(system.now()).toISOString(),
+        client: client.name,
+        model: resolvedModel,
+        upstream: upstreamName,
+        method: req.method,
+        path: url.pathname,
+        egress: usedEgress,
+        bytes: body.length,
+        request_headers: sanitizeHeaders(req.headers),
+        request_body: bodyPreview(bodyBytes),
+        prompt: lastUserPrompt(json),
+        streaming: json?.stream === true,
+        protocol: route.protocol,
+        media: captureRequestMedia(runtime, id, json),
+      };
+
       if (upstreamType === 'opencode-free' && freeLaneAggregate && upstreamRes.ok && upstreamRes.body) {
         // The upstream is always streamed (gate fingerprint); clients that
         // asked for stream:false get one aggregated completion back.
-        const text = await upstreamRes.text();
+        const full = await upstreamRes.text();
         release();
-        return sendJson(200, aggregateStream(text, resolvedModel));
+        recordTrace(runtime, {
+          ...baseTrace,
+          status: upstreamRes.status,
+          status_text: upstreamRes.statusText || undefined,
+          response_headers: sanitizeHeaders(upstreamRes.headers),
+          response_content_type: upstreamRes.headers.get('content-type') ?? undefined,
+          response_body: full.slice(0, TEXT_PREVIEW_LIMIT),
+          latency_ms: system.now() - startedAt,
+          ttfb_ms: ttfbMs,
+        });
+        return sendJson(200, aggregateStream(full, resolvedModel));
       }
-      const stream = withRelease(upstreamRes.body as ReadableStream<Uint8Array> | null, release);
+
+      const capture = captureUpstreamResponse(
+        runtime,
+        baseTrace,
+        upstreamRes,
+        upstreamRes.status,
+        ttfbMs,
+        system.now() - startedAt,
+      );
+      void capture.done.then((record) => recordTrace(runtime, record)).catch(() => {});
+      const stream = withRelease(capture.body, release);
       return new Response(stream, {
         status: upstreamRes.status,
         statusText: upstreamRes.statusText,

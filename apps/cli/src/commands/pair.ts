@@ -4,6 +4,7 @@ import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
+import { tailscaleServeUrl } from './tailscale';
 import { uiCommand } from './ui';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -134,6 +135,11 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
 
   const local = `http://127.0.0.1:${port}/?pair=${pair}`;
   const tailnet = remote === 'tailscale' && tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null;
+  // The HTTPS serve domain works for every browser session on the tailnet, so
+  // a pair link must exist for it too — otherwise `pair rotate` is useless on
+  // the surface people actually bookmark.
+  const serveUrl = await tailscaleServeUrl(ctx.runtime.process);
+  const tailnetServe = remote === 'tailscale' && serveUrl ? `${serveUrl}/?pair=${pair}` : null;
 
   let tunnel: string | null = null;
   if (remote === 'cloudflared') {
@@ -155,7 +161,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   }
 
   if (ctx.opts.json) {
-    print({ local, tailnet, tunnel, expires_at: minted.expires_at, port }, ctx.opts);
+    print({ local, tailnet, tailnet_serve: tailnetServe, tunnel, expires_at: minted.expires_at, port }, ctx.opts);
     return;
   }
 
@@ -164,13 +170,14 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   print('');
   print(`local   ${local}`);
   if (tailnet) print(`tailnet ${tailnet}`);
+  if (tailnetServe) print(`serve   ${tailnetServe}`);
   if (tunnel) print(`tunnel  ${tunnel}`);
   else if (remote === 'cloudflared') print('tunnel  starting; run `ocproxy tunnel url` in a moment');
 
   // Only a remote surface is scannable from a phone: a QR of a loopback URL
   // points another device at itself. Remote mode prints the QR of the best
   // remote link; `--remote local` or plain `pair` skips it.
-  const remoteLink = tunnel ?? tailnet;
+  const remoteLink = tunnel ?? tailnetServe ?? tailnet;
   if (remoteLink && remote !== 'local') {
     print('');
     print(renderQrTerminal(remoteLink));

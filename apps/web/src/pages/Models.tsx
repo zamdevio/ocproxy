@@ -1,0 +1,415 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { api } from '../api';
+import { EmptyState } from '../components/EmptyState';
+import { useToast } from '../components/Toasts';
+
+interface ModelInfo {
+  id: string;
+  name?: string;
+  description?: string;
+  context_length?: number;
+  max_output?: number;
+  pricing_in?: number;
+  pricing_out?: number;
+  capabilities?: string[];
+  quantization?: string;
+  created?: string;
+  owned_by?: string;
+}
+
+interface RichUpstream {
+  name: string;
+  type: string;
+  enabled: boolean;
+  source: 'network' | 'cache' | 'ids';
+  error?: string;
+  models: ModelInfo[];
+}
+
+function countSuffix(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(n % 1_000 === 0 ? 0 : 1)}K`;
+  return String(n);
+}
+
+function price(n?: number): string | null {
+  if (n === undefined) return null;
+  return `$${n.toFixed(n < 1 ? 3 : 2)}`;
+}
+
+const PROVIDER_COLORS: Record<string, string> = {
+  openai: 'bg-[#10A37F]/15 text-[#10A37F]',
+  anthropic: 'bg-[#D97757]/15 text-[#D97757]',
+  google: 'bg-[#4285F4]/15 text-[#4285F4]',
+  gemini: 'bg-[#4285F4]/15 text-[#4285F4]',
+  deepseek: 'bg-[#4D6BFE]/15 text-[#4D6BFE]',
+  venice: 'bg-[#8B5CF6]/15 text-[#8B5CF6]',
+  openrouter: 'bg-[#7C8AFF]/15 text-[#7C8AFF]',
+  'opencode-free': 'bg-[#EAB308]/15 text-[#EAB308]',
+  opencode: 'bg-[#EAB308]/15 text-[#EAB308]',
+};
+
+function providerOf(model: ModelInfo, upstream: string): string {
+  const owned = model.owned_by?.toLowerCase();
+  if (owned) return owned;
+  const lower = model.id.toLowerCase();
+  if (lower.startsWith('gpt') || lower.startsWith('o1') || lower.startsWith('o3')) return 'openai';
+  if (lower.includes('claude')) return 'anthropic';
+  if (lower.includes('gemini') || lower.includes('nano-banana')) return 'google';
+  if (lower.includes('deepseek')) return 'deepseek';
+  return upstream;
+}
+
+const CAP_LABELS: Record<string, string> = {
+  vision: 'Vision',
+  tools: 'Function calling',
+  function_calling: 'Function calling',
+  reasoning: 'Reasoning',
+  image: 'Image output',
+  generate: 'Generation',
+  web_search: 'Web search',
+};
+
+export function ModelsView() {
+  const [upstreams, setUpstreams] = useState<RichUpstream[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [selected, setSelected] = useState<{ model: ModelInfo; upstream: string } | null>(null);
+  const { showToast } = useToast();
+
+  const load = async (refresh = false) => {
+    try {
+      refresh ? setRefreshing(true) : setLoading(true);
+      const res = await api.getModelsRich(refresh);
+      setUpstreams(res?.upstreams ?? []);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to load model catalog', 'error');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const flat = useMemo(() => {
+    const rows: Array<{ model: ModelInfo; upstream: string }> = [];
+    for (const up of upstreams) {
+      if (filter !== 'all' && filter !== up.name) continue;
+      for (const model of up.models) rows.push({ model, upstream: up.name });
+    }
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(
+      ({ model }) =>
+        model.id.toLowerCase().includes(q) ||
+        (model.name ?? '').toLowerCase().includes(q) ||
+        (model.description ?? '').toLowerCase().includes(q),
+    );
+  }, [upstreams, filter, query]);
+
+  const total = upstreams.reduce((sum, up) => sum + up.models.length, 0);
+  const chips = upstreams.filter((up) => up.models.length > 0);
+
+  const copy = (text: string) => {
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    showToast('Copied to clipboard', 'success');
+  };
+
+  const tryInPlayground = (model: ModelInfo) => {
+    try {
+      localStorage.setItem('ocp_playground_model', model.id);
+    } catch {}
+    window.location.hash = '#/playground';
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[var(--rule)]">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Models</h1>
+          <p className="text-xs text-[var(--muted)] mt-0.5">
+            Catalog across all configured upstreams{total > 0 ? ` · ${total} models` : ''}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search models…"
+            className="w-64 font-mono-data"
+          />
+          <button type="button" onClick={() => void load(true)} className="btn-secondary" disabled={refreshing}>
+            {refreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+
+      {chips.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setFilter('all')}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+              filter === 'all'
+                ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
+                : 'bg-[var(--surface)] text-[var(--muted)] border-[var(--rule)] hover:text-[var(--ink)]'
+            }`}
+          >
+            All {total}
+          </button>
+          {chips.map((up) => (
+            <button
+              type="button"
+              key={up.name}
+              onClick={() => setFilter(up.name)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                filter === up.name
+                  ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
+                  : 'bg-[var(--surface)] text-[var(--muted)] border-[var(--rule)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {up.name} {up.models.length}
+              {up.source === 'ids' ? ' (ids only)' : ''}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loading && upstreams.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: positional key is intentional here
+              key={i}
+              className="h-[120px] rounded-lg bg-[var(--surface)] border border-[var(--rule)] animate-pulse"
+            />
+          ))}
+        </div>
+      ) : flat.length === 0 ? (
+        <EmptyState
+          title="No models found"
+          description={
+            query
+              ? 'No model matches your search.'
+              : 'Model catalogs populate automatically as requests flow through ocproxy upstreams.'
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {flat.map(({ model, upstream }) => {
+            const provider = providerOf(model, upstream);
+            const label = model.name ?? model.id;
+            const colors = PROVIDER_COLORS[provider] ?? 'bg-[var(--surface-2)] text-[var(--muted)]';
+            const caps = model.capabilities ?? [];
+            return (
+              <button
+                type="button"
+                key={`${upstream}:${model.id}`}
+                onClick={() => setSelected({ model, upstream })}
+                className="text-left bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 hover:border-[var(--rule-strong)] hover:shadow-sm transition-all flex gap-3"
+              >
+                <div className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center text-sm font-bold ${colors}`}>
+                  {label.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm truncate">{label}</span>
+                    {model.context_length ? (
+                      <span className="shrink-0 text-[10px] font-mono-data text-[var(--muted)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded">
+                        {countSuffix(model.context_length)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="font-mono-data text-[11px] text-[var(--muted)] truncate mt-0.5">{model.id}</div>
+                  <p className="text-xs text-[var(--muted)] mt-1.5 line-clamp-2">
+                    {model.description ?? <span className="italic opacity-60">No description provided</span>}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--muted)] border border-[var(--rule)]">
+                      {upstream}
+                    </span>
+                    {caps.slice(0, 2).map((c) => (
+                      <span
+                        key={c}
+                        className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)]"
+                      >
+                        {CAP_LABELS[c] ?? c}
+                      </span>
+                    ))}
+                    {model.pricing_out !== undefined ? (
+                      <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--live)]/10 text-[var(--live)]">
+                        {price(model.pricing_in) ?? '?'} → {price(model.pricing_out)}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Detail dialog */}
+      {selected && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-4 md:p-10 overflow-y-auto"
+          onClick={() => setSelected(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setSelected(null);
+          }}
+          role="presentation"
+        >
+          <div
+            className="bg-[var(--surface)] border border-[var(--rule-strong)] rounded-xl max-w-2xl w-full shadow-[var(--shadow-dialog)]"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setSelected(null);
+            }}
+            role="presentation"
+          >
+            <div className="p-6 space-y-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-semibold tracking-tight truncate">
+                    {selected.model.name ?? selected.model.id}
+                  </h2>
+                  <div className="flex items-center gap-2 mt-1">
+                    <code className="font-mono-data text-xs text-[var(--muted)]">{selected.model.id}</code>
+                    <button
+                      type="button"
+                      onClick={() => copy(selected.model.id)}
+                      className="text-[10px] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded border border-[var(--rule)]"
+                    >
+                      copy
+                    </button>
+                  </div>
+                  {selected.model.created ? (
+                    <p className="text-[11px] text-[var(--muted)] mt-1">
+                      Added {new Date(selected.model.created).toLocaleDateString()}
+                      {selected.model.context_length ? ` · ${countSuffix(selected.model.context_length)} context` : ''}
+                    </p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="w-8 h-8 grid place-items-center rounded text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]"
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <p className="text-sm text-[var(--ink)] leading-relaxed">
+                {selected.model.description ?? (
+                  <span className="italic text-[var(--muted)] opacity-70">
+                    This upstream does not publish a model description — showing what the provider reports.
+                  </span>
+                )}
+              </p>
+
+              {(selected.model.capabilities?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {selected.model.capabilities?.map((c) => (
+                    <span
+                      key={c}
+                      className="text-xs font-mono-data px-2 py-1 rounded bg-[var(--surface-2)] border border-[var(--rule)] text-[var(--ink)]"
+                    >
+                      {CAP_LABELS[c] ?? c}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button type="button" onClick={() => tryInPlayground(selected.model)} className="btn-primary text-xs">
+                  ▶ Try in Playground
+                </button>
+                <span className="text-xs font-mono-data text-[var(--muted)] self-center">
+                  via {selected.upstream}
+                  {selected.model.quantization ? ` · ${selected.model.quantization}` : ''}
+                </span>
+              </div>
+
+              {(selected.model.pricing_in !== undefined || selected.model.pricing_out !== undefined) && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Pricing</h3>
+                  <div className="grid grid-cols-3 gap-4 font-mono-data text-sm">
+                    <div>
+                      <div className="text-[10px] text-[var(--muted)] uppercase">Input</div>
+                      <div>{price(selected.model.pricing_in) ?? '—'}</div>
+                      <div className="text-[10px] text-[var(--muted)]">per 1M tokens</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[var(--muted)] uppercase">Output</div>
+                      <div>{price(selected.model.pricing_out) ?? '—'}</div>
+                      <div className="text-[10px] text-[var(--muted)]">per 1M tokens</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[var(--muted)] uppercase">Cached input</div>
+                      <div>—</div>
+                      <div className="text-[10px] text-[var(--muted)]">per 1M tokens</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Specifications</h3>
+                <div className="grid grid-cols-3 gap-4 font-mono-data text-sm">
+                  <div>
+                    <div className="text-[10px] text-[var(--muted)] uppercase">Context length</div>
+                    <div>
+                      {selected.model.context_length
+                        ? `${countSuffix(selected.model.context_length)} tokens`
+                        : 'not reported'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[var(--muted)] uppercase">Max output</div>
+                    <div>
+                      {selected.model.max_output ? `${countSuffix(selected.model.max_output)} tokens` : 'not reported'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-[var(--muted)] uppercase">Quantization</div>
+                    <div>{selected.model.quantization ?? 'not reported'}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Quickstart</h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copy(
+                        `curl http://127.0.0.1:7410/openai/v1/chat/completions -H "Authorization: Bearer ocp_YOUR_TOKEN" -H "Content-Type: application/json" -d '{"model":"${selected.model.id}","messages":[{"role":"user","content":"Hello!"}]}'`,
+                      )
+                    }
+                    className="text-[10px] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded border border-[var(--rule)]"
+                  >
+                    copy
+                  </button>
+                </div>
+                <pre className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md text-[11px] font-mono-data overflow-x-auto text-[var(--muted)]">
+                  {`curl http://127.0.0.1:7410/openai/v1/chat/completions \\
+  -H "Authorization: Bearer ocp_YOUR_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model":"${selected.model.id}","messages":[{"role":"user","content":"Hello!"}]}'`}
+                </pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
