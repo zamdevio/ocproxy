@@ -1,4 +1,4 @@
-import type { RuntimeProcessPort } from '@ocproxy/core';
+import type { RuntimeProcessPort } from '../runtime/contracts';
 
 export async function tailscaleIp(proc: RuntimeProcessPort): Promise<string | null> {
   const result = await proc.run('tailscale', ['ip', '-4'], { timeoutMs: 5000 });

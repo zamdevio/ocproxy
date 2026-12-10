@@ -1,4 +1,4 @@
-import type { RuntimeProcessPort } from '@ocproxy/core';
+import type { RuntimeProcessPort } from '../runtime/contracts';
 
 export async function cloudflaredVersion(proc: RuntimeProcessPort): Promise<string | null> {
   const result = await proc.run('cloudflared', ['--version'], { timeoutMs: 5000 });

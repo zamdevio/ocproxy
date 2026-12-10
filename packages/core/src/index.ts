@@ -6,6 +6,7 @@ export * from './config-store';
 export * from './config-loader';
 export * from './migrations';
 export * from './logs';
+export * from './expose';
 export * from './tokens';
 export * from './auth';
 export * from './audit';

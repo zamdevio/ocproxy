@@ -1,4 +1,4 @@
-import { cloudflaredVersion } from '@ocproxy/expose';
+import { cloudflaredVersion, formatCliFailure } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import type { CliContext } from '../types';
 
@@ -44,7 +44,11 @@ export async function cloudflareCommand(ctx: CliContext, args: string[]): Promis
     if (!version) fail(INSTALL_HINT, ctx.opts);
     ok('starting cloudflared login: pick your zone in the browser (Ctrl-C to abort)…', ctx.opts);
     const code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
-    if (code !== 0) fail(`cloudflared tunnel login exited ${code}`, ctx.opts);
+    if (code !== 0) {
+      const probe = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
+      const explained = formatCliFailure('cloudflared', probe);
+      fail(explained ?? `cloudflared tunnel login exited ${code}`, ctx.opts);
+    }
     ok('cloudflared logged in', ctx.opts);
     return;
   }

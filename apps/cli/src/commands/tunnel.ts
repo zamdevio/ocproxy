@@ -1,4 +1,4 @@
-import { createConfigStore } from '@ocproxy/core';
+import { createConfigStore, formatCliFailure } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import { isRunning, logFile, readService, startService, stopService } from '../services';
 import { kv } from '../style';
@@ -82,7 +82,11 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'login') {
     ok('starting cloudflared login: pick your zone in the browser (Ctrl-C to abort)…', ctx.opts);
     const code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
-    if (code !== 0) fail(`cloudflared tunnel login exited ${code}`, ctx.opts);
+    if (code !== 0) {
+      const probe = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
+      const explained = formatCliFailure('cloudflared', probe);
+      fail(explained ?? `cloudflared tunnel login exited ${code}`, ctx.opts);
+    }
     ok('cloudflared logged in', ctx.opts);
     return;
   }
@@ -90,7 +94,7 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'list') {
     const result = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list']);
     print(result.stdout.trim() || result.stderr.trim(), ctx.opts);
-    if (result.exitCode !== 0) fail('could not list tunnels', ctx.opts);
+    if (result.exitCode !== 0) fail(formatCliFailure('cloudflared', result) ?? 'could not list tunnels', ctx.opts);
     return;
   }
 

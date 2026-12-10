@@ -14,7 +14,7 @@ import {
   readUsage,
   redactConfig,
 } from '@ocproxy/core';
-import { cloudflaredAvailable, tailscaleIp } from '@ocproxy/expose';
+import { cloudflaredAvailable, tailscaleIp } from '@ocproxy/core';
 import { type ServiceName, isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 import { readNodeStore, writeNodeStore } from './nodes';

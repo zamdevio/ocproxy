@@ -1,4 +1,4 @@
-import { tailscaleIp, tailscaleStatus } from '@ocproxy/expose';
+import { formatCliFailure, tailscaleIp, tailscaleStatus } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import type { CliContext } from '../types';
 
@@ -25,6 +25,16 @@ async function binaryAvailable(ctx: CliContext): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Fail with the classified reason when the spawned CLI explains itself. */
+function cliFail(
+  ctx: CliContext,
+  result: { exitCode: number; stdout: string; stderr: string },
+  fallback: string,
+): never {
+  const explained = formatCliFailure('tailscale', result);
+  return fail(explained ?? (result.stderr.trim() || fallback), ctx.opts);
 }
 
 async function readStatus(ctx: CliContext): Promise<TailscaleJson | null> {
@@ -71,6 +81,10 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
       const up = await run.run('tailscale', ['up'], { timeoutMs: 20_000 });
       const url = loginUrl(`${up.stdout}\n${up.stderr}`);
       if (url) print(`login needed: open ${url}`, ctx.opts);
+      else if (up.exitCode !== 0) {
+        const explained = formatCliFailure('tailscale', up);
+        if (explained) print(explained, ctx.opts);
+      }
       status = await readStatus(ctx);
     }
     if (!status) fail('tailscale status unavailable', ctx.opts);
@@ -84,7 +98,7 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
   if (sub === 'login') {
     ok('starting tailscale login (Ctrl-C to abort)…', ctx.opts);
     const code = await run.runInherit('tailscale', ['up']);
-    if (code !== 0) fail(`tailscale up exited ${code}`, ctx.opts);
+    if (code !== 0) fail(`tailscale up exited ${code} (see above for the reason)`, ctx.opts);
     return;
   }
   if (sub === 'ip') {
@@ -98,20 +112,20 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
     const target = `http://127.0.0.1:${localPort}`;
     const serveArgs = ['serve', '--bg', ...(ctx.flags.http ? [`--http=${ctx.flags.http}`] : []), target];
     const result = await run.run('tailscale', serveArgs);
-    if (result.exitCode !== 0) fail(result.stderr.trim() || 'tailscale serve failed (does it need sudo?)', ctx.opts);
+    if (result.exitCode !== 0) cliFail(ctx, result, 'tailscale serve failed');
     ok(`tailscale is serving ${target}`, ctx.opts);
     if (result.stdout.trim()) print(result.stdout.trim(), ctx.opts);
     return;
   }
   if (sub === 'reset') {
     const result = await run.run('tailscale', ['serve', 'reset']);
-    if (result.exitCode !== 0) fail(result.stderr.trim() || 'tailscale serve reset failed', ctx.opts);
+    if (result.exitCode !== 0) cliFail(ctx, result, 'tailscale serve reset failed');
     ok('tailscale serve config reset', ctx.opts);
     return;
   }
   if (sub === 'on' || sub === 'off') {
     const result = await run.run('tailscale', [sub === 'on' ? 'up' : 'down']);
-    if (result.exitCode !== 0) fail(result.stderr.trim() || `tailscale ${sub} failed`, ctx.opts);
+    if (result.exitCode !== 0) cliFail(ctx, result, `tailscale ${sub} failed`);
     ok(`tailscale ${sub}`, ctx.opts);
     return;
   }

@@ -1,5 +1,5 @@
 import { createConfigStore, loadConfig } from '@ocproxy/core';
-import { cloudflaredAvailable, tailscaleIp } from '@ocproxy/expose';
+import { cloudflaredAvailable, tailscaleIp } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import type { CliContext } from '../types';
 

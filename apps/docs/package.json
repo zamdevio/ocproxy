@@ -1,0 +1,16 @@
+{
+  "name": "@ocproxy/docs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync.js",
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/sync.js && vitepress build",
+    "preview": "vitepress preview",
+    "deploy": "node scripts/sync.js && vitepress build && npx wrangler pages deploy .vitepress/dist --project-name ocproxy"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.0"
+  }
+}

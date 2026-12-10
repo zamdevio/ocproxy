@@ -1,5 +1,5 @@
 import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
-import { tailscaleIp } from '@ocproxy/expose';
+import { tailscaleIp } from '@ocproxy/core';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';

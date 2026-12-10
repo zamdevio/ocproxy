@@ -22,8 +22,10 @@ and the phase docs keep the durable notes. Only what is still open lives here.
   read the wrong arg, so `add` silently listed) and flag handling: known
   flags now come from the command tree, and a bare `--rpm` can no longer
   read as 1.
-- [ ] **Public docs site**: VitePress app under `apps/docs/`, `docs/*` synced
-  (never hand-copied), deploy to Cloudflare Pages. Phase doc:
+- [ ] **Public docs site**: VitePress app under `apps/docs/` (scaffolded:
+  nav/sidebar generated from the synced content, local search, home page;
+  `pnpm --filter @ocproxy/docs build` passes). Remaining: content, then
+  deploy to Cloudflare Pages (needs wrangler + CF credentials). Phase doc:
   [`../phases/docs.md`](../phases/docs.md).
 - [ ] **npm publish gate** (parked: needs the owner's npm credentials).
   Package is prepared and `npm pack --dry-run` passes; `prepack` builds.

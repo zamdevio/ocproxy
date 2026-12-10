@@ -39,9 +39,8 @@ Rules:
 |---------|------|------|
 | `apps/cli` | `@zamdevio/ocproxy` | Published CLI, bin `ocproxy`. Composition root only. |
 | `apps/web` | `@ocproxy/web` | Vite + React + TS dashboard, private |
-| `packages/core` | `@ocproxy/core` | Config, paths, platform, logger, errors, runtime ports |
+| `packages/core` | `@ocproxy/core` | Config, paths, logger, errors, runtime ports, reachability providers (`src/expose`: cloudflared, tailscale, failure classification) |
 | `packages/proxy` | `@ocproxy/proxy` | HTTP data plane and upstream adapters |
-| `packages/expose` | `@ocproxy/expose` | Reachability providers: cloudflared and tailscale |
 
 `@ocproxy/*` stays private and unbundled in the registry. The CLI bundles them
 into `dist/cli.js`.

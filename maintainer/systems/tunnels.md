@@ -8,6 +8,6 @@
 
 ## Tailscale
 
-- `packages/expose` also provides a tailscale exposure mode: detect the
+- `packages/core/src/expose` also provides a tailscale exposure mode: detect the
   binary, read `tailscale ip -4`, bind or `tailscale serve` the proxy so two
   devices on the same tailnet reach each other with no public tunnel.

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const MADGE_SCAN_ROOTS = ['packages/core/src', 'packages/proxy/src', 'packages/expose/src', 'apps/cli/src'];
+export const MADGE_SCAN_ROOTS = ['packages/core/src', 'packages/proxy/src', 'apps/cli/src'];
 
 const mode = process.argv[2];
 if (mode !== 'circular' && mode !== 'orphans' && mode !== 'leaves') {

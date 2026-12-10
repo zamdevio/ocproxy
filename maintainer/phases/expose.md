@@ -1,6 +1,6 @@
 # Phase: expose
 
-`packages/expose`: reachability only. Tailscale is an exposure surface, never
+`packages/core/src/expose`: reachability only. Tailscale is an exposure surface, never
 an upstream or a node. A tailnet device becomes a node only if it runs ocproxy
 and is registered with `ocproxy nodes add`.
 

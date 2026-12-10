@@ -11,7 +11,7 @@ const outDir = path.join(cliDir, 'dist');
 
 if (!process.argv.includes('--no-deps')) {
   console.log('• building workspace dependencies');
-  for (const pkg of ['@ocproxy/core', '@ocproxy/proxy', '@ocproxy/expose']) {
+  for (const pkg of ['@ocproxy/core', '@ocproxy/proxy']) {
     await $`pnpm --filter ${pkg} build`.cwd(root);
   }
 }

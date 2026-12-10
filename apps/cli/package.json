@@ -15,8 +15,7 @@
   },
   "dependencies": {
     "@ocproxy/core": "workspace:*",
-    "@ocproxy/proxy": "workspace:*",
-    "@ocproxy/expose": "workspace:*"
+    "@ocproxy/proxy": "workspace:*"
   },
   "files": ["dist", "LICENSE", "README.md"],
   "engines": {

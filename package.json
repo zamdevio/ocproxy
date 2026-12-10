@@ -17,12 +17,11 @@
     "madge:leaves": "node scripts/madge/run.mjs leaves",
     "core:build": "pnpm --filter @ocproxy/core build",
     "proxy:build": "pnpm --filter @ocproxy/proxy build",
-    "expose:build": "pnpm --filter @ocproxy/expose build",
     "cli:build": "pnpm --filter @zamdevio/ocproxy build",
     "cli:typecheck": "pnpm --filter @zamdevio/ocproxy typecheck",
     "web:build": "pnpm --filter @ocproxy/web build",
     "web:dev": "pnpm --filter @ocproxy/web dev",
-    "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build && pnpm --filter @ocproxy/expose build",
+    "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build",
     "expgov": "expgov validate"
   },
   "devDependencies": {

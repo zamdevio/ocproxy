@@ -14,7 +14,7 @@ CLI does not maintain a second Node path.
 
 - Rename `apps/cli` package to `@zamdevio/ocproxy`; keep bin name `ocproxy`.
 - `apps/cli/scripts/build.ts` prebuilds the web app, bundles
-  `@ocproxy/core`, `@ocproxy/proxy`, `@ocproxy/expose` and runtime deps into
+  `@ocproxy/core`, `@ocproxy/proxy` and runtime deps into
   `dist/cli.js` via `bun build`, then copies `apps/web/dist` to `dist/web`.
 - Published `package.json`:
   - `name`, `version`, `engines.bun`

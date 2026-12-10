@@ -10,7 +10,7 @@ dashboard.
 
 - `packages/core` first (runtime ports); everything depends on it.
 - Upstream adapters are independent of each other.
-- `packages/expose` depends only on `core`.
+- Reachability providers live in `packages/core/src/expose`.
 - `apps/web` depends only on the HTTP API, not on internals.
 - `apps/cli` composes core + proxy + expose.
 

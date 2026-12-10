@@ -1,5 +1,5 @@
 import { loadConfig } from '@ocproxy/core';
-import { cloudflaredVersion, tailscaleIp } from '@ocproxy/expose';
+import { cloudflaredVersion, tailscaleIp } from '@ocproxy/core';
 import { print } from '../output';
 import { ensurePathSet } from '../paths';
 import { type ServiceName, isRunning, readService } from '../services';

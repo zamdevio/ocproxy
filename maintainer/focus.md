@@ -6,7 +6,7 @@
 
 Ordered; the queue lives in [`phases/queue.md`](./phases/queue.md).
 
-1. Public docs site (VitePress → Cloudflare Pages).
+1. Public docs site: finish content, deploy to Pages (needs credentials).
 2. npm publish (parked: owner credentials).
 
 Everything else in the phase table below is shipped; receipts are in
@@ -46,7 +46,7 @@ immutability. It exposes only genuinely free models.
 | 15 | Install, doctor, service, upgrade | [`phases/install.md`](./phases/install.md) | **shipped** (cross-platform service, no systemd) |
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | **shipped** (ci on 3 OSes, architecture, release archives) |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | **ready** (pack check passes; not published) |
-| 18 | Public docs site (VitePress, Pages) | [`phases/docs.md`](./phases/docs.md) | pending |
+| 18 | Public docs site (VitePress, Pages) | [`phases/docs.md`](./phases/docs.md) | **partial**: `apps/docs` scaffolded and building; deploy needs Cloudflare credentials |
 
 ## Working mode
 
@@ -77,9 +77,8 @@ ones are slices in [`phases/queue.md`](./phases/queue.md).
 - **npm publish** (parked: owner credentials).
 - **`expose` command redundancy**: the stored mode is never read (`pair`
   decides from `--remote`); recommendation is to drop the command, the
-  config field and the dashboard page, keeping the `@ocproxy/expose` package
-  (it is the tailscale/cloudflared adapter used everywhere). Awaiting the
-  owner's call.
+  config field and the dashboard page. The `@ocproxy/expose` package is gone
+  (merged into `packages/core/src/expose`). Awaiting the owner's call.
 - By design, not a gap: node tokens stay plaintext in `0600` `nodes.json`
   (the gateway must present them to nodes; documented in `auth.md`).
 
