@@ -62,9 +62,31 @@ next item in order. Stop only when:
 Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
 `pnpm typecheck`, `pnpm test`, `pnpm build`, then a conventional commit.
 
+## Mapped backlog (known gaps, 2026-12-10)
+
+Found by sweeping code and phase docs for planned/partial items. Actionable
+ones are slices in [`phases/queue.md`](./phases/queue.md).
+
+- **Config permission refusal**: `phases/auth.md` promises the CLI refuses a
+  group/world-readable config with a fix hint; it is not implemented.
+- **Dashboard session revocation**: sessions live in memory and only die with
+  the service; no list/revoke API (`auth.md` lists it as pending).
+- **HTTPS-aware cookie**: `Secure` is set from `x-forwarded-proto`, which any
+  caller can claim; only trust it behind a verified tunnel surface.
+- **Public docs site** (phase 18, VitePress → Pages).
+- **npm publish** (parked: owner credentials).
+- **`expose` command redundancy**: the stored mode is never read (`pair`
+  decides from `--remote`); recommendation is to drop the command, the
+  config field and the dashboard page, keeping the `@ocproxy/expose` package
+  (it is the tailscale/cloudflared adapter used everywhere). Awaiting the
+  owner's call.
+- By design, not a gap: node tokens stay plaintext in `0600` `nodes.json`
+  (the gateway must present them to nodes; documented in `auth.md`).
+
 ## Parked (needs collaboration or a later pass)
 
 - npm publish (needs the owner's npm credentials; the package is prepared).
+- Removing the `expose` command surface (awaiting the owner's call).
 
 ## Reference snapshots (disposable)
 

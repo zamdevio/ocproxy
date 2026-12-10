@@ -13,6 +13,9 @@ Commands:
   status  Show tunnel status
   dns     Check DNS
   route   Create the DNS route
+  start   Start the tunnel
+  stop    Stop the tunnel
+  url     Print the current tunnel URL
 
 Options:
   -j, --json     Machine-readable output

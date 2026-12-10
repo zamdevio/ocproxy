@@ -9,6 +9,13 @@ and the phase docs keep the durable notes. Only what is still open lives here.
 
 ## Remaining
 
+- [ ] **Config permission check**: refuse to read a group/world-readable
+  `config.json` / `secrets.json` with a chmod hint (promised in
+  `phases/auth.md`; needs a mode read on the fs port).
+- [ ] **Dashboard session revocation**: list/revoke sessions over the API so
+  one can be dropped without stopping the service.
+- [ ] **HTTPS-aware cookie**: set `Secure` only behind a genuinely TLS surface;
+  do not trust `x-forwarded-proto` from an arbitrary caller.
 - [x] **Policy rule CLI**: `policy rule list|add|rm` with help leaves,
   validation (positive numbers, limit needs a cap, duplicate ids, unknown id
   on rm), a readable list, and `--json`. Also fixed the action dispatch (it
