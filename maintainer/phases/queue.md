@@ -209,7 +209,10 @@ until the base is stable.
 ## P8 · CLI polish
 
 - [ ] Output style pass on every command (human, `--json`, `--quiet`).
-- [ ] Help snapshots, shell completions, man pages.
+- [x] Help snapshots, shell completions, man pages.
+  - Help snapshots are P5's generated set; completions were already
+    generated from the tree; `ocproxy completions man` renders a roff man
+    page from the same tree (verified with `man -l -`).
 
 ## P9 · Docs
 

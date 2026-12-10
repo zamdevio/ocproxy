@@ -22,7 +22,7 @@ Commands:
   capture      Refresh the free-lane fingerprint
   selftest     Offline fingerprint check
   doctor       Environment checks
-  completions  Shell completions
+  completions  Shell completions and man page
   upgrade      Check for updates
   version      Print the version
   help         Show help

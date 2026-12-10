@@ -1,11 +1,12 @@
 ocproxy completions <command> [options]
 
-Shell completions
+Shell completions and man page
 
 Commands:
   bash  Bash
   zsh   Zsh
   fish  Fish
+  man   Man page (roff)
 
 Options:
   -j, --json     Machine-readable output

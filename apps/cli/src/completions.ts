@@ -53,3 +53,56 @@ ${entries
   .join('\n')}
 `;
 }
+
+/** Escape text for roff: backslashes, dashes, and leading request characters. */
+function roff(text: string): string {
+  const escaped = text.replace(/\\/g, '\\\\').replace(/-/g, '\\-');
+  return escaped.replace(/^([.'])/, '\\&$1');
+}
+
+/**
+ * Generate a roff man page from the command tree, so the docs can never drift
+ * from the registry. Nested commands become indented sections.
+ */
+export function generateManPage(root: CommandSpec, date = new Date().toISOString().slice(0, 10)): string {
+  const lines: string[] = [
+    `.TH OCPROXY 1 "${date}" "ocproxy" "User Commands"`,
+    '.SH NAME',
+    `ocproxy \\- ${roff(root.summary)}`,
+    '.SH SYNOPSIS',
+    '.B ocproxy',
+    '[\\fIcommand\\fR] [options]',
+    '.SH DESCRIPTION',
+    roff(root.summary),
+    '.',
+    'Every command accepts \\fB\\-\\-json\\fR, \\fB\\-\\-verbose\\fR, \\fB\\-\\-quiet\\fR and \\fB\\-\\-help\\fR.',
+  ];
+
+  const render = (spec: CommandSpec, depth: number): void => {
+    for (const child of (spec.commands ?? []).filter((cmd) => !cmd.hidden)) {
+      lines.push('.TP', `.B ${roff(child.name)}`, roff(child.summary));
+      if (child.options?.length) {
+        lines.push('.RS');
+        for (const option of child.options) {
+          lines.push(
+            '.TP',
+            `.B ${roff(option.flags)}`,
+            roff(option.summary + (option.default ? ` (default: ${option.default})` : '')),
+          );
+        }
+        lines.push('.RE');
+      }
+      if (child.commands?.length && depth < 2) {
+        lines.push('.RS');
+        render(child, depth + 1);
+        lines.push('.RE');
+      }
+    }
+  };
+
+  lines.push('.SH COMMANDS');
+  render(root, 0);
+  lines.push('.SH FILES', 'Configuration lives in the XDG config directory (\\fB~/.config/ocproxy\\fR by default).');
+  lines.push('.SH SEE ALSO', 'ocproxy completions bash|zsh|fish', '');
+  return lines.join('\n');
+}

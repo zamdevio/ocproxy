@@ -19,7 +19,7 @@ import { upgradeCommand } from './commands/upgrade';
 import { upstreamCommand } from './commands/upstream';
 import { usageCommand } from './commands/usage';
 import { versionCommand } from './commands/version';
-import { generateCompletions } from './completions';
+import { generateCompletions, generateManPage } from './completions';
 import { resolveCommand } from './help';
 import type { CommandSpec, OptionSpec } from './types';
 
@@ -234,7 +234,12 @@ export function buildRegistry(): CommandSpec {
         [leaf('check', 'Check the environment'), leaf('install', 'Install missing deps')],
         doctorCommand,
       ),
-      group('completions', 'Shell completions', [leaf('bash', 'Bash'), leaf('zsh', 'Zsh'), leaf('fish', 'Fish')]),
+      group('completions', 'Shell completions and man page', [
+        leaf('bash', 'Bash'),
+        leaf('zsh', 'Zsh'),
+        leaf('fish', 'Fish'),
+        leaf('man', 'Man page (roff)'),
+      ]),
       leaf('upgrade', 'Check for updates', upgradeCommand),
       leaf('version', 'Print the version', versionCommand),
       leaf('help', 'Show help'),
@@ -257,7 +262,7 @@ export function buildRegistry(): CommandSpec {
   if (completions) {
     completions.run = (ctx, args) => {
       const shell = args[0] ?? 'bash';
-      process.stdout.write(generateCompletions(root, shell));
+      process.stdout.write(shell === 'man' ? generateManPage(root) : generateCompletions(root, shell));
       void ctx;
     };
   }
