@@ -65,8 +65,21 @@ function parseCookies(header: string | null): Record<string, string> {
   return out;
 }
 
+// Dashboard pages are same-origin only: no inline scripts, no framing, no
+// referrer leaks. Inline styles stay allowed (the login page and React use them).
+const SECURITY_HEADERS: Record<string, string> = {
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+};
+
 function html(body: string, status = 200): Response {
-  return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8', ...SECURITY_HEADERS },
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -359,9 +372,14 @@ export function createDashboardHandler(
     let file = ctx.runtime.path.join(root, rel);
     if (ctx.runtime.fs.statKind(file) !== 'file') file = ctx.runtime.path.join(root, 'index.html');
     const ext = ctx.runtime.path.extname(file);
-    return new Response(ctx.runtime.fs.readText(file), {
-      headers: { 'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream' },
-    });
+    // Vite assets are content-hashed: cache them forever; the SPA entry must
+    // revalidate so a new build is picked up.
+    const headers: Record<string, string> = {
+      'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream',
+      'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    };
+    if (ext === '.html') Object.assign(headers, SECURITY_HEADERS);
+    return new Response(ctx.runtime.fs.readText(file), { headers });
   };
 }
 

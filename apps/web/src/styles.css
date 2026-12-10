@@ -407,6 +407,9 @@ tr:last-child td {
   backdrop-filter: blur(2px);
 }
 .dialog {
+  position: static;
+  margin: 0;
+  color: inherit;
   width: min(420px, 100%);
   background: var(--surface);
   border: 1px solid var(--border);

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
-import { KitchenSink } from './kitchen';
+import { Component, type ReactNode, Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Badge, DataTable, EmptyState } from './kitchen';
 import { Shell, useShell } from './shell';
 
@@ -1027,6 +1026,29 @@ function Settings() {
   );
 }
 
+const KitchenSink = lazy(() => import('./kitchen').then((module) => ({ default: module.KitchenSink })));
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section>
+          <h3>something broke</h3>
+          <pre className="panel logs">{String(this.state.error)}</pre>
+          <button type="button" onClick={() => location.reload()}>
+            reload
+          </button>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export function App() {
   const [tab, setTab] = useState<Tab>('overview');
   const [hash, setHash] = useState(() => location.hash);
@@ -1059,7 +1081,13 @@ export function App() {
         .catch(() => setConfig({}));
   }, [tab, config]);
 
-  if (hash === '#kitchen-sink') return <KitchenSink />;
+  if (hash === '#kitchen-sink') {
+    return (
+      <Suspense fallback={<p className="muted">loading…</p>}>
+        <KitchenSink />
+      </Suspense>
+    );
+  }
 
   return (
     <Shell onNavigate={(target) => setTab(target as Tab)}>
@@ -1068,12 +1096,13 @@ export function App() {
           <div className="brand">
             <span className="mark" /> ocproxy
           </div>
-          <nav>
+          <nav aria-label="sections">
             {TABS.map((item) => (
               <button
                 type="button"
                 key={item}
                 className={item === tab ? 'tab active' : 'tab'}
+                aria-current={item === tab ? 'page' : undefined}
                 onClick={() => setTab(item)}
               >
                 {item}
@@ -1091,20 +1120,22 @@ export function App() {
           </div>
         </header>
         <main>
-          {tab === 'overview' && <Overview status={status} refresh={refresh} />}
-          {tab === 'clients' && <Clients />}
-          {tab === 'upstreams' && <Upstreams />}
-          {tab === 'config' && <JsonPanel title="config" value={config} />}
-          {tab === 'nodes' && <Nodes />}
-          {tab === 'egress' && <Egress />}
-          {tab === 'models' && <Models />}
-          {tab === 'logs' && <Logs />}
-          {tab === 'usage' && <Usage />}
-          {tab === 'context' && <Context />}
-          {tab === 'playground' && <Playground />}
-          {tab === 'policies' && <Policies />}
-          {tab === 'expose' && <Expose />}
-          {tab === 'settings' && <Settings />}
+          <ErrorBoundary key={tab}>
+            {tab === 'overview' && <Overview status={status} refresh={refresh} />}
+            {tab === 'clients' && <Clients />}
+            {tab === 'upstreams' && <Upstreams />}
+            {tab === 'config' && <JsonPanel title="config" value={config} />}
+            {tab === 'nodes' && <Nodes />}
+            {tab === 'egress' && <Egress />}
+            {tab === 'models' && <Models />}
+            {tab === 'logs' && <Logs />}
+            {tab === 'usage' && <Usage />}
+            {tab === 'context' && <Context />}
+            {tab === 'playground' && <Playground />}
+            {tab === 'policies' && <Policies />}
+            {tab === 'expose' && <Expose />}
+            {tab === 'settings' && <Settings />}
+          </ErrorBoundary>
         </main>
       </div>
     </Shell>

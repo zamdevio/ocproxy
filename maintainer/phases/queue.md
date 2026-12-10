@@ -194,8 +194,17 @@ until the base is stable.
   - The SPA redirects to the login page on any 401 (get/post/delete share
     one `checkAuth`), and every mutating call already carries the CSRF token
     from `/api/session`.
-- [ ] **W6** polish: motion, a11y, responsive, error boundaries, lazy routes.
-- [ ] **W7** serving: cache headers, CSP, `dist/web` in the artifact.
+- [x] **W6** polish: motion, a11y, responsive, error boundaries, lazy routes.
+  - Error boundary around the page content (keyed by tab so navigating
+    resets it); the kitchen-sink route is lazy-loaded with Suspense;
+    dialogs are real `<dialog>` elements with labels; the nav has an
+    aria-label and the active tab `aria-current`; the palette lists every
+    tab. Motion/responsive/reduced-motion were already in the stylesheet.
+- [x] **W7** serving: cache headers, CSP, `dist/web` in the artifact.
+  - Hashed `/assets/*` are `immutable` for a year; everything else
+    `no-cache`. HTML carries a strict CSP (self-only scripts, no framing)
+    plus nosniff / DENY / no-referrer. `npm pack --dry-run` confirms
+    `dist/web` ships in the package.
 
 ## P8 · CLI polish
 

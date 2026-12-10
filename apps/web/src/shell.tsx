@@ -53,7 +53,22 @@ export function Shell({ children, onNavigate }: { children: ReactNode; onNavigat
   }, []);
 
   const api = useMemo(() => ({ toast, confirm, openPalette }), [toast, confirm, openPalette]);
-  const targets = ['overview', 'clients', 'config', 'nodes', 'logs', 'usage'];
+  const targets = [
+    'overview',
+    'clients',
+    'upstreams',
+    'config',
+    'nodes',
+    'egress',
+    'models',
+    'logs',
+    'usage',
+    'context',
+    'playground',
+    'policies',
+    'expose',
+    'settings',
+  ];
   const filtered = targets.filter((target) => target.includes(query.toLowerCase()));
 
   const closeDialog = (value: boolean) => {
@@ -80,8 +95,10 @@ export function Shell({ children, onNavigate }: { children: ReactNode; onNavigat
           onClick={() => closeDialog(false)}
           onKeyDown={(event) => event.key === 'Escape' && closeDialog(false)}
         >
-          <div
+          <dialog
+            open
             className="dialog"
+            aria-label="confirm"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
@@ -94,7 +111,7 @@ export function Shell({ children, onNavigate }: { children: ReactNode; onNavigat
                 confirm
               </button>
             </div>
-          </div>
+          </dialog>
         </div>
       )}
 
@@ -105,8 +122,10 @@ export function Shell({ children, onNavigate }: { children: ReactNode; onNavigat
           onClick={() => setPalette(false)}
           onKeyDown={(event) => event.key === 'Escape' && setPalette(false)}
         >
-          <div
+          <dialog
+            open
             className="dialog palette"
+            aria-label="command palette"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
@@ -130,7 +149,7 @@ export function Shell({ children, onNavigate }: { children: ReactNode; onNavigat
                 {target}
               </button>
             ))}
-          </div>
+          </dialog>
         </div>
       )}
     </ShellContext.Provider>
