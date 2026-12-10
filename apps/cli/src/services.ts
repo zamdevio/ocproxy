@@ -25,6 +25,17 @@ export function logFile(ctx: CliContext, name: ServiceName): string {
   return serviceLogFile(ctx.runtime, ctx.paths, name);
 }
 
+/** The current trycloudflare quick-tunnel URL, if cloudflared has printed one. */
+export function quickTunnelUrl(ctx: CliContext): string | null {
+  try {
+    const text = ctx.runtime.fs.readText(logFile(ctx, 'cloudflared'));
+    const matches = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/gi);
+    return matches ? (matches[matches.length - 1] as string) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function readService(ctx: CliContext, name: ServiceName): ServiceRecord | null {
   const file = stateFile(ctx, name);
   if (ctx.runtime.fs.statKind(file) !== 'file') return null;

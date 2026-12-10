@@ -8,12 +8,14 @@ import {
   createConfigStore,
   createUpstreamAccessor,
   isBuiltinUpstream,
+  loadConfig,
   mintToken,
   nodesFile,
   readUsage,
   redactConfig,
 } from '@ocproxy/core';
-import { type ServiceName, isRunning, readService } from '../services';
+import { cloudflaredAvailable, tailscaleIp } from '@ocproxy/expose';
+import { type ServiceName, isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 import { readNodeStore, writeNodeStore } from './nodes';
 
@@ -350,6 +352,103 @@ export async function handleApi(
     return json(200, { ok: true });
   }
 
+  if (url.pathname === '/api/expose') {
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    if (req.method === 'GET') {
+      const mode = store.read().expose?.mode ?? 'local';
+      const tailscale = await tailscaleIp(ctx.runtime.process);
+      const cloudflared = await cloudflaredAvailable(ctx.runtime.process);
+      const tunnelRecord = readService(ctx, 'cloudflared');
+      return json(200, {
+        mode,
+        tailscale,
+        cloudflared,
+        tunnel: { running: isRunning(ctx, tunnelRecord), url: quickTunnelUrl(ctx) },
+      });
+    }
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { mode?: string };
+      if (!['local', 'tailscale', 'cloudflared'].includes(String(body.mode))) {
+        return json(400, { error: 'mode must be local, tailscale, or cloudflared' });
+      }
+      store.update((draft) => {
+        draft.expose = { mode: body.mode as 'local' | 'tailscale' | 'cloudflared' };
+      });
+      return json(200, { ok: true });
+    }
+    return json(405, { error: 'method not allowed' });
+  }
+
+  if (url.pathname === '/api/tunnel') {
+    if (req.method === 'GET') {
+      const record = readService(ctx, 'cloudflared');
+      return json(200, { running: isRunning(ctx, record), url: quickTunnelUrl(ctx) });
+    }
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { action?: string };
+      if (body.action === 'start') {
+        const proxy = readService(ctx, 'proxy');
+        const port = (isRunning(ctx, proxy) ? proxy?.port : undefined) ?? loadConfig(ctx.configFile, ctx.runtime).port;
+        await startService(ctx, 'cloudflared', {
+          entryArgs: [],
+          preferredPort: port,
+          host: '127.0.0.1',
+          command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
+        });
+        return json(200, { ok: true });
+      }
+      if (body.action === 'stop') {
+        await stopService(ctx, 'cloudflared');
+        return json(200, { ok: true });
+      }
+      return json(400, { error: 'action must be start or stop' });
+    }
+    return json(405, { error: 'method not allowed' });
+  }
+
+  if (url.pathname === '/api/settings') {
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    if (req.method === 'GET') {
+      const cfg = store.read();
+      return json(200, {
+        port: cfg.port,
+        host: cfg.host,
+        metrics: cfg.ui?.metrics === true,
+        session_ttl_ms: cfg.ui?.session_ttl_ms ?? null,
+      });
+    }
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      if (
+        body.port !== undefined &&
+        (!Number.isInteger(body.port) || (body.port as number) < 1 || (body.port as number) > 65535)
+      ) {
+        return json(400, { error: 'port must be an integer between 1 and 65535' });
+      }
+      if (body.host !== undefined && typeof body.host !== 'string')
+        return json(400, { error: 'host must be a string' });
+      if (
+        body.session_ttl_ms !== undefined &&
+        body.session_ttl_ms !== null &&
+        typeof body.session_ttl_ms !== 'number'
+      ) {
+        return json(400, { error: 'session_ttl_ms must be a number or null' });
+      }
+      store.update((draft) => {
+        if (typeof body.port === 'number') draft.port = body.port;
+        if (typeof body.host === 'string') draft.host = body.host;
+        if (typeof body.metrics === 'boolean') draft.ui = { ...(draft.ui ?? {}), metrics: body.metrics };
+        if (body.session_ttl_ms === null) {
+          if (draft.ui) draft.ui.session_ttl_ms = undefined;
+        } else if (typeof body.session_ttl_ms === 'number') {
+          draft.ui = { ...(draft.ui ?? {}), session_ttl_ms: body.session_ttl_ms };
+        }
+      });
+      return json(200, { ok: true });
+    }
+    return json(405, { error: 'method not allowed' });
+  }
+
   if (url.pathname === '/api/service' && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { name?: string; action?: string };
     const name = body.name;
@@ -365,7 +464,7 @@ export async function handleApi(
       const result = await ctx.runtime.process.run(exec, [entry, 'gateway', 'start'], { timeoutMs: 30_000 });
       return json(200, result);
     }
-    const args = name === 'proxy' ? [action] : ['gateway', action];
+    const args = name === 'proxy' ? ['service', action] : ['gateway', action];
     const result = await ctx.runtime.process.run(exec, [entry, ...args], { timeoutMs: 30_000 });
     return json(200, result);
   }

@@ -15,7 +15,9 @@ type Tab =
   | 'usage'
   | 'context'
   | 'playground'
-  | 'policies';
+  | 'policies'
+  | 'expose'
+  | 'settings';
 
 interface Status {
   version: string;
@@ -877,6 +879,144 @@ function Policies() {
   );
 }
 
+interface ExposeState {
+  mode: 'local' | 'tailscale' | 'cloudflared';
+  tailscale: string | null;
+  cloudflared: boolean;
+  tunnel: { running: boolean; url: string | null };
+}
+
+const EXPOSE_MODES = ['local', 'tailscale', 'cloudflared'];
+
+function Expose() {
+  const [state, setState] = useState<ExposeState | null>(null);
+  const [notice, setNotice] = useState('');
+  const load = useCallback(() => {
+    getJson<ExposeState>('/api/expose')
+      .then(setState)
+      .catch(() => setState(null));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  if (!state) return <p className="muted">loading expose state…</p>;
+
+  const act = async (fn: () => Promise<unknown>, message: string) => {
+    try {
+      await fn();
+      setNotice(message);
+      load();
+    } catch (e) {
+      setNotice(String(e));
+    }
+  };
+
+  return (
+    <section>
+      <h3>expose</h3>
+      <p className="muted">How the dashboard is reachable from other devices.</p>
+      <div className="row">
+        <select
+          value={state.mode}
+          onChange={(e) =>
+            act(
+              () => postJson('/api/expose', { mode: e.target.value }),
+              'mode saved (applies on the next service restart)',
+            )
+          }
+        >
+          {EXPOSE_MODES.map((mode) => (
+            <option key={mode}>{mode}</option>
+          ))}
+        </select>
+        <Badge>tailscale {state.tailscale ?? 'not available'}</Badge>
+        <Badge>cloudflared {state.cloudflared ? 'available' : 'not available'}</Badge>
+      </div>
+      <h4>quick tunnel</h4>
+      <div className="row">
+        <Badge>{state.tunnel.running ? 'running' : 'stopped'}</Badge>
+        {state.tunnel.url && <code>{state.tunnel.url}</code>}
+        {state.tunnel.running ? (
+          <button
+            type="button"
+            onClick={() => act(() => postJson('/api/tunnel', { action: 'stop' }), 'tunnel stopped')}
+          >
+            stop
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => act(() => postJson('/api/tunnel', { action: 'start' }), 'tunnel started')}
+          >
+            start
+          </button>
+        )}
+        {notice && <span className="muted">{notice}</span>}
+      </div>
+    </section>
+  );
+}
+
+interface SettingsConfig {
+  port: number;
+  host: string;
+  metrics: boolean;
+  session_ttl_ms: number | null;
+}
+
+function Settings() {
+  const [cfg, setCfg] = useState<SettingsConfig | null>(null);
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    getJson<SettingsConfig>('/api/settings')
+      .then(setCfg)
+      .catch(() => setCfg(null));
+  }, []);
+  if (!cfg) return <p className="muted">loading settings…</p>;
+  const patch = (next: Partial<SettingsConfig>) => setCfg({ ...cfg, ...next });
+  const save = async () => {
+    try {
+      await postJson('/api/settings', cfg);
+      setNotice('saved (port and host apply on the next service restart)');
+    } catch (e) {
+      setNotice(String(e));
+    }
+  };
+  return (
+    <section>
+      <h3>settings</h3>
+      <div className="row">
+        <label>
+          port <input type="number" value={cfg.port} onChange={(e) => patch({ port: Number(e.target.value) })} />
+        </label>
+        <label>
+          host <input value={cfg.host} onChange={(e) => patch({ host: e.target.value })} />
+        </label>
+        <label>
+          <input type="checkbox" checked={cfg.metrics} onChange={(e) => patch({ metrics: e.target.checked })} /> metrics
+          endpoint
+        </label>
+        <label>
+          session ttl (ms){' '}
+          <input
+            type="number"
+            value={cfg.session_ttl_ms ?? ''}
+            onChange={(e) => patch({ session_ttl_ms: e.target.value === '' ? null : Number(e.target.value) })}
+          />
+        </label>
+      </div>
+      <div className="row">
+        <button type="button" onClick={save}>
+          save
+        </button>
+        {notice && <span className="muted">{notice}</span>}
+      </div>
+      <h4>paths</h4>
+      <p className="muted">Config lives in the XDG config dir; run `ocproxy config path` for the exact file.</p>
+    </section>
+  );
+}
+
 export function App() {
   const [tab, setTab] = useState<Tab>('overview');
   const [hash, setHash] = useState(() => location.hash);
@@ -953,6 +1093,8 @@ export function App() {
           {tab === 'context' && <Context />}
           {tab === 'playground' && <Playground />}
           {tab === 'policies' && <Policies />}
+          {tab === 'expose' && <Expose />}
+          {tab === 'settings' && <Settings />}
         </main>
       </div>
     </Shell>

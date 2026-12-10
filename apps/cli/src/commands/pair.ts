@@ -2,19 +2,9 @@ import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/expose';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
-import { isRunning, logFile, readService, startService, stopService } from '../services';
+import { isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 import { uiCommand } from './ui';
-
-function quickUrl(ctx: CliContext): string | null {
-  try {
-    const text = ctx.runtime.fs.readText(logFile(ctx, 'cloudflared'));
-    const matches = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/gi);
-    return matches ? (matches[matches.length - 1] as string) : null;
-  } catch {
-    return null;
-  }
-}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -58,7 +48,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
 
   const port = record?.port;
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
-  const tunnelUrl = quickUrl(ctx);
+  const tunnelUrl = quickTunnelUrl(ctx);
   const lines = [`local   http://127.0.0.1:${port}`];
   if (tailnetIp) lines.push(`tailnet http://${tailnetIp}:${port}`);
   if (tunnelUrl) lines.push(`tunnel  ${tunnelUrl}`);
@@ -156,10 +146,10 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
         command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
       });
     }
-    let url = quickUrl(ctx);
+    let url = quickTunnelUrl(ctx);
     for (let i = 0; i < 10 && !url; i++) {
       await sleep(500);
-      url = quickUrl(ctx);
+      url = quickTunnelUrl(ctx);
     }
     tunnel = url ? `${url}/?pair=${pair}` : null;
   }

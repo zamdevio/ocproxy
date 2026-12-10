@@ -177,7 +177,7 @@ until the base is stable.
 
 - [ ] **W2** shell: command palette, toasts, confirm host.
 - [ ] **W3** primitives and `/kitchen-sink`.
-- [ ] **W4** pages: upstreams, policies, expose/tunnel, context, settings, logs
+- [x] **W4** pages: upstreams, policies, expose/tunnel, context, settings, logs
   viewer, playground.
   - [x] context: `/api/context` (GET/POST/DELETE) + a dashboard page
     (strategy, budgets, keep turns/tail, save/reset).
@@ -185,6 +185,9 @@ until the base is stable.
     a rules table with an add form (deny/allow/limit, client/model match).
   - [x] playground: send a chat through the data plane from the dashboard
     (client token stays in the page, model picked from the catalog).
+  - [x] expose/tunnel: `/api/expose` (GET/POST mode), `/api/tunnel`
+    (GET state, POST start/stop of the quick tunnel) + a page; the stale
+    top-level `ocproxy start` call in `/api/service` now uses `service`.
 - [ ] **W5** auth UX: styled login, expiry notice, CSRF client, 401 redirect.
 - [ ] **W6** polish: motion, a11y, responsive, error boundaries, lazy routes.
 - [ ] **W7** serving: cache headers, CSP, `dist/web` in the artifact.
