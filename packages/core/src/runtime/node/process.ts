@@ -29,6 +29,13 @@ export const nodeProcessRuntime: RuntimeProcessPort = {
       });
     });
   },
+  runInherit(command, args) {
+    return new Promise((resolve) => {
+      const child = spawn(command, args, { stdio: 'inherit' });
+      child.on('exit', (code) => resolve(code ?? 1));
+      child.on('error', () => resolve(1));
+    });
+  },
   spawnDetached(command, args, options = {}) {
     const logFd = options.logFile ? openSync(options.logFile, 'a') : 'ignore';
     const child = spawn(command, args, {

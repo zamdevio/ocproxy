@@ -18,6 +18,6 @@ export function assertRuntimeAdapters(value: Partial<RuntimeAdapters> | undefine
   if (!cryptoPort?.sha256 || !cryptoPort.randomToken || !cryptoPort.timingSafeEqual) {
     throw new Error('Runtime crypto port is incomplete');
   }
-  if (!proc?.run) throw new Error('Runtime process port is missing run');
+  if (!proc?.run || !proc.runInherit) throw new Error('Runtime process port is missing run/runInherit');
   if (!server?.serve) throw new Error('Runtime server port is missing serve');
 }

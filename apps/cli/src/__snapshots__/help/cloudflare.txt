@@ -3,8 +3,9 @@ ocproxy cloudflare <command> [options]
 cloudflared binary
 
 Commands:
-  check    Check cloudflared
+  check    Check cloudflared (installed, logged in)
   version  Print cloudflared version
+  login    Interactive cloudflared login
   install  Install cloudflared
 
 Options:

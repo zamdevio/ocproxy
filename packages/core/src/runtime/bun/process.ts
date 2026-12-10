@@ -15,6 +15,10 @@ export const bunProcessRuntime: RuntimeProcessPort = {
     ]);
     return { exitCode, stdout, stderr };
   },
+  async runInherit(command, args) {
+    const proc = Bun.spawn([command, ...args], { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
+    return await proc.exited;
+  },
   spawnDetached(command, args, options = {}) {
     const logFd = options.logFile ? openSync(options.logFile, 'a') : 'ignore';
     const proc = Bun.spawn([command, ...args], {

@@ -1,6 +1,6 @@
 ocproxy cloudflare check [options]
 
-Check cloudflared
+Check cloudflared (installed, logged in)
 
 Options:
   -j, --json     Machine-readable output

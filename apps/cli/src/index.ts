@@ -38,6 +38,13 @@ if (!known || !first) usageError(`unknown command '${first ?? ''}'. Run: ocproxy
 const target = resolveCommand(root, positional);
 if (!target) usageError(`unknown command '${first}'`);
 
+// A group invoked bare shows its own help: `ocproxy service` never runs
+// `service status`, `ocproxy policy rule` never runs `rule list`, and so on.
+if (target.spec.commands?.length && target.rest.length === 0) {
+  process.stdout.write(`${renderHelp(root, target)}\n`);
+  runtime.system.exit(0);
+}
+
 const resolved = resolvePaths(runtime);
 const ctx: CliContext = {
   runtime,
@@ -60,10 +67,6 @@ try {
     }
   }
   if (!run) {
-    if (target.spec.commands?.length && target.rest.length === 0) {
-      process.stdout.write(`${renderHelp(root, target)}\n`);
-      runtime.system.exit(2);
-    }
     process.stderr.write(`✗ '${target.path.join(' ')}' is planned but not implemented yet\n`);
     runtime.system.exit(1);
   } else {

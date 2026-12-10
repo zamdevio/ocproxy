@@ -161,7 +161,8 @@ export function buildRegistry(): CommandSpec {
         'tailscale',
         'Tailnet access',
         [
-          leaf('status', 'Show tailscale status'),
+          leaf('status', 'Show tailscale status (auto-connects when needed)'),
+          leaf('login', 'Interactive tailscale login'),
           leaf('ip', 'Show the tailnet IPv4'),
           leaf('serve', 'Serve the proxy on the tailnet'),
           leaf('reset', 'Reset the serve config'),
@@ -174,8 +175,9 @@ export function buildRegistry(): CommandSpec {
         'cloudflare',
         'cloudflared binary',
         [
-          leaf('check', 'Check cloudflared'),
+          leaf('check', 'Check cloudflared (installed, logged in)'),
           leaf('version', 'Print cloudflared version'),
+          leaf('login', 'Interactive cloudflared login'),
           leaf('install', 'Install cloudflared'),
         ],
         cloudflareCommand,

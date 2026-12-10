@@ -1,6 +1,6 @@
 ocproxy tailscale status [options]
 
-Show tailscale status
+Show tailscale status (auto-connects when needed)
 
 Options:
   -j, --json     Machine-readable output

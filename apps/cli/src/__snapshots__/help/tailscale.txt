@@ -3,7 +3,8 @@ ocproxy tailscale <command> [options]
 Tailnet access
 
 Commands:
-  status  Show tailscale status
+  status  Show tailscale status (auto-connects when needed)
+  login   Interactive tailscale login
   ip      Show the tailnet IPv4
   serve   Serve the proxy on the tailnet
   reset   Reset the serve config

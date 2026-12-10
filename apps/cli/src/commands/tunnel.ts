@@ -80,8 +80,9 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (sub === 'login') {
-    const result = await ctx.runtime.process.run('cloudflared', ['tunnel', 'login']);
-    if (result.exitCode !== 0) fail(result.stderr.trim() || 'cloudflared tunnel login failed', ctx.opts);
+    ok('starting cloudflared login: pick your zone in the browser (Ctrl-C to abort)…', ctx.opts);
+    const code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
+    if (code !== 0) fail(`cloudflared tunnel login exited ${code}`, ctx.opts);
     ok('cloudflared logged in', ctx.opts);
     return;
   }
@@ -159,6 +160,10 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
     const cfg = current();
     const host = hostnameOf(cfg.hostname);
     if (!host) fail('hostname missing: ocproxy tunnel use NAME --hostname https://…', ctx.opts);
+    const cert = ctx.runtime.path.join(ctx.runtime.system.homedir(), '.cloudflared', 'cert.pem');
+    if (ctx.runtime.fs.statKind(cert) !== 'file') {
+      fail('not logged in to Cloudflare: run `ocproxy tunnel login` (or `ocproxy cloudflare login`)', ctx.opts);
+    }
     const ymlPath = ctx.runtime.path.join(ctx.paths.runtime, 'cloudflared.yml');
     const credentials = cfg.id
       ? ctx.runtime.path.join(ctx.runtime.system.homedir(), '.cloudflared', `${cfg.id}.json`)
