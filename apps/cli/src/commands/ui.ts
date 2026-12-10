@@ -69,24 +69,46 @@ function html(body: string, status = 200): Response {
   return new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8' } });
 }
 
-function loginPage(error = ''): string {
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] as string,
+  );
+}
+
+function loginPage(error = '', notice = ''): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ocproxy login</title>
 <style>
-:root{color-scheme:dark light}body{font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#0b0b0c;color:#eee}
-form{width:min(360px,90vw);display:grid;gap:12px;padding:24px;border:1px solid #26262a;border-radius:12px;background:#141416}
-h1{margin:0;font-size:18px}input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #333;background:#0f0f11;color:#eee}
-button{cursor:pointer;background:#eee;color:#111;border:0;font-weight:600}.err{color:#f87171;min-height:1.5em}
+:root{color-scheme:dark light}
+*{box-sizing:border-box}
+body{font:15px/1.5 ui-sans-serif,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#0b0b0c;color:#eee}
+main{width:min(380px,92vw);display:grid;gap:14px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:.2px}
+.brand .mark{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#eee,#888)}
+form{display:grid;gap:12px;padding:24px;border:1px solid #26262a;border-radius:14px;background:#141416}
+p{margin:0;color:#b9b9c0}
+code{background:#1d1d21;border:1px solid #2a2a2f;border-radius:5px;padding:1px 5px;font-size:13px}
+input,button{font:inherit;padding:11px 12px;border-radius:9px;border:1px solid #333;background:#0f0f11;color:#eee;width:100%}
+input:focus{outline:2px solid #4b4b55;outline-offset:1px}
+button{cursor:pointer;background:#eee;color:#111;border:0;font-weight:600}
+button:hover{background:#fff}
+.notice{color:#fbbf24}.err{color:#f87171;min-height:1.2em}
+.hint{font-size:13px;color:#8a8a92;text-align:center}
 </style></head>
-<body><form method="post" action="/login">
-<h1>ocproxy</h1>
+<body><main>
+<div class="brand"><span class="mark"></span> ocproxy</div>
+<form method="post" action="/login">
+${notice ? `<p class="notice">${escapeHtml(notice)}</p>` : ''}
 <p>Pair with the dashboard: run <code>ocproxy pair</code> and open the printed
 link (five minutes, single use), or paste a dashboard token.</p>
 <input name="token" type="password" autofocus autocomplete="current-password" placeholder="token">
 <button type="submit">Sign in</button>
-<p class="err">${error}</p>
-</form></body></html>`;
+<p class="err">${escapeHtml(error)}</p>
+</form>
+<p class="hint">The token stays on this machine.</p>
+</main></body></html>`;
 }
 
 function assetsMissingPage(): string {
@@ -194,7 +216,8 @@ export function createDashboardHandler(
     const url = new URL(req.url);
 
     if (url.pathname === '/login' && req.method === 'GET') {
-      return html(loginPage());
+      const expired = url.searchParams.has('expired') ? 'your session expired; sign in again' : '';
+      return html(loginPage('', expired));
     }
 
     // Local control route: `pair` mints fresh links through it without

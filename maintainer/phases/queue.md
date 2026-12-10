@@ -188,7 +188,12 @@ until the base is stable.
   - [x] expose/tunnel: `/api/expose` (GET/POST mode), `/api/tunnel`
     (GET state, POST start/stop of the quick tunnel) + a page; the stale
     top-level `ocproxy start` call in `/api/service` now uses `service`.
-- [ ] **W5** auth UX: styled login, expiry notice, CSRF client, 401 redirect.
+- [x] **W5** auth UX: styled login, expiry notice, CSRF client, 401 redirect.
+  - Login page restyled to match the dashboard (brand mark, card, focus
+    states), errors HTML-escaped; `/login?expired=1` shows the expiry notice.
+  - The SPA redirects to the login page on any 401 (get/post/delete share
+    one `checkAuth`), and every mutating call already carries the CSRF token
+    from `/api/session`.
 - [ ] **W6** polish: motion, a11y, responsive, error boundaries, lazy routes.
 - [ ] **W7** serving: cache headers, CSP, `dist/web` in the artifact.
 

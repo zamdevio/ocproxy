@@ -62,8 +62,17 @@ const TABS: Tab[] = [
 ];
 const SERVICES = ['proxy', 'gateway', 'cloudflared'];
 
+function checkAuth(res: Response): void {
+  // An expired or revoked dashboard session: back to the login page with a
+  // notice instead of leaving the SPA on a wall of failed requests.
+  if (res.status === 401 && !location.pathname.startsWith('/login')) {
+    location.href = '/login?expired=1';
+  }
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(path, { credentials: 'same-origin' });
+  checkAuth(res);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return (await res.json()) as T;
 }
@@ -76,6 +85,7 @@ async function sendJson<T>(method: 'POST' | 'DELETE', path: string, body?: unkno
     headers: { 'content-type': 'application/json', 'x-ocproxy-csrf': session.csrf },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  checkAuth(res);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return (await res.json()) as T;
 }
