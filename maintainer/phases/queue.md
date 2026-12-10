@@ -181,6 +181,10 @@ until the base is stable.
   viewer, playground.
   - [x] context: `/api/context` (GET/POST/DELETE) + a dashboard page
     (strategy, budgets, keep turns/tail, save/reset).
+  - [x] policies: `/api/policies` (GET/POST) + `/api/policies/:id` (DELETE) +
+    a rules table with an add form (deny/allow/limit, client/model match).
+  - [x] playground: send a chat through the data plane from the dashboard
+    (client token stays in the page, model picked from the catalog).
 - [ ] **W5** auth UX: styled login, expiry notice, CSRF client, 401 redirect.
 - [ ] **W6** polish: motion, a11y, responsive, error boundaries, lazy routes.
 - [ ] **W7** serving: cache headers, CSP, `dist/web` in the artifact.

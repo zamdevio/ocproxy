@@ -13,7 +13,9 @@ type Tab =
   | 'models'
   | 'logs'
   | 'usage'
-  | 'context';
+  | 'context'
+  | 'playground'
+  | 'policies';
 
 interface Status {
   version: string;
@@ -670,6 +672,211 @@ function Context() {
   );
 }
 
+function Playground() {
+  const [token, setToken] = useState('');
+  const [model, setModel] = useState('');
+  const [message, setMessage] = useState('Say hello in one short sentence.');
+  const [reply, setReply] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+
+  useEffect(() => {
+    getJson<{ models: Record<string, string[]> }>('/api/models')
+      .then((data) => {
+        const ids = [...new Set(Object.values(data.models).flat())].sort();
+        setModels(ids);
+        setModel((current) => current || (ids[0] ?? ''));
+      })
+      .catch(() => setModels([]));
+  }, []);
+
+  const send = async () => {
+    setBusy(true);
+    setReply('');
+    try {
+      const res = await fetch('/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ model, messages: [{ role: 'user', content: message }], max_completion_tokens: 512 }),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        setReply(`HTTP ${res.status}\n${text}`);
+      } else {
+        const data = JSON.parse(text) as { choices?: Array<{ message?: { content?: string } }> };
+        setReply(data.choices?.[0]?.message?.content ?? '(empty reply)');
+      }
+    } catch (e) {
+      setReply(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section>
+      <h3>playground</h3>
+      <p className="muted">
+        Send a chat through the data plane. The token is a client token and stays in this page only.
+      </p>
+      <div className="row">
+        <input
+          type="password"
+          placeholder="client token (ocp_…)"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+        />
+        {models.length ? (
+          <select value={model} onChange={(e) => setModel(e.target.value)}>
+            {models.map((id) => (
+              <option key={id}>{id}</option>
+            ))}
+          </select>
+        ) : (
+          <input placeholder="model id" value={model} onChange={(e) => setModel(e.target.value)} />
+        )}
+      </div>
+      <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
+      <div className="row">
+        <button type="button" disabled={busy || !token || !model} onClick={send}>
+          {busy ? 'sending…' : 'send'}
+        </button>
+      </div>
+      {reply && <pre className="panel logs">{reply}</pre>}
+    </section>
+  );
+}
+
+interface Rule {
+  id: string;
+  match: { client?: string; model?: string };
+  action: 'allow' | 'deny' | 'limit';
+  limit?: { rpm?: number; max_output_tokens?: number };
+}
+
+function Policies() {
+  const [rules, setRules] = useState<Rule[] | null>(null);
+  const [action, setAction] = useState('deny');
+  const [matchClient, setMatchClient] = useState('');
+  const [matchModel, setMatchModel] = useState('');
+  const [rpm, setRpm] = useState('');
+  const [maxOut, setMaxOut] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const load = useCallback(() => {
+    getJson<{ rules: Rule[] }>('/api/policies')
+      .then((data) => setRules(data.rules))
+      .catch(() => setRules([]));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const add = async () => {
+    try {
+      await postJson('/api/policies', {
+        action,
+        match: { client: matchClient || undefined, model: matchModel || undefined },
+        limit:
+          action === 'limit'
+            ? { rpm: Number(rpm) || undefined, max_output_tokens: Number(maxOut) || undefined }
+            : undefined,
+      });
+      setNotice('added');
+      setMatchClient('');
+      setMatchModel('');
+      setRpm('');
+      setMaxOut('');
+      load();
+    } catch (e) {
+      setNotice(String(e));
+    }
+  };
+  const remove = async (id: string) => {
+    try {
+      await sendJson('DELETE', `/api/policies/${encodeURIComponent(id)}`);
+      setNotice('removed');
+      load();
+    } catch (e) {
+      setNotice(String(e));
+    }
+  };
+
+  return (
+    <section>
+      <h3>policies</h3>
+      <p className="muted">Ordered rules: first match wins. Empty match fields match everything.</p>
+      {rules === null ? (
+        <p className="muted">loading rules…</p>
+      ) : rules.length === 0 ? (
+        <EmptyState title="No rules" hint="Requests flow unrestricted." />
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>id</th>
+              <th>action</th>
+              <th>client</th>
+              <th>model</th>
+              <th>limit</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rules.map((rule, index) => (
+              <tr key={rule.id}>
+                <td>{index}</td>
+                <td>{rule.id}</td>
+                <td>
+                  <Badge>{rule.action}</Badge>
+                </td>
+                <td>{rule.match.client ?? '*'}</td>
+                <td>{rule.match.model ?? '*'}</td>
+                <td>
+                  {rule.limit
+                    ? [
+                        rule.limit.rpm ? `${rule.limit.rpm} rpm` : '',
+                        rule.limit.max_output_tokens ? `${rule.limit.max_output_tokens} out` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : '-'}
+                </td>
+                <td>
+                  <button type="button" onClick={() => remove(rule.id)}>
+                    remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <h4>add a rule</h4>
+      <div className="row">
+        <select value={action} onChange={(e) => setAction(e.target.value)}>
+          <option>deny</option>
+          <option>allow</option>
+          <option>limit</option>
+        </select>
+        <input placeholder="client (any)" value={matchClient} onChange={(e) => setMatchClient(e.target.value)} />
+        <input placeholder="model glob (any)" value={matchModel} onChange={(e) => setMatchModel(e.target.value)} />
+        {action === 'limit' && (
+          <>
+            <input placeholder="rpm" value={rpm} onChange={(e) => setRpm(e.target.value)} />
+            <input placeholder="max output tokens" value={maxOut} onChange={(e) => setMaxOut(e.target.value)} />
+          </>
+        )}
+        <button type="button" onClick={add}>
+          add
+        </button>
+        {notice && <span className="muted">{notice}</span>}
+      </div>
+    </section>
+  );
+}
+
 export function App() {
   const [tab, setTab] = useState<Tab>('overview');
   const [hash, setHash] = useState(() => location.hash);
@@ -744,6 +951,8 @@ export function App() {
           {tab === 'logs' && <Logs />}
           {tab === 'usage' && <Usage />}
           {tab === 'context' && <Context />}
+          {tab === 'playground' && <Playground />}
+          {tab === 'policies' && <Policies />}
         </main>
       </div>
     </Shell>

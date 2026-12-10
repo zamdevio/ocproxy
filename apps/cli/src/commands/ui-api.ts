@@ -1,5 +1,6 @@
 import {
   type Config,
+  type RuleConfig,
   UpstreamError,
   type UpstreamType,
   VERSION,
@@ -57,6 +58,55 @@ export async function handleApi(
       }
       return json(500, { error: String((e as Error).message) });
     }
+  }
+
+  if (url.pathname === '/api/policies' || url.pathname.startsWith('/api/policies/')) {
+    const store = createConfigStore(ctx.configFile, ctx.runtime);
+    if (url.pathname === '/api/policies' && req.method === 'GET') {
+      return json(200, { rules: store.read().rules });
+    }
+    if (url.pathname === '/api/policies' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const match = (body.match ?? {}) as Record<string, unknown>;
+      const action = String(body.action ?? 'deny');
+      if (!['allow', 'deny', 'limit'].includes(action)) {
+        return json(400, { error: 'action must be allow, deny, or limit' });
+      }
+      const id = typeof body.id === 'string' && body.id ? body.id : `rule-${ctx.runtime.crypto.randomToken(4)}`;
+      const rule: RuleConfig = {
+        id,
+        match: {
+          ...(typeof match.client === 'string' && match.client ? { client: match.client } : {}),
+          ...(typeof match.model === 'string' && match.model ? { model: match.model } : {}),
+        },
+        action: action as RuleConfig['action'],
+      };
+      if (action === 'limit') {
+        const limit = (body.limit ?? {}) as Record<string, unknown>;
+        const rpm = Number(limit.rpm);
+        const max = Number(limit.max_output_tokens);
+        rule.limit = {
+          ...(Number.isFinite(rpm) && rpm > 0 ? { rpm } : {}),
+          ...(Number.isFinite(max) && max > 0 ? { max_output_tokens: max } : {}),
+        };
+        if (!rule.limit.rpm && !rule.limit.max_output_tokens) {
+          return json(400, { error: 'a limit rule needs rpm and/or max_output_tokens' });
+        }
+      }
+      store.update((draft) => {
+        if (draft.rules.some((existing) => existing.id === id)) return;
+        draft.rules.push(rule);
+      });
+      return json(200, { ok: true, rule });
+    }
+    if (url.pathname.startsWith('/api/policies/') && req.method === 'DELETE') {
+      const id = decodeURIComponent(url.pathname.slice('/api/policies/'.length));
+      store.update((draft) => {
+        draft.rules = draft.rules.filter((rule) => rule.id !== id);
+      });
+      return json(200, { ok: true });
+    }
+    return json(405, { error: 'method not allowed' });
   }
 
   if (url.pathname === '/api/context') {
