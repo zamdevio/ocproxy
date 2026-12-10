@@ -227,8 +227,11 @@ until the base is stable.
 ## P10 · Release
 
 - [x] CI matrix (`ci.yml`: quality on ubuntu, checks on ubuntu + windows).
-- [x] Release binaries (`release.yml` compiles 5 targets + SHA256SUMS on a
-  `v*` tag and publishes a GitHub release).
+- [x] Release binaries (`release.yml` compiles 5 targets, packages each with
+  the `web/` dashboard assets, checksums, and publishes a GitHub release on a
+  `v*` tag). Verified locally: a compiled binary serves the real dashboard
+  when `web/` sits beside it; `scripts/smoke-artifact.sh` covers the shipped
+  CLI (20 steps).
 - [ ] npm publish gate: package is prepared and `npm pack --dry-run` passes;
   publishing needs the owner's npm credentials (parked in focus.md).
 

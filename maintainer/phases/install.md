@@ -1,7 +1,9 @@
 # Phase: install and distribution
 
 - `npm i -g @zamdevio/ocproxy` or `npx @zamdevio/ocproxy` (see publish).
-- Release binaries for `linux-x64` and `linux-arm64` with checksums.
+- Release archives per platform (`ocproxy-<os>-<arch>.tar.gz`, windows
+  `.zip`) with checksums: the compiled binary plus the `web/` dashboard assets
+  it serves from beside itself. Extract both together.
 - `scripts/install.sh` is the only shell file: downloads the right binary,
   verifies the checksum, installs to `~/.local/bin`.
 - `ocproxy doctor` checks Bun/Node, cloudflared, tailscale, ports, file

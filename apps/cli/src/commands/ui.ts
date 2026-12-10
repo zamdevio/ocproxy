@@ -45,6 +45,8 @@ interface PairingState {
 
 function webDist(ctx: CliContext): string | null {
   const candidates = [
+    // Installed/standalone binary: web assets extracted beside the executable.
+    ctx.runtime.path.resolve(ctx.runtime.path.dirname(ctx.runtime.system.execPath), 'web'),
     ctx.runtime.path.resolve(import.meta.dir, '..', 'dist', 'web'),
     ctx.runtime.path.resolve(import.meta.dir, '..', '..', '..', 'web', 'dist'),
     ctx.runtime.path.join(ctx.runtime.system.cwd(), 'apps', 'web', 'dist'),
