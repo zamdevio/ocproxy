@@ -72,6 +72,63 @@ export function sanitizeMessages(input: unknown[]): Record<string, unknown>[] {
   return out;
 }
 
+/**
+ * Tool-result shapes the zen gate may accept for Responses
+ * `function_call_output.output` (string | content-part array). The proxy
+ * probes these when the gate answers `validation_error` about `output` and
+ * remembers the winner for the process lifetime.
+ */
+export type ToolShape = 'both' | 'content-only' | 'parts-content' | 'parts-output' | 'output-only';
+
+export const TOOL_SHAPES: ToolShape[] = ['both', 'content-only', 'parts-content', 'parts-output', 'output-only'];
+
+let preferredToolShape: ToolShape | null = null;
+
+export function preferredShape(): ToolShape | null {
+  return preferredToolShape;
+}
+
+export function rememberToolShape(shape: ToolShape): void {
+  preferredToolShape = shape;
+}
+
+/** Rewrite every tool message into the requested shape (text = flat string). */
+export function applyToolShape(messages: Record<string, unknown>[], shape: ToolShape): void {
+  for (const m of messages) {
+    if (m.role !== 'tool') continue;
+    const text =
+      typeof m.output === 'string'
+        ? m.output
+        : typeof m.content === 'string'
+          ? m.content
+          : m.content === undefined || m.content === null
+            ? ''
+            : JSON.stringify(m.content);
+    switch (shape) {
+      case 'both':
+        m.content = text;
+        m.output = text;
+        break;
+      case 'content-only':
+        m.content = text;
+        m.output = undefined;
+        break;
+      case 'parts-content':
+        m.content = [{ type: 'text', text }];
+        m.output = text;
+        break;
+      case 'parts-output':
+        m.content = text;
+        m.output = [{ type: 'text', text }];
+        break;
+      case 'output-only':
+        m.output = text;
+        m.content = undefined;
+        break;
+    }
+  }
+}
+
 export type ToolsMode = 'merge' | 'template' | 'client';
 
 /**

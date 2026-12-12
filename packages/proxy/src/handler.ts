@@ -14,7 +14,15 @@ import { audit } from './audit';
 import { type ContextStrategy, applyContext } from './context';
 import { readFailoverConfig, shouldFailOver } from './failover';
 import { aggregateStream } from './free-lane/aggregate';
-import { buildFreeBody, sanitizeMessages } from './free-lane/body';
+import {
+  TOOL_SHAPES,
+  type ToolShape,
+  applyToolShape,
+  buildFreeBody,
+  preferredShape,
+  rememberToolShape,
+  sanitizeMessages,
+} from './free-lane/body';
 import { freeCatalogEntries } from './free-lane/catalog';
 import { FREE_TEMPLATE } from './free-lane/template';
 import { checkUpstreamUrl } from './guards';
@@ -646,6 +654,10 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         json = { ...json, ...freeBody } as typeof json;
         freeLaneAggregate = !clientWantsStream;
         freeLaneMergedTools = merged;
+        const cachedShape = preferredShape();
+        if (cachedShape && cachedShape !== 'both') {
+          applyToolShape(json.messages as Record<string, unknown>[], cachedShape);
+        }
         body = new TextEncoder().encode(JSON.stringify(json));
       }
 
@@ -882,6 +894,95 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
           body,
           signal: upstreamSignal(req),
         });
+      }
+
+      // Tool-result shape probing: when the gate answers validation_error
+      // about `output`, walk the known tool-result shapes until one passes
+      // and remember the winner (schema is global, not per session).
+      if (
+        upstreamType === 'opencode-free' &&
+        upstreamRes.status === 400 &&
+        json &&
+        Array.isArray(json.messages) &&
+        json.messages.some((m: Record<string, unknown>) => m.role === 'tool')
+      ) {
+        const contentType = upstreamRes.headers.get('content-type') ?? '';
+        if (contentType.includes('json') || contentType.includes('text')) {
+          const originalRelease = release;
+          const errText = await upstreamRes.text();
+          originalRelease();
+          if (/validation_error/i.test(errText) && /\boutput\b/i.test(errText)) {
+            const cached = preferredShape();
+            const shapes: ToolShape[] = [
+              ...TOOL_SHAPES.filter((shape) => shape !== cached),
+              ...(cached ? [cached] : []),
+            ];
+            let lastErrText = errText;
+            for (const shape of shapes) {
+              applyToolShape(json.messages as Record<string, unknown>[], shape);
+              body = new TextEncoder().encode(JSON.stringify(json ?? {}));
+              const attempt = await attemptUpstream(upstreamName, upstreamCfg as UpstreamConfig);
+              if (!attempt.res) {
+                release = attempt.release;
+                continue;
+              }
+              if (attempt.res.status !== 400) {
+                rememberToolShape(shape);
+                release = attempt.release;
+                upstreamRes = attempt.res;
+                audit(runtime, {
+                  id,
+                  event: 'tool-shape',
+                  client: client.name,
+                  upstream: upstreamName,
+                  detail: `accepted shape: ${shape}`,
+                });
+                break;
+              }
+              const retryCt = attempt.res.headers.get('content-type') ?? '';
+              if (retryCt.includes('json') || retryCt.includes('text')) {
+                const retryText = await attempt.res.text();
+                attempt.release();
+                if (!/validation_error/i.test(retryText) || !/\boutput\b/i.test(retryText)) {
+                  rememberToolShape(shape);
+                  upstreamRes = new Response(retryText, {
+                    status: attempt.res.status,
+                    statusText: attempt.res.statusText,
+                    headers: attempt.res.headers,
+                  });
+                  audit(runtime, {
+                    id,
+                    event: 'tool-shape',
+                    client: client.name,
+                    upstream: upstreamName,
+                    detail: `accepted shape: ${shape}`,
+                  });
+                  break;
+                }
+                lastErrText = retryText;
+              } else {
+                attempt.release();
+                upstreamRes = attempt.res;
+                break;
+              }
+            }
+            if (!upstreamRes.ok && upstreamRes.status === 400) {
+              release = originalRelease;
+              upstreamRes = new Response(lastErrText, {
+                status: 400,
+                statusText: upstreamRes.statusText,
+                headers: new Headers(upstreamRes.headers),
+              });
+            }
+          } else {
+            // Body consumed for inspection only; hand the same error back.
+            upstreamRes = new Response(errText, {
+              status: upstreamRes.status,
+              statusText: upstreamRes.statusText,
+              headers: new Headers(upstreamRes.headers),
+            });
+          }
+        }
       }
 
       const outHeaders = new Headers(upstreamRes.headers);
