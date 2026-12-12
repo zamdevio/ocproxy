@@ -10,15 +10,6 @@ import { resolvePathSet } from '@ocproxy/core';
  * `/api/inspector/media/...`.
  */
 
-export interface TraceTiming {
-  /** ISO timestamp of request start. */
-  start: string;
-  /** Time to first upstream response byte. */
-  ttfb_ms?: number;
-  /** Total request duration (ms). */
-  total_ms: number;
-}
-
 export interface TraceMedia {
   kind: 'image' | 'video' | 'audio' | 'file';
   direction: 'request' | 'response';
