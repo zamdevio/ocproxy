@@ -95,12 +95,20 @@ const CHAT = {
 };
 
 describe('integration: fake upstream', () => {
-  test('streaming: SSE chunks pass through intact', async () => {
+  test('streaming: Responses SSE is mapped back to chat SSE', async () => {
     const upstream = fakeUpstream(
       () =>
-        new Response('data: {"chunk":1}\n\ndata: {"chunk":2}\n\ndata: [DONE]\n', {
-          headers: { 'content-type': 'text/event-stream' },
-        }),
+        new Response(
+          [
+            'data: {"type":"response.output_text.delta","delta":"he"}',
+            'data: {"type":"response.output_text.delta","delta":"llo"}',
+            'data: {"type":"response.completed","response":{"usage":{"input_tokens":3,"output_tokens":2}}}',
+            'data: [DONE]',
+            '',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
     );
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
@@ -114,19 +122,27 @@ describe('integration: fake upstream', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/event-stream');
     const text = await res.text();
-    expect(text).toContain('data: {"chunk":1}');
+    expect(text).toContain('"content":"he"');
+    expect(text).toContain('"content":"llo"');
+    expect(text).toContain('"finish_reason":"stop"');
+    expect(text).toContain('"total_tokens":5');
     expect(text).toContain('data: [DONE]');
     // Forced streaming upstream even for a stream-less caller body.
-    expect(JSON.parse(upstream.calls[0]?.body ?? '{}').stream).toBe(true);
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}');
+    expect(forwarded.stream).toBe(true);
+    expect(Array.isArray(forwarded.input)).toBe(true);
   });
 
   test('429: an upstream rate limit reaches the client as 429', async () => {
     const upstream = fakeUpstream(
       () =>
-        new Response(JSON.stringify({ error: 'busy' }), {
-          status: 429,
-          headers: { 'content-type': 'application/json', 'retry-after': '1' },
-        }),
+        new Response(
+          JSON.stringify({ type: 'error', error: { type: 'FreeUsageLimitError', message: 'free limit reached' } }),
+          {
+            status: 429,
+            headers: { 'content-type': 'application/json', 'retry-after': '1' },
+          },
+        ),
     );
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
@@ -138,6 +154,9 @@ describe('integration: fake upstream', () => {
       CHAT,
     );
     expect(res.status).toBe(429);
+    const errBody = (await res.json()) as { error?: { message?: string; type?: string } };
+    expect(errBody.error?.message).toBe('free limit reached');
+    expect(errBody.error?.type).toBe('FreeUsageLimitError');
     expect(upstream.calls.length).toBe(1);
   });
 
@@ -202,8 +221,9 @@ describe('integration: fake upstream', () => {
       { model: 'opencode-free:test-model', messages, max_completion_tokens: 16 },
     );
     expect(res.status).toBe(200);
-    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}').messages as unknown[];
-    expect(forwarded.length).toBeLessThan(messages.length);
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}').input as unknown[];
+    // Shaped input would be harness + every message; trimming must shrink it.
+    expect(forwarded.length).toBeLessThan(messages.length + 1);
   });
 
   test('egress failover: a dead egress is cooled and direct wins', async () => {

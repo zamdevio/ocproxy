@@ -24,7 +24,7 @@ export function harnessFor(model: string, name?: string): string {
  * envelope ({ output, status: { failed } }) — flatten that or the whole
  * conversation is rejected with `input/<n>/output` validation errors.
  */
-function flattenToolContent(content: unknown): unknown {
+export function flattenToolContent(content: unknown): unknown {
   if (typeof content === 'string') {
     try {
       const parsed = JSON.parse(content) as unknown;
