@@ -3,13 +3,29 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/Toasts';
+import { type UpstreamChoice, UpstreamPicker } from '../components/UpstreamPicker';
+
+function upstreamChoices(payload: any): UpstreamChoice[] {
+  const list = Array.isArray(payload) ? payload : Array.isArray(payload?.upstreams) ? payload.upstreams : [];
+  return list
+    .map((item: any) => ({
+      name: String(item?.name ?? ''),
+      type: String(item?.type ?? item?.cfg?.type ?? 'upstream'),
+      enabled: item?.enabled !== false && item?.cfg?.enabled !== false,
+      builtin: Boolean(item?.builtin),
+    }))
+    .filter((item: UpstreamChoice) => item.name.length > 0);
+}
 
 export function ClientsView() {
   const [config, setConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newUpstreams, setNewUpstreams] = useState('anthropic, openai');
+  const [newUpstreams, setNewUpstreams] = useState<string[]>([]);
+  const [upstreamOptions, setUpstreamOptions] = useState<UpstreamChoice[]>([]);
+  const [upstreamsLoading, setUpstreamsLoading] = useState(false);
+  const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
   const [newExpires, setNewExpires] = useState('');
 
   const [tokenModalData, setTokenModalData] = useState<{ name: string; token: string } | null>(null);
@@ -34,23 +50,40 @@ export function ClientsView() {
     loadConfig();
   }, []);
 
+  useEffect(() => {
+    if (!createOpen) return;
+    let cancelled = false;
+    setUpstreamsLoading(true);
+    setUpstreamsError(null);
+    api
+      .getUpstreams()
+      .then((res) => {
+        if (!cancelled) setUpstreamOptions(upstreamChoices(res));
+      })
+      .catch((err: any) => {
+        if (!cancelled) setUpstreamsError(err.message || 'Failed to load upstreams');
+      })
+      .finally(() => {
+        if (!cancelled) setUpstreamsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [createOpen]);
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
     try {
-      const upstreamsArr = newUpstreams
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
       const res = await api.createClient({
         name: newName.trim(),
-        upstreams: upstreamsArr.length > 0 ? upstreamsArr : undefined,
+        upstreams: newUpstreams.length > 0 ? newUpstreams : undefined,
         expires: newExpires || undefined,
       });
       setTokenModalData({ name: res.name, token: res.token });
       setCreateOpen(false);
       setNewName('');
-      setNewUpstreams('anthropic, openai');
+      setNewUpstreams([]);
       setNewExpires('');
       loadConfig();
       showToast(`Client ${res.name} created successfully`, 'success');
@@ -163,7 +196,7 @@ export function ClientsView() {
       )}
 
       {/* Create Client Modal */}
-      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Create New Client">
+      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Create New Client" wide>
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
             <label htmlFor="Clients-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -179,19 +212,13 @@ export function ClientsView() {
               className="w-full font-mono-data"
             />
           </div>
-          <div>
-            <label htmlFor="Clients-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Allowed Upstreams (comma-separated)
-            </label>
-            <input
-              id="Clients-field-1"
-              type="text"
-              placeholder="anthropic, openai, gemini"
-              value={newUpstreams}
-              onChange={(e) => setNewUpstreams(e.target.value)}
-              className="w-full font-mono-data"
-            />
-          </div>
+          <UpstreamPicker
+            options={upstreamOptions}
+            selected={newUpstreams}
+            onChange={setNewUpstreams}
+            loading={upstreamsLoading}
+            error={upstreamsError}
+          />
           <div>
             <label htmlFor="Clients-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Expiration (ISO string or YYYY-MM-DD)

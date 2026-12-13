@@ -80,6 +80,9 @@ export const ConfigSchema = z.object({
   schema_version: z.number().default(CONFIG_SCHEMA_VERSION),
   port: z.number().default(7410),
   host: z.string().default('127.0.0.1'),
+  // Origins allowed to call the data plane from a browser. Empty (default) allows
+  // any origin, so local web UIs and tunnels work without configuration.
+  cors_origins: z.array(z.string()).default([]),
   proxy_token: z.string().nullable().default(null),
   upstream_base: z.string().default('https://opencode.ai/zen/v1'),
   catalog_url: z.string().optional(),

@@ -1,3 +1,4 @@
+import { createSocket } from 'node:dgram';
 import { rotateIfNeeded, serviceLogFile, serviceStateFile } from '@ocproxy/core';
 import { fail, ok, print } from './output';
 import type { CliContext } from './types';
@@ -34,6 +35,121 @@ export function quickTunnelUrl(ctx: CliContext): string | null {
   } catch {
     return null;
   }
+}
+
+/** Live quick-tunnel URL. A stopped cloudflared leaves the old hostname in the log. */
+export function liveTunnelUrl(ctx: CliContext): string | null {
+  const record = readService(ctx, 'cloudflared');
+  if (!isRunning(ctx, record)) return null;
+  return quickTunnelUrl(ctx);
+}
+
+const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Ask a public resolver whether `host` has an address, without touching the local DNS cache. */
+function queryPublicA(host: string, server: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const labels = host.split('.').filter(Boolean);
+    const qname = Buffer.concat([
+      ...labels.map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label)])),
+      Buffer.from([0]),
+    ]);
+    const header = Buffer.alloc(12);
+    header.writeUInt16BE(Math.floor(Math.random() * 65536), 0);
+    header.writeUInt16BE(0x0100, 2);
+    header.writeUInt16BE(1, 4);
+    const question = Buffer.alloc(4);
+    question.writeUInt16BE(1, 0);
+    question.writeUInt16BE(1, 2);
+    const socket = createSocket('udp4');
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.close();
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), 2000);
+    socket.once('error', () => finish(false));
+    socket.once('message', (msg) => {
+      if (msg.length < 8) {
+        finish(false);
+        return;
+      }
+      const flags = msg[3] ?? 0;
+      finish((flags & 0x0f) === 0 && msg.readUInt16BE(6) > 0);
+    });
+    socket.send(Buffer.concat([header, qname, question]), 53, server, (err) => {
+      if (err) finish(false);
+    });
+  });
+}
+
+async function hostnamePublished(host: string): Promise<boolean> {
+  const answers = await Promise.all([queryPublicA(host, '1.1.1.1'), queryPublicA(host, '8.8.8.8')]);
+  return answers.some(Boolean);
+}
+
+/**
+ * Restart the anonymous quick tunnel so Cloudflare issues a new
+ * `*.trycloudflare.com` hostname. Named tunnels keep their hostname.
+ */
+export async function rotateQuickTunnel(ctx: CliContext, port: number): Promise<string> {
+  const previous = quickTunnelUrl(ctx);
+  const wasQuiet = ctx.opts.quiet;
+  ctx.opts.quiet = true;
+  try {
+    if (isRunning(ctx, readService(ctx, 'cloudflared'))) {
+      await stopService(ctx, 'cloudflared');
+    }
+    const file = logFile(ctx, 'cloudflared');
+    ctx.runtime.fs.mkdirp(ctx.paths.logs);
+    ctx.runtime.fs.writeText(file, '');
+    await startService(ctx, 'cloudflared', {
+      entryArgs: [],
+      preferredPort: port,
+      host: '127.0.0.1',
+      command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
+    });
+  } finally {
+    ctx.opts.quiet = wasQuiet;
+  }
+  let url: string | null = null;
+  for (let i = 0; i < 40; i++) {
+    const found = quickTunnelUrl(ctx);
+    if (found && found !== previous) {
+      url = found;
+      break;
+    }
+    await sleepMs(500);
+  }
+  if (!url) fail('tunnel restarted but no new URL appeared yet; run `ocproxy tunnel url`', ctx.opts);
+
+  // Wait until a public resolver sees the new hostname. Looking it up locally
+  // before that can cache NXDOMAIN and make the printed URL fail for a while.
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    host = '';
+  }
+  if (host) {
+    for (let i = 0; i < 45; i++) {
+      if (await hostnamePublished(host)) break;
+      await sleepMs(1000);
+    }
+  }
+  for (let i = 0; i < 20; i++) {
+    try {
+      const res = await ctx.runtime.network.fetch(`${url}/health`, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) return url;
+    } catch {
+      /* not resolvable or not routed yet */
+    }
+    await sleepMs(1000);
+  }
+  return url;
 }
 
 export function readService(ctx: CliContext, name: ServiceName): ServiceRecord | null {
@@ -83,7 +199,7 @@ export async function startService(
   const existing = readService(ctx, name);
   if (isRunning(ctx, existing)) {
     ok(`${name} already running (pid ${existing.pid}) on http://${existing.host}:${existing.port}`, ctx.opts);
-    if (!ctx.opts.json) print('  logs: ocproxy service logs --follow', ctx.opts);
+    if (!ctx.opts.json && !ctx.opts.quiet) print('  logs: ocproxy service logs --follow', ctx.opts);
     return;
   }
   clearService(ctx, name);
@@ -149,7 +265,7 @@ export async function startService(
     fail(`${name} exited during startup; see ${record.logFile}`, ctx.opts);
   }
   ok(`${name} started (pid ${pid}) on http://${options.host}:${port}`, ctx.opts);
-  if (!ctx.opts.json) print('  logs: ocproxy service logs --follow', ctx.opts);
+  if (!ctx.opts.json && !ctx.opts.quiet) print('  logs: ocproxy service logs --follow', ctx.opts);
 }
 
 export async function stopService(ctx: CliContext, name: ServiceName): Promise<void> {

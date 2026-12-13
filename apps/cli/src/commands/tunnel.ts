@@ -1,6 +1,15 @@
 import { createConfigStore, formatCliFailure } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
-import { isRunning, logFile, readService, startService, stopService } from '../services';
+import {
+  isRunning,
+  liveTunnelUrl,
+  logFile,
+  quickTunnelUrl,
+  readService,
+  rotateQuickTunnel,
+  startService,
+  stopService,
+} from '../services';
 import { kv } from '../style';
 import type { CliContext } from '../types';
 
@@ -21,14 +30,7 @@ function hostnameOf(value: string | undefined): string | undefined {
 }
 
 function quickUrl(ctx: CliContext): string | null {
-  try {
-    const file = logFile(ctx, 'cloudflared');
-    const text = ctx.runtime.fs.readText(file);
-    const match = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/gi);
-    return match ? (match[match.length - 1] as string) : null;
-  } catch {
-    return null;
-  }
+  return liveTunnelUrl(ctx);
 }
 
 export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -50,7 +52,7 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
         ['hostname', cfg.hostname ?? '-'],
         ['id', cfg.id ?? '-'],
         ['service', running ? `running pid ${record.pid}` : 'stopped'],
-        ['url', quickUrl(ctx) ?? cfg.hostname ?? '-'],
+        ['url', quickUrl(ctx) ?? cfg.hostname ?? quickTunnelUrl(ctx) ?? '-'],
         ['log', logFile(ctx, 'cloudflared')],
       ]),
       ctx.opts,
@@ -203,6 +205,20 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
 
   if (sub === 'url') {
     print(quickUrl(ctx) ?? current().hostname ?? '-', ctx.opts);
+    return;
+  }
+
+  if (sub === 'rotate') {
+    if (current().tunnel) {
+      fail('named tunnels keep their hostname; rotate applies to quick tunnels (ocproxy tunnel clear)', ctx.opts);
+    }
+    const proxyPort = Number(ctx.flags['proxy-port'] ?? readService(ctx, 'proxy')?.port ?? 7410);
+    const url = await rotateQuickTunnel(ctx, proxyPort);
+    if (ctx.opts.json) print({ url }, ctx.opts);
+    else {
+      ok('tunnel rotated', ctx.opts);
+      print(url, ctx.opts);
+    }
     return;
   }
 

@@ -1,7 +1,7 @@
 import { bearer, genericUrl, modelsAt } from './shared';
 import type { UpstreamAdapter } from './types';
 
-const DEFAULT = 'https://opencode.ai/zen/v1';
+const DEFAULT = 'https://opencode.ai/inference/openai/v1';
 const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const HEX = '0123456789abcdef';
 

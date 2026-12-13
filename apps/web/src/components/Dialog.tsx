@@ -6,9 +6,10 @@ interface DialogProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  wide?: boolean;
 }
 
-export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
+export function Dialog({ isOpen, onClose, title, children, wide = false }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export function Dialog({ isOpen, onClose, title, children }: DialogProps) {
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      className="m-auto inset-0 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule-strong)] rounded-lg p-0 max-w-[420px] w-full backdrop:bg-black/50 backdrop-blur-sm shadow-[var(--shadow-dialog)] overflow-hidden"
+      className={`m-auto inset-0 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule-strong)] rounded-lg p-0 ${wide ? 'max-w-[min(520px,calc(100vw-1.5rem))]' : 'max-w-[min(420px,calc(100vw-1.5rem))]'} w-full backdrop:bg-black/50 backdrop-blur-sm shadow-[var(--shadow-dialog)] overflow-hidden`}
     >
       <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--rule)] bg-[var(--surface-2)]">
         <h3 className="font-semibold text-sm text-[var(--ink)]">{title}</h3>

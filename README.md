@@ -68,12 +68,29 @@ ocproxy completions install   # shell completions (fish/bash/zsh), idempotent
 
 Point your client at `http://127.0.0.1:7410/v1` with the client token as the API key.
 
+`ocproxy token add NAME --upstreams a,b` limits a token to those upstreams.
+Unknown names are ignored when at least one name is real; the command prints
+the available upstreams and suggests a close match for a typo. If every name
+is unknown, the command fails. The dashboard **Create Client** form picks
+upstreams from the configured list.
+
+Browser callers get CORS headers on the data plane, `/health`, and dashboard
+responses. `cors_origins` defaults to `[]`, which allows any origin.
+`OC_PROXY_CORS_ORIGINS` is a comma-separated override. A non-empty list allows
+only those origins, plus `*`. Preflight `OPTIONS` returns 204 without a token.
+
 ## Dashboard
 
 `ocproxy pair` starts the service and prints a single-use, 5-minute pairing
 link (QR included) for local, tailnet and tunnel surfaces; `ocproxy pair
 rotate` mints fresh links without a restart, and `ocproxy pair token --new`
-prints a dashboard token for `?token=` sign-ins. The dashboard ships:
+prints a dashboard token for `?token=` sign-ins. `ocproxy tunnel rotate`
+restarts a quick tunnel and prints the new `*.trycloudflare.com` URL after
+the hostname resolves. `pair start --tunnel`, `pair rotate --tunnel`, and
+`pair url --tunnel` do the same rotation before printing. A stopped
+cloudflared process does not keep showing the previous quick-tunnel URL.
+Named tunnels keep their hostname, so `tunnel rotate` refuses them until
+`ocproxy tunnel clear`. The dashboard ships:
 
 - an **Overview** with KPI cards and hand-rolled SVG charts,
 - a **request inspector** (timing waterfall, request/response headers, body

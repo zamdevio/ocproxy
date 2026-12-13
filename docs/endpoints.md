@@ -24,6 +24,21 @@ look like `{ "error": string }`.
 Data-plane auth: `Authorization: Bearer <client token>`. Token expiry, scopes,
 allow/deny lists and rules apply.
 
+CORS applies to the data plane, `/health`, and dashboard responses.
+`OPTIONS` preflight returns `204` without authentication and sets
+`Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`, and
+`Access-Control-Max-Age: 86400`. An empty `cors_origins` list (the default)
+reflects the request `Origin`, or `*` when the request has no origin.
+`OC_PROXY_CORS_ORIGINS` adds comma-separated origins. A non-empty list sets
+`Access-Control-Allow-Origin` only when the request origin matches, or when
+the list contains `*`. Reflected origins also set `Vary: Origin`. Credentials
+are not allowed cross-origin.
+
+`POST /api/clients` accepts `{ name, upstreams?, expires? }`. Names are
+matched case-insensitively to configured upstreams. An unknown name returns
+`400` with the available upstreams and a close-match suggestion when the
+value looks like a typo.
+
 - Status: `400` no upstream/model, `401` bad or expired token, `403` model or
   rule denied, disabled upstream, or missing scope, `413` body over the cap,
   `429` rate/concurrency limit (with `Retry-After`), `500` bad config/upstream,
@@ -75,6 +90,11 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 `POST /api/pair/mint` is the one unauthenticated admin route (above): it
 returns `{ nonce, expires_at }` to loopback callers only, and `pair` uses it to
 print fresh links without restarting the service.
+
+Quick-tunnel rotation is a CLI action. `ocproxy tunnel rotate` restarts a
+quick tunnel and prints the new URL once it resolves; named tunnels are
+refused. `ocproxy pair start`, `pair rotate`, and `pair url` accept `--tunnel`
+to rotate before printing pairing links or the current URLs.
 
 ## Gateway (`ocproxy gateway start`, default `127.0.0.1:7412`)
 

@@ -5,6 +5,7 @@ Start the dashboard and print a pairing link
 Options:
   --remote <mode>  Remote surface: auto, tailscale, cloudflared, or local (default: auto)
   --port <n>       Server port (default: 7410)
+  --tunnel         Restart the quick tunnel and use the new URL
   -j, --json       Machine-readable output
   -v, --verbose    Extra detail on stderr
   -q, --quiet      Suppress success lines

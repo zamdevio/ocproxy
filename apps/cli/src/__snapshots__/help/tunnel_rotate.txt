@@ -1,0 +1,12 @@
+ocproxy tunnel rotate [options]
+
+Restart the quick tunnel and print the new URL
+
+Options:
+  --proxy-port <n>  Local proxy port (default: 7410)
+  -j, --json        Machine-readable output
+  -v, --verbose     Extra detail on stderr
+  -q, --quiet       Suppress success lines
+  -h, --help        Show help
+
+Help: ocproxy help tunnel rotate

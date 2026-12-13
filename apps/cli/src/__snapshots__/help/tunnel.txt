@@ -15,6 +15,7 @@ Commands:
   route   Create the DNS route
   start   Start the tunnel
   stop    Stop the tunnel
+  rotate  Restart the quick tunnel and print the new URL
   url     Print the current tunnel URL
 
 Options:

@@ -24,7 +24,7 @@ import {
   sanitizeMessages,
 } from './free-lane/body';
 import { freeCatalogEntries } from './free-lane/catalog';
-import { aggregateResponsesText, chatToResponsesBody, transformResponsesSseToChat } from './free-lane/responses';
+
 import { FREE_TEMPLATE } from './free-lane/template';
 import { checkUpstreamUrl } from './guards';
 import {
@@ -459,7 +459,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
     return { name: null, cfg: null, model, names };
   }
 
-  return async function handle(req: Request): Promise<Response> {
+  const handle = async function handle(req: Request): Promise<Response> {
     const id = nextRequestId();
     const startedAt = system.now();
     let config: Config;
@@ -642,8 +642,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       // aggregated back into one completion.
       let freeLaneAggregate = false;
       let freeLaneMergedTools = false;
-      let freeLaneResponses = false;
-      let responsesBody: Record<string, unknown> | null = null;
       if (upstreamCfg.type === 'opencode-free' && json && Array.isArray(json.messages)) {
         const clientWantsStream = json.stream === true;
         const sanitized = sanitizeMessages(json.messages);
@@ -661,11 +659,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         if (cachedShape && cachedShape !== 'both') {
           applyToolShape(json.messages as Record<string, unknown>[], cachedShape);
         }
-        // Speak the Responses API natively (like the official CLI): the
-        // gate's /chat/completions compat layer mis-validates tool results.
-        freeLaneResponses = true;
-        responsesBody = chatToResponsesBody(json);
-        body = new TextEncoder().encode(JSON.stringify(responsesBody));
+        body = new TextEncoder().encode(JSON.stringify(json));
       }
 
       let upstreamType = upstreamCfg.type ?? 'openai-compatible';
@@ -818,11 +812,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         const candKey =
           candCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
         if (!candKey && upstreamType !== 'opencode-free') continue;
-        const responsesOverride =
-          freeLaneResponses && upstreamType === 'opencode-free'
-            ? new URL(`${(upstreamCfg.base_url ?? adapter.defaultBaseUrl ?? '').replace(/\/+$/, '')}/responses`)
-            : undefined;
-        const attempt = await attemptUpstream(candName, candCfg as UpstreamConfig, responsesOverride);
+        const attempt = await attemptUpstream(candName, candCfg as UpstreamConfig);
         upstreamRes = attempt.res;
         usedEgress = attempt.usedEgress;
         timedOut = attempt.timedOut;
@@ -852,45 +842,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       }
       upstreamType = upstreamCfg.type ?? 'openai-compatible';
 
-      // Responses mode: map the SSE stream back to chat-completions for the
-      // client, and rewrap JSON errors into the chat error shape.
-      if (freeLaneResponses && upstreamRes) {
-        const ct = upstreamRes.headers.get('content-type') ?? '';
-        if (upstreamRes.status >= 400 && (ct.includes('json') || ct.includes('text'))) {
-          const raw = await upstreamRes.text();
-          let message = raw;
-          try {
-            const parsed = JSON.parse(raw) as { error?: { message?: string; type?: string }; type?: string };
-            if (parsed.type === 'error' && parsed.error) {
-              message = parsed.error.message ?? raw;
-              upstreamRes = new Response(
-                JSON.stringify({ error: { message, type: parsed.error.type ?? 'upstream_error' } }),
-                {
-                  status: upstreamRes.status,
-                  statusText: upstreamRes.statusText,
-                  headers: new Headers({ 'content-type': 'application/json' }),
-                },
-              );
-            }
-          } catch {
-            upstreamRes = new Response(raw, {
-              status: upstreamRes.status,
-              statusText: upstreamRes.statusText,
-              headers: new Headers({ 'content-type': 'application/json' }),
-            });
-          }
-        } else if (upstreamRes.body) {
-          const transformed = transformResponsesSseToChat(upstreamRes.body, resolvedModel);
-          upstreamRes = new Response(transformed, {
-            status: upstreamRes.status,
-            statusText: upstreamRes.statusText,
-            headers: new Headers({
-              'content-type': 'text/event-stream',
-              'cache-control': 'no-cache',
-            }),
-          });
-        }
-      }
       if (!upstreamRes) {
         audit(runtime, {
           id,
@@ -931,7 +882,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         baseHeaders.delete('x-ocproxy-peer');
       }
       if (
-        !freeLaneResponses &&
         upstreamType === 'opencode-free' &&
         json &&
         freeLaneMergedTools &&
@@ -953,7 +903,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       // about `output`, walk the known tool-result shapes until one passes
       // and remember the winner (schema is global, not per session).
       if (
-        !freeLaneResponses &&
         upstreamType === 'opencode-free' &&
         upstreamRes.status === 400 &&
         json &&
@@ -1128,5 +1077,67 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       });
       return sendJson(500, { error: 'Internal proxy error' });
     }
+  };
+
+  // Flexible CORS for browser callers (e.g. the ARTEX web UI). Preflight is
+  // answered without authentication; every other response carries the CORS
+  // headers so browsers can read the result. An empty allow-list (default)
+  // reflects the request origin, i.e. "accept any origin".
+  function corsAllowedOrigins(): string[] {
+    const out: string[] = [];
+    try {
+      const cfg = configLoader.load();
+      if (Array.isArray(cfg.cors_origins)) out.push(...cfg.cors_origins);
+      const cors = (cfg as { cors?: { allowed_origins?: string[] } }).cors;
+      if (cors && Array.isArray(cors.allowed_origins)) out.push(...cors.allowed_origins);
+    } catch {
+      /* fall through to env/default */
+    }
+    const env = runtime.system.env('OC_PROXY_CORS_ORIGINS');
+    if (env) {
+      for (const part of String(env).split(',')) {
+        const v = part.trim();
+        if (v) out.push(v);
+      }
+    }
+    return out;
+  }
+
+  function corsHeaders(req: Request): Record<string, string> {
+    const origin = req.headers.get('origin');
+    const allowed = corsAllowedOrigins();
+    const headers: Record<string, string> = {
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key, X-Requested-With, Accept, Origin',
+      'Access-Control-Max-Age': '86400',
+    };
+    let allowOrigin = '';
+    if (allowed.length === 0) {
+      allowOrigin = origin ?? '*';
+    } else if (origin && allowed.some((item) => item === '*' || item === origin)) {
+      allowOrigin = origin;
+    } else if (allowed.includes('*')) {
+      allowOrigin = '*';
+    }
+    if (allowOrigin) headers['Access-Control-Allow-Origin'] = allowOrigin;
+    if (allowOrigin !== '*' && origin) headers.Vary = 'Origin';
+    return headers;
+  }
+
+  return async function wrapped(req: Request): Promise<Response> {
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(req) });
+    }
+    let res: Response;
+    try {
+      res = await handle(req);
+    } catch (e) {
+      res = sendJson(500, { error: 'Internal proxy error' });
+    }
+    const headers = new Headers(res.headers);
+    for (const [key, value] of Object.entries(corsHeaders(req))) {
+      headers.set(key, value);
+    }
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   };
 }

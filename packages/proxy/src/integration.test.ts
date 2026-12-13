@@ -100,9 +100,9 @@ describe('integration: fake upstream', () => {
       () =>
         new Response(
           [
-            'data: {"type":"response.output_text.delta","delta":"he"}',
-            'data: {"type":"response.output_text.delta","delta":"llo"}',
-            'data: {"type":"response.completed","response":{"usage":{"input_tokens":3,"output_tokens":2}}}',
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{"role":"assistant","content":"he"},"finish_reason":null}]}',
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{"content":"llo"},"finish_reason":null}]}',
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}',
             'data: [DONE]',
             '',
             '',
@@ -130,7 +130,7 @@ describe('integration: fake upstream', () => {
     // Forced streaming upstream even for a stream-less caller body.
     const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}');
     expect(forwarded.stream).toBe(true);
-    expect(Array.isArray(forwarded.input)).toBe(true);
+    expect(Array.isArray(forwarded.messages)).toBe(true);
   });
 
   test('429: an upstream rate limit reaches the client as 429', async () => {
@@ -221,7 +221,7 @@ describe('integration: fake upstream', () => {
       { model: 'opencode-free:test-model', messages, max_completion_tokens: 16 },
     );
     expect(res.status).toBe(200);
-    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}').input as unknown[];
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}').messages as unknown[];
     // Shaped input would be harness + every message; trimming must shrink it.
     expect(forwarded.length).toBeLessThan(messages.length + 1);
   });

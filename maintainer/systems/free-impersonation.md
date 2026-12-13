@@ -22,8 +22,8 @@ tighten the gate at any time.
   session in `x-opencode-session` + `x-opencode-session-id` +
   `x-session-id` + `x-session-affinity`, `b3` + `traceparent`; no
   `x-ocproxy-hop`/`x-ocproxy-peer` leak.
-- Endpoint is `https://opencode.ai/zen/v1` (the `/inference/openai/v1` base
-  is legacy).
+- Endpoint is `https://opencode.ai/inference/openai/v1` (the official CLI's
+  base; `/zen/v1` is not the free inference surface).
 - Sessions: reuse a valid client-provided `ses_` hint (opencode-as-client
   keeps one per session), else rotate per caller identity with
   `session_ttl_ms`; OpenCode's `Identifier.create` shape (6 timestamp bytes

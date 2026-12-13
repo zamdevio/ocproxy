@@ -41,6 +41,7 @@ const REMOTE = {
   default: 'auto',
 };
 const DASH_PORT = { flags: '--port <n>', summary: 'Server port', default: '7410' };
+const TUNNEL_ROTATE = { flags: '--tunnel', summary: 'Restart the quick tunnel and use the new URL' };
 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
@@ -70,6 +71,8 @@ export function buildRegistry(): CommandSpec {
           leaf('add', 'Create a token', undefined, [
             { flags: '--scopes <list>', summary: 'proxy and/or gateway', default: 'proxy' },
             { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m', default: 'never' },
+            { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+            { flags: '--upstream <name>', summary: 'Single upstream name' },
           ]),
           leaf('list', 'List tokens'),
           leaf('get', 'Show one token'),
@@ -77,6 +80,7 @@ export function buildRegistry(): CommandSpec {
           leaf('rename', 'Rename a token'),
           leaf('update', 'Update token settings', undefined, [
             { flags: '--scopes <list>', summary: 'proxy and/or gateway' },
+            { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
           ]),
           leaf('rotate', 'Rotate a token (old one keeps a grace window)', undefined, [
             { flags: '--grace <hours>', summary: 'How long the old token stays valid', default: '24' },
@@ -106,7 +110,9 @@ export function buildRegistry(): CommandSpec {
         'policy',
         'Limits, allowlists, and rules',
         [
-          leaf('client', 'Client policy: show or update one client'),
+          leaf('client', 'Client policy: show or update one client', undefined, [
+            { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+          ]),
           leaf('upstream', 'Upstream policy: show or update one upstream'),
           group('rule', 'Ordered rules (first match wins)', [
             leaf('list', 'Show the ordered rules'),
@@ -203,6 +209,9 @@ export function buildRegistry(): CommandSpec {
             { flags: '--proxy-port <n>', summary: 'Local proxy port', default: '7410' },
           ]),
           leaf('stop', 'Stop the tunnel'),
+          leaf('rotate', 'Restart the quick tunnel and print the new URL', undefined, [
+            { flags: '--proxy-port <n>', summary: 'Local proxy port', default: '7410' },
+          ]),
           leaf('url', 'Print the current tunnel URL'),
         ],
         tunnelCommand,
@@ -246,16 +255,16 @@ export function buildRegistry(): CommandSpec {
         'pair',
         'Pair a client with the dashboard',
         [
-          leaf('start', 'Start the dashboard and print a pairing link', undefined, [REMOTE, DASH_PORT]),
+          leaf('start', 'Start the dashboard and print a pairing link', undefined, [REMOTE, DASH_PORT, TUNNEL_ROTATE]),
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
-          leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [REMOTE, DASH_PORT]),
+          leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [REMOTE, DASH_PORT, TUNNEL_ROTATE]),
           leaf('token', 'Get a dashboard token (bare shows help; --new mints one)', undefined, [
             { flags: '--new [token]', summary: 'Mint (or set) a fresh dashboard token; shown once' },
             { flags: '--remove', summary: 'Clear the dashboard token' },
           ]),
-          leaf('url', 'Print the dashboard URLs'),
+          leaf('url', 'Print the dashboard URLs', undefined, [TUNNEL_ROTATE]),
         ],
         pairCommand,
       ),

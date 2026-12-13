@@ -19,6 +19,7 @@ import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@oc
 import { fetchRichCatalog } from '../models-rich';
 import { type ServiceName, isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
+import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
 import { readNodeStore, writeNodeStore } from './nodes';
 
 function json(status: number, body: unknown): Response {
@@ -255,6 +256,15 @@ export async function handleApi(
     if (!body.name) return json(400, { error: 'name is required' });
     const store = createConfigStore(ctx.configFile, ctx.runtime);
     if (store.read().clients[body.name]) return json(409, { error: 'client exists' });
+    const requested = Array.isArray(body.upstreams)
+      ? body.upstreams.filter((name) => typeof name === 'string')
+      : undefined;
+    const upstreams = requested && requested.length > 0 ? requested : undefined;
+    if (upstreams) {
+      const problem = unknownUpstreamError(upstreams, store.read().upstreams);
+      if (problem) return json(400, { error: problem });
+    }
+    const resolved = upstreams ? resolveUpstreamNames(upstreams, store.read().upstreams).kept : undefined;
     const minted = mintToken(ctx.runtime.crypto);
     store.update((draft) => {
       draft.clients[body.name as string] = {
@@ -262,8 +272,8 @@ export async function handleApi(
         token_prefix: minted.token_prefix,
         scopes: ['proxy'],
         protocol: 'openai',
-        upstreams: body.upstreams,
-        upstream: body.upstreams?.[0],
+        upstreams: resolved,
+        upstream: resolved?.[0],
         expires_at: body.expires ?? 'never',
       };
     });

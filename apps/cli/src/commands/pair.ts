@@ -2,7 +2,7 @@ import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
-import { isRunning, quickTunnelUrl, readService, startService, stopService } from '../services';
+import { isRunning, liveTunnelUrl, readService, rotateQuickTunnel, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 import { tailscaleServeUrl } from './tailscale';
 import { uiCommand } from './ui';
@@ -47,9 +47,12 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
   const record = readService(ctx, 'proxy');
   if (!isRunning(ctx, record)) fail('server is not running: run `ocproxy service start`', ctx.opts);
 
-  const port = record?.port;
+  const port = record?.port ?? 7410;
+  if (ctx.flags.tunnel === true || ctx.flags.tunnel === 'true') {
+    await rotateQuickTunnel(ctx, port);
+  }
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
-  const tunnelUrl = quickTunnelUrl(ctx);
+  const tunnelUrl = liveTunnelUrl(ctx);
   const lines = [`local   http://127.0.0.1:${port}`];
   if (tailnetIp) lines.push(`tailnet http://${tailnetIp}:${port}`);
   if (tunnelUrl) lines.push(`tunnel  ${tunnelUrl}`);
@@ -91,7 +94,8 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     await uiCommand(ctx, args);
     return;
   }
-  const raw = typeof ctx.flags.remote === 'string' ? ctx.flags.remote : 'auto';
+  const wantTunnel = ctx.flags.tunnel === true || ctx.flags.tunnel === 'true';
+  const raw = typeof ctx.flags.remote === 'string' ? ctx.flags.remote : wantTunnel ? 'cloudflared' : 'auto';
   if (!['auto', 'tailscale', 'cloudflared', 'local'].includes(raw)) {
     fail('--remote must be auto, tailscale, cloudflared, or local', ctx.opts);
   }
@@ -123,6 +127,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     });
   }
   const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);
+  if (wantTunnel) await rotateQuickTunnel(ctx, port);
 
   let minted: { nonce: string; expires_at: string };
   try {
@@ -144,7 +149,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   let tunnel: string | null = null;
   if (remote === 'cloudflared') {
     const running = readService(ctx, 'cloudflared');
-    if (!running) {
+    if (!isRunning(ctx, running)) {
       await startService(ctx, 'cloudflared', {
         entryArgs: [],
         preferredPort: port,
@@ -152,10 +157,10 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
         command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
       });
     }
-    let url = quickTunnelUrl(ctx);
+    let url = liveTunnelUrl(ctx);
     for (let i = 0; i < 10 && !url; i++) {
       await sleep(500);
-      url = quickTunnelUrl(ctx);
+      url = liveTunnelUrl(ctx);
     }
     tunnel = url ? `${url}/?pair=${pair}` : null;
   }

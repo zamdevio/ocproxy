@@ -2,6 +2,7 @@ import { appendAudit, createConfigStore, isExpired, mintToken, parseExpiry, rota
 import { fail, ok, print } from '../output';
 import { table } from '../style';
 import type { CliContext } from '../types';
+import { acceptUpstreamNames } from '../upstream-names';
 
 const SCOPES = ['proxy', 'gateway'] as const;
 
@@ -30,24 +31,6 @@ function scopesFlag(ctx: CliContext): Array<'proxy' | 'gateway'> | undefined {
     }
   }
   return raw as Array<'proxy' | 'gateway'>;
-}
-
-/** Warn when a referenced upstream is missing or disabled, so the mistake is visible immediately. */
-function warnUpstreamHealth(ctx: CliContext, names: string[] | undefined): void {
-  if (!names || names.length === 0) return;
-  const upstreams = createConfigStore(ctx.configFile, ctx.runtime).read().upstreams;
-  for (const name of names) {
-    const cfg = upstreams[name];
-    if (!cfg) {
-      process.stderr.write(`⚠ upstream '${name}' does not exist; requests will fail until you add it\n`);
-      continue;
-    }
-    if (cfg.enabled === false) {
-      process.stderr.write(
-        `⚠ upstream '${name}' is disabled; requests will 403 until you run: ocproxy upstream enable ${name}\n`,
-      );
-    }
-  }
 }
 
 export async function tokenCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -105,7 +88,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
     // Default routing: an explicit flag wins; otherwise the config's default
     // upstream, else every enabled upstream. A client with no upstreams 404s
     // on every request, which is a bad first-run experience.
-    const upstreamFlags = csv(ctx.flags.upstreams) ?? csv(ctx.flags.upstream);
+    const upstreamFlags = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams) ?? csv(ctx.flags.upstream));
     let defaultUpstreams: string[] | undefined = upstreamFlags;
     if (!defaultUpstreams) {
       const cfg = store.read();
@@ -121,7 +104,6 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
             : enabled;
       if (!defaultUpstreams.length) defaultUpstreams = enabled.length ? enabled : undefined;
     }
-    warnUpstreamHealth(ctx, upstreamFlags ?? defaultUpstreams);
     store.update((draft) => {
       draft.clients[name] = {
         token_hash: ctx.runtime.crypto.sha256(token),
@@ -251,11 +233,10 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
     if (!store.read().clients[name]) fail(`client '${name}' not found`, ctx.opts);
     const expires = expiryFlag(ctx, now);
     const scopes = scopesFlag(ctx);
-    warnUpstreamHealth(ctx, csv(ctx.flags.upstreams));
+    const upstreams = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams));
     store.update((draft) => {
       const client = draft.clients[name];
       if (!client) return;
-      const upstreams = csv(ctx.flags.upstreams);
       if (upstreams) {
         client.upstreams = upstreams;
         client.upstream = upstreams[0];

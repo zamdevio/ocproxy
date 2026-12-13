@@ -16,6 +16,7 @@
 | [auth](./auth.md) | Client/admin/node tokens, dashboard login, exposure safety |
 | [usage](./usage.md) | Counters, quotas, metrics, retention |
 | [config-cli](./config-cli.md) | `config` command, hot reload, migration |
+| [cors](./cors.md) | CORS policy: backend, CLI, and web surfaces |
 | [web](./web.md) | Dashboard app, CLI parity |
 | [testing](./testing.md) | Test strategy and fixtures |
 | [install](./install.md) | Install, doctor, service, upgrade |

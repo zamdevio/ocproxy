@@ -3,9 +3,10 @@ ocproxy policy client [options]
 Client policy: show or update one client
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --upstreams <list>  Comma-separated upstream names
+  -j, --json          Machine-readable output
+  -v, --verbose       Extra detail on stderr
+  -q, --quiet         Suppress success lines
+  -h, --help          Show help
 
 Help: ocproxy help policy client

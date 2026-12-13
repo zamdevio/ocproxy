@@ -58,8 +58,8 @@ test('an explicit session override wins; rotation is stable per caller between r
   expect(again2.get('x-opencode-session')).toBe(again.get('x-opencode-session'));
 });
 
-test('the compiled base URL matches the CLI zen endpoint', () => {
-  expect(opencodeFreeAdapter.defaultBaseUrl).toBe('https://opencode.ai/zen/v1');
+test('the compiled base URL matches the CLI inference endpoint', () => {
+  expect(opencodeFreeAdapter.defaultBaseUrl).toBe('https://opencode.ai/inference/openai/v1');
   const url = opencodeFreeAdapter.buildUrl(ctx());
-  expect(url.toString()).toBe('https://opencode.ai/zen/v1/chat/completions');
+  expect(url.toString()).toBe('https://opencode.ai/inference/openai/v1/chat/completions');
 });

@@ -23,11 +23,53 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
   const isDataPlane = (pathname: string, config: Config): boolean =>
     routeProtocol(pathname) !== null || routeUpstreamPath(pathname, config) !== null;
 
+  const corsHeaders = (req: Request): Record<string, string> => {
+    const origin = req.headers.get('origin');
+    // Mirror the data-plane policy: empty allow-list means "any origin".
+    let allowed: string[] = [];
+    try {
+      const cfg = configLoader.load();
+      if (Array.isArray(cfg.cors_origins)) allowed = cfg.cors_origins;
+    } catch {
+      /* fall through */
+    }
+    const env = ctx.runtime.system.env('OC_PROXY_CORS_ORIGINS');
+    if (env) {
+      for (const part of String(env).split(',')) {
+        const v = part.trim();
+        if (v) allowed.push(v);
+      }
+    }
+    const headers: Record<string, string> = {
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key, X-Requested-With, Accept, Origin',
+      'Access-Control-Max-Age': '86400',
+    };
+    let allowOrigin = '';
+    if (allowed.length === 0) {
+      allowOrigin = origin ?? '*';
+    } else if (origin && allowed.some((item) => item === '*' || item === origin)) {
+      allowOrigin = origin;
+    } else if (allowed.includes('*')) {
+      allowOrigin = '*';
+    }
+    if (allowOrigin) headers['Access-Control-Allow-Origin'] = allowOrigin;
+    if (allowOrigin && allowOrigin !== '*') headers.Vary = 'Origin';
+    return headers;
+  };
+
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
 
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders(req) });
+    }
+
     if (url.pathname === '/health') {
-      return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+      const res = new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+      const headers = new Headers(res.headers);
+      for (const [k, v] of Object.entries(corsHeaders(req))) headers.set(k, v);
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
     }
 
     let dataPlane = routeProtocol(url.pathname) !== null;
@@ -38,7 +80,10 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
         /* never-valid config: let the dashboard surface it */
       }
     }
-    return dataPlane ? proxy(req) : dashboard(req);
+    const res = await (dataPlane ? proxy(req) : dashboard(req));
+    const headers = new Headers(res.headers);
+    for (const [k, v] of Object.entries(corsHeaders(req))) headers.set(k, v);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
   };
 }
 

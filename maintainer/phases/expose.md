@@ -23,7 +23,7 @@ Three owners, no overlap:
   `status|ip|serve|reset|on|off`.
 - `ocproxy tunnel` manages cloudflared tunnels (binary checks live under
   `ocproxy cloudflare`).
-  `login|check|list|use|create|set|clear|status|dns|route`.
+  `login|check|list|use|create|set|clear|status|dns|route|url|rotate`.
 - `ocproxy cloudflare` is the binary/dependency surface: `check|version|install`.
 - `ocproxy service start --host <addr> --port <n>` controls the bind; the
   exposure mode (`ocproxy expose use <mode>`) decides which URL `pair` prints.
@@ -31,6 +31,8 @@ Three owners, no overlap:
 ## cloudflared
 
 - Quick tunnels by default (random `*.trycloudflare.com`).
+- `tunnel rotate` issues a new quick-tunnel hostname. `pair start`, `pair rotate`,
+  and `pair url` accept `--tunnel` to rotate before printing.
 - Named tunnels: create if missing, self-heal credentials on a new machine
   (suffix + DNS rewrite), fresh ingress YAML on every start.
 - Refuse named-tunnel start when not logged in; print recovery commands.

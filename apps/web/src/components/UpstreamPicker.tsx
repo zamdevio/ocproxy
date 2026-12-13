@@ -1,0 +1,126 @@
+import { useMemo, useState } from 'react';
+
+export interface UpstreamChoice {
+  name: string;
+  type: string;
+  enabled: boolean;
+  builtin: boolean;
+}
+
+export function UpstreamPicker({
+  options,
+  selected,
+  onChange,
+  loading,
+  error,
+}: {
+  options: UpstreamChoice[];
+  selected: string[];
+  onChange: (next: string[]) => void;
+  loading: boolean;
+  error: string | null;
+}) {
+  const [query, setQuery] = useState('');
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const visible = options.filter((item) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return item.name.toLowerCase().includes(q) || item.type.toLowerCase().includes(q);
+  });
+
+  const toggle = (name: string) => {
+    if (selectedSet.has(name)) onChange(selected.filter((item) => item !== name));
+    else onChange([...selected, name]);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[12px] font-medium text-[var(--muted)]">Allowed upstreams</span>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="btn-secondary text-[11px] py-1 px-2"
+            onClick={() => onChange(options.filter((item) => item.enabled).map((item) => item.name))}
+            disabled={options.length === 0}
+          >
+            Select enabled
+          </button>
+          <button
+            type="button"
+            className="btn-secondary text-[11px] py-1 px-2"
+            onClick={() => onChange([])}
+            disabled={selected.length === 0}
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Filter providers"
+        aria-label="Filter upstreams"
+        className="w-full font-mono-data"
+      />
+      <div className="max-h-52 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
+        {loading ? (
+          <p className="px-3 py-3 text-xs text-[var(--muted)]">Loading upstreams...</p>
+        ) : error ? (
+          <p className="px-3 py-3 text-xs text-[var(--danger)]">{error}</p>
+        ) : visible.length === 0 ? (
+          <p className="px-3 py-3 text-xs text-[var(--muted)]">
+            {options.length === 0 ? 'No upstreams configured.' : 'No upstreams match that filter.'}
+          </p>
+        ) : (
+          visible.map((item) => {
+            const checked = selectedSet.has(item.name);
+            return (
+              <label
+                key={item.name}
+                className={`flex items-center gap-3 px-3 py-2 cursor-pointer ${
+                  checked ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggle(item.name)}
+                  className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mono-data text-xs text-[var(--ink)] truncate">{item.name}</span>
+                  <span className="block text-[11px] text-[var(--muted)]">
+                    {item.type}
+                    {item.builtin ? ' · built-in' : ' · custom'}
+                    {item.enabled ? '' : ' · disabled'}
+                  </span>
+                </span>
+              </label>
+            );
+          })
+        )}
+      </div>
+      {selected.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {selected.map((name) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => toggle(name)}
+              className="font-mono-data text-[11px] px-2 py-0.5 rounded border border-[var(--rule)] bg-[var(--surface-2)] text-[var(--ink)]"
+              title={`Remove ${name}`}
+            >
+              {name} ×
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="text-[11px] text-[var(--muted)]">
+          Nothing selected. The token uses the default upstream routing.
+        </p>
+      )}
+    </div>
+  );
+}

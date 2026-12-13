@@ -1,6 +1,7 @@
 import { createConfigStore } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import type { CliContext } from '../types';
+import { acceptUpstreamNames } from '../upstream-names';
 
 function csv(value: string | boolean | undefined): string[] | undefined {
   if (typeof value !== 'string') return undefined;
@@ -33,6 +34,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       print({ ...client, token: '***' }, ctx.opts);
       return;
     }
+    const upstreams = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams));
     store.update((draft) => {
       const target = draft.clients[name];
       if (!target) return;
@@ -44,7 +46,6 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       if (deny) target.denied_models = deny;
       if (ctx.flags['max-body'] !== undefined) target.max_body_bytes = num(ctx.flags['max-body']);
       if (ctx.flags.expires !== undefined) target.expires_at = String(ctx.flags.expires);
-      const upstreams = csv(ctx.flags.upstreams);
       if (upstreams) draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };
     });
     ok(`updated client ${name}`, ctx.opts);
