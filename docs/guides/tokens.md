@@ -1,7 +1,9 @@
 # Tokens and policies
 
-Client tokens authenticate the data plane. The plaintext is shown once.
-Stored credentials are hashes.
+## Client tokens (apps / playground)
+
+Client tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
+only. The plaintext is shown once; stored credentials are hashes.
 
 ```bash
 ocproxy token add cursor --upstream go --protocol openai
@@ -20,6 +22,13 @@ If every name is unknown, the command fails.
 
 A token sees models only for the upstreams it can use. `/v1/models` and the
 playground model list follow that access.
+
+## Enrollment tokens (mesh)
+
+Worker node-session tokens are a different product surface: mint with
+**`nodes rotate`** (new token each time; default 30d expiry), store on the
+primary with **`nodes enroll`** (same `host_id` keeps one node with multiple
+tokens). The browser never holds them. See [Nodes and mesh](./nodes.md).
 
 The built-in `opencode-free` upstream lists only free models: `big-pickle`
 and ids that end in `-free`.

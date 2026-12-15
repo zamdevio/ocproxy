@@ -1,36 +1,82 @@
 # Nodes and mesh
 
-A **node** is another machine’s ocproxy service that the primary can use as a
-**backend** for models. Capability is whatever that node’s stored bearer token
-allows (upstreams and models), not a hard-coded free-only lane.
+A **node** is another machine’s ocproxy service that the **primary** can use as
+a **backend** for a model. The primary owns a merged catalog and picks a
+backend on **`/v1`**. Capability is whatever the worker’s stored enrollment
+token allows (upstreams and models)—not a hard-coded free-only lane.
 
 ## Primary vs worker
 
 | Role | Runs | Owns |
 |------|------|------|
 | **Primary** | `service` | `nodes.json`, merged catalog, `/v1` mesh pick |
-| **Worker** | `service` only | Its own proxy on **7410**; enrollment tokens for primaries |
+| **Worker** | `service` only | Proxy on **7410**; enrollment tokens minted for primaries |
 
 Register a worker on the primary by URL to that worker’s **7410**. Prefer a
 **dedicated enrollment** credential (show-once + QR), not a shared daily proxy
-token:
+token.
+
+## Enrollment commands
+
+Node tokens are **session tokens** on the worker: each mint is a new credential
+with its own allowlist, issued-at, and expiry (default **30 days**; `--expires never`
+for long-lived service credentials). Multiple tokens coexist until revoked.
+
+| Where | Command | What it does |
+|-------|---------|----------------|
+| **Worker** | `ocproxy nodes rotate [FROM]` | Mint a **new** node-session token (optional `FROM` copies allowlist). Prints plaintext **once** + QR. Does **not** replace or revoke older tokens. Does **not** change soft caps. |
+| **Primary** | `ocproxy nodes enroll '<json>'` | Add that token under one node entry in `nodes.json` (same as Nodes → Scan / paste). Same `host_id` merges into the existing node (“already exists as X”); does not create a duplicate. |
 
 ```bash
-# On the worker: mint enrollment + QR (default upstreams: opencode-free)
-ocproxy nodes link worker --url https://worker.example.com:7410 --upstreams opencode-free
+# Worker: mint new session token + QR (default expiry 30d; upstreams: opencode-free)
+ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free
+ocproxy nodes rotate --expires never --upstreams opencode-free
 
-# On the primary: enroll from that JSON (or dashboard Nodes → Scan / paste)
+# Primary: enroll (same host_id appends another token to the same node)
 ocproxy nodes enroll '<enrollment-json>'
 ```
 
-Dashboard: on the **worker**, **Sessions → Nodes** lists every enrollment token
-minted for primaries (allowlist, last used, rotate/revoke) and can mint
-show-once. On the **primary**, **Nodes → Scan / paste** enrolls or refreshes.
-The primary never sees the worker’s enrollment list — only the single secret
-it scanned into `nodes.json`.
+Revoke a specific worker token via Sessions → Nodes or by deleting that
+node-session client. Soft-cap counters are separate (`nodes reset`).
+
+### Soft cap vs rotate
+
+| Concern | Command / UI |
+|---------|----------------|
+| Soft daily **cap** (policy) | `nodes set --cap` / Policies / Nodes edit |
+| Clear **today’s usage** + cooldown | `nodes reset [NAME]` / Nodes → **Reset** |
+| Node-session lifecycle | `nodes rotate` / Sessions → Nodes mint · Mint new · Revoke |
+
+Soft cap is a policy knob. Credential mint never clears `usedToday`.
+
+## Dashboard map
+
+| Role | Page | Purpose |
+|------|------|---------|
+| **Worker** | **Sessions → Nodes** | List every node-session token: allowlist, last used, expiry, mint new / revoke |
+| **Primary** | **Nodes → Scan / paste** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
+| **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage |
+| **Primary** | **Models** | Merged catalog with `via local:…` / `via node:…` |
+
+The primary never sees the worker’s full token list—only the secrets it enrolled
+into `nodes.json` (possibly several per host).
 
 Free-only is a mint-time choice (`--upstreams opencode-free`). Omit or widen
 upstreams when the node should use more providers.
+
+## Routing on `/v1`
+
+1. Client calls the **primary** with a normal `proxy`-scoped token.
+2. Primary merges catalogs by `(providerType, modelId)` (TTL ~10 minutes;
+   probe on add/wake; manual refresh on Models/Nodes).
+3. Trust = advertised models ∩ token allowlist on the worker.
+4. Primary tries local upstreams, then node backends; instance cooldown on
+   **429/5xx**; whole-node cooldown on **unreachable / auth**.
+5. Hop presents the **stored** node token to the worker’s `/v1`; the worker
+   enforces its own client policy.
+
+Playground uses the same path; optional debug pin is documented in
+[Playground and auto mesh](./playground.md).
 
 ## Reachability
 
@@ -49,8 +95,8 @@ ocproxy nodes wake worker
 ```
 
 After a successful probe the node record stores a compact **host fingerprint**
-(`os`, `arch`, `hostname`, `user`) from the worker’s `GET /api/node-info`, and
-refreshes the mesh model cache under the stored token.
+and stable **`host_id`** from the worker’s `GET /api/node-info`, and refreshes
+the mesh model cache under an enrolled bearer token.
 
 ## One port
 
@@ -62,21 +108,30 @@ refreshes the mesh model cache under the stored token.
 ocproxy service start
 ```
 
-Clients use a token with `proxy` scope against this machine’s `/v1`. The primary
-picks local or node backends for the requested model.
+## CLI reference (nodes)
 
-## CLI vs web edits
+Matches `ocproxy nodes` / `ocproxy help nodes`:
 
-API, CLI, and dashboard share one model. Field changes and ops
-(enable/disable, probe, wake, rotate counters, enroll) exist in all three.
+| Subcommand | Role |
+|------------|------|
+| `list` / `status` | Inventory and ready/cooling/capped state |
+| `add` | Add by URL + token (manual); prefer `enroll` when you have QR/JSON |
+| `enroll` | Primary: from enrollment JSON (same `host_id` merges tokens) |
+| `rotate` | Worker: mint new node-session token (show-once + QR; `--expires`) |
+| `reset` | Clear soft-cap **usage** + cooldown |
+| `set` | Change url / token / label / `--cap` |
+| `rm` / `remove` | Delete a node |
+| `enable` / `disable` | Toggle |
+| `probe` / `wake` | Reachability + warm; refreshes mesh model cache |
 
 ```bash
 ocproxy nodes set worker --url https://worker.example.com:7410 --token TOKEN --label vps --cap 150
 ocproxy nodes probe worker
 ocproxy nodes enable worker
+ocproxy nodes reset worker
 ```
 
-`remove` / `rm` still deletes a node; use `set` to change fields in place.
+API, CLI, and dashboard share one model.
 
 ## Host fingerprint
 

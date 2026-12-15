@@ -11,16 +11,16 @@ cookie. Later visits use that cookie until the session expires or is revoked.
 | Overview | Traffic, upstream share, and managed services (proxy + tunnel). Stopping or restarting the proxy asks for confirmation because the dashboard goes offline with it. |
 | Inspector | Recent requests, timing, headers, and bodies. Copy the request JSON or headers. Copy a response as JSON, and as markdown when a model reply can be extracted. |
 | Models | **Merged** catalog: local upstreams plus probed node backends, keyed by `(providerType, modelId)`. Cards show `via local:…` / `via node:…`. Refresh re-probes; stale node lists are kept when a probe fails. |
-| Playground | Talks only to this machine’s `/v1` with a **primary** client token (`proxy` scope). Mesh is automatic: the primary picks local or node backends; you do not paste a worker token here. Model list comes from that client token’s `/v1/models` view. Use default token creates or replaces `default` and assigns every configured provider. |
+| Playground | Talks only to this machine’s `/v1` with a **primary** client token (`proxy` scope). Mesh is automatic: the primary picks local or node backends; you do not paste a worker token here. Optional **Backend pin** (debug) forces local-only or a named node via `x-ocproxy-pin-node`. Model list comes from that client token’s `/v1/models` view. Use default token creates or replaces `default` and assigns every configured provider. See [Playground and auto mesh](./guides/playground.md). |
 | Clients | Create, rotate, and remove client tokens. Rotate asks for confirmation. |
 | Upstreams | Add providers and more than one custom header. |
 | Cloudflared | Start, stop, and rotate quick tunnels, plus named-tunnel actions. A stopped tunnel hides its previous URL. Stopping the tunnel asks for confirmation, and warns when this browser is using that tunnel. |
 | Tailscale | Status, serve start and stop, and tailscale on or off. Stopping serve asks for confirmation, and warns when this browser is using the serve address. |
-| Sessions | **Dashboard** tab: browser sessions (limit presets 3/5/10/20 or custom 1–50). **Nodes** tab (worker): enrollment tokens minted for primaries — allowlist, last used, rotate/revoke, mint show-once. Primary never manages that list remotely. |
+| Sessions | **Dashboard** tab: browser sessions (limit presets 3/5/10/20 or custom 1–50). **Node tokens** tab (worker): node-session tokens — allowlist, last used, expiry, mint new / revoke. Distinct from sidebar **Nodes** inventory. |
 | Settings | Port, host, metrics, dashboard exposure, and CORS origins. |
-| Nodes | Remote inventory: Scan/paste enrollment, add/edit, probe/wake, soft caps (**150** default). **This machine as worker:** mint/rotate enrollment (show once + QR); list minted credentials (prefix/allowlist) without re-showing secrets. Stored node tokens are write-only (`has_token`). |
+| Nodes | Primary remote inventory: Scan/paste enroll (multi-token per `host_id`), add/edit, probe/wake, soft caps (**150** default), **Reset** usage (not credentials). Worker dual-role: mint node sessions (show once + QR). Stored tokens are write-only (`has_token` / `token_count`). Ongoing list lives under **Sessions → Nodes**. |
 | Egress | Add, edit, remove, reset to direct (empty allowlist), and probe. Same store as `ocproxy egress`. |
-| Policies, context, failover, usage, logs | The same controls as the matching CLI commands. |
+| Policies, context, failover, usage, logs | Same controls as the matching CLI. Node soft caps / enable live under Policies as well. |
 
 Visited pages keep their last state while the dashboard stays open. Refresh
 reloads the current page. The current page also refreshes 30 seconds after

@@ -48,7 +48,7 @@ A newly minted token is shown once, including in `data.token`.
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
 | `policy client\|upstream\|rule` | Limits and rules. `policy client set` / `policy upstream set` edit in place |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
-| `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|link\|enroll` | Mesh nodes. Field changes via `set` (same model as dashboard) |
+| `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Scan/paste (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
 | `egress add\|remove\|list\|probe\|reset` | Exit rotation targets |
 | `sessions list\|revoke` | Dashboard auth sessions (`revoke all` or `revoke <id>`). `pair logout` is revoke-all |
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
