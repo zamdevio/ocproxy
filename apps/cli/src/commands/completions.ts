@@ -189,18 +189,41 @@ async function installShell(ctx: CliContext, root: CommandSpec, target: Shell): 
   ok(`zsh completions installed: ${file} (start a new shell)`, ctx.opts);
 }
 
+/** Post-install tip after `completions auto` / `install`. */
+export const COMPLETIONS_TAB_TIP = 'in a new shell, type ocproxy and press Tab to complete commands';
+
+/**
+ * Per-shell guide printed by bare `ocproxy completions` (no subcommand).
+ * Tab everywhere; fish also has richer right-arrow accept; others are Tab-first.
+ */
+export function formatCompletionsGuide(): string {
+  return [
+    'ocproxy completions — shell guide',
+    '',
+    'bash        Tab completion',
+    '            eval "$(ocproxy completions bash)"',
+    'zsh         Tab completion',
+    '            eval "$(ocproxy completions zsh)"',
+    'fish        Tab + richer arrow UX (right arrow accepts a unique match / shared prefix)',
+    '            ocproxy completions fish | source',
+    'powershell  Tab completion',
+    '            ocproxy completions powershell | Out-String | Invoke-Expression',
+    '',
+    'Install for this shell:  ocproxy completions auto',
+    'Print a script only:     ocproxy completions bash|zsh|fish|powershell',
+    'Status / man:            ocproxy completions status|man',
+  ].join('\n');
+}
+
+function printCompletionsGuide(ctx: CliContext): void {
+  print(formatCompletionsGuide(), ctx.opts);
+}
+
 export async function completionsCommand(ctx: CliContext, args: string[], root: CommandSpec): Promise<void> {
   const sub = args[0] ?? '';
 
   if (sub === '' || sub === 'help') {
-    print('usage: ocproxy completions <bash|zsh|fish|powershell|man|auto|install|status> [shell]', ctx.opts);
-    print('');
-    print('commands:');
-    print('  bash|zsh|fish|powershell   print the completion script');
-    print('  man             print the roff man page, or install it when run in a terminal');
-    print('  auto            detect the shell, check it, and install completions and the man page');
-    print('  install         alias for auto');
-    print('  status          show what is installed and where');
+    printCompletionsGuide(ctx);
     return;
   }
 
@@ -256,6 +279,7 @@ export async function completionsCommand(ctx: CliContext, args: string[], root: 
     if (sub === 'install') print('  completions install is the same as completions auto', ctx.opts);
     await installShell(ctx, root, target);
     await installManPage(ctx, root);
+    ok(COMPLETIONS_TAB_TIP, ctx.opts);
     ctx.opts.silent = silent;
     if (ctx.opts.json) {
       show('completions auto', [], ctx.opts, {
@@ -263,6 +287,7 @@ export async function completionsCommand(ctx: CliContext, args: string[], root: 
         available,
         alias: sub === 'install',
         man: ctx.runtime.system.platform === 'win32' ? 'unavailable' : 'installed',
+        tip: COMPLETIONS_TAB_TIP,
       });
     }
     return;

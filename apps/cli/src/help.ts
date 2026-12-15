@@ -142,7 +142,7 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     related: ['service status', 'completions auto'],
   },
   completions: {
-    examples: ['ocproxy completions auto', 'ocproxy completions zsh', 'ocproxy completions man'],
+    examples: ['ocproxy completions', 'ocproxy completions auto', 'ocproxy completions zsh', 'ocproxy completions man'],
     related: ['doctor check', 'help'],
   },
   upgrade: {

@@ -20,6 +20,7 @@ Options:
   -h, --help     Show help
 
 Examples:
+  ocproxy completions
   ocproxy completions auto
   ocproxy completions zsh
   ocproxy completions man
