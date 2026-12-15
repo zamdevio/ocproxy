@@ -44,4 +44,10 @@ as the map.
 | [test-harness](./test-harness.md) | Integration tests + help snapshots |
 | [hardening](./hardening.md) | Errors, SSRF, timeouts, log retention |
 
+## Provider-first mesh
+
+| Receipt | Notes |
+|---------|--------|
+| [provider-mesh](./provider-mesh.md) | `/v1` mesh, nodes rotate/enroll, Sessions Nodes tab, catalog merge, `/gateway` removed |
+
 Durable maps live under [`../systems/`](../systems/).
