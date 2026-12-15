@@ -3,12 +3,78 @@
 set -euo pipefail
 
 REPO="zamdevio/ocproxy"
-DEST="${OCPROXY_INSTALL_DIR:-${HOME:-}/.local/bin}"
 OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
 ARCH="$(uname -m)"
 API="https://api.github.com/repos/${REPO}/releases/latest"
 NPM_HINT="pnpm add -g @zamdevio/ocproxy"
 UA="ocproxy-install"
+YES=0
+BIN_DIR="${OCPROXY_BIN_DIR:-${OCPROXY_INSTALL_DIR:-}}"
+WEB_DIR="${OCPROXY_WEB_DIR:-}"
+BIN_SET=0
+WEB_SET=0
+if [ -n "$BIN_DIR" ]; then BIN_SET=1; fi
+if [ -n "$WEB_DIR" ]; then WEB_SET=1; fi
+
+usage() {
+  cat <<EOF
+Install the latest ocproxy release binary.
+
+Options:
+  --bin-dir DIR   Directory for the ocproxy binary (default: ~/.local/bin)
+  --web-dir DIR   Directory for the dashboard files
+  --yes, -y       Use the defaults and skip the prompts
+  --help, -h      Show this help
+
+Environment:
+  OCPROXY_BIN_DIR, OCPROXY_INSTALL_DIR   Same as --bin-dir
+  OCPROXY_WEB_DIR                       Same as --web-dir
+
+When the installer can open a terminal, it asks where to put the binary and
+the dashboard files. Piped installs use the defaults unless --yes is passed
+or a directory is set.
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --bin-dir)
+      [ $# -ge 2 ] || { echo "--bin-dir needs a directory" >&2; exit 1; }
+      BIN_DIR="$2"
+      BIN_SET=1
+      shift 2
+      ;;
+    --bin-dir=*)
+      BIN_DIR="${1#*=}"
+      BIN_SET=1
+      shift
+      ;;
+    --web-dir)
+      [ $# -ge 2 ] || { echo "--web-dir needs a directory" >&2; exit 1; }
+      WEB_DIR="$2"
+      WEB_SET=1
+      shift 2
+      ;;
+    --web-dir=*)
+      WEB_DIR="${1#*=}"
+      WEB_SET=1
+      shift
+      ;;
+    --yes|-y)
+      YES=1
+      shift
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
 
 die() {
   echo "$*" >&2
@@ -21,8 +87,8 @@ need() {
   fi
 }
 
-if [ -z "${HOME:-}" ] && [ -z "${OCPROXY_INSTALL_DIR:-}" ]; then
-  die "HOME is not set. Set HOME or OCPROXY_INSTALL_DIR, then run this installer again."
+if [ -z "${HOME:-}" ] && [ -z "$BIN_DIR" ]; then
+  die "HOME is not set. Set HOME or --bin-dir, then run this installer again."
 fi
 
 need uname
@@ -37,6 +103,7 @@ need cp
 need mv
 need rm
 need chmod
+need dirname
 
 hash_file() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -73,22 +140,58 @@ if [ "$os" = "linux" ] && { [ -f /etc/alpine-release ] || { command -v ldd >/dev
   echo "This release binary expects glibc. On musl systems, prefer: ${NPM_HINT}" >&2
 fi
 
-name="ocproxy-${os}-${cpu}"
-archive="${name}.tar.gz"
-base="https://github.com/${REPO}/releases/latest/download"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-trap 'echo "Install stopped unexpectedly. Run the installer again after checking the message above." >&2' ERR
+default_web_dir() {
+  if [ -n "${OCPROXY_DATA_DIR:-}" ]; then
+    printf '%s/web' "$OCPROXY_DATA_DIR"
+    return
+  fi
+  if [ -n "${OCPROXY_HOME:-}" ]; then
+    printf '%s/data/web' "$OCPROXY_HOME"
+    return
+  fi
+  if [ "$os" = "darwin" ]; then
+    printf '%s/Library/Application Support/ocproxy/web' "$HOME"
+    return
+  fi
+  printf '%s/ocproxy/web' "${XDG_DATA_HOME:-$HOME/.local/share}"
+}
 
-echo "Checking install tools."
+ask_dir() {
+  local prompt="$1"
+  local fallback="$2"
+  local answer=""
+  if [ "$YES" = "1" ] || [ ! -r /dev/tty ] || [ ! -w /dev/tty ]; then
+    printf '%s' "$fallback"
+    return
+  fi
+  printf '%s [%s]: ' "$prompt" "$fallback" > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=""
+  if [ -z "$answer" ]; then
+    printf '%s' "$fallback"
+  else
+    printf '%s' "$answer"
+  fi
+}
+
+DEFAULT_BIN="${HOME:-}/.local/bin"
+DEFAULT_WEB="$(default_web_dir)"
+
+echo "ocproxy release installer"
 echo "Platform: ${os}/${cpu}"
-echo "Destination: ${DEST}"
 
-if command -v bun >/dev/null 2>&1; then
-  echo "bun: found ($(bun --version 2>/dev/null || echo present)). The release binary does not need it."
-else
-  echo "bun: not found. The release binary does not need it."
+if [ "$BIN_SET" = "0" ]; then
+  BIN_DIR="$(ask_dir "CLI directory" "$DEFAULT_BIN")"
 fi
+if [ "$WEB_SET" = "0" ]; then
+  WEB_DIR="$(ask_dir "Dashboard directory" "$DEFAULT_WEB")"
+fi
+
+DEST="$BIN_DIR"
+WEB="$WEB_DIR"
+
+echo "CLI directory: ${DEST}"
+echo "Dashboard directory: ${WEB}"
+
 if command -v cloudflared >/dev/null 2>&1; then
   echo "cloudflared: found"
 else
@@ -100,21 +203,37 @@ else
   echo "tailscale: not found (optional, used for tailnet access)"
 fi
 
-if [ -e "$DEST" ] && [ ! -d "$DEST" ]; then
-  die "Install path ${DEST} exists and is not a directory. Set OCPROXY_INSTALL_DIR to a writable directory."
-fi
-
-parent="$DEST"
-while [ ! -e "$parent" ]; do
-  next="$(dirname "$parent")"
-  if [ "$next" = "$parent" ]; then
-    break
+writable_parent() {
+  local target="$1"
+  local parent="$target"
+  while [ ! -e "$parent" ]; do
+    local next
+    next="$(dirname "$parent")"
+    if [ "$next" = "$parent" ]; then
+      break
+    fi
+    parent="$next"
+  done
+  if [ -e "$target" ] && [ ! -d "$target" ] && [ "$target" != "$DEST" ]; then
+    die "Dashboard path ${target} exists and is not a directory."
   fi
-  parent="$next"
-done
-if [ ! -w "$parent" ]; then
-  die "Cannot write to ${parent}. Set OCPROXY_INSTALL_DIR to a writable directory."
+  if [ ! -w "$parent" ]; then
+    die "Cannot write to ${parent}. Choose a writable directory."
+  fi
+}
+
+if [ -e "$DEST" ] && [ ! -d "$DEST" ]; then
+  die "Install path ${DEST} exists and is not a directory. Choose a writable directory."
 fi
+writable_parent "$DEST"
+writable_parent "$WEB"
+
+name="ocproxy-${os}-${cpu}"
+archive="${name}.tar.gz"
+base="https://github.com/${REPO}/releases/latest/download"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+trap 'echo "Install stopped unexpectedly. Run the installer again after checking the message above." >&2' ERR
 
 fetch() {
   local url="$1"
@@ -197,15 +316,18 @@ if [ -z "$latest" ]; then
 fi
 
 current="$(installed_version)"
-if [ -n "$current" ] && [ "$current" = "$latest" ]; then
+if [ -n "$current" ] && [ "$current" = "$latest" ] && [ -f "$WEB/index.html" ]; then
   echo "ocproxy ${current} is already installed at $DEST/ocproxy."
+  echo "Dashboard files are already in ${WEB}."
   exit 0
 fi
 if [ -n "$current" ] && newer_than "$current" "$latest"; then
   echo "ocproxy ${current} is installed at $DEST/ocproxy, which is newer than release ${latest}."
   exit 0
 fi
-if [ -n "$current" ]; then
+if [ -n "$current" ] && [ "$current" = "$latest" ]; then
+  echo "ocproxy ${current} is installed. Refreshing the dashboard files."
+elif [ -n "$current" ]; then
   echo "Updating ocproxy ${current} to ${latest}."
 else
   echo "Installing ocproxy ${latest}."
@@ -245,10 +367,17 @@ if ! mv -f "$DEST/ocproxy.new" "$DEST/ocproxy"; then
   die "Could not replace ${DEST}/ocproxy. Stop the running service, then run this installer again."
 fi
 
-rm -rf "$DEST/web.new"
-cp -R "$tmp/web" "$DEST/web.new" || die "Installed the binary, but could not write the dashboard assets."
-rm -rf "$DEST/web"
-mv "$DEST/web.new" "$DEST/web" || die "Installed the binary, but could not place the dashboard assets."
+mkdir -p "$(dirname "$WEB")" || die "Could not create the dashboard directory."
+rm -rf "${WEB}.new"
+cp -R "$tmp/web" "${WEB}.new" || die "Installed the binary, but could not write the dashboard files."
+rm -rf "$WEB"
+mv "${WEB}.new" "$WEB" || die "Installed the binary, but could not place the dashboard files."
+printf '%s\n' "$WEB" > "$DEST/ocproxy.webdir"
+
+if [ -d "$DEST/web" ] && [ "$DEST/web" != "$WEB" ] && [ -f "$DEST/web/index.html" ]; then
+  rm -rf "$DEST/web"
+  echo "Removed the previous dashboard files from ${DEST}/web."
+fi
 
 if ! installed="$("$DEST/ocproxy" version 2>"$tmp/version.err")"; then
   echo "The installed binary did not start." >&2
@@ -258,13 +387,21 @@ if ! installed="$("$DEST/ocproxy" version 2>"$tmp/version.err")"; then
   die "The previous files were replaced. Install the npm package if this machine cannot run the release binary: ${NPM_HINT}"
 fi
 
-echo "installed $DEST/ocproxy (${latest})"
-echo "dashboard assets: $DEST/web"
-echo "version: ${installed}"
+echo "Installed ${installed}"
+echo "  cli        ${DEST}/ocproxy"
+echo "  dashboard  ${WEB}"
 
 case ":${PATH:-}:" in
   *":${DEST}:"*) ;;
   *) echo "${DEST} is not on PATH. Add it with: export PATH=\"${DEST}:\$PATH\"" ;;
 esac
+
+if command -v ocproxy >/dev/null 2>&1; then
+  current_cmd="$(command -v ocproxy)"
+  if [ "$current_cmd" != "$DEST/ocproxy" ]; then
+    echo "This shell currently runs ${current_cmd}."
+    echo "Use ${DEST}/ocproxy, or put ${DEST} first on PATH."
+  fi
+fi
 
 echo "Next: ocproxy doctor check"

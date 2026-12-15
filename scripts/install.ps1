@@ -1,16 +1,53 @@
 # Install the latest ocproxy release binary on Windows.
+param(
+  [string]$BinDir = "",
+  [string]$WebDir = "",
+  [switch]$Yes,
+  [switch]$Help
+)
+
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 $Repo = "zamdevio/ocproxy"
-$Dest = if ($env:OCPROXY_INSTALL_DIR) { $env:OCPROXY_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "ocproxy" }
 $Archive = "ocproxy-windows-x64.zip"
 $Base = "https://github.com/$Repo/releases/latest/download"
 $Api = "https://api.github.com/repos/$Repo/releases/latest"
 $NpmHint = "pnpm add -g @zamdevio/ocproxy"
 $Headers = @{ "User-Agent" = "ocproxy-install"; "Accept" = "application/vnd.github+json" }
 
+if ($Help) {
+  Write-Output "Install the latest ocproxy release binary."
+  Write-Output ""
+  Write-Output "  -BinDir DIR    Directory for ocproxy.exe"
+  Write-Output "  -WebDir DIR    Directory for the dashboard files"
+  Write-Output "  -Yes           Use the defaults and skip the prompts"
+  Write-Output "  -Help          Show this help"
+  Write-Output ""
+  Write-Output "Environment: OCPROXY_BIN_DIR, OCPROXY_INSTALL_DIR, OCPROXY_WEB_DIR"
+  return
+}
+
 function Stop-Install([string]$Message) {
   throw $Message
+}
+
+function Get-DefaultWebDir {
+  if ($env:OCPROXY_DATA_DIR) { return (Join-Path $env:OCPROXY_DATA_DIR "web") }
+  if ($env:OCPROXY_HOME) { return (Join-Path $env:OCPROXY_HOME "data\web") }
+  $Local = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $env:USERPROFILE "AppData\Local" }
+  return (Join-Path $Local "ocproxy\web")
+}
+
+function Read-InstallDir([string]$Prompt, [string]$Fallback) {
+  if ($Yes -or -not [Environment]::UserInteractive) { return $Fallback }
+  try {
+    $Answer = Read-Host "$Prompt [$Fallback]"
+  }
+  catch {
+    return $Fallback
+  }
+  if ([string]::IsNullOrWhiteSpace($Answer)) { return $Fallback }
+  return $Answer.Trim()
 }
 
 try {
@@ -20,9 +57,28 @@ catch {
   # Newer PowerShell already negotiates TLS.
 }
 
-if (-not $env:LOCALAPPDATA -and -not $env:OCPROXY_INSTALL_DIR) {
-  Stop-Install "LOCALAPPDATA is not set. Set OCPROXY_INSTALL_DIR, then run this installer again."
+if (-not $BinDir) {
+  if ($env:OCPROXY_BIN_DIR) { $BinDir = $env:OCPROXY_BIN_DIR }
+  elseif ($env:OCPROXY_INSTALL_DIR) { $BinDir = $env:OCPROXY_INSTALL_DIR }
 }
+if (-not $WebDir -and $env:OCPROXY_WEB_DIR) { $WebDir = $env:OCPROXY_WEB_DIR }
+
+$DefaultBin = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "ocproxy" } else { "" }
+if (-not $DefaultBin -and -not $BinDir) {
+  Stop-Install "LOCALAPPDATA is not set. Pass -BinDir, then run this installer again."
+}
+$DefaultWeb = Get-DefaultWebDir
+
+Write-Output "ocproxy release installer"
+
+if (-not $BinDir) { $BinDir = Read-InstallDir "CLI directory" $DefaultBin }
+if (-not $WebDir) { $WebDir = Read-InstallDir "Dashboard directory" $DefaultWeb }
+
+$Dest = $BinDir
+$Web = $WebDir
+
+Write-Output "CLI directory: $Dest"
+Write-Output "Dashboard directory: $Web"
 
 $Arch = $env:PROCESSOR_ARCHITECTURE
 if ($env:PROCESSOR_ARCHITEW6432) { $Arch = $env:PROCESSOR_ARCHITEW6432 }
@@ -42,15 +98,6 @@ foreach ($Name in @("Invoke-WebRequest", "Expand-Archive", "Get-FileHash")) {
   }
 }
 
-Write-Output "Checking install tools."
-Write-Output "Destination: $Dest"
-
-if (Get-Command bun -ErrorAction SilentlyContinue) {
-  Write-Output "bun: found. The release binary does not need it."
-}
-else {
-  Write-Output "bun: not found. The release binary does not need it."
-}
 if (Get-Command cloudflared -ErrorAction SilentlyContinue) {
   Write-Output "cloudflared: found"
 }
@@ -65,25 +112,33 @@ else {
 }
 
 if ((Test-Path $Dest) -and -not (Test-Path $Dest -PathType Container)) {
-  Stop-Install "Install path $Dest exists and is not a directory. Set OCPROXY_INSTALL_DIR to a writable directory."
+  Stop-Install "Install path $Dest exists and is not a directory. Choose a writable directory."
+}
+if ((Test-Path $Web) -and -not (Test-Path $Web -PathType Container)) {
+  Stop-Install "Dashboard path $Web exists and is not a directory."
 }
 
-$Probe = $Dest
-while ($Probe -and -not (Test-Path $Probe)) {
-  $Parent = Split-Path $Probe -Parent
-  if (-not $Parent -or $Parent -eq $Probe) { break }
-  $Probe = $Parent
-}
-if ($Probe -and (Test-Path $Probe)) {
-  try {
-    $ProbeFile = Join-Path $Probe (".ocproxy-write-" + [guid]::NewGuid().ToString())
-    New-Item -ItemType File -Path $ProbeFile -Force | Out-Null
-    Remove-Item $ProbeFile -Force
+function Test-WritableParent([string]$Target) {
+  $Probe = $Target
+  while ($Probe -and -not (Test-Path $Probe)) {
+    $Parent = Split-Path $Probe -Parent
+    if (-not $Parent -or $Parent -eq $Probe) { break }
+    $Probe = $Parent
   }
-  catch {
-    Stop-Install "Cannot write to $Probe. Set OCPROXY_INSTALL_DIR to a writable directory."
+  if ($Probe -and (Test-Path $Probe)) {
+    try {
+      $ProbeFile = Join-Path $Probe (".ocproxy-write-" + [guid]::NewGuid().ToString())
+      New-Item -ItemType File -Path $ProbeFile -Force | Out-Null
+      Remove-Item $ProbeFile -Force
+    }
+    catch {
+      Stop-Install "Cannot write to $Probe. Choose a writable directory."
+    }
   }
 }
+
+Test-WritableParent $Dest
+Test-WritableParent $Web
 
 $Tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("ocproxy-install-" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $Tmp | Out-Null
@@ -165,15 +220,20 @@ try {
   }
 
   $Current = Get-InstalledVersion
-  if ($Current -and $Current -eq $Latest) {
+  $WebReady = Test-Path (Join-Path $Web "index.html")
+  if ($Current -and $Current -eq $Latest -and $WebReady) {
     Write-Output "ocproxy $Current is already installed at $(Join-Path $Dest 'ocproxy.exe')."
+    Write-Output "Dashboard files are already in $Web."
     return
   }
   if ($Current -and (Compare-Version $Current $Latest) -gt 0) {
     Write-Output "ocproxy $Current is installed at $(Join-Path $Dest 'ocproxy.exe'), which is newer than release $Latest."
     return
   }
-  if ($Current) {
+  if ($Current -and $Current -eq $Latest) {
+    Write-Output "ocproxy $Current is installed. Refreshing the dashboard files."
+  }
+  elseif ($Current) {
     Write-Output "Updating ocproxy $Current to $Latest."
   }
   else {
@@ -217,12 +277,21 @@ try {
     Remove-Item $Staged -Force -ErrorAction SilentlyContinue
     throw "Could not replace $Target. Stop the running service, then run this installer again."
   }
-  $Web = Join-Path $Dest "web"
-  $WebNew = Join-Path $Dest "web.new"
+
+  $WebParent = Split-Path $Web -Parent
+  if ($WebParent) { New-Item -ItemType Directory -Path $WebParent -Force | Out-Null }
+  $WebNew = "$Web.new"
   if (Test-Path $WebNew) { Remove-Item $WebNew -Recurse -Force }
   Copy-Item (Join-Path $Tmp "web") $WebNew -Recurse -Force
   if (Test-Path $Web) { Remove-Item $Web -Recurse -Force }
   Move-Item $WebNew $Web
+  Set-Content -Path (Join-Path $Dest "ocproxy.webdir") -Value $Web -NoNewline
+
+  $LegacyWeb = Join-Path $Dest "web"
+  if ((Test-Path $LegacyWeb) -and ((Resolve-Path $LegacyWeb).Path -ne (Resolve-Path $Web).Path) -and (Test-Path (Join-Path $LegacyWeb "index.html"))) {
+    Remove-Item $LegacyWeb -Recurse -Force
+    Write-Output "Removed the previous dashboard files from $LegacyWeb."
+  }
 
   try {
     $Started = & $Target version 2>&1
@@ -234,9 +303,9 @@ try {
     throw "The installed binary did not print a version."
   }
 
-  Write-Output "installed $Target ($Latest)"
-  Write-Output "dashboard assets: $Web"
-  Write-Output "version: $Started"
+  Write-Output "Installed $Started"
+  Write-Output "  cli        $Target"
+  Write-Output "  dashboard  $Web"
   $OnPath = ($env:PATH -split ";") | Where-Object { $_ -and ((Resolve-Path $_ -ErrorAction SilentlyContinue).Path -eq (Resolve-Path $Dest).Path) }
   if (-not $OnPath) {
     Write-Output "Add $Dest to PATH if it is not already there."
