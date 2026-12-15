@@ -46,7 +46,8 @@ if (fs.existsSync(readme)) {
     // Repo-only files are not on the site: point them at GitHub instead.
     .replace(/\]\(\.\/(LICENSE|maintainer\/[^)]*)\)/g, (_, rel) => `](${githubUrl(rel)})`)
     .replace(/\]\(\.\/docs\/([^)#\s]+)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)')
-    .replace(/src="\.\/apps\/docs\/public\/opencode\.svg"/g, 'src="/opencode.svg"');
+    .replace(/src="\.\/apps\/docs\/public\/opencode\.svg"/g, 'src="/opencode.svg"')
+    .replace(/src="https:\/\/theocproxy\.pages\.dev\/opencode\.svg"/g, 'src="/opencode.svg"');
   write(path.join(outDir, 'readme.md'), text);
 }
 

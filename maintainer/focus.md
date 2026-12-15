@@ -4,9 +4,8 @@
 
 ## What is left
 
-1. Public docs site: content and theme are in `apps/docs`. Deploy to Pages still needs Cloudflare credentials.
-2. A `v*` tag runs the release workflow: version check, GitHub archives, and npm publish of `@zamdevio/ocproxy`.
-3. Tag a release when a release is wanted. Version is `0.2.0`. The npm package needs a trusted publisher for this repository and `release.yml`.
+1. A `v*` tag runs the release workflow: version check, GitHub archives, and npm publish of `@zamdevio/ocproxy`.
+2. Tag a release when a release is wanted. Version is `0.2.0`.
 
 Shipped receipts are in [`shipped/README.md`](./shipped/README.md). Durable maps are in [`systems/`](./systems/).
 
@@ -16,8 +15,7 @@ Service model: one persistent background service. `ocproxy service start` starts
 
 ## Parked
 
-- npm publish uses trusted publishing from the release workflow. The package still needs that publisher configured on npm.
-- Docs deploy needs Cloudflare credentials.
+- npm trusted publishing is configured for `release.yml`. A direct `npm publish` still needs that action allowed on the trusted publisher.
 
 ## Scratch
 

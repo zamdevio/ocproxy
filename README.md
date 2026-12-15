@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./apps/docs/public/opencode.svg" width="72" height="72" alt="ocproxy mark" />
+  <img src="https://theocproxy.pages.dev/opencode.svg" width="72" height="72" alt="ocproxy mark" />
 
   <h1>ocproxy</h1>
 
@@ -59,6 +59,9 @@ follow each platform: XDG, `~/Library`, or AppData.
 
 ```bash
 pnpm add -g @zamdevio/ocproxy
+```
+
+```bash
 ocproxy doctor
 ```
 
@@ -83,7 +86,13 @@ defaults. A missing release or a network failure prints the reason:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
+```
+
+```bash
 curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --yes
+```
+
+```bash
 curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
 ```
 
@@ -92,8 +101,15 @@ keeps the defaults:
 
 ```powershell
 irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
+```
+
+```powershell
 $install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
 & ([scriptblock]::Create($install)) -Yes
+```
+
+```powershell
+$install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
 & ([scriptblock]::Create($install)) -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
 ```
 
