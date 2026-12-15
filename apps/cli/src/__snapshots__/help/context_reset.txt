@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy context reset
+  ocproxy context reset --json
 
 Related:
   context
-
-Help: ocproxy help context reset

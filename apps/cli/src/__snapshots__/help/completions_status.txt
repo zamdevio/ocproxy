@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy completions status
+  ocproxy completions status --json
 
 Related:
   completions
-
-Help: ocproxy help completions status

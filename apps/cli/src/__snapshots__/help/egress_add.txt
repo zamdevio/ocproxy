@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy egress add
+  ocproxy egress add --json
 
 Related:
   egress
-
-Help: ocproxy help egress add

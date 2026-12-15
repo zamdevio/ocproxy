@@ -135,6 +135,12 @@ async function installShell(ctx: CliContext, root: CommandSpec, target: Shell): 
     const file = SH_DIR(home);
     ctx.runtime.fs.mkdirp(ctx.runtime.path.dirname(file));
     ctx.runtime.fs.writeText(file, script);
+    const conf = path.join(home, '.config', 'fish', 'conf.d', 'ocproxy.completions.fish');
+    ctx.runtime.fs.mkdirp(ctx.runtime.path.dirname(conf));
+    ctx.runtime.fs.writeText(
+      conf,
+      `# Load ocproxy completions at startup so Tab and the right arrow can finish commands.\nsource "${file}"\n`,
+    );
     ok(`fish completions installed: ${file} (restart your shell or run: exec fish)`, ctx.opts);
     return;
   }

@@ -10,8 +10,7 @@ Options:
 
 Examples:
   ocproxy completions powershell
+  ocproxy completions powershell --help
 
 Related:
   completions
-
-Help: ocproxy help completions powershell

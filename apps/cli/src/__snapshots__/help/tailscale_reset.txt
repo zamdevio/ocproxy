@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy tailscale reset
+  ocproxy tailscale reset --json
 
 Related:
   tailscale
-
-Help: ocproxy help tailscale reset

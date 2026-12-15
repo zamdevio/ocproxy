@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy policy rule rm
+  ocproxy policy rule rm --json
 
 Related:
-  policy
-
-Help: ocproxy help policy rule rm
+  policy rule

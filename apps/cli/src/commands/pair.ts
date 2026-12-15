@@ -2,10 +2,18 @@ import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
-import { isRunning, liveTunnelUrl, readService, rotateQuickTunnel, startService, stopService } from '../services';
+import {
+  isRunning,
+  liveTunnelUrl,
+  readService,
+  rotateQuickTunnelWait,
+  startService,
+  stopService,
+  waitForLiveTunnel,
+} from '../services';
 import { report } from '../style';
 import type { CliContext } from '../types';
-import { tailscaleServeUrl } from './tailscale';
+import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from './tailscale';
 import { uiCommand } from './ui';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -49,18 +57,39 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
   if (!isRunning(ctx, record)) fail('server is not running: run `ocproxy service start`', ctx.opts);
 
   const port = record?.port ?? 7410;
+  let tunnelWaitMs = 0;
   if (ctx.flags.tunnel === true || ctx.flags.tunnel === 'true') {
-    await rotateQuickTunnel(ctx, port);
+    tunnelWaitMs = (await rotateQuickTunnelWait(ctx, port)).elapsed_ms;
+  }
+  let serveWaitMs = 0;
+  if (ctx.flags.serve === true || ctx.flags.serve === 'true') {
+    const served = await ensureTailscaleServe(ctx, port);
+    serveWaitMs = served.elapsed_ms;
+    if (!served.url) fail(served.detail ?? 'tailscale serve is not ready', ctx.opts);
   }
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
   const tunnelUrl = liveTunnelUrl(ctx);
+  let serveUrl = await tailscaleServeUrl(ctx.runtime.process);
+  let servePort = serveUrl ? await tailscaleServeTargetPort(ctx.runtime.process) : null;
+  if (serveUrl && servePort && servePort !== port && !(ctx.flags.serve === true || ctx.flags.serve === 'true')) {
+    const refreshed = await ensureTailscaleServe(ctx, port);
+    serveWaitMs = refreshed.elapsed_ms;
+    serveUrl = refreshed.url ?? (await tailscaleServeUrl(ctx.runtime.process));
+    servePort = serveUrl ? await tailscaleServeTargetPort(ctx.runtime.process) : null;
+  }
+  const serveStale = Boolean(serveUrl && servePort && servePort !== port);
   if (ctx.opts.json) {
     print(
       {
         local: `http://127.0.0.1:${port}`,
         tailnet: tailnetIp ? `http://${tailnetIp}:${port}` : null,
+        serve: serveUrl,
+        serve_port: servePort,
+        serve_stale: serveStale,
         tunnel: tunnelUrl,
         port,
+        tunnel_wait_ms: tunnelWaitMs,
+        serve_wait_ms: serveWaitMs,
       },
       ctx.opts,
     );
@@ -70,6 +99,12 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     report('pair url', [
       ['local', `http://127.0.0.1:${port}`],
       ['tailnet', tailnetIp ? `http://${tailnetIp}:${port}` : '-'],
+      ['serve', serveUrl ?? '-'],
+      ...(serveStale
+        ? ([['serve note', `points at port ${servePort}; refresh with ocproxy pair url --serve`]] as Array<
+            [string, string]
+          >)
+        : []),
       ['tunnel', tunnelUrl ?? '-'],
       ['port', String(port)],
       ['next', 'ocproxy pair rotate'],
@@ -96,12 +131,20 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
   if (sub === 'url') return pairUrlCommand(ctx);
-  if (sub !== 'start' && sub !== 'rotate') {
+  if (sub !== 'start' && sub !== 'rotate' && sub !== 'restart') {
     await uiCommand(ctx, args);
     return;
   }
   const wantTunnel = ctx.flags.tunnel === true || ctx.flags.tunnel === 'true';
-  const raw = typeof ctx.flags.remote === 'string' ? ctx.flags.remote : wantTunnel ? 'cloudflared' : 'auto';
+  const wantServe = ctx.flags.serve === true || ctx.flags.serve === 'true';
+  const raw =
+    typeof ctx.flags.remote === 'string'
+      ? ctx.flags.remote
+      : wantTunnel
+        ? 'cloudflared'
+        : wantServe
+          ? 'tailscale'
+          : 'auto';
   if (!['auto', 'tailscale', 'cloudflared', 'local'].includes(raw)) {
     fail('--remote must be auto, tailscale, cloudflared, or local', ctx.opts);
   }
@@ -138,7 +181,14 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     });
   }
   const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);
-  if (wantTunnel) await rotateQuickTunnel(ctx, port);
+  let tunnelWaitMs = 0;
+  let serveWaitMs = 0;
+  if (wantTunnel) tunnelWaitMs = (await rotateQuickTunnelWait(ctx, port)).elapsed_ms;
+  if (wantServe) {
+    const served = await ensureTailscaleServe(ctx, port);
+    serveWaitMs = served.elapsed_ms;
+    if (!served.url) fail(served.detail ?? 'tailscale serve is not ready', ctx.opts);
+  }
 
   let minted: { nonce: string; expires_at: string };
   try {
@@ -154,13 +204,24 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   // The HTTPS serve domain works for every browser session on the tailnet, so
   // a pair link must exist for it too — otherwise `pair rotate` is useless on
   // the surface people actually bookmark.
-  const serveUrl = await tailscaleServeUrl(ctx.runtime.process);
-  const tailnetServe = remote === 'tailscale' && serveUrl ? `${serveUrl}/?pair=${pair}` : null;
+  let serveUrl = await tailscaleServeUrl(ctx.runtime.process);
+  let servePort = serveUrl ? await tailscaleServeTargetPort(ctx.runtime.process) : null;
+  if (serveUrl && servePort && servePort !== port && !wantServe) {
+    const refreshed = await ensureTailscaleServe(ctx, port);
+    serveWaitMs = refreshed.elapsed_ms;
+    serveUrl = refreshed.url ?? (await tailscaleServeUrl(ctx.runtime.process));
+    servePort = serveUrl ? await tailscaleServeTargetPort(ctx.runtime.process) : null;
+  }
+  const serveStale = Boolean(serveUrl && servePort && servePort !== port);
+  const tailnetServe = serveUrl ? `${serveUrl}/?pair=${pair}` : null;
 
-  let tunnel: string | null = null;
-  if (remote === 'cloudflared') {
+  let tunnelBase = liveTunnelUrl(ctx);
+  if (!wantTunnel && remote === 'cloudflared') {
     const running = readService(ctx, 'cloudflared');
     if (!isRunning(ctx, running)) {
+      if (!ctx.opts.json && !ctx.opts.quiet) {
+        process.stderr.write('[ocproxy] [ok] starting quick tunnel; this usually takes about 12 seconds\n');
+      }
       await startService(ctx, 'cloudflared', {
         entryArgs: [],
         preferredPort: port,
@@ -168,16 +229,31 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
         command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
       });
     }
-    let url = liveTunnelUrl(ctx);
-    for (let i = 0; i < 10 && !url; i++) {
-      await sleep(500);
-      url = liveTunnelUrl(ctx);
+    if (!tunnelBase) {
+      const waited = await waitForLiveTunnel(ctx);
+      tunnelWaitMs = waited.elapsed_ms;
+      tunnelBase = waited.url || liveTunnelUrl(ctx);
     }
-    tunnel = url ? `${url}/?pair=${pair}` : null;
   }
+  const tunnel = tunnelBase ? `${tunnelBase}/?pair=${pair}` : null;
 
   if (ctx.opts.json) {
-    print({ local, tailnet, tailnet_serve: tailnetServe, tunnel, expires_at: minted.expires_at, port }, ctx.opts);
+    print(
+      {
+        local,
+        tailnet,
+        tailnet_serve: tailnetServe,
+        serve: serveUrl,
+        serve_port: servePort,
+        serve_stale: serveStale,
+        tunnel,
+        expires_at: minted.expires_at,
+        port,
+        tunnel_wait_ms: tunnelWaitMs,
+        serve_wait_ms: serveWaitMs,
+      },
+      ctx.opts,
+    );
     return;
   }
 
@@ -185,13 +261,24 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   print(`open a link to pair. links work once and expire at ${minted.expires_at}.`);
   print('');
   print(
-    report(sub === 'rotate' ? 'pair rotate' : 'pair start', [
+    report(sub === 'rotate' ? 'pair rotate' : sub === 'restart' ? 'pair restart' : 'pair start', [
       ['remote', remote],
       ['port', String(port)],
       ['local', local],
-      ['tailnet', tailnet ?? '-'],
+      ['tailnet', tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : (tailnet ?? '-')],
       ['serve', tailnetServe ?? '-'],
-      ['tunnel', tunnel ?? (remote === 'cloudflared' ? 'starting; run ocproxy tunnel url' : '-')],
+      ...(serveStale
+        ? ([['serve note', `points at port ${servePort}; refresh with ocproxy pair rotate --serve`]] as Array<
+            [string, string]
+          >)
+        : []),
+      ['tunnel', tunnel ?? '-'],
+      ...(tunnelWaitMs
+        ? ([['tunnel ready', `${Math.max(1, Math.round(tunnelWaitMs / 1000))}s`]] as Array<[string, string]>)
+        : []),
+      ...(serveWaitMs
+        ? ([['serve ready', `${Math.max(1, Math.round(serveWaitMs / 1000))}s`]] as Array<[string, string]>)
+        : []),
       ['expires', minted.expires_at],
     ]),
   );
@@ -199,7 +286,8 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   // Only a remote surface is scannable from a phone: a QR of a loopback URL
   // points another device at itself. Remote mode prints the QR of the best
   // remote link; `--remote local` or plain `pair` skips it.
-  const remoteLink = tunnel ?? tailnetServe ?? tailnet;
+  const remoteLink =
+    tunnel ?? tailnetServe ?? tailnet ?? (tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null);
   if (remoteLink && remote !== 'local') {
     print('');
     print(renderQrTerminal(remoteLink));

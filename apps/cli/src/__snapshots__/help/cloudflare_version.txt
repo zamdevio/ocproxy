@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy cloudflare version
+  ocproxy cloudflare version --json
 
 Related:
   cloudflare
-
-Help: ocproxy help cloudflare version

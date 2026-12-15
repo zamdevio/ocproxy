@@ -4,13 +4,14 @@ Usage:
 Pair a client with the dashboard
 
 Commands:
-  start   Start the dashboard and print a pairing link
-  status  Show dashboard status
-  stop    Stop the dashboard
-  logout  Revoke dashboard sessions
-  rotate  Print a fresh pairing link (no restart)
-  token   Get a dashboard token (bare shows help; --new mints one)
-  url     Print the dashboard URLs
+  start    Start the dashboard and print a pairing link
+  status   Show dashboard status
+  stop     Stop the dashboard
+  logout   Revoke dashboard sessions
+  rotate   Print a fresh pairing link (no restart)
+  restart  Print a fresh pairing link and refresh tunnel or serve
+  token    Get a dashboard token (bare shows help; --new mints one)
+  url      Print the dashboard URLs
 
 Options:
   -j, --json     Machine-readable output
@@ -20,10 +21,8 @@ Options:
 
 Examples:
   ocproxy pair start --remote local
-  ocproxy pair start --remote tailscale
-  ocproxy pair rotate
+  ocproxy pair start --tunnel
+  ocproxy pair rotate --serve
 
 Related:
-  service start  ·  tunnel start  ·  tailscale status
-
-Help: ocproxy help pair
+  service start  ·  tunnel start  ·  tailscale serve

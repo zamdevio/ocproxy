@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy nodes disable
+  ocproxy nodes disable --json
 
 Related:
   nodes
-
-Help: ocproxy help nodes disable

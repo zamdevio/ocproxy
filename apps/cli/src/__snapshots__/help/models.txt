@@ -4,6 +4,7 @@ Usage:
 List model catalogs
 
 Options:
+  --refresh      Fetch model lists from upstreams again
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
@@ -14,5 +15,3 @@ Examples:
 
 Related:
   help
-
-Help: ocproxy help models

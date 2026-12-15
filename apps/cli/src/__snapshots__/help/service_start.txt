@@ -20,5 +20,3 @@ Examples:
 
 Related:
   service status  ·  service stop  ·  pair start
-
-Help: ocproxy help service start

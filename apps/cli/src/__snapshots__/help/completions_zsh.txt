@@ -10,8 +10,7 @@ Options:
 
 Examples:
   ocproxy completions zsh
+  ocproxy completions zsh --help
 
 Related:
   completions
-
-Help: ocproxy help completions zsh

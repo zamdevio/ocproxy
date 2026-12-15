@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy doctor install
+  ocproxy doctor install --json
 
 Related:
   doctor
-
-Help: ocproxy help doctor install

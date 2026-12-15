@@ -36,6 +36,15 @@ function parseFlags(ctx: CliContext): UpstreamFlags {
   if (ctx.flags.rpm !== undefined) flags.requestsPerMinute = Number(ctx.flags.rpm);
   if (ctx.flags.concurrency !== undefined) flags.concurrency = Number(ctx.flags.concurrency);
   if (ctx.flags.weight !== undefined) flags.weight = Number(ctx.flags.weight);
+  if (ctx.flags.header !== undefined) {
+    const headers: Record<string, string> = {};
+    for (const line of String(ctx.flags.header).split('\n')) {
+      const split = line.indexOf(':');
+      if (split <= 0) fail('usage: --header Name: value', ctx.opts);
+      headers[line.slice(0, split).trim()] = line.slice(split + 1).trim();
+    }
+    flags.headers = headers;
+  }
   return flags;
 }
 

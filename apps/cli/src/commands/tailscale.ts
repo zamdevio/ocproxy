@@ -75,6 +75,8 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
   let sub = args[0] ?? 'status';
   if (sub === 'up') sub = 'on';
   if (sub === 'down') sub = 'off';
+  if (sub === 'serve-start') sub = 'serve';
+  if (sub === 'serve-stop') sub = 'reset';
   const run = ctx.runtime.process;
 
   if (!(await binaryAvailable(ctx))) {
@@ -212,13 +214,65 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
  * every pairing surface (local, direct tailnet, serve domain) can carry the
  * same single-use `?pair=` nonce.
  */
+export async function ensureTailscaleServe(
+  ctx: CliContext,
+  port: number,
+): Promise<{ url: string | null; elapsed_ms: number; detail: string | null }> {
+  const started = Date.now();
+  if (!ctx.opts.json && !ctx.opts.quiet) {
+    process.stderr.write(
+      `[ocproxy] [ok] starting tailscale serve for 127.0.0.1:${port}; this usually takes a few seconds\n`,
+    );
+  }
+  const target = `http://127.0.0.1:${port}`;
+  const result = await ctx.runtime.process.run('tailscale', ['serve', '--bg', target], { timeoutMs: 12_000 });
+  const out = `${result.stdout}\n${result.stderr}`.trim();
+  if (/serve is not enabled|login\.tailscale\.com/i.test(out)) {
+    return { url: null, elapsed_ms: Date.now() - started, detail: out || 'tailscale serve needs to be enabled' };
+  }
+  if (result.exitCode !== 0 && result.exitCode !== 124 && result.exitCode !== 143) {
+    return {
+      url: null,
+      elapsed_ms: Date.now() - started,
+      detail: out || `tailscale serve exited ${result.exitCode}`,
+    };
+  }
+  let url = await tailscaleServeUrl(ctx.runtime.process);
+  for (let i = 0; i < 10 && !url; i++) {
+    if (!ctx.opts.json && !ctx.opts.quiet && i > 0 && i % 2 === 0) {
+      process.stderr.write(
+        `[ocproxy] [ok] still waiting for the serve URL (${Math.round((Date.now() - started) / 1000)}s)\n`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    url = await tailscaleServeUrl(ctx.runtime.process);
+  }
+  const elapsed = Date.now() - started;
+  if (url && !ctx.opts.json && !ctx.opts.quiet) {
+    process.stderr.write(`[ocproxy] [ok] serve ready in ${Math.max(1, Math.round(elapsed / 1000))} seconds\n`);
+  }
+  return { url, elapsed_ms: elapsed, detail: url ? null : out || 'serve URL is not ready yet' };
+}
+
+export async function tailscaleServeTargetPort(run: CliContext['runtime']['process']): Promise<number | null> {
+  try {
+    const result = await run.run('tailscale', ['serve', 'status'], { timeoutMs: 5000 });
+    if (result.exitCode !== 0) return null;
+    const text = `${result.stdout}\n${result.stderr}`;
+    const match = text.match(/127\.0\.0\.1:(\d+)/);
+    return match ? Number(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function tailscaleServeUrl(run: CliContext['runtime']['process']): Promise<string | null> {
   try {
     const result = await run.run('tailscale', ['serve', 'status'], { timeoutMs: 5000 });
     if (result.exitCode !== 0) return null;
     const text = `${result.stdout}\n${result.stderr}`;
     const match = text.match(/https:\/\/\S+\.ts\.net/i);
-    return match ? (match[0] as string) : null;
+    return match ? (match[0] as string).replace(/[),.;]+$/, '') : null;
   } catch {
     return null;
   }

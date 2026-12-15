@@ -15,5 +15,3 @@ Examples:
 
 Related:
   version  ·  service status
-
-Help: ocproxy help upgrade

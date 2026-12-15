@@ -3,7 +3,7 @@ import { loadConfig, rotateIfNeeded, serviceLogFile, serviceStateFile, tailscale
 import { autostartEnabled } from './autostart';
 import { fail, print, show, warn } from './output';
 import { findPortOwners, stopInstructions } from './port-owner';
-import { formatUptime, report, stateLabel } from './style';
+import { formatUptime, report, stateLabel, style } from './style';
 import type { CliContext } from './types';
 
 export type ServiceName = 'proxy' | 'gateway' | 'cloudflared';
@@ -98,10 +98,74 @@ async function hostnamePublished(host: string): Promise<boolean> {
  * Restart the anonymous quick tunnel so Cloudflare issues a new
  * `*.trycloudflare.com` hostname. Named tunnels keep their hostname.
  */
+function timingFile(ctx: CliContext): string {
+  return ctx.runtime.path.join(ctx.paths.state, 'tunnel-timing.json');
+}
+
+function typicalTunnelMs(ctx: CliContext): number {
+  try {
+    const file = timingFile(ctx);
+    if (ctx.runtime.fs.statKind(file) !== 'file') return 12_000;
+    const parsed = JSON.parse(ctx.runtime.fs.readText(file)) as { samples?: number[] };
+    const samples = (parsed.samples ?? []).filter((value) => Number.isFinite(value) && value > 0);
+    if (!samples.length) return 12_000;
+    return Math.round(samples.reduce((sum, value) => sum + value, 0) / samples.length);
+  } catch {
+    return 12_000;
+  }
+}
+
+function rememberTunnelMs(ctx: CliContext, elapsed: number): void {
+  try {
+    const file = timingFile(ctx);
+    let samples: number[] = [];
+    if (ctx.runtime.fs.statKind(file) === 'file') {
+      const parsed = JSON.parse(ctx.runtime.fs.readText(file)) as { samples?: number[] };
+      samples = parsed.samples ?? [];
+    }
+    samples = [...samples, elapsed].slice(-8);
+    ctx.runtime.fs.mkdirp(ctx.paths.state);
+    ctx.runtime.fs.writeText(file, `${JSON.stringify({ samples })}\n`);
+  } catch {
+    /* timing is advisory */
+  }
+}
+
+function progress(ctx: CliContext, message: string, level: 'ok' | 'warn' = 'ok'): void {
+  if (ctx.opts.json || ctx.opts.quiet) return;
+  const color = level === 'warn' ? style.yellow : style.green;
+  const tag = `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${color(level)}${style.dim(']')}`;
+  process.stderr.write(`${tag} ${message}\n`);
+}
+
+const CHECK_BUDGET_MS = 15_000;
+
+async function withinBudget(started: number, work: () => Promise<boolean>): Promise<boolean> {
+  return Date.now() - started < CHECK_BUDGET_MS ? work() : false;
+}
+
+export interface TunnelWait {
+  url: string;
+  elapsed_ms: number;
+  typical_ms: number;
+}
+
 export async function rotateQuickTunnel(ctx: CliContext, port: number): Promise<string> {
+  return (await rotateQuickTunnelWait(ctx, port)).url;
+}
+
+export async function rotateQuickTunnelWait(ctx: CliContext, port: number): Promise<TunnelWait> {
   const previous = quickTunnelUrl(ctx);
+  const typical = typicalTunnelMs(ctx);
+  const started = Date.now();
+  progress(
+    ctx,
+    `starting quick tunnel on 127.0.0.1:${port}; this usually takes about ${Math.max(1, Math.round(typical / 1000))} seconds`,
+  );
   const wasQuiet = ctx.opts.quiet;
+  const wasSilent = ctx.opts.silent;
   ctx.opts.quiet = true;
+  ctx.opts.silent = true;
   try {
     if (isRunning(ctx, readService(ctx, 'cloudflared'))) {
       await stopService(ctx, 'cloudflared');
@@ -117,13 +181,18 @@ export async function rotateQuickTunnel(ctx: CliContext, port: number): Promise<
     });
   } finally {
     ctx.opts.quiet = wasQuiet;
+    ctx.opts.silent = wasSilent;
   }
+  progress(ctx, 'waiting for the public URL');
   let url: string | null = null;
   for (let i = 0; i < 40; i++) {
     const found = quickTunnelUrl(ctx);
     if (found && found !== previous) {
       url = found;
       break;
+    }
+    if (i > 0 && i % 4 === 0) {
+      progress(ctx, `still waiting for the tunnel URL (${Math.round((Date.now() - started) / 1000)}s)`);
     }
     await sleepMs(500);
   }
@@ -137,22 +206,79 @@ export async function rotateQuickTunnel(ctx: CliContext, port: number): Promise<
   } catch {
     host = '';
   }
+  const checksStarted = Date.now();
+  let published = !host;
   if (host) {
-    for (let i = 0; i < 45; i++) {
-      if (await hostnamePublished(host)) break;
+    progress(ctx, `waiting for ${host} to resolve`);
+    for (let i = 0; Date.now() - checksStarted < CHECK_BUDGET_MS; i++) {
+      if (await withinBudget(checksStarted, () => hostnamePublished(host))) {
+        published = true;
+        break;
+      }
+      if (i > 0 && i % 3 === 0) {
+        progress(ctx, `still waiting for DNS (${Math.round((Date.now() - started) / 1000)}s)`);
+      }
       await sleepMs(1000);
     }
   }
-  for (let i = 0; i < 20; i++) {
-    try {
-      const res = await ctx.runtime.network.fetch(`${url}/health`, { signal: AbortSignal.timeout(4000) });
-      if (res.ok) return url;
-    } catch {
-      /* not resolvable or not routed yet */
+  let answered = false;
+  if (published) {
+    progress(ctx, 'checking that the tunnel answers');
+    for (let i = 0; Date.now() - checksStarted < CHECK_BUDGET_MS; i++) {
+      try {
+        const res = await ctx.runtime.network.fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) });
+        if (res.ok) {
+          answered = true;
+          break;
+        }
+      } catch {
+        /* not resolvable or not routed yet */
+      }
+      if (i > 0 && i % 3 === 0) {
+        progress(ctx, `still waiting for the tunnel to answer (${Math.round((Date.now() - started) / 1000)}s)`);
+      }
+      await sleepMs(1000);
     }
-    await sleepMs(1000);
   }
-  return url;
+  if (!published || !answered) {
+    progress(
+      ctx,
+      'DNS or health check stopped after 15 seconds; the tunnel URL is ready and may already be up',
+      'warn',
+    );
+  }
+  const elapsed = Date.now() - started;
+  rememberTunnelMs(ctx, elapsed);
+  progress(ctx, `tunnel ready in ${Math.max(1, Math.round(elapsed / 1000))} seconds`);
+  return { url, elapsed_ms: elapsed, typical_ms: typical };
+}
+
+/** Wait for a live quick-tunnel URL after cloudflared has already been started. */
+export async function waitForLiveTunnel(ctx: CliContext): Promise<TunnelWait> {
+  const typical = typicalTunnelMs(ctx);
+  const started = Date.now();
+  const existing = liveTunnelUrl(ctx);
+  if (existing) return { url: existing, elapsed_ms: 0, typical_ms: typical };
+  progress(
+    ctx,
+    `waiting for the tunnel URL; this usually takes about ${Math.max(1, Math.round(typical / 1000))} seconds`,
+  );
+  let url: string | null = null;
+  for (let i = 0; i < 60; i++) {
+    url = liveTunnelUrl(ctx);
+    if (url) break;
+    if (i > 0 && i % 4 === 0) {
+      progress(ctx, `still waiting for the tunnel URL (${Math.round((Date.now() - started) / 1000)}s)`);
+    }
+    await sleepMs(500);
+  }
+  const elapsed = Date.now() - started;
+  if (url) {
+    rememberTunnelMs(ctx, elapsed);
+    progress(ctx, `tunnel ready in ${Math.max(1, Math.round(elapsed / 1000))} seconds`);
+    return { url, elapsed_ms: elapsed, typical_ms: typical };
+  }
+  return { url: '', elapsed_ms: elapsed, typical_ms: typical };
 }
 
 export function readService(ctx: CliContext, name: ServiceName): ServiceRecord | null {

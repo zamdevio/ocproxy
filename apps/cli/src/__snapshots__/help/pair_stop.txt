@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy pair stop
+  ocproxy pair stop --json
 
 Related:
   pair
-
-Help: ocproxy help pair stop

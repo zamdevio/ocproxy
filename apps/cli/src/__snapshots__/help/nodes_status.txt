@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy nodes status
+  ocproxy nodes status --json
 
 Related:
   nodes
-
-Help: ocproxy help nodes status

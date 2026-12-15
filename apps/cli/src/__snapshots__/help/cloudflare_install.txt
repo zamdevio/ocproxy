@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy cloudflare install
+  ocproxy cloudflare install --json
 
 Related:
   cloudflare
-
-Help: ocproxy help cloudflare install

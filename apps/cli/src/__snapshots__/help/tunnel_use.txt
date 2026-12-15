@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy tunnel use
+  ocproxy tunnel use --json
 
 Related:
   tunnel
-
-Help: ocproxy help tunnel use

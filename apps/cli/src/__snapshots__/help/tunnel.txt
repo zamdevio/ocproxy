@@ -32,5 +32,3 @@ Examples:
 
 Related:
   pair start  ·  cloudflare check  ·  service status
-
-Help: ocproxy help tunnel

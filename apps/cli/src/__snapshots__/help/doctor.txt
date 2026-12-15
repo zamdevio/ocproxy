@@ -19,5 +19,3 @@ Examples:
 
 Related:
   service status  ·  completions auto
-
-Help: ocproxy help doctor

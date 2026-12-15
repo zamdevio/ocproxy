@@ -13,8 +13,7 @@ Options:
 
 Examples:
   ocproxy token rotate
+  ocproxy token rotate --json
 
 Related:
   token
-
-Help: ocproxy help token rotate

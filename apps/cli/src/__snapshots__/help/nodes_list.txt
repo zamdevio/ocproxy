@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy nodes list
+  ocproxy nodes list --json
 
 Related:
   nodes
-
-Help: ocproxy help nodes list

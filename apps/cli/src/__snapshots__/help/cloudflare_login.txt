@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy cloudflare login
+  ocproxy cloudflare login --json
 
 Related:
   cloudflare
-
-Help: ocproxy help cloudflare login

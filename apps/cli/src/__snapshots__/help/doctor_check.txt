@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy doctor check
+  ocproxy doctor check --json
 
 Related:
   doctor
-
-Help: ocproxy help doctor check

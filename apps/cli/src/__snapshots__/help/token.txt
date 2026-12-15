@@ -27,5 +27,3 @@ Examples:
 
 Related:
   upstream  ·  policy  ·  usage
-
-Help: ocproxy help token

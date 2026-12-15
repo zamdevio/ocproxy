@@ -6,9 +6,10 @@ import {
   logFile,
   quickTunnelUrl,
   readService,
-  rotateQuickTunnel,
+  rotateQuickTunnelWait,
   startService,
   stopService,
+  waitForLiveTunnel,
 } from '../services';
 import type { CliContext } from '../types';
 
@@ -243,22 +244,27 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
           await ctx.runtime.process.run('cloudflared', ['tunnel', '--url', target]);
         },
       });
+      const waited = await waitForLiveTunnel(ctx);
       const record = readService(ctx, 'cloudflared');
+      const url = waited.url || liveTunnelUrl(ctx);
       show(
         'tunnel start',
         [
           ['mode', 'quick'],
           ['pid', record ? String(record.pid) : '-'],
           ['port', String(proxyPort)],
-          ['url', liveTunnelUrl(ctx) ?? 'appears in the log'],
-          ['next', 'ocproxy tunnel url'],
+          ['url', url ?? 'not ready yet'],
+          ['ready in', waited.elapsed_ms ? `${Math.max(1, Math.round(waited.elapsed_ms / 1000))}s` : 'already live'],
+          ['next', url ? 'ocproxy tunnel url' : 'ocproxy tunnel url'],
         ],
         ctx.opts,
         {
           mode: 'quick',
           pid: record?.pid ?? null,
           port: proxyPort,
-          url: liveTunnelUrl(ctx),
+          url,
+          elapsed_ms: waited.elapsed_ms,
+          typical_ms: waited.typical_ms,
         },
       );
       return;
@@ -340,15 +346,16 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
         loadConfig(ctx.configFile, ctx.runtime).port ??
         7410,
     );
-    const url = await rotateQuickTunnel(ctx, proxyPort);
+    const waited = await rotateQuickTunnelWait(ctx, proxyPort);
     show(
       'tunnel rotate',
       [
-        ['url', url ?? '-'],
+        ['url', waited.url ?? '-'],
         ['port', String(proxyPort)],
+        ['ready in', `${Math.max(1, Math.round(waited.elapsed_ms / 1000))}s`],
       ],
       ctx.opts,
-      { url, port: proxyPort },
+      { url: waited.url, port: proxyPort, elapsed_ms: waited.elapsed_ms, typical_ms: waited.typical_ms },
     );
     return;
   }

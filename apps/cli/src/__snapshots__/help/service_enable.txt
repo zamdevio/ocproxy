@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy service enable
+  ocproxy service enable --json
 
 Related:
   service
-
-Help: ocproxy help service enable

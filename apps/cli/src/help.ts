@@ -65,8 +65,24 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     related: ['token', 'upstream', 'usage'],
   },
   pair: {
-    examples: ['ocproxy pair start --remote local', 'ocproxy pair start --remote tailscale', 'ocproxy pair rotate'],
-    related: ['service start', 'tunnel start', 'tailscale status'],
+    examples: ['ocproxy pair start --remote local', 'ocproxy pair start --tunnel', 'ocproxy pair rotate --serve'],
+    related: ['service start', 'tunnel start', 'tailscale serve'],
+  },
+  'pair start': {
+    examples: ['ocproxy pair start --remote local', 'ocproxy pair start --tunnel', 'ocproxy pair start --serve'],
+    related: ['pair rotate', 'pair url', 'pair restart'],
+  },
+  'pair rotate': {
+    examples: ['ocproxy pair rotate', 'ocproxy pair rotate --tunnel', 'ocproxy pair rotate --serve'],
+    related: ['pair start', 'pair url', 'tunnel url'],
+  },
+  'pair restart': {
+    examples: ['ocproxy pair restart --tunnel', 'ocproxy pair restart --serve'],
+    related: ['pair rotate', 'pair start'],
+  },
+  'pair url': {
+    examples: ['ocproxy pair url', 'ocproxy pair url --tunnel', 'ocproxy pair url --json'],
+    related: ['pair rotate', 'tunnel url'],
   },
   tunnel: {
     examples: ['ocproxy tunnel start --quick', 'ocproxy tunnel url', 'ocproxy tunnel stop'],
@@ -172,8 +188,11 @@ export function renderHelp(root: CommandSpec, target?: ResolvedCommand): string 
     lines.push(`  ${opt.flags.padEnd(optWidth)}  ${opt.summary}${opt.default ? ` (default: ${opt.default})` : ''}`);
   }
   const extras = HELP_EXTRAS[pathParts.join(' ')] ?? {
-    examples: [`${path}${commands[0] ? ` ${commands[0].name}` : ''}`],
-    related: pathParts.length > 1 ? [pathParts[0] as string] : ['help'],
+    examples:
+      pathParts.length > 1
+        ? [`${path}`, supportsJson(pathParts, spec) ? `${path} --json` : `${path} --help`]
+        : [`${path}${commands[0] ? ` ${commands[0].name}` : ''}`],
+    related: pathParts.length > 1 ? [pathParts.slice(0, -1).join(' ') || (pathParts[0] as string)] : ['help'],
   };
   if (spec.examples?.length || extras.examples.length) {
     lines.push('');
@@ -190,7 +209,5 @@ export function renderHelp(root: CommandSpec, target?: ResolvedCommand): string 
     lines.push('Workflows:');
     for (const line of WORKFLOWS) lines.push(`  ${line}`);
   }
-  lines.push('');
-  lines.push(`Help: ocproxy help ${pathParts.join(' ')}`.trim());
   return paint(lines.join('\n'));
 }

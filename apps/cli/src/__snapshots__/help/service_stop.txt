@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy service stop
+  ocproxy service stop --json
 
 Related:
   service
-
-Help: ocproxy help service stop

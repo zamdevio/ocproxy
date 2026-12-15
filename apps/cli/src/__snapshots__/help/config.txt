@@ -28,5 +28,3 @@ Examples:
 
 Related:
   service start  ·  doctor check
-
-Help: ocproxy help config

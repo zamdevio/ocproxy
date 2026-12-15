@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy config path
+  ocproxy config path --json
 
 Related:
   config
-
-Help: ocproxy help config path

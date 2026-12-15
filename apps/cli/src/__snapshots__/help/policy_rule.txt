@@ -15,9 +15,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy policy rule list
+  ocproxy policy rule
+  ocproxy policy rule --json
 
 Related:
   policy
-
-Help: ocproxy help policy rule

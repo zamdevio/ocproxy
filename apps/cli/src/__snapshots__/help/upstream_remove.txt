@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy upstream remove
+  ocproxy upstream remove --json
 
 Related:
   upstream
-
-Help: ocproxy help upstream remove

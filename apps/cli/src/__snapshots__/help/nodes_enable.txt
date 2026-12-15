@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy nodes enable
+  ocproxy nodes enable --json
 
 Related:
   nodes
-
-Help: ocproxy help nodes enable

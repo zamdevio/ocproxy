@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy token migrate
+  ocproxy token migrate --json
 
 Related:
   token
-
-Help: ocproxy help token migrate

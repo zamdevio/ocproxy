@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy service disable
+  ocproxy service disable --json
 
 Related:
   service
-
-Help: ocproxy help service disable

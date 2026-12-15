@@ -5,6 +5,7 @@ Print the dashboard URLs
 
 Options:
   --tunnel       Restart the quick tunnel and use the new URL
+  --serve        Point tailscale serve at this port and use the HTTPS URL
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
@@ -12,8 +13,8 @@ Options:
 
 Examples:
   ocproxy pair url
+  ocproxy pair url --tunnel
+  ocproxy pair url --json
 
 Related:
-  pair
-
-Help: ocproxy help pair url
+  pair rotate  ·  tunnel url

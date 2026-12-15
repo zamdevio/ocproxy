@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy tailscale login
+  ocproxy tailscale login --json
 
 Related:
   tailscale
-
-Help: ocproxy help tailscale login

@@ -57,7 +57,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
       const key = a.slice(2);
       const next = argv[i + 1];
       if (next && !next.startsWith('-')) {
-        flags[key] = next;
+        flags[key] = key === 'header' && typeof flags.header === 'string' ? `${flags.header}\n${next}` : next;
         i++;
       } else flags[key] = true;
     } else if (a.startsWith('-') && a.length === 2) {

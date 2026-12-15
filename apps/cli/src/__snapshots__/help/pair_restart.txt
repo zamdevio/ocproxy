@@ -1,0 +1,23 @@
+Usage:
+  ocproxy pair restart [options]
+
+Print a fresh pairing link and refresh tunnel or serve
+
+Options:
+  --remote <mode>  Remote surface: auto, tailscale, cloudflared, or local (default: auto)
+  --port <n>       Server port (default: 7410)
+  --host <addr>    Listen address (default: 127.0.0.1)
+  --tunnel         Restart the quick tunnel and use the new URL
+  --serve          Point tailscale serve at this port and use the HTTPS URL
+  --yes, -y        Stop an ocproxy process that already holds the port
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
+
+Examples:
+  ocproxy pair restart --tunnel
+  ocproxy pair restart --serve
+
+Related:
+  pair rotate  ·  pair start

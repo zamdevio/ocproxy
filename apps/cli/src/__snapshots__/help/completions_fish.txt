@@ -10,8 +10,7 @@ Options:
 
 Examples:
   ocproxy completions fish
+  ocproxy completions fish --help
 
 Related:
   completions
-
-Help: ocproxy help completions fish

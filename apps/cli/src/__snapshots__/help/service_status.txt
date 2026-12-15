@@ -15,5 +15,3 @@ Examples:
 
 Related:
   service start  ·  service logs  ·  doctor check
-
-Help: ocproxy help service status

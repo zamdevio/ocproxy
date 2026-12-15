@@ -8,6 +8,7 @@ Options:
   --port <n>       Server port (default: 7410)
   --host <addr>    Listen address (default: 127.0.0.1)
   --tunnel         Restart the quick tunnel and use the new URL
+  --serve          Point tailscale serve at this port and use the HTTPS URL
   --yes, -y        Stop an ocproxy process that already holds the port
   -j, --json       Machine-readable output
   -v, --verbose    Extra detail on stderr
@@ -16,8 +17,8 @@ Options:
 
 Examples:
   ocproxy pair rotate
+  ocproxy pair rotate --tunnel
+  ocproxy pair rotate --serve
 
 Related:
-  pair
-
-Help: ocproxy help pair rotate
+  pair start  ·  pair url  ·  tunnel url

@@ -11,6 +11,7 @@ Commands:
   models       List model catalogs
   context      Context budgets and trimming
   usage        Show counters and quotas
+  cors         Manage browser origins allowed to call the data plane
   config       Read and validate configuration
   tailscale    Tailnet access
   cloudflare   cloudflared binary
@@ -46,5 +47,3 @@ Workflows:
   First start          service start → token add → upstream list
   Pair a phone         service start → pair start --remote auto
   Broken install       doctor check → service status → service logs
-
-Help: ocproxy help

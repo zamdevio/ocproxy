@@ -13,8 +13,7 @@ Options:
 
 Examples:
   ocproxy token update
+  ocproxy token update --json
 
 Related:
   token
-
-Help: ocproxy help token update

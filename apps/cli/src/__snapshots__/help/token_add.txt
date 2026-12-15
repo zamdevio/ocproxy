@@ -15,8 +15,7 @@ Options:
 
 Examples:
   ocproxy token add
+  ocproxy token add --json
 
 Related:
   token
-
-Help: ocproxy help token add

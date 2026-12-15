@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy nodes rm
+  ocproxy nodes rm --json
 
 Related:
   nodes
-
-Help: ocproxy help nodes rm

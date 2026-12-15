@@ -10,8 +10,7 @@ Options:
 
 Examples:
   ocproxy completions man
+  ocproxy completions man --help
 
 Related:
   completions
-
-Help: ocproxy help completions man

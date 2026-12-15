@@ -13,5 +13,3 @@ Examples:
 
 Related:
   upgrade  ·  doctor check
-
-Help: ocproxy help version

@@ -21,5 +21,3 @@ Examples:
 
 Related:
   help
-
-Help: ocproxy help egress

@@ -14,8 +14,7 @@ Options:
 
 Examples:
   ocproxy service logs
+  ocproxy service logs --json
 
 Related:
   service
-
-Help: ocproxy help service logs

@@ -26,5 +26,3 @@ Examples:
 
 Related:
   token  ·  models  ·  policy
-
-Help: ocproxy help upstream

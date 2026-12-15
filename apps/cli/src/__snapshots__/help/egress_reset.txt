@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy egress reset
+  ocproxy egress reset --json
 
 Related:
   egress
-
-Help: ocproxy help egress reset

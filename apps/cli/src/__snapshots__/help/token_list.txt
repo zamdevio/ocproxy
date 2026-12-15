@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy token list
+  ocproxy token list --json
 
 Related:
   token
-
-Help: ocproxy help token list

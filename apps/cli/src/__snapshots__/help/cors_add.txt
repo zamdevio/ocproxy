@@ -1,0 +1,17 @@
+Usage:
+  ocproxy cors add [options]
+
+Add allowed origins
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy cors add
+  ocproxy cors add --json
+
+Related:
+  cors

@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy config get
+  ocproxy config get --json
 
 Related:
   config
-
-Help: ocproxy help config get

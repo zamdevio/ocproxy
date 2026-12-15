@@ -25,5 +25,3 @@ Examples:
 
 Related:
   pair  ·  doctor  ·  service logs
-
-Help: ocproxy help service

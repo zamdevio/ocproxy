@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy context set
+  ocproxy context set --json
 
 Related:
   context
-
-Help: ocproxy help context set

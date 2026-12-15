@@ -10,8 +10,7 @@ Options:
 
 Examples:
   ocproxy completions bash
+  ocproxy completions bash --help
 
 Related:
   completions
-
-Help: ocproxy help completions bash

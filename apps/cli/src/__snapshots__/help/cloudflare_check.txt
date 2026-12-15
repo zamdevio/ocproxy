@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy cloudflare check
+  ocproxy cloudflare check --json
 
 Related:
   cloudflare
-
-Help: ocproxy help cloudflare check

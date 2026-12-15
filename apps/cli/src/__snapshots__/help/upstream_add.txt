@@ -4,15 +4,18 @@ Usage:
 Add an upstream
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --type <type>     Upstream type
+  --base-url <url>  Upstream base URL
+  --api-key <key>   Upstream API key
+  --header <pair>   Custom header as Name: value; repeat for more
+  -j, --json        Machine-readable output
+  -v, --verbose     Extra detail on stderr
+  -q, --quiet       Suppress success lines
+  -h, --help        Show help
 
 Examples:
   ocproxy upstream add
+  ocproxy upstream add --json
 
 Related:
   upstream
-
-Help: ocproxy help upstream add

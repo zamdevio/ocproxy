@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy config unset
+  ocproxy config unset --json
 
 Related:
   config
-
-Help: ocproxy help config unset

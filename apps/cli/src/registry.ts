@@ -3,6 +3,7 @@ import { cloudflareCommand } from './commands/cloudflare';
 import { completionsCommand } from './commands/completions';
 import { configCommand } from './commands/config';
 import { contextCommand } from './commands/context';
+import { corsCommand } from './commands/cors';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
 import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
@@ -42,6 +43,7 @@ const REMOTE = {
 };
 const DASH_PORT = { flags: '--port <n>', summary: 'Server port', default: '7410' };
 const TUNNEL_ROTATE = { flags: '--tunnel', summary: 'Restart the quick tunnel and use the new URL' };
+const SERVE_START = { flags: '--serve', summary: 'Point tailscale serve at this port and use the HTTPS URL' };
 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
@@ -97,9 +99,19 @@ export function buildRegistry(): CommandSpec {
         'upstream',
         'Manage upstream providers',
         [
-          leaf('add', 'Add an upstream'),
+          leaf('add', 'Add an upstream', undefined, [
+            { flags: '--type <type>', summary: 'Upstream type' },
+            { flags: '--base-url <url>', summary: 'Upstream base URL' },
+            { flags: '--api-key <key>', summary: 'Upstream API key' },
+            { flags: '--header <pair>', summary: 'Custom header as Name: value; repeat for more' },
+          ]),
           leaf('list', 'List upstreams'),
-          leaf('set', 'Update an upstream'),
+          leaf('set', 'Update an upstream', undefined, [
+            { flags: '--type <type>', summary: 'Upstream type' },
+            { flags: '--base-url <url>', summary: 'Upstream base URL' },
+            { flags: '--api-key <key>', summary: 'Upstream API key' },
+            { flags: '--header <pair>', summary: 'Custom header as Name: value; repeat for more' },
+          ]),
           leaf('remove', 'Remove an upstream (built-ins refuse)'),
           leaf('enable', 'Enable an upstream'),
           leaf('disable', 'Disable an upstream (requests get 403)'),
@@ -131,7 +143,9 @@ export function buildRegistry(): CommandSpec {
         ],
         policyCommand,
       ),
-      leaf('models', 'List model catalogs', modelsCommand),
+      leaf('models', 'List model catalogs', modelsCommand, [
+        { flags: '--refresh', summary: 'Fetch model lists from upstreams again' },
+      ]),
       group(
         'context',
         'Context budgets and trimming',
@@ -143,6 +157,19 @@ export function buildRegistry(): CommandSpec {
         contextCommand,
       ),
       leaf('usage', 'Show counters and quotas', usageCommand),
+      group(
+        'cors',
+        'Manage browser origins allowed to call the data plane',
+        [
+          leaf('list', 'List allowed origins'),
+          leaf('get', 'Show the CORS policy'),
+          leaf('set', 'Replace the allowed origins'),
+          leaf('add', 'Add allowed origins'),
+          leaf('remove', 'Remove allowed origins'),
+          leaf('reset', 'Allow any origin'),
+        ],
+        corsCommand,
+      ),
       group(
         'config',
         'Read and validate configuration',
@@ -168,6 +195,8 @@ export function buildRegistry(): CommandSpec {
           leaf('login', 'Interactive tailscale login'),
           leaf('ip', 'Show the tailnet IPv4'),
           leaf('serve', 'Serve the proxy on the tailnet'),
+          leaf('serve-stop', 'Stop tailscale serve'),
+          leaf('serve-start', 'Start tailscale serve'),
           leaf('reset', 'Reset the serve config'),
           leaf('on', 'Enable tailscale'),
           leaf('off', 'Disable tailscale'),
@@ -256,6 +285,7 @@ export function buildRegistry(): CommandSpec {
             DASH_PORT,
             HOST,
             TUNNEL_ROTATE,
+            SERVE_START,
             YES,
           ]),
           leaf('status', 'Show dashboard status'),
@@ -266,13 +296,22 @@ export function buildRegistry(): CommandSpec {
             DASH_PORT,
             HOST,
             TUNNEL_ROTATE,
+            SERVE_START,
+            YES,
+          ]),
+          leaf('restart', 'Print a fresh pairing link and refresh tunnel or serve', undefined, [
+            REMOTE,
+            DASH_PORT,
+            HOST,
+            TUNNEL_ROTATE,
+            SERVE_START,
             YES,
           ]),
           leaf('token', 'Get a dashboard token (bare shows help; --new mints one)', undefined, [
             { flags: '--new [token]', summary: 'Mint (or set) a fresh dashboard token; shown once' },
             { flags: '--remove', summary: 'Clear the dashboard token' },
           ]),
-          leaf('url', 'Print the dashboard URLs', undefined, [TUNNEL_ROTATE]),
+          leaf('url', 'Print the dashboard URLs', undefined, [TUNNEL_ROTATE, SERVE_START]),
         ],
         pairCommand,
       ),

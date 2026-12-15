@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy token remove
+  ocproxy token remove --json
 
 Related:
   token
-
-Help: ocproxy help token remove

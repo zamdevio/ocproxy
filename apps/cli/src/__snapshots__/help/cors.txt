@@ -1,0 +1,24 @@
+Usage:
+  ocproxy cors <command> [options]
+
+Manage browser origins allowed to call the data plane
+
+Commands:
+  list    List allowed origins
+  get     Show the CORS policy
+  set     Replace the allowed origins
+  add     Add allowed origins
+  remove  Remove allowed origins
+  reset   Allow any origin
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy cors list
+
+Related:
+  help

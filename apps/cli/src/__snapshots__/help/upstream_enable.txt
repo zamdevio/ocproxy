@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy upstream enable
+  ocproxy upstream enable --json
 
 Related:
   upstream
-
-Help: ocproxy help upstream enable

@@ -1,0 +1,17 @@
+Usage:
+  ocproxy tailscale serve-stop [options]
+
+Stop tailscale serve
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy tailscale serve-stop
+  ocproxy tailscale serve-stop --json
+
+Related:
+  tailscale

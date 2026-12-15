@@ -12,8 +12,7 @@ Options:
 
 Examples:
   ocproxy policy client
+  ocproxy policy client --json
 
 Related:
   policy
-
-Help: ocproxy help policy client

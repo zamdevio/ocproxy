@@ -13,8 +13,7 @@ Options:
 
 Examples:
   ocproxy pair token
+  ocproxy pair token --json
 
 Related:
   pair
-
-Help: ocproxy help pair token

@@ -11,8 +11,7 @@ Options:
 
 Examples:
   ocproxy upstream default
+  ocproxy upstream default --json
 
 Related:
   upstream
-
-Help: ocproxy help upstream default

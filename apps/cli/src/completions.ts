@@ -5,6 +5,7 @@ interface CompleteNode {
   commands: string[];
   flags: string[];
   values: string[];
+  summaries: Record<string, string>;
 }
 
 function flagParts(flags: string): string[] {
@@ -39,13 +40,15 @@ function collect(spec: CommandSpec, trail: string[], out: CompleteNode[], valueF
     if (takesValue(option.flags)) for (const flag of flagParts(option.flags)) valueFlags.add(flag);
   }
   valueFlags.add('--config');
+  const children = (spec.commands ?? []).filter((cmd) => !cmd.hidden);
   out.push({
     path: trail,
-    commands: (spec.commands ?? []).filter((cmd) => !cmd.hidden).map((cmd) => cmd.name),
+    commands: children.map((cmd) => cmd.name),
     flags: [...new Set(flags)],
     values: (spec.options ?? [])
       .filter((option) => takesValue(option.flags))
       .flatMap((option) => flagParts(option.flags)),
+    summaries: Object.fromEntries(children.map((cmd) => [cmd.name, cmd.summary])),
   });
   for (const child of spec.commands ?? []) if (!child.hidden) collect(child, [...trail, child.name], out, valueFlags);
 }
@@ -215,22 +218,110 @@ ${flagTable}
 `;
   }
 
-  const lines = ['# fish completion for ocproxy', 'complete -c ocproxy -f'];
+  const fishQuote = (value: string) => `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  const fishText = (value: string) => value.replace(/[\t\r\n]/g, ' ').replace(/'/g, '');
+  const lines = [
+    '# fish completion for ocproxy',
+    'complete -c ocproxy -f',
+    'function __ocproxy_complete',
+    '  set -l tokens (commandline -opc)',
+    '  set -e tokens[1]',
+    '  set -l current (commandline -ct)',
+    '  set -l prev ""',
+    '  if test (count $tokens) -gt 0',
+    '    set prev $tokens[-1]',
+    '  end',
+    '  switch $prev',
+    '    case --remote',
+    '      printf "%s\\n" auto tailscale cloudflared local',
+    '      return',
+    '    case --scopes',
+    '      printf "%s\\n" proxy gateway proxy,gateway',
+    '      return',
+    '    case --action',
+    '      printf "%s\\n" allow deny limit',
+    '      return',
+    '    case --expires',
+    '      printf "%s\\n" never 30d 12h 30m',
+    '      return',
+    '  end',
+    `  set -l value_flags ${[...valueFlags].join(' ')}`,
+    '  set -l path',
+    '  set -l skip 0',
+    '  for word in $tokens',
+    '    if test $skip -eq 1',
+    '      set skip 0',
+    '      continue',
+    '    end',
+    '    if contains -- $word $value_flags',
+    '      set skip 1',
+    '      continue',
+    '    end',
+    "    if string match -q -- '-*' $word",
+    '      continue',
+    '    end',
+    '    set -a path $word',
+    '  end',
+    '  set -l key (string join " " -- $path)',
+    '  if string match -q -- "-*" $current',
+    '    switch $key',
+  ];
   for (const node of nodes) {
-    const condition =
-      node.path.length === 0
-        ? 'not __fish_seen_subcommand_from service token upstream policy models context usage config tailscale cloudflare tunnel nodes gateway egress pair inspector capture selftest doctor completions upgrade version help'
-        : node.path.map((part) => `__fish_seen_subcommand_from ${part}`).join('; and ');
+    lines.push(`      case ${fishQuote(node.path.join(' '))}`);
+    for (const flag of node.flags) lines.push(`        printf "%s\\n" ${fishQuote(flag)}`);
+  }
+  lines.push('    end', '    return', '  end', '  switch $key');
+  for (const node of nodes) {
+    lines.push(`    case ${fishQuote(node.path.join(' '))}`);
     for (const cmd of node.commands) {
-      lines.push(`complete -c ocproxy -n "${condition}" -a ${cmd}`);
-    }
-    for (const flag of node.flags) {
-      const long = flag.startsWith('--') ? `-l ${flag.slice(2)}` : flag.startsWith('-') ? `-s ${flag.slice(1)}` : '';
-      if (!long) continue;
-      const value = node.values.includes(flag) || flag === '--config' ? ' -r' : '';
-      lines.push(`complete -c ocproxy -n "${condition}" ${long}${value}`);
+      lines.push(`      printf "%s\\t%s\\n" ${fishQuote(cmd)} ${fishQuote(fishText(node.summaries[cmd] ?? cmd))}`);
     }
   }
+  lines.push(
+    '  end',
+    'end',
+    '',
+    'function __ocproxy_accept_completion',
+    '  set -l line (commandline)',
+    '  set -l cursor (commandline -C)',
+    '  if not string match -q "ocproxy*" -- $line; or test $cursor -ne (string length -- $line)',
+    '    commandline -f forward-char',
+    '    return',
+    '  end',
+    '  set -l matches (complete -C -- $line)',
+    '  if test (count $matches) -eq 0',
+    '    commandline -f forward-char',
+    '    return',
+    '  end',
+    '  set -l names',
+    '  for match in $matches',
+    '    set -a names (string split -f1 \\t -- $match)',
+    '  end',
+    '  set -l token (commandline -t)',
+    '  if test (count $names) -eq 1',
+    '    commandline -t -- $names[1]',
+    '    commandline -f end-of-line',
+    '    return',
+    '  end',
+    '  set -l prefix $names[1]',
+    '  for name in $names',
+    '    while test (string length -- $prefix) -gt 0; and not string match -q -- "$prefix*" $name',
+    '      set prefix (string sub -e -1 -- $prefix)',
+    '    end',
+    '  end',
+    '  if test (string length -- $prefix) -gt (string length -- $token)',
+    '    commandline -t -- $prefix',
+    '    commandline -f end-of-line',
+    '    return',
+    '  end',
+    '  commandline -f forward-char',
+    'end',
+    '',
+    "complete -c ocproxy -f -a '(__ocproxy_complete)'",
+    'bind \\e\\[C __ocproxy_accept_completion',
+    'bind \\eOC __ocproxy_accept_completion',
+    '',
+  );
   void valueCases;
   return `${lines.join('\n')}\n`;
 }

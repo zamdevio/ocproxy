@@ -26,5 +26,3 @@ Examples:
 
 Related:
   doctor check  ·  help
-
-Help: ocproxy help completions
