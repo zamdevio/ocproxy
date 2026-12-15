@@ -1,6 +1,7 @@
 import { createSocket } from 'node:dgram';
 import { rotateIfNeeded, serviceLogFile, serviceStateFile } from '@ocproxy/core';
-import { fail, ok, print } from './output';
+import { fail, ok, print, warn } from './output';
+import { findPortOwners, stopInstructions } from './port-owner';
 import type { CliContext } from './types';
 
 export type ServiceName = 'proxy' | 'gateway' | 'cloudflared';
@@ -183,6 +184,57 @@ export async function pickPort(ctx: CliContext, preferred: number, host: string)
   fail(`no free port in ${preferred}-${preferred + 19} on ${host}`, ctx.opts);
 }
 
+function yesFlag(ctx: CliContext): boolean {
+  return ctx.flags.yes === true || ctx.flags.y === true || ctx.flags.yes === 'true';
+}
+
+async function stopOwner(ctx: CliContext, pid: number): Promise<void> {
+  ctx.runtime.process.kill(pid, 'SIGTERM');
+  for (let i = 0; i < 20; i++) {
+    if (!ctx.runtime.process.isAlive(pid)) return;
+    await sleep(100);
+  }
+  ctx.runtime.process.kill(pid, 'SIGKILL');
+  await sleep(100);
+}
+
+/** Bind the requested proxy port, or fail with the holder and how to free it. */
+export async function claimPort(ctx: CliContext, port: number, host: string): Promise<number> {
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    fail(`port must be an integer between 1 and 65535, got ${port}`, ctx.opts);
+  }
+  if (await ctx.runtime.server.isPortAvailable(port, host)) return port;
+
+  const owners = await findPortOwners(ctx, port);
+  const platform = ctx.runtime.system.platform;
+  const onlyOcproxy = owners.length > 0 && owners.every((owner) => owner.ocproxy);
+  if (onlyOcproxy && yesFlag(ctx)) {
+    for (const owner of owners) {
+      warn(`port ${port} is held by ocproxy pid ${owner.pid}; stopping it`, ctx.opts);
+      await stopOwner(ctx, owner.pid);
+    }
+    const recorded = readService(ctx, 'proxy');
+    if (recorded && owners.some((owner) => owner.pid === recorded.pid)) clearService(ctx, 'proxy');
+    if (await ctx.runtime.server.isPortAvailable(port, host)) return port;
+    fail(`port ${port} is still in use after stopping the ocproxy process`, ctx.opts);
+  }
+
+  const lines = [`port ${port} on ${host} is already in use`];
+  if (owners.length === 0) {
+    lines.push('the owning process could not be identified');
+  }
+  for (const owner of owners) {
+    const kind = owner.ocproxy ? 'ocproxy' : owner.command || 'another process';
+    lines.push(`held by pid ${owner.pid} (${kind})`);
+    if (owner.ocproxy) lines.push('this looks like ocproxy, including an older instance');
+    else lines.push('this process is not ocproxy, so it was left running');
+    lines.push(...stopInstructions(platform, owner.pid, port));
+  }
+  if (owners.length === 0) lines.push(...stopInstructions(platform, null, port));
+  if (onlyOcproxy) lines.push('or rerun with --yes to stop that ocproxy process and use this port');
+  fail(lines.join('\n'), ctx.opts);
+}
+
 export async function startService(
   ctx: CliContext,
   name: ServiceName,
@@ -194,6 +246,7 @@ export async function startService(
     foregroundRun?: () => void | Promise<void>;
     configFile?: string;
     command?: { exec: string; args: string[] };
+    exactPort?: boolean;
   },
 ): Promise<void> {
   const existing = readService(ctx, name);
@@ -204,7 +257,9 @@ export async function startService(
   }
   clearService(ctx, name);
 
-  const port = await pickPort(ctx, options.preferredPort, options.host);
+  const port = options.exactPort
+    ? await claimPort(ctx, options.preferredPort, options.host)
+    : await pickPort(ctx, options.preferredPort, options.host);
   const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
 
   if (options.foreground) {
@@ -294,7 +349,10 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
   let health: string | null = null;
   if (running) {
     try {
-      const res = await ctx.runtime.network.fetch(new URL('/health', `http://${record.host}:${record.port}`), {
+      const probeHost =
+        record.host === '0.0.0.0' || record.host === '::' || record.host === '[::]' ? '127.0.0.1' : record.host;
+      const hostPart = probeHost.includes(':') && !probeHost.startsWith('[') ? `[${probeHost}]` : probeHost;
+      const res = await ctx.runtime.network.fetch(new URL('/health', `http://${hostPart}:${record.port}`), {
         signal: AbortSignal.timeout(2000),
       });
       health = `HTTP ${res.status}`;
@@ -306,12 +364,14 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     print({ name, running, pid: record?.pid ?? null, port: record?.port ?? null, health }, ctx.opts);
     return;
   }
-  print(
-    running
-      ? `${name}: running  pid ${record.pid}  http://${record.host}:${record.port}  health ${health ?? '-'}`
-      : `${name}: stopped`,
-    ctx.opts,
-  );
+  if (!running) {
+    print(`${name}: stopped`, ctx.opts);
+    return;
+  }
+  print(`${name}: running`, ctx.opts);
+  print(`  pid     ${record.pid}`, ctx.opts);
+  print(`  url     http://${record.host}:${record.port}`, ctx.opts);
+  print(`  health  ${health ?? '-'}`, ctx.opts);
 }
 
 export async function logsService(

@@ -40,6 +40,80 @@ interface Session {
   csrf: string;
   created: number;
   seen: number;
+  publicId: string;
+}
+
+function requestHost(req: Request): string {
+  const raw = req.headers.get('host') ?? '';
+  try {
+    return new URL(req.url).hostname.toLowerCase() || raw.split(':')[0]?.toLowerCase() || '';
+  } catch {
+    return raw.split(':')[0]?.toLowerCase() ?? '';
+  }
+}
+
+function peerAddress(req: Request): string {
+  return req.headers.get('x-ocproxy-peer') ?? 'local';
+}
+
+function isLoopbackPeer(req: Request): boolean {
+  const peer = peerAddress(req);
+  return peer === 'local' || peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+}
+
+function isLocalHost(host: string): boolean {
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+}
+
+/** Public tunnel or tailscale HTTPS surface. The local hop is plain HTTP. */
+function isPublicSurface(req: Request): boolean {
+  const host = requestHost(req);
+  if (host.endsWith('.trycloudflare.com') || host.endsWith('.ts.net')) return true;
+  return isLoopbackPeer(req) && !isLocalHost(host) && host.length > 0;
+}
+
+function isTailscaleAddress(value: string): boolean {
+  const ip = value
+    .replace(/^\[|\]$/g, '')
+    .replace(/^::ffff:/, '')
+    .toLowerCase();
+  if (ip.startsWith('fd7a:115c:a1e0:')) return true;
+  const parts = ip.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) return false;
+  return parts[0] === 100 && (parts[1] ?? 0) >= 64 && (parts[1] ?? 0) <= 127;
+}
+
+/** Which remote surface a request arrived on, if it is not the local dashboard. */
+function remoteSurface(req: Request): 'tailscale' | 'cloudflared' | 'outside' | null {
+  const host = requestHost(req);
+  const peer = peerAddress(req);
+  if (host.endsWith('.ts.net') || isTailscaleAddress(host) || isTailscaleAddress(peer)) return 'tailscale';
+  if (host.endsWith('.trycloudflare.com')) return 'cloudflared';
+  if (isPublicSurface(req)) return 'cloudflared';
+  if (!isLoopbackPeer(req)) return isTailscaleAddress(peer) ? 'tailscale' : 'outside';
+  return null;
+}
+
+function dashboardBlocked(req: Request, config: Config): boolean {
+  const surface = remoteSurface(req);
+  if (!surface) return false;
+  if (config.ui?.expose === false) return true;
+  if (surface === 'tailscale') return config.ui?.expose_tailscale === false;
+  if (surface === 'outside') {
+    return config.ui?.expose_tailscale === false || config.ui?.expose_cloudflared === false;
+  }
+  return config.ui?.expose_cloudflared === false;
+}
+
+function cookieSecure(req: Request): boolean {
+  try {
+    if (new URL(req.url).protocol === 'https:') return true;
+  } catch {
+    /* ignore malformed URL */
+  }
+  if (isPublicSurface(req)) return true;
+  // Trust a forwarded proto only from the local terminator (cloudflared, tailscale serve).
+  return isLoopbackPeer(req) && req.headers.get('x-forwarded-proto') === 'https';
 }
 
 interface PairingState {
@@ -208,9 +282,6 @@ export function createDashboardHandler(
     }
     const ttlMs = config.ui?.session_ttl_ms ?? 12 * 60 * 60 * 1000;
 
-    const secureCookie = (req2: Request) =>
-      req2.headers.get('x-forwarded-proto') === 'https' || new URL(req2.url).protocol === 'https:';
-
     const cookie = (
       req2: Request,
       name: string,
@@ -224,7 +295,7 @@ export function createDashboardHandler(
         `Max-Age=${options.maxAge ?? Math.floor(ttlMs / 1000)}`,
       ];
       if (options.httpOnly !== false) parts.push('HttpOnly');
-      if (secureCookie(req2)) parts.push('Secure');
+      if (cookieSecure(req2)) parts.push('Secure');
       return parts.join('; ');
     };
 
@@ -245,11 +316,34 @@ export function createDashboardHandler(
     function createSession(req2: Request): string {
       const id = ctx.runtime.crypto.randomToken(24);
       const now = ctx.runtime.system.now();
-      sessions.set(id, { csrf: ctx.runtime.crypto.randomToken(18), created: now, seen: now });
+      sessions.set(id, {
+        csrf: ctx.runtime.crypto.randomToken(18),
+        created: now,
+        seen: now,
+        publicId: ctx.runtime.crypto.randomToken(8),
+      });
       return cookie(req2, 'ocproxy_session', id, { httpOnly: true });
     }
 
     const url = new URL(req.url);
+
+    if (dashboardBlocked(req, config)) {
+      const dashboardPath =
+        url.pathname === '/' ||
+        url.pathname === '/login' ||
+        url.pathname === '/logout' ||
+        url.pathname === '/metrics' ||
+        url.pathname.startsWith('/api/') ||
+        url.pathname.startsWith('/assets/') ||
+        url.searchParams.has('pair') ||
+        url.searchParams.has('token');
+      if (dashboardPath) {
+        return new Response(JSON.stringify({ error: 'dashboard is not exposed on this surface' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+        });
+      }
+    }
 
     // `?token=` signs in on any path, including the login page itself, and is
     // stripped from the URL so the secret never lingers in history.
@@ -267,6 +361,18 @@ export function createDashboardHandler(
     if (url.pathname === '/login' && req.method === 'GET') {
       const expired = url.searchParams.has('expired') ? 'your session expired; sign in again' : '';
       return html(loginPage('', expired));
+    }
+
+    if (url.pathname === '/api/sessions/revoke-all' && req.method === 'POST') {
+      if (!isLoopbackPeer(req) || req.headers.get('x-forwarded-for')) {
+        return new Response(JSON.stringify({ error: 'sessions can only be revoked from this machine' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      const revoked = sessions.size;
+      sessions.clear();
+      return new Response(JSON.stringify({ ok: true, revoked }), { headers: { 'content-type': 'application/json' } });
     }
 
     // Local control route: `pair` mints fresh links through it without
@@ -362,6 +468,36 @@ export function createDashboardHandler(
 
     if (url.pathname === '/api/session') {
       return new Response(JSON.stringify({ csrf: active.session.csrf }), {
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      });
+    }
+
+    if (url.pathname === '/api/sessions' && req.method === 'GET') {
+      const list = [...sessions.entries()].map(([id, session]) => ({
+        id: session.publicId,
+        created: session.created,
+        seen: session.seen,
+        current: id === active.id,
+      }));
+      return new Response(JSON.stringify({ sessions: list }), {
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      });
+    }
+
+    if (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE') {
+      const publicId = decodeURIComponent(url.pathname.slice('/api/sessions/'.length));
+      if (publicId === 'revoke-all') {
+        sessions.clear();
+        return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+      }
+      for (const [id, session] of sessions) {
+        if (session.publicId === publicId) {
+          sessions.delete(id);
+          return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+        }
+      }
+      return new Response(JSON.stringify({ error: 'session not found' }), {
+        status: 404,
         headers: { 'content-type': 'application/json' },
       });
     }
@@ -490,8 +626,23 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
   if (sub === 'status') return serviceStatus(ctx, 'proxy');
   if (sub === 'stop') return stopService(ctx, 'proxy');
   if (sub === 'logout') {
-    await stopService(ctx, 'proxy');
-    ok('dashboard sessions are dropped when the server stops', ctx.opts);
+    const record = readService(ctx, 'proxy');
+    if (!isRunning(ctx, record)) {
+      ok('no dashboard sessions; the service is stopped', ctx.opts);
+      return;
+    }
+    const port = record.port;
+    try {
+      const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions/revoke-all`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) fail(`could not revoke dashboard sessions (HTTP ${res.status})`, ctx.opts);
+      const body = (await res.json()) as { revoked?: number };
+      ok(`revoked ${body.revoked ?? 0} dashboard session(s)`, ctx.opts);
+    } catch (e) {
+      fail(`could not revoke dashboard sessions: ${String((e as Error).message)}`, ctx.opts);
+    }
     return;
   }
   if (sub === 'token') return uiTokenCommand(ctx, args.slice(1));

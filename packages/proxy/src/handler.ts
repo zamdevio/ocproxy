@@ -37,6 +37,8 @@ import {
 } from './inspector';
 import { getUpstreamAdapter } from './upstreams';
 
+const authFailures = new Map<string, { count: number; since: number; blockedUntil: number }>();
+
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const MAX_HEADER_COUNT = 100;
 const MAX_HEADER_BYTES = 32 * 1024;
@@ -491,11 +493,27 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
     const auth = req.headers.get('authorization') ?? '';
     const match = auth.match(/^Bearer\s+(.+)$/i);
     const presented = match?.[1] ?? req.headers.get('x-api-key') ?? '';
+    const peer = req.headers.get('x-ocproxy-peer') ?? 'local';
+    const now = system.now();
+    const failure = authFailures.get(peer);
+    if (failure && now < failure.blockedUntil) {
+      audit(runtime, { id, level: 'warn', event: 'auth', status: 429, detail: 'auth throttled' });
+      return sendJson(429, { error: 'Too many failed attempts' });
+    }
     const client = presented ? findClient(config, presented, runtime) : null;
     if (!client) {
+      const next = failure && now - failure.since < 60_000 ? failure : { count: 0, since: now, blockedUntil: 0 };
+      next.count += 1;
+      if (next.count >= 8) {
+        next.blockedUntil = now + 30_000;
+        next.count = 0;
+        next.since = now;
+      }
+      authFailures.set(peer, next);
       audit(runtime, { id, level: 'warn', event: 'auth', status: 401, detail: 'invalid or expired token' });
       return sendJson(401, { error: 'Invalid or missing token' });
     }
+    authFailures.delete(peer);
 
     const clientRate = rateAllowed(`client:${client.name}`, client.rate_limit?.requests_per_minute);
     if (!clientRate.ok) {
@@ -1110,6 +1128,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key, X-Requested-With, Accept, Origin',
       'Access-Control-Max-Age': '86400',
+      'Access-Control-Expose-Headers': 'retry-after, Retry-After',
     };
     let allowOrigin = '';
     if (allowed.length === 0) {

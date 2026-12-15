@@ -1,8 +1,25 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { VERSION } from '@ocproxy/core';
+import { refreshAutostart } from '../autostart';
 import { fail, ok, print } from '../output';
+import { isRunning, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 
 const RELEASES = 'https://api.github.com/repos/zamdevio/ocproxy/releases/latest';
+
+interface ReleaseAsset {
+  name?: string;
+  browser_download_url?: string;
+}
+
+interface ReleaseInfo {
+  tag_name?: string;
+  html_url?: string;
+  assets?: ReleaseAsset[];
+}
 
 function newer(latest: string, current: string): boolean {
   const a = latest.split('.').map((part) => Number(part) || 0);
@@ -15,9 +32,157 @@ function newer(latest: string, current: string): boolean {
   return false;
 }
 
+function installKind(): 'binary' | 'package' | 'source' {
+  const script = process.argv[1] ?? '';
+  if (script.includes(`${path.sep}apps${path.sep}cli${path.sep}src${path.sep}`) || script.endsWith('index.ts')) {
+    return 'source';
+  }
+  if (script.endsWith('.js')) return 'package';
+  return 'binary';
+}
+
+function assetName(platform: string, arch: string): string {
+  const cpu = arch === 'arm64' ? 'arm64' : 'x64';
+  if (platform === 'win32') return 'ocproxy-windows-x64.zip';
+  if (platform === 'darwin') return `ocproxy-darwin-${cpu}.tar.gz`;
+  return `ocproxy-linux-${cpu}.tar.gz`;
+}
+
+function binaryName(platform: string, arch: string): string {
+  const cpu = arch === 'arm64' ? 'arm64' : 'x64';
+  if (platform === 'win32') return 'ocproxy-windows-x64.exe';
+  if (platform === 'darwin') return `ocproxy-darwin-${cpu}`;
+  return `ocproxy-linux-${cpu}`;
+}
+
+async function download(ctx: CliContext, url: string): Promise<Uint8Array> {
+  const res = await ctx.runtime.network.fetch(url, {
+    headers: { 'user-agent': `ocproxy/${VERSION}` },
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) fail(`download failed (HTTP ${res.status})`, ctx.opts);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+async function extract(ctx: CliContext, archive: string, dest: string): Promise<void> {
+  const tar = await ctx.runtime.process.run('tar', ['-xf', archive, '-C', dest], { timeoutMs: 30_000 });
+  if (tar.exitCode === 0) return;
+  const unzip = await ctx.runtime.process.run('unzip', ['-o', archive, '-d', dest], { timeoutMs: 30_000 });
+  if (unzip.exitCode !== 0) fail('could not extract the release archive (need tar or unzip)', ctx.opts);
+}
+
+async function restartIfRunning(ctx: CliContext): Promise<void> {
+  const record = readService(ctx, 'proxy');
+  const running = isRunning(ctx, record);
+  const host = record?.host ?? '127.0.0.1';
+  const port = record?.port ?? 7410;
+  const tunnel = readService(ctx, 'cloudflared');
+  const tunnelWasRunning = isRunning(ctx, tunnel);
+  const tunnelPort = port;
+  if (running) await stopService(ctx, 'proxy');
+  if (tunnelWasRunning) await stopService(ctx, 'cloudflared');
+  if (running) {
+    await startService(ctx, 'proxy', {
+      entryArgs: ['__serve'],
+      preferredPort: port,
+      host,
+      configFile: ctx.configFile,
+      exactPort: true,
+    });
+  }
+  if (tunnelWasRunning) {
+    await startService(ctx, 'cloudflared', {
+      entryArgs: [],
+      preferredPort: tunnelPort,
+      host: '127.0.0.1',
+      command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${tunnelPort}`] },
+    });
+  }
+  await refreshAutostart(ctx);
+  if (running) ok('service restarted on the updated install', ctx.opts);
+}
+
+async function applyPackage(ctx: CliContext): Promise<void> {
+  const bun = await ctx.runtime.process.run('bun', ['add', '-g', '@zamdevio/ocproxy@latest'], { timeoutMs: 120_000 });
+  if (bun.exitCode === 0) return;
+  const npm = await ctx.runtime.process.run('npm', ['install', '-g', '@zamdevio/ocproxy@latest'], {
+    timeoutMs: 120_000,
+  });
+  if (npm.exitCode !== 0) fail('could not install @zamdevio/ocproxy@latest with bun or npm', ctx.opts);
+}
+
+async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<void> {
+  const platform = ctx.runtime.system.platform;
+  const arch = process.arch;
+  const name = assetName(platform, arch);
+  const asset = assets.find((item) => item.name === name);
+  const sums = assets.find((item) => item.name === 'SHA256SUMS');
+  if (!asset?.browser_download_url || !sums?.browser_download_url) {
+    fail(`release is missing ${name} or SHA256SUMS`, ctx.opts);
+  }
+  const archiveBytes = await download(ctx, asset.browser_download_url);
+  const sumsText = new TextDecoder().decode(await download(ctx, sums.browser_download_url));
+  const expected = sumsText
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .find((parts) => parts[1] === name)?.[0];
+  if (!expected || expected !== sha256(archiveBytes)) fail(`checksum mismatch for ${name}`, ctx.opts);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-upgrade-'));
+  const archive = path.join(dir, name);
+  fs.writeFileSync(archive, archiveBytes);
+  await extract(ctx, archive, dir);
+
+  const destDir = path.dirname(process.execPath);
+  const extracted = path.join(dir, binaryName(platform, arch));
+  if (!fs.existsSync(extracted)) fail(`archive did not contain ${binaryName(platform, arch)}`, ctx.opts);
+  const target = process.execPath;
+  const staged = `${target}.new`;
+  fs.copyFileSync(extracted, staged);
+  if (platform !== 'win32') fs.chmodSync(staged, 0o755);
+  if (platform === 'win32') {
+    const webSrcEarly = path.join(dir, 'web');
+    if (fs.existsSync(webSrcEarly)) {
+      const webDest = path.join(destDir, 'web');
+      fs.rmSync(webDest, { recursive: true, force: true });
+      fs.cpSync(webSrcEarly, webDest, { recursive: true });
+    }
+    const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.cmd`);
+    fs.writeFileSync(
+      helper,
+      `@echo off\r\n:wait\r\ntasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\nmove /y "${staged}" "${target}"\r\n`,
+    );
+    ctx.runtime.process.spawnDetached('cmd.exe', ['/c', helper], { logFile: path.join(destDir, 'upgrade.log') });
+    ok('windows will replace the binary after this command exits; then run ocproxy service start', ctx.opts);
+    return;
+  }
+  try {
+    fs.renameSync(staged, target);
+  } catch {
+    const backup = `${target}.old`;
+    try {
+      fs.renameSync(target, backup);
+      fs.renameSync(staged, target);
+      fs.rmSync(backup, { force: true });
+    } catch (e) {
+      fail(`could not replace the installed binary: ${String((e as Error).message)}`, ctx.opts);
+    }
+  }
+  const webSrc = path.join(dir, 'web');
+  if (fs.existsSync(webSrc)) {
+    const webDest = path.join(destDir, 'web');
+    fs.rmSync(webDest, { recursive: true, force: true });
+    fs.cpSync(webSrc, webDest, { recursive: true });
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 export async function upgradeCommand(ctx: CliContext): Promise<void> {
-  let tag = '';
-  let url = '';
+  let release: ReleaseInfo = {};
   try {
     const res = await ctx.runtime.network.fetch(RELEASES, {
       headers: { accept: 'application/vnd.github+json', 'user-agent': `ocproxy/${VERSION}` },
@@ -28,15 +193,17 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
       return;
     }
     if (!res.ok) fail(`could not check releases (HTTP ${res.status})`, ctx.opts);
-    const data = (await res.json()) as { tag_name?: string; html_url?: string };
-    tag = String(data.tag_name ?? '').replace(/^v/, '');
-    url = data.html_url ?? '';
+    release = (await res.json()) as ReleaseInfo;
   } catch (e) {
     fail(`could not check releases: ${String((e as Error).message)}`, ctx.opts);
   }
 
+  const tag = String(release.tag_name ?? '').replace(/^v/, '');
+  const url = release.html_url ?? '';
   const update = tag ? newer(tag, VERSION) : false;
-  if (ctx.opts.json) {
+  const apply = ctx.flags.apply === true || ctx.flags.apply === 'true';
+
+  if (ctx.opts.json && !apply) {
     print({ current: VERSION, latest: tag || null, update, url }, ctx.opts);
     return;
   }
@@ -46,10 +213,24 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
   }
   if (!update) {
     ok(`up to date (${VERSION})`, ctx.opts);
+    if (apply) await refreshAutostart(ctx);
     return;
   }
-  print(`update available: ${VERSION} -> ${tag}`, ctx.opts);
-  print('  npm:  npm i -g @zamdevio/ocproxy@latest', ctx.opts);
-  print('  bun:  bun add -g @zamdevio/ocproxy@latest', ctx.opts);
-  if (url) print(`  release: ${url}`, ctx.opts);
+  if (!apply) {
+    print(`update available: ${VERSION} -> ${tag}`, ctx.opts);
+    print('  apply: ocproxy upgrade --apply', ctx.opts);
+    print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
+    print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
+    if (url) print(`  release: ${url}`, ctx.opts);
+    return;
+  }
+
+  const kind = installKind();
+  if (kind === 'source') {
+    fail('this is a source checkout; pull, run pnpm cli:build, then ocproxy service restart', ctx.opts);
+  }
+  if (kind === 'package') await applyPackage(ctx);
+  else await applyBinary(ctx, release.assets ?? []);
+  await restartIfRunning(ctx);
+  ok(`updated to ${tag}`, ctx.opts);
 }

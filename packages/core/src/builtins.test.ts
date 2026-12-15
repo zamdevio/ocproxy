@@ -22,6 +22,7 @@ function tempConfig(upstreams: Record<string, unknown> = {}): string {
   dirs.push(dir);
   const file = path.join(dir, 'config.json');
   fs.writeFileSync(file, JSON.stringify({ upstreams }));
+  fs.chmodSync(file, 0o600);
   return file;
 }
 

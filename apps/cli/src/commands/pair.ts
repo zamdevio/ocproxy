@@ -109,13 +109,17 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   // A restart only happens when the bind address must change (tailscale needs
   // all interfaces) — that invalidates links, like any restart.
   const existing = readService(ctx, 'proxy');
-  const desiredHost = remote === 'tailscale' ? '0.0.0.0' : String(ctx.flags.host ?? cfg.host ?? '127.0.0.1');
+  const desiredHost =
+    remote === 'tailscale' && ctx.flags.host === undefined
+      ? '0.0.0.0'
+      : String(ctx.flags.host ?? cfg.host ?? '127.0.0.1');
   if (!isRunning(ctx, existing)) {
     await startService(ctx, 'proxy', {
       entryArgs: ['__serve'],
       preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
       host: desiredHost,
       configFile: ctx.configFile,
+      exactPort: true,
     });
   } else if (existing && existing.host !== desiredHost && existing.host !== '0.0.0.0' && desiredHost === '0.0.0.0') {
     await stopService(ctx, 'proxy');
@@ -124,6 +128,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
       preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
       host: desiredHost,
       configFile: ctx.configFile,
+      exactPort: true,
     });
   }
   const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);

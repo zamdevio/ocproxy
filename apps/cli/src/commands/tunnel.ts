@@ -1,4 +1,4 @@
-import { createConfigStore, formatCliFailure } from '@ocproxy/core';
+import { createConfigStore, formatCliFailure, loadConfig } from '@ocproxy/core';
 import { fail, ok, print } from '../output';
 import {
   isRunning,
@@ -145,7 +145,12 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (sub === 'start') {
-    const proxyPort = Number(ctx.flags['proxy-port'] ?? 7410);
+    const proxyPort = Number(
+      ctx.flags['proxy-port'] ??
+        readService(ctx, 'proxy')?.port ??
+        loadConfig(ctx.configFile, ctx.runtime).port ??
+        7410,
+    );
     const quick = Boolean(ctx.flags.quick) || !current().tunnel;
     const foreground = Boolean(ctx.flags.fg ?? ctx.flags.foreground);
     if (quick) {
@@ -212,7 +217,12 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
     if (current().tunnel) {
       fail('named tunnels keep their hostname; rotate applies to quick tunnels (ocproxy tunnel clear)', ctx.opts);
     }
-    const proxyPort = Number(ctx.flags['proxy-port'] ?? readService(ctx, 'proxy')?.port ?? 7410);
+    const proxyPort = Number(
+      ctx.flags['proxy-port'] ??
+        readService(ctx, 'proxy')?.port ??
+        loadConfig(ctx.configFile, ctx.runtime).port ??
+        7410,
+    );
     const url = await rotateQuickTunnel(ctx, proxyPort);
     if (ctx.opts.json) print({ url }, ctx.opts);
     else {

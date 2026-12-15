@@ -1,0 +1,40 @@
+# Configuration
+
+Config lives in the platform config directory:
+
+| Platform | Config directory |
+|----------|------------------|
+| Linux | `~/.config/ocproxy` or `$XDG_CONFIG_HOME/ocproxy` |
+| macOS | `~/Library/Application Support/ocproxy` |
+| Windows | `%APPDATA%\\ocproxy` |
+
+`OCPROXY_HOME` puts every directory under one root. `--config` selects a
+specific file.
+
+`config.json` is written with owner-only permissions. On macOS and Linux the
+CLI refuses to read `config.json` or `secrets.json` when group or other users
+can read them, and prints the `chmod 600` fix. Secrets such as upstream API
+keys live in `secrets.json` beside the config.
+
+Useful keys:
+
+- `port`, `host` — listen address. Default `127.0.0.1:7410`. `--port` and `--host` override the saved values for one start. A busy port fails instead of moving to the next one. `--yes` stops an ocproxy process that already holds the port.
+- `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. The data plane stays up.
+- `cors_origins` — browser origins. Empty allows any origin. Set an explicit
+  list when a tunnel or non-loopback bind is in use.
+- `ui.expose` — set `false` to hide the dashboard on public tunnel hosts.
+  Pairing from a phone needs the dashboard, so the default keeps it available
+  behind the login and pairing checks.
+- `ui.session_ttl_ms` — dashboard session lifetime.
+- `clients`, `upstreams`, `rules`, `context` — tokens, providers, policies,
+  and context budgets.
+
+```bash
+ocproxy config list
+ocproxy config get port
+ocproxy config set cors_origins '["https://app.example"]'
+ocproxy config validate
+ocproxy config export
+```
+
+`config export` redacts secrets. The dashboard backup does the same.

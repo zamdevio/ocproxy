@@ -67,25 +67,23 @@ Every slice ends green: `pnpm lint`, `pnpm knip`, `pnpm madge:circular`,
 Found by sweeping code and phase docs for planned/partial items. Actionable
 ones are slices in [`phases/queue.md`](./phases/queue.md).
 
-- **Config permission refusal**: `phases/auth.md` promises the CLI refuses a
-  group/world-readable config with a fix hint; it is not implemented.
-- **Dashboard session revocation**: sessions live in memory and only die with
-  the service; no list/revoke API (`auth.md` lists it as pending).
-- **HTTPS-aware cookie**: `Secure` is set from `x-forwarded-proto`, which any
-  caller can claim; only trust it behind a verified tunnel surface.
+- **Config permission refusal**: implemented; group/world-readable config and
+  secrets files are refused with a chmod hint.
+- **Dashboard session revocation**: list/revoke API is in place, and
+  `pair logout` revokes sessions without stopping the service.
+- **HTTPS-aware cookie**: `Secure` follows the request surface; forwarded
+  proto is trusted only from a loopback peer.
 - **Public docs site** (phase 18, VitePress → Pages).
 - **npm publish** (parked: owner credentials).
-- **`expose` command redundancy**: the stored mode is never read (`pair`
-  decides from `--remote`); recommendation is to drop the command, the
-  config field and the dashboard page. The `@ocproxy/expose` package is gone
-  (merged into `packages/core/src/expose`). Awaiting the owner's call.
+- **`expose` command**: removed. `pair --remote` chooses the surface.
+  The dashboard page now shows live tailscale and tunnel state.
 - By design, not a gap: node tokens stay plaintext in `0600` `nodes.json`
   (the gateway must present them to nodes; documented in `auth.md`).
 
 ## Parked (needs collaboration or a later pass)
 
 - npm publish (needs the owner's npm credentials; the package is prepared).
-- Removing the `expose` command surface (awaiting the owner's call).
+- npm publish stays parked until credentials are available. Tag `v0.1.0` after this production pass, when a release is wanted.
 
 ## Reference snapshots (disposable)
 

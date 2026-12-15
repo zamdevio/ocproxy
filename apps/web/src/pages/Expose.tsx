@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { useToast } from '../components/Toasts';
 
 export function ExposeView() {
   const [exposeData, setExposeData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState('local');
   const { showToast } = useToast();
 
   const loadExpose = async () => {
@@ -13,7 +12,6 @@ export function ExposeView() {
       setLoading(true);
       const res = await api.getExpose();
       setExposeData(res);
-      if (res?.mode) setMode(res.mode);
     } catch (err: any) {
       showToast(err.message || 'Failed to load exposure settings', 'error');
     } finally {
@@ -24,17 +22,6 @@ export function ExposeView() {
   useEffect(() => {
     loadExpose();
   }, []);
-
-  const handleModeChange = async (newMode: string) => {
-    setMode(newMode);
-    try {
-      await api.setExposeMode(newMode);
-      showToast(`Exposure mode updated to ${newMode} (takes effect on restart)`, 'success');
-      loadExpose();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to update exposure mode', 'error');
-    }
-  };
 
   const handleTunnelToggle = async () => {
     const running = exposeData?.tunnel?.running;
@@ -61,30 +48,7 @@ export function ExposeView() {
       <div className="pb-6 border-b border-[var(--rule)]">
         <h1 className="text-xl font-semibold tracking-tight">Exposure & Tunnels</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
-          Configure public or network exposure for remote agents and webhooks.
-        </p>
-      </div>
-
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
-        <h2 className="font-semibold text-sm">Exposure Mode</h2>
-        <div className="grid grid-cols-3 gap-3">
-          {['local', 'tailscale', 'cloudflared'].map((m) => (
-            <button
-              type="button"
-              key={m}
-              onClick={() => handleModeChange(m)}
-              className={`p-3 rounded border text-xs font-mono-data uppercase font-semibold transition-colors ${
-                mode === m
-                  ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
-                  : 'border-[var(--rule)] text-[var(--muted)] hover:border-[var(--ink)]'
-              }`}
-            >
-              {m}
-            </button>
-          ))}
-        </div>
-        <p className="text-[11px] text-[var(--muted)]">
-          Note: Mode changes take effect upon restarting the proxy service.
+          Reachability is chosen when you pair or start a tunnel. Tailscale and cloudflared stay the live surfaces.
         </p>
       </div>
 
@@ -106,7 +70,7 @@ export function ExposeView() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-semibold text-sm">Cloudflare Quick Tunnel</h2>
-            <p className="text-xs text-[var(--muted)]">Secure public HTTPS tunnel via cloudflared</p>
+            <p className="text-xs text-[var(--muted)]">Public HTTPS tunnel via cloudflared</p>
           </div>
           <button type="button" onClick={handleTunnelToggle} className={tunnel.running ? 'btn-danger' : 'btn-primary'}>
             {tunnel.running ? 'Stop Tunnel' : 'Start Tunnel'}

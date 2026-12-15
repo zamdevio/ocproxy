@@ -19,6 +19,7 @@ function tempConfig(): string {
       upstreams: { go: { type: 'opencode-go', api_key: 'k' } },
     }),
   );
+  fs.chmodSync(file, 0o600);
   return file;
 }
 

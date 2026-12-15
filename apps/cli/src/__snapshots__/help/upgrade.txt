@@ -3,6 +3,7 @@ ocproxy upgrade [options]
 Check for updates
 
 Options:
+  --apply        Download the latest release, verify it, and restart if the service was running
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines

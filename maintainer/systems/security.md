@@ -7,6 +7,10 @@
 - Self-URL and `x-ocproxy-hop` loop detection returns 508.
 - Structured logs never contain token values or API keys.
 - UI token HttpOnly; `?token=` consumed once then cleared by redirect.
+- Dashboard export and node listings never return secrets or node tokens.
+- Session cookies are `Secure` on HTTPS surfaces. `x-forwarded-proto` is trusted only from a loopback peer.
+- `pair logout` revokes dashboard sessions and leaves the service running.
+- `config.json` and `secrets.json` must not be group- or world-readable on macOS and Linux.
 
 ## CORS
 

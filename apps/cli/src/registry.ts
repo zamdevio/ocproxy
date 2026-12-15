@@ -5,7 +5,6 @@ import { configCommand } from './commands/config';
 import { contextCommand } from './commands/context';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
-import { exposeCommand } from './commands/expose';
 import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
 import { inspectorCommand } from './commands/inspector';
 import { modelsCommand } from './commands/models';
@@ -34,6 +33,7 @@ function group(name: string, summary: string, commands: CommandSpec[], run?: Com
 
 const PORT = { flags: '--port <n>', summary: 'Listen port', default: '7410' };
 const HOST = { flags: '--host <addr>', summary: 'Listen address', default: '127.0.0.1' };
+const YES = { flags: '--yes, -y', summary: 'Stop an ocproxy process that already holds the port' };
 const FG = { flags: '--fg', summary: 'Run in the foreground' };
 const REMOTE = {
   flags: '--remote <mode>',
@@ -52,10 +52,12 @@ export function buildRegistry(): CommandSpec {
         'service',
         'The unified background service (dashboard + data plane on one port)',
         [
-          leaf('start', 'Start the service', undefined, [PORT, HOST, FG]),
+          leaf('start', 'Start the service', undefined, [PORT, HOST, FG, YES]),
           leaf('stop', 'Stop the service'),
-          leaf('restart', 'Restart the service'),
+          leaf('restart', 'Restart the service', undefined, [PORT, HOST, YES]),
           leaf('status', 'Show service status'),
+          leaf('enable', 'Start the service automatically at login'),
+          leaf('disable', 'Stop starting the service at login'),
           leaf('logs', 'Read service logs (proxy, cloudflared, gateway)', undefined, [
             { flags: '--follow, -f', summary: 'Keep streaming new lines' },
             { flags: '--lines <n>', summary: 'How many lines to tail', default: '50' },
@@ -159,12 +161,6 @@ export function buildRegistry(): CommandSpec {
         configCommand,
       ),
       group(
-        'expose',
-        'Choose the reachability surface',
-        [leaf('status', 'Show the surface'), leaf('use', 'Set local, tailscale, or cloudflared')],
-        exposeCommand,
-      ),
-      group(
         'tailscale',
         'Tailnet access',
         [
@@ -255,11 +251,23 @@ export function buildRegistry(): CommandSpec {
         'pair',
         'Pair a client with the dashboard',
         [
-          leaf('start', 'Start the dashboard and print a pairing link', undefined, [REMOTE, DASH_PORT, TUNNEL_ROTATE]),
+          leaf('start', 'Start the dashboard and print a pairing link', undefined, [
+            REMOTE,
+            DASH_PORT,
+            HOST,
+            TUNNEL_ROTATE,
+            YES,
+          ]),
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions'),
-          leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [REMOTE, DASH_PORT, TUNNEL_ROTATE]),
+          leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [
+            REMOTE,
+            DASH_PORT,
+            HOST,
+            TUNNEL_ROTATE,
+            YES,
+          ]),
           leaf('token', 'Get a dashboard token (bare shows help; --new mints one)', undefined, [
             { flags: '--new [token]', summary: 'Mint (or set) a fresh dashboard token; shown once' },
             { flags: '--remove', summary: 'Clear the dashboard token' },
@@ -287,14 +295,18 @@ export function buildRegistry(): CommandSpec {
         doctorCommand,
       ),
       group('completions', 'Shell completions and man page', [
-        leaf('install', 'Install completions for your shell (idempotent)'),
+        leaf('auto', 'Detect the shell, check it, and install completions'),
+        leaf('install', 'Alias for auto'),
         leaf('status', 'Show what is installed and where'),
         leaf('bash', 'Bash'),
         leaf('zsh', 'Zsh'),
         leaf('fish', 'Fish'),
-        leaf('man', 'Man page (roff)'),
+        leaf('powershell', 'PowerShell'),
+        leaf('man', 'Install the man page, or print it when redirected'),
       ]),
-      leaf('upgrade', 'Check for updates', upgradeCommand),
+      leaf('upgrade', 'Check for updates', upgradeCommand, [
+        { flags: '--apply', summary: 'Download the latest release, verify it, and restart if the service was running' },
+      ]),
       leaf('version', 'Print the version', versionCommand),
       leaf('help', 'Show help'),
       {

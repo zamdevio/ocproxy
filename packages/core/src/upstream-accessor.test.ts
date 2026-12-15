@@ -13,6 +13,7 @@ function setup(): { store: ReturnType<typeof createConfigStore>; file: string } 
   dirs.push(dir);
   const file = path.join(dir, 'config.json');
   fs.writeFileSync(file, JSON.stringify({}));
+  fs.chmodSync(file, 0o600);
   return { store: createConfigStore(file, runtime), file };
 }
 

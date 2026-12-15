@@ -17,3 +17,4 @@ export * from './upstream-accessor';
 export * from './usage';
 export * from './redact';
 export * from './version';
+export * from './permissions';

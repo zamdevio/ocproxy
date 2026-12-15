@@ -1,6 +1,6 @@
-ocproxy expose use [options]
+ocproxy completions auto [options]
 
-Set local, tailscale, or cloudflared
+Detect the shell, check it, and install completions
 
 Options:
   -j, --json     Machine-readable output
@@ -8,4 +8,4 @@ Options:
   -q, --quiet    Suppress success lines
   -h, --help     Show help
 
-Help: ocproxy help expose use
+Help: ocproxy help completions auto

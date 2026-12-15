@@ -10,6 +10,8 @@ export function SettingsView() {
   const [port, setPort] = useState(7410);
   const [host, setHost] = useState('127.0.0.1');
   const [metrics, setMetrics] = useState(true);
+  const [exposeTailscale, setExposeTailscale] = useState(true);
+  const [exposeCloudflared, setExposeCloudflared] = useState(true);
   const [sessionTtl, setSessionTtl] = useState(86400000);
   const [importText, setImportText] = useState('');
 
@@ -25,6 +27,8 @@ export function SettingsView() {
         setPort(s.port || 7410);
         setHost(s.host || '127.0.0.1');
         setMetrics(s.metrics ?? true);
+        setExposeTailscale(s.expose_tailscale !== false);
+        setExposeCloudflared(s.expose_cloudflared !== false);
         setSessionTtl(s.session_ttl_ms || 86400000);
       }
     } catch (err: any) {
@@ -45,6 +49,8 @@ export function SettingsView() {
         port: Number(port),
         host,
         metrics,
+        expose_tailscale: exposeTailscale,
+        expose_cloudflared: exposeCloudflared,
         session_ttl_ms: Number(sessionTtl),
       });
       showToast('Settings saved successfully (port/host apply on restart)', 'success');
@@ -149,6 +155,32 @@ export function SettingsView() {
             type="checkbox"
             checked={metrics}
             onChange={(e) => setMetrics(e.target.checked)}
+            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+          />
+        </div>
+
+        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+          <div>
+            <span className="font-semibold text-xs">Dashboard on tailscale</span>
+            <p className="text-xs text-[var(--muted)]">Allow the dashboard and its API on the tailnet</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={exposeTailscale}
+            onChange={(e) => setExposeTailscale(e.target.checked)}
+            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+          />
+        </div>
+
+        <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
+          <div>
+            <span className="font-semibold text-xs">Dashboard on cloudflared</span>
+            <p className="text-xs text-[var(--muted)]">Allow the dashboard and its API through the tunnel</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={exposeCloudflared}
+            onChange={(e) => setExposeCloudflared(e.target.checked)}
             className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
           />
         </div>

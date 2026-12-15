@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CONFIG_SCHEMA_VERSION, migrateConfigRaw } from './migrations';
+import { assertPrivateFile } from './permissions';
 import type { RuntimeAdapters } from './runtime/contracts';
 import { applySecrets, readSecrets, secretsFileFor } from './secrets';
 
@@ -104,6 +105,8 @@ export const ConfigSchema = z.object({
       token_expires_at: z.string().optional(),
       port: z.number().optional(),
       expose: z.boolean().optional(),
+      expose_tailscale: z.boolean().optional(),
+      expose_cloudflared: z.boolean().optional(),
       session_ttl_ms: z.number().optional(),
       metrics: z.boolean().optional(),
     })
@@ -212,6 +215,9 @@ export function stripDefaultedBuiltins(user: Record<string, UpstreamConfig>): Re
 export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
   let raw: Record<string, unknown> = {};
   if (runtime.fs.exists(filePath)) {
+    assertPrivateFile(filePath, runtime.system.platform);
+    const secretsPath = secretsFileFor(filePath, runtime);
+    if (runtime.fs.exists(secretsPath)) assertPrivateFile(secretsPath, runtime.system.platform);
     try {
       raw = JSON.parse(runtime.fs.readText(filePath)) as Record<string, unknown>;
     } catch (e) {

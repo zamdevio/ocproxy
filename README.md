@@ -46,13 +46,31 @@ Requires **Bun >= 1.1**. The CLI is Bun-only; the packages under `packages/*`
 are runtime-agnostic and can be reused from another runtime.
 
 ```bash
-git clone <your-fork> ~/Tools/ocproxy
+git clone https://github.com/zamdevio/ocproxy.git ~/Tools/ocproxy
 cd ~/Tools/ocproxy
 pnpm install
 pnpm cli:build
 cd apps/cli && pnpm add -g .
 ocproxy doctor
 ```
+
+Release binaries, once a GitHub release exists:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
+```
+
+The same CLI runs on Linux, macOS, and Windows. Paths follow each platform
+(XDG, `~/Library`, or AppData). `ocproxy service enable` starts the service
+at login; a machine reboot otherwise leaves it stopped until
+`ocproxy service start`. `ocproxy upgrade --apply` installs a newer release
+and restarts the service when it was already running.
 
 For development, `pnpm dev` runs the CLI from source and `pnpm cli:build`
 rebuilds the web assets and the single-file CLI bundle.
@@ -63,7 +81,7 @@ rebuilds the web assets and the single-file CLI bundle.
 ocproxy upstream add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
 ocproxy service start
-ocproxy completions install   # shell completions (fish/bash/zsh), idempotent
+ocproxy completions auto      # detect the shell, then install completions and the man page
 ```
 
 Point your client at `http://127.0.0.1:7410/v1` with the client token as the API key.

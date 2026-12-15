@@ -69,6 +69,7 @@ function setup(config: Record<string, unknown>): Fixture {
       },
     }),
   );
+  fs.chmodSync(configPath, 0o600);
   return { configPath, nodesPath: path.join(dir, 'nodes.json'), token, dir };
 }
 

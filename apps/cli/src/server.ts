@@ -44,6 +44,7 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key, X-Requested-With, Accept, Origin',
       'Access-Control-Max-Age': '86400',
+      'Access-Control-Expose-Headers': 'retry-after, Retry-After',
     };
     let allowOrigin = '';
     if (allowed.length === 0) {

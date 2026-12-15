@@ -12,6 +12,7 @@ function tempFile(content: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-migrate-'));
   const file = path.join(dir, 'config.json');
   fs.writeFileSync(file, content);
+  fs.chmodSync(file, 0o600);
   return file;
 }
 
@@ -61,10 +62,12 @@ describe('hot reload with last-good fallback', () => {
     expect(loader.error()).toBeNull();
 
     fs.writeFileSync(file, '{ broken');
+    fs.chmodSync(file, 0o600);
     expect(loader.load().port).toBe(7000);
     expect(loader.error()).toContain('not valid JSON');
 
     fs.writeFileSync(file, JSON.stringify({ port: 7001 }));
+    fs.chmodSync(file, 0o600);
     expect(loader.load().port).toBe(7001);
     expect(loader.error()).toBeNull();
   });
@@ -81,6 +84,7 @@ describe('hot reload with last-good fallback', () => {
     const loader = createConfigLoader(file, runtime);
     expect(loader.load().port).toBe(7000);
     fs.writeFileSync(file, JSON.stringify({ port: 7002 }));
+    fs.chmodSync(file, 0o600);
     expect(loader.load().port).toBe(7002);
   });
 });

@@ -1,4 +1,5 @@
 import { loadConfig } from '@ocproxy/core';
+import { bootHint, disableAutostart, enableAutostart } from '../autostart';
 import { fail, ok, print } from '../output';
 import { listen } from '../server';
 import {
@@ -37,8 +38,9 @@ export async function serviceStart(ctx: CliContext): Promise<void> {
   const cfg = loadConfig(ctx.configFile, ctx.runtime);
   await startService(ctx, 'proxy', {
     entryArgs: ['__serve'],
-    preferredPort: Number(ctx.flags.port ?? cfg.port),
-    host: String(ctx.flags.host ?? cfg.host),
+    preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
+    host: String(ctx.flags.host ?? cfg.host ?? '127.0.0.1'),
+    exactPort: true,
     foreground: Boolean(ctx.flags.fg ?? ctx.flags.foreground),
     foregroundRun: () => serveCommand(ctx),
     configFile: ctx.configFile,
@@ -84,9 +86,20 @@ export async function serviceCommand(ctx: CliContext, args: string[]): Promise<v
       return serviceRestart(ctx);
     case 'status':
       return serviceStatus(ctx, 'proxy');
+    case 'enable': {
+      const file = await enableAutostart(ctx);
+      ok(`service will start at login (${bootHint(ctx.runtime.system.platform)})`, ctx.opts);
+      if (!ctx.opts.quiet && !ctx.opts.json) print(`  ${file}`, ctx.opts);
+      return;
+    }
+    case 'disable': {
+      await disableAutostart(ctx);
+      ok('service will not start at login', ctx.opts);
+      return;
+    }
     case 'logs':
       return serviceLogs(ctx, args.slice(1));
     default:
-      fail(`service ${sub}: unknown subcommand (start|stop|restart|status|logs)`, ctx.opts);
+      fail(`service ${sub}: unknown subcommand (start|stop|restart|status|logs|enable|disable)`, ctx.opts);
   }
 }

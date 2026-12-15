@@ -25,6 +25,7 @@ function setup(upstreams: Record<string, unknown>, enabled: boolean): Fixture {
       clients: { test: { token_hash: runtime.crypto.sha256(token), upstreams: ['opencode-free'] } },
     }),
   );
+  fs.chmodSync(configPath, 0o600);
   return { configPath, token };
 }
 

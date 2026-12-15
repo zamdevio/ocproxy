@@ -4,6 +4,11 @@ import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { parseArgs, unknownFlagHints } from './args';
 import { renderHelp, resolveCommand } from './help';
 import { usageError } from './output';
+import { style } from './style';
+
+function styleHint(hint: string): string {
+  return `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.yellow('warn')}${style.dim(']')} ${hint}`;
+}
 import { resolvePaths } from './paths';
 import { buildRegistry } from './registry';
 import type { CliContext } from './types';
@@ -16,7 +21,7 @@ const { flags, positional } = parseArgs(argv);
 const opts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
 const root = buildRegistry();
 for (const hint of unknownFlagHints(flags, root)) {
-  process.stderr.write(`⚠ ${hint}\n`);
+  process.stderr.write(`${styleHint(hint)}\n`);
 }
 
 if (positional[0] === 'help') {
@@ -67,12 +72,16 @@ try {
     }
   }
   if (!run) {
-    process.stderr.write(`✗ '${target.path.join(' ')}' is planned but not implemented yet\n`);
+    process.stderr.write(
+      `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')} '${target.path.join(' ')}' is planned but not implemented yet\n`,
+    );
     runtime.system.exit(1);
   } else {
     await run(ctx, runArgs);
   }
 } catch (e) {
-  process.stderr.write(`✗ ${(e as Error).message}\n`);
+  process.stderr.write(
+    `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')} ${(e as Error).message}\n`,
+  );
   runtime.system.exit(1);
 }

@@ -1,6 +1,6 @@
-ocproxy expose status [options]
+ocproxy service enable [options]
 
-Show the surface
+Start the service automatically at login
 
 Options:
   -j, --json     Machine-readable output
@@ -8,4 +8,4 @@ Options:
   -q, --quiet    Suppress success lines
   -h, --help     Show help
 
-Help: ocproxy help expose status
+Help: ocproxy help service enable

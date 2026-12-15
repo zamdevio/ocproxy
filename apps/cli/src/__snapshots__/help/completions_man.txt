@@ -1,6 +1,6 @@
 ocproxy completions man [options]
 
-Man page (roff)
+Install the man page, or print it when redirected
 
 Options:
   -j, --json     Machine-readable output

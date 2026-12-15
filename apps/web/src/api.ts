@@ -75,6 +75,8 @@ interface MockDb {
     port: number;
     host: string;
     metrics: boolean;
+    expose_tailscale?: boolean;
+    expose_cloudflared?: boolean;
     session_ttl_ms: number | null;
     _reload_error: string;
     egress: string[];
@@ -648,6 +650,8 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       host: mockDb.config.host,
       metrics: mockDb.config.metrics,
       session_ttl_ms: mockDb.config.session_ttl_ms,
+      expose_tailscale: mockDb.config.expose_tailscale !== false,
+      expose_cloudflared: mockDb.config.expose_cloudflared !== false,
     } as unknown as T;
   }
   if (path === '/api/settings' && method === 'POST') {

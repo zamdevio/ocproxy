@@ -1,6 +1,6 @@
 import { loadConfig } from '@ocproxy/core';
 import { cloudflaredVersion, tailscaleIp } from '@ocproxy/core';
-import { print } from '../output';
+import { print, warn } from '../output';
 import { ensurePathSet } from '../paths';
 import { type ServiceName, isRunning, readService } from '../services';
 import { header, style, symbols, table } from '../style';
@@ -28,8 +28,27 @@ export async function doctorCommand(ctx: CliContext): Promise<void> {
   }
 
   try {
-    loadConfig(ctx.configFile, runtime);
+    const cfg = loadConfig(ctx.configFile, runtime);
     checks.push({ name: 'config', ok: true, detail: ctx.configFile });
+    const origins = cfg.cors_origins ?? [];
+    const open = origins.length === 0;
+    const exposed = cfg.host !== '127.0.0.1' && cfg.host !== 'localhost' && cfg.host !== '::1';
+    const tunnel = isRunning(ctx, readService(ctx, 'cloudflared'));
+    checks.push({
+      name: 'cors',
+      ok: !(open && (exposed || tunnel)),
+      optional: true,
+      detail: open
+        ? exposed || tunnel
+          ? 'allows any origin while reachable beyond loopback; set cors_origins'
+          : 'allows any origin (local default)'
+        : `${origins.length} origin(s)`,
+    });
+    checks.push({
+      name: 'permissions',
+      ok: true,
+      detail: runtime.system.platform === 'win32' ? 'windows acl' : 'config and secrets are private',
+    });
   } catch (e) {
     checks.push({ name: 'config', ok: false, detail: String((e as Error).message) });
   }
@@ -44,7 +63,8 @@ export async function doctorCommand(ctx: CliContext): Promise<void> {
     });
   }
 
-  for (const [name, port] of [['proxy port', 7410]] as Array<[string, number]>) {
+  const configuredPort = loadConfig(ctx.configFile, runtime).port;
+  for (const [name, port] of [['proxy port', configuredPort]] as Array<[string, number]>) {
     const free = await runtime.server.isPortAvailable(port, '127.0.0.1');
     checks.push({ name, ok: true, detail: free ? `${port} free` : `${port} in use` });
   }
@@ -69,4 +89,7 @@ export async function doctorCommand(ctx: CliContext): Promise<void> {
   });
   print(header('ocproxy doctor'), ctx.opts);
   print(table(['', 'check', 'detail'], rows), ctx.opts);
+  if (checks.some((check) => check.name === 'cors' && !check.ok)) {
+    warn('CORS allows any origin on a reachable surface; set cors_origins', ctx.opts);
+  }
 }

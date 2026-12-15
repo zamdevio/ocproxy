@@ -1,0 +1,52 @@
+# CLI
+
+`ocproxy help` lists every command. `ocproxy help <command>` shows one group.
+`--json` prints machine-readable output. `--quiet` hides success lines.
+`NO_COLOR=1` disables colour.
+
+Human output uses a short prefix:
+
+```text
+[ocproxy] [ok] proxy started
+[ocproxy] [warn] unknown flag
+[ocproxy] [error] config is invalid
+```
+
+## Common commands
+
+| Command | Purpose |
+|---------|---------|
+| `service start\|stop\|restart\|status\|logs` | Background service |
+| `service enable\|disable` | Start the service at login, or stop doing that |
+| `token add\|list\|rotate\|remove` | Client tokens |
+| `upstream add\|list\|enable\|disable` | Providers |
+| `policy client\|upstream\|rule` | Limits and rules |
+| `pair start\|rotate\|url\|logout` | Dashboard pairing and session revoke |
+| `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
+| `tailscale status\|serve` | Tailnet access |
+| `completions auto` | Detect the shell, then install completions and the man page |
+| `doctor` | Environment checks |
+| `upgrade` | Check for a newer release |
+| `upgrade --apply` | Install that release and restart a running service |
+
+Reachability is chosen by `pair --remote auto|tailscale|cloudflared|local`,
+plus the `tunnel` and `tailscale` commands.
+
+The service listens on one port. The default is `7410`, unless `port` is set
+in the config or `--port` is passed. `--host` and `host` choose the bind
+address. The default is `127.0.0.1`. Tailscale pairing binds `0.0.0.0` so
+the tailnet address can reach the same port, unless `--host` is set.
+cloudflared connects to the loopback address of that port.
+
+If the port is busy, start fails and names the process that holds it. It
+does not move to another port. `--yes` or `-y` stops the holder only when
+it is ocproxy. Any other process is left running, and the error prints the
+stop command for this system. On Linux and macOS that is `kill <pid>`, then
+`kill -9 <pid>` if it stays up. On Windows it is `taskkill /PID <pid>`, then
+`taskkill /F /PID <pid>`.
+
+`completions auto` checks that the detected shell exists before writing
+files. `completions bash`, `zsh`, `fish`, and `powershell` print a script
+for manual setup. `completions man` installs the man page on Linux and
+macOS so `man ocproxy` can find it. Redirect the command to print the page
+instead. Windows has no man reader, and the command says so.

@@ -175,13 +175,14 @@ export async function handleApi(
   }
 
   if (url.pathname === '/api/nodes' && req.method === 'GET') {
-    const file = nodesFile(ctx.runtime, ctx.paths);
-    if (ctx.runtime.fs.statKind(file) !== 'file') return json(200, { nodes: [] });
-    try {
-      return json(200, JSON.parse(ctx.runtime.fs.readText(file)));
-    } catch {
-      return json(200, { nodes: [] });
-    }
+    const store = readNodeStore(ctx);
+    return json(200, {
+      nodes: store.nodes.map((node) => ({
+        ...node,
+        token: undefined,
+        has_token: Boolean(node.token),
+      })),
+    });
   }
 
   if (url.pathname === '/api/nodes' && req.method === 'POST') {
@@ -199,7 +200,9 @@ export async function handleApi(
       cooldownUntil: 0,
     });
     writeNodeStore(ctx, store);
-    return json(200, store);
+    return json(200, {
+      nodes: store.nodes.map((node) => ({ ...node, token: undefined, has_token: Boolean(node.token) })),
+    });
   }
 
   if (url.pathname.startsWith('/api/nodes/') && req.method === 'DELETE') {
@@ -388,14 +391,7 @@ export async function handleApi(
       });
     }
     if (req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as { mode?: string };
-      if (!['local', 'tailscale', 'cloudflared'].includes(String(body.mode))) {
-        return json(400, { error: 'mode must be local, tailscale, or cloudflared' });
-      }
-      store.update((draft) => {
-        draft.expose = { mode: body.mode as 'local' | 'tailscale' | 'cloudflared' };
-      });
-      return json(200, { ok: true });
+      return json(200, { ok: true, note: 'reachability is chosen by pair --remote, tunnel, and tailscale' });
     }
     return json(405, { error: 'method not allowed' });
   }
@@ -436,6 +432,8 @@ export async function handleApi(
         host: cfg.host,
         metrics: cfg.ui?.metrics === true,
         session_ttl_ms: cfg.ui?.session_ttl_ms ?? null,
+        expose_tailscale: cfg.ui?.expose_tailscale !== false,
+        expose_cloudflared: cfg.ui?.expose_cloudflared !== false,
       });
     }
     if (req.method === 'POST') {
@@ -459,6 +457,12 @@ export async function handleApi(
         if (typeof body.port === 'number') draft.port = body.port;
         if (typeof body.host === 'string') draft.host = body.host;
         if (typeof body.metrics === 'boolean') draft.ui = { ...(draft.ui ?? {}), metrics: body.metrics };
+        if (typeof body.expose_tailscale === 'boolean') {
+          draft.ui = { ...(draft.ui ?? {}), expose_tailscale: body.expose_tailscale };
+        }
+        if (typeof body.expose_cloudflared === 'boolean') {
+          draft.ui = { ...(draft.ui ?? {}), expose_cloudflared: body.expose_cloudflared };
+        }
         if (body.session_ttl_ms === null) {
           if (draft.ui) draft.ui.session_ttl_ms = undefined;
         } else if (typeof body.session_ttl_ms === 'number') {
@@ -655,17 +659,36 @@ export async function handleApi(
   if (url.pathname === '/api/export' && req.method === 'GET') {
     try {
       const store = createConfigStore(ctx.configFile, ctx.runtime);
-      return json(200, store.read());
+      return json(200, redactConfig(store.read()));
     } catch (e) {
       return json(500, { error: String((e as Error).message) });
     }
   }
   if (url.pathname === '/api/import' && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { config?: unknown };
-    if (!body.config) return json(400, { error: 'config required' });
+    if (!body.config || typeof body.config !== 'object') return json(400, { error: 'config required' });
     try {
       const store = createConfigStore(ctx.configFile, ctx.runtime);
-      store.update(() => body.config as Config);
+      const current = store.read();
+      const incoming = body.config as Config;
+      store.update((draft) => {
+        Object.assign(draft, incoming);
+        if (draft.proxy_token === '***') draft.proxy_token = current.proxy_token;
+        if (draft.ui?.token === '***' && current.ui) draft.ui.token = current.ui.token;
+        if (draft.identity?.authorization === '***' && current.identity) {
+          draft.identity.authorization = current.identity.authorization;
+        }
+        for (const [name, upstream] of Object.entries(draft.upstreams ?? {})) {
+          const previous = current.upstreams[name];
+          if (!previous) continue;
+          if (upstream.api_key === '***') upstream.api_key = previous.api_key;
+          if (upstream.session === '***') upstream.session = previous.session;
+        }
+        for (const [name, client] of Object.entries(draft.clients ?? {})) {
+          const previous = current.clients[name];
+          if (previous && client.token === '***') client.token = previous.token;
+        }
+      });
       return json(200, { ok: true, message: 'Configuration imported successfully' });
     } catch (e) {
       return json(400, { error: String((e as Error).message) });

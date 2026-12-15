@@ -3,12 +3,14 @@ ocproxy completions <command> [options]
 Shell completions and man page
 
 Commands:
-  install  Install completions for your shell (idempotent)
-  status   Show what is installed and where
-  bash     Bash
-  zsh      Zsh
-  fish     Fish
-  man      Man page (roff)
+  auto        Detect the shell, check it, and install completions
+  install     Alias for auto
+  status      Show what is installed and where
+  bash        Bash
+  zsh         Zsh
+  fish        Fish
+  powershell  PowerShell
+  man         Install the man page, or print it when redirected
 
 Options:
   -j, --json     Machine-readable output

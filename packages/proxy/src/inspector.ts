@@ -104,6 +104,13 @@ function extensionOf(mime: string): string {
 
 /** Persist one trace, trimming the file to the newest MAX_LINES entries.
  * Media captures of dropped traces are removed so disk cannot grow forever. */
+function redactPreview(text: string | undefined): string | undefined {
+  if (!text) return text;
+  return text
+    .replace(/("(?:api[_-]?key|authorization|token|secret|password|session)"\s*:\s*")([^"]*)(")/gi, '$1***$3')
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1***');
+}
+
 export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void {
   const file = traceFile(runtime);
   try {
@@ -111,11 +118,18 @@ export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void
     try {
       if (runtime.fs.statKind(file) === 'file') existing = runtime.fs.readText(file).split('\n').filter(Boolean);
     } catch {}
-    existing.push(JSON.stringify(record));
+    existing.push(
+      JSON.stringify({
+        ...record,
+        request_body: redactPreview(record.request_body),
+        response_body: redactPreview(record.response_body),
+      }),
+    );
     const dropped = existing.slice(0, Math.max(existing.length - 200, 0));
     const keep = existing.slice(-200);
     runtime.fs.mkdirp(runtime.path.dirname(file));
     runtime.fs.writeText(file, `${keep.join('\n')}\n`);
+    runtime.fs.chmod(file, 0o600);
     for (const line of dropped) {
       try {
         const old = JSON.parse(line) as { id?: string };

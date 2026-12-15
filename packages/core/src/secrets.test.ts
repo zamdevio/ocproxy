@@ -82,6 +82,7 @@ describe('secrets split', () => {
         clients: { c1: { token_hash: 'h' } },
       }),
     );
+    fs.chmodSync(file, 0o600);
     const store = createConfigStore(file, runtime);
     store.update((draft) => {
       const go = draft.upstreams.go;
@@ -105,6 +106,7 @@ describe('secrets split', () => {
     const dir = tempDir();
     const file = path.join(dir, 'config.json');
     fs.writeFileSync(file, JSON.stringify({ upstreams: { go: { type: 'opencode-go', api_key: 'k' } } }));
+    fs.chmodSync(file, 0o600);
     const store = createConfigStore(file, runtime);
     store.unset('upstreams.go.api_key');
     expect(readSecrets(runtime, secretsFileFor(file, runtime)).upstreams?.go?.api_key).toBeUndefined();
@@ -121,6 +123,7 @@ describe('secrets split', () => {
         clients: { c1: { token: 'legacy-token' } },
       }),
     );
+    fs.chmodSync(file, 0o600);
     // pre-split config loads fine (config wins, secrets file empty)
     expect(loadConfig(file, runtime).upstreams.go?.api_key).toBe('legacy-k');
     expect(loadConfig(file, runtime).clients.c1?.token).toBe('legacy-token');

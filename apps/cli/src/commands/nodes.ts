@@ -35,7 +35,9 @@ export function readNodeStore(ctx: CliContext): NodeStore {
 
 export function writeNodeStore(ctx: CliContext, store: NodeStore): void {
   ctx.runtime.fs.mkdirp(ctx.paths.data);
-  ctx.runtime.fs.writeText(storeFile(ctx), `${JSON.stringify(store, null, 2)}\n`);
+  const file = storeFile(ctx);
+  ctx.runtime.fs.writeText(file, `${JSON.stringify(store, null, 2)}\n`);
+  ctx.runtime.fs.chmod(file, 0o600);
 }
 
 function findNode(store: NodeStore, name: string): NodeRecord | undefined {

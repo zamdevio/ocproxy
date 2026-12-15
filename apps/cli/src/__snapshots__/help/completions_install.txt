@@ -1,6 +1,6 @@
 ocproxy completions install [options]
 
-Install completions for your shell (idempotent)
+Alias for auto
 
 Options:
   -j, --json     Machine-readable output

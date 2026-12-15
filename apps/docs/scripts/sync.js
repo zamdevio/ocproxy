@@ -21,12 +21,21 @@ function write(target, text) {
   fs.writeFileSync(target, fixLinks(text));
 }
 
+function syncDir(source, relative = '') {
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const next = path.join(relative, entry.name);
+    if (entry.isDirectory()) {
+      syncDir(path.join(source, entry.name), next);
+      continue;
+    }
+    if (!entry.name.endsWith('.md')) continue;
+    write(path.join(outDir, next), fs.readFileSync(path.join(source, entry.name), 'utf8'));
+  }
+}
+
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
-
-for (const file of fs.readdirSync(docsDir).filter((name) => name.endsWith('.md'))) {
-  write(path.join(outDir, file), fs.readFileSync(path.join(docsDir, file), 'utf8'));
-}
+syncDir(docsDir);
 
 const githubUrl = (rel) =>
   `https://github.com/zamdevio/ocproxy/${rel.endsWith('/') ? 'tree' : 'blob'}/main/${rel.replace(/\/$/, '')}`;
@@ -35,7 +44,8 @@ if (fs.existsSync(readme)) {
   const text = fs
     .readFileSync(readme, 'utf8')
     // Repo-only files are not on the site: point them at GitHub instead.
-    .replace(/\]\(\.\/(LICENSE|maintainer\/[^)]*)\)/g, (_, rel) => `](${githubUrl(rel)})`);
+    .replace(/\]\(\.\/(LICENSE|maintainer\/[^)]*)\)/g, (_, rel) => `](${githubUrl(rel)})`)
+    .replace(/\]\(\.\/docs\/([^)#\s]+)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)');
   write(path.join(outDir, 'readme.md'), text);
 }
 

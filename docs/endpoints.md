@@ -65,13 +65,16 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 | POST | `/api/upstreams` | Create (built-ins refuse with 409) |
 | DELETE | `/api/upstreams/:name` | Remove (built-ins refuse with 409) |
 | POST | `/api/upstreams/:name/default` | Set default |
-| GET/POST/DELETE | `/api/nodes` | Node registry |
+| GET/POST/DELETE | `/api/nodes` | Node registry; tokens are not returned (`has_token` only) |
+| GET | `/api/sessions` | Dashboard sessions (public id, timestamps, current flag) |
+| DELETE | `/api/sessions/:id` | Revoke one dashboard session |
+| POST | `/api/sessions/revoke-all` | Loopback-only: revoke every dashboard session |
 | GET/POST/DELETE | `/api/clients` | Client tokens |
 | POST | `/api/clients/:name/rotate` | Rotate a client token |
 | GET/POST/DELETE | `/api/context` | Context settings (defaults, patch, reset) |
 | GET/POST | `/api/policies` | Ordered rules list / add |
 | DELETE | `/api/policies/:id` | Remove a rule |
-| GET/POST | `/api/expose` | Exposure state / set mode |
+| GET/POST | `/api/expose` | Live tailscale and tunnel state |
 | GET/POST | `/api/tunnel` | Quick-tunnel state / `{ action: "start"\|"stop" }` |
 | GET/POST | `/api/settings` | Port, host, metrics, session TTL |
 | GET | `/api/usage` | 7-day rollups |
@@ -84,7 +87,7 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 | GET | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) |
 | POST | `/api/inspector/replay` | `{ id }` — re-sends the captured body to the recorded upstream with its own auth; returns the upstream's real response |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
-| GET | `/api/export` | Full config as JSON |
+| GET | `/api/export` | Redacted config as JSON |
 | POST | `/api/import` | `{ config }` — validate and apply an imported config |
 
 `POST /api/pair/mint` is the one unauthenticated admin route (above): it

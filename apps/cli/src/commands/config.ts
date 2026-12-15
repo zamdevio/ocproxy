@@ -147,9 +147,10 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       return;
     }
     case 'edit': {
-      const editor = ctx.runtime.system.env('EDITOR') ?? ctx.runtime.system.env('VISUAL') ?? 'vi';
-      const result = await ctx.runtime.process.run(editor, [ctx.configFile]);
-      if (result.exitCode !== 0) fail(`${editor} exited ${result.exitCode}`, ctx.opts);
+      const fallback = ctx.runtime.system.platform === 'win32' ? 'notepad' : 'vi';
+      const editor = ctx.runtime.system.env('EDITOR') ?? ctx.runtime.system.env('VISUAL') ?? fallback;
+      const result = await ctx.runtime.process.runInherit(editor, [ctx.configFile]);
+      if (result !== 0) fail(`${editor} exited ${result}`, ctx.opts);
       try {
         loadConfig(ctx.configFile, ctx.runtime);
         ok('config is valid', ctx.opts);

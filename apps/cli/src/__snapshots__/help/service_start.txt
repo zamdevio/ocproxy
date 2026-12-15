@@ -6,6 +6,7 @@ Options:
   --port <n>     Listen port (default: 7410)
   --host <addr>  Listen address (default: 127.0.0.1)
   --fg           Run in the foreground
+  --yes, -y      Stop an ocproxy process that already holds the port
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines

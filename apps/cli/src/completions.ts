@@ -41,6 +41,28 @@ ${entries
 _ocproxy "$@"
 `;
   }
+  if (shell === 'powershell') {
+    const names = entries
+      .filter((entry) => entry.commands.length > 0)
+      .map((entry) => `    '${entry.path.join(' ')}' = @(${entry.commands.map((cmd) => `'${cmd}'`).join(', ')})`)
+      .join('\n');
+    return `# PowerShell completion for ocproxy
+Register-ArgumentCompleter -Native -CommandName ocproxy -ScriptBlock {
+  param($wordToComplete, $commandAst, $cursorPosition)
+  $words = @($commandAst.CommandElements | ForEach-Object { $_.ToString() })
+  $path = ''
+  if ($words.Length -gt 2) { $path = ($words[1..($words.Length - 2)] -join ' ') }
+  $table = @{
+${names}
+  }
+  $opts = @()
+  if ($table.ContainsKey($path)) { $opts = $table[$path] }
+  $opts | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+    [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+  }
+}
+`;
+  }
   return `# fish completion for ocproxy
 complete -c ocproxy -f
 ${entries
