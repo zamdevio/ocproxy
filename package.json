@@ -3,10 +3,7 @@
   "version": "0.3.2",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "pnpm --filter @zamdevio/ocproxy dev",
     "build": "pnpm --filter @ocproxy/web build && pnpm cli:build",
@@ -46,10 +43,6 @@
   },
   "packageManager": "pnpm@12.25.1",
   "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "@google/genai",
-      "protobufjs"
-    ]
+    "onlyBuiltDependencies": ["esbuild", "@google/genai", "protobufjs"]
   }
 }
