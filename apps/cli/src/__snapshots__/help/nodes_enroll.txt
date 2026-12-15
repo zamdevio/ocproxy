@@ -1,7 +1,7 @@
 Usage:
   ocproxy nodes enroll [options]
 
-Add or refresh a node from a worker enrollment JSON
+Add a token to a node from enrollment JSON (same host_id merges)
 
 Options:
   --enrollment <json>  Enrollment payload

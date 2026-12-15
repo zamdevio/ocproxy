@@ -6,8 +6,8 @@ Quota-pool nodes
 Commands:
   list     List nodes
   add      Add a node
-  rotate   Mint or replace a worker enrollment token (show-once + QR)
-  enroll   Add or refresh a node from a worker enrollment JSON
+  rotate   Mint a new worker node-session token (coexists; show-once + QR). Optional FROM copies allowlist
+  enroll   Add a token to a node from enrollment JSON (same host_id merges)
   rm       Remove a node
   enable   Enable a node
   disable  Disable a node

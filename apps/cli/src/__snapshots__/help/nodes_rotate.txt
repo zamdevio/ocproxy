@@ -1,12 +1,14 @@
 Usage:
   ocproxy nodes rotate [options]
 
-Mint or replace a worker enrollment token (show-once + QR)
+Mint a new worker node-session token (coexists; show-once + QR). Optional FROM copies allowlist
 
 Options:
   --url <url>         Worker URL written into the enrollment
   --upstreams <list>  Comma-separated upstream allowlist
   --label <text>      Optional label in the enrollment
+  --expires <when>    never, ISO date, or 30d/12h/30m (default 30d) (default: 30d)
+  --never-expires     Same as --expires never (service credential)
   -j, --json          Machine-readable output
   -v, --verbose       Extra detail on stderr
   -q, --quiet         Suppress success lines
