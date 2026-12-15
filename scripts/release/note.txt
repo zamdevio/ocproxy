@@ -1,6 +1,3 @@
-version: 0.3.5
+version: 0.3.6
 
-- Upgrade check marks the matching install path as `(recommended)`: `--apply` for release binaries, pnpm/npm/bun for package installs (never mislead a pnpm global toward GitHub apply).
-- Colored upgrade and `completions guide` output (dim labels, cyan commands, dim-green recommended; capability yes/no tint).
-- Windows upgrade finish helper is hidden PowerShell (no `cmd`/`find` console flash); checksum download skips a second progress bar.
-- Docs sweep: drop version pins from README/features, fix recommended wording, replace stale gateway/Phase 5 LLM digests with provider-first `/v1` mesh.
+Test release: empty bump so `ocproxy upgrade` can be exercised end-to-end from 0.3.5 (recommended marker, download/apply path). No functional code changes since 0.3.5.
