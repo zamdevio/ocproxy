@@ -1,3 +1,9 @@
-version: 0.3.12
+version: 0.4.0
 
-Test release: empty bump so Windows `ocproxy upgrade --apply` can be exercised from 0.3.11 (start /b trampoline without stdio deadlock). No functional code changes since 0.3.11.
+Install and upgrade hardening milestone (still pre-1.0).
+
+- Upgrade check marks the matching path as `(recommended)`: `--apply` for release binaries, pnpm/npm/bun for package installs.
+- Package lines and `--apply` pin the exact version (`@0.x.y`), not `@latest`, so release-age gates and registry lag cannot leave you on an older build.
+- Windows binary self-upgrade: quiet `.cmd` finish helper via `cmd /c start "" /b`, awaited with ignored stdio so the trampoline cannot deadlock after download 100%; retries the `.old` replace and logs to `upgrade.log`.
+- Completions guide / upgrade output styling; docs and LLM digests aligned with provider-first `/v1` mesh (no stale gateway story).
+- TypeScript configs: remove deprecated `baseUrl`, keep explicit `paths` for TS 6/7.
