@@ -1,5 +1,5 @@
-version: 0.1.0
+version: 0.2.0
 
-First public release of ocproxy.
+This release reports existing ocproxy installs and allows a reinstall. GitHub release notes now come from the matching note or from the commits since the previous release.
 
 The archives contain a compiled binary and the dashboard files. The installer places the binary in the chosen directory and the dashboard files in the platform data directory.

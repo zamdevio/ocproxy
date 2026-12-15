@@ -20,7 +20,7 @@ are not a report still use a short prefix:
   "kind": "service.status",
   "data": {},
   "issues": [],
-  "meta": { "command": "service status", "version": "0.1.0" }
+  "meta": { "command": "service status", "version": "0.2.0" }
 }
 ```
 

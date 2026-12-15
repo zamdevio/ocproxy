@@ -6,7 +6,7 @@
 
 1. Public docs site: content and theme are in `apps/docs`. Deploy to Pages still needs Cloudflare credentials.
 2. A `v*` tag runs the release workflow: version check, GitHub archives, and npm publish of `@zamdevio/ocproxy`.
-3. Tag a release when a release is wanted. Version is still `0.1.0`. The npm package needs a trusted publisher for this repository and `release.yml`.
+3. Tag a release when a release is wanted. Version is `0.2.0`. The npm package needs a trusted publisher for this repository and `release.yml`.
 
 Shipped receipts are in [`shipped/README.md`](./shipped/README.md). Durable maps are in [`systems/`](./systems/).
 
