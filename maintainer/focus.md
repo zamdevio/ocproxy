@@ -6,7 +6,7 @@
 
 1. **Open phase:** [`phases/backup.md`](./phases/backup.md) — zip backup/restore (later). Thin `config export` stays redacted-only.
 2. **Next chat:** shell icons / light-dark, typed Policies, hyphen-free tokens, TanStack page cache (plan `ui_icons_and_policies`).
-3. **Smoke-test before release** — nodes / gateway on-off / sessions / pair. See [`smoke/README.md`](./smoke/README.md) and [`systems/nodes.md`](./systems/nodes.md).
+3. **Smoke-test before release** — nodes / gateway on-off / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
 4. A `v*` tag runs release (archives + npm). Version is `0.2.0`.
 
 Shipped receipts: [`shipped/README.md`](./shipped/README.md). Systems: [`systems/`](./systems/).

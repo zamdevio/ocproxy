@@ -10,6 +10,6 @@ Durable engineering maps.
 | [logging](./logging.md) | structured logs, per-run dirs, redaction |
 | [errors](./errors.md) | HTTP statuses, config errors, CLI JSON failures |
 | [upstreams](./upstreams.md) | adapter contract, types, routing, models cache |
-| [free-impersonation](./free-impersonation.md) | OpenCode free-tier fingerprint lane |
+| [impersonation](./impersonation.md) | OpenCode free-tier fingerprint lane |
 | [tunnels](./tunnels.md) | cloudflared quick and named tunnels, Tailscale serve |
 | [cli](./cli.md) | Command surface, output, completions, and port rules |

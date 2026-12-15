@@ -157,10 +157,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
         </div>
 
         {/* Navigation list (independently scrollable) */}
-        <nav
-          ref={navRef}
-          className={`flex-1 overflow-y-auto space-y-0.5 ${sidebarCollapsed ? 'p-1.5' : 'p-2'}`}
-        >
+        <nav ref={navRef} className={`flex-1 overflow-y-auto space-y-0.5 ${sidebarCollapsed ? 'p-1.5' : 'p-2'}`}>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = currentView === item.id;

@@ -4,8 +4,8 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
-import { usePageRefresh } from '../usePageRefresh';
 import { type UpstreamChoice, UpstreamPicker } from '../components/UpstreamPicker';
+import { usePageRefresh } from '../usePageRefresh';
 
 function upstreamChoices(payload: any): UpstreamChoice[] {
   const list = Array.isArray(payload) ? payload : Array.isArray(payload?.upstreams) ? payload.upstreams : [];

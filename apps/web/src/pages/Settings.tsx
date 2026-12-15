@@ -289,8 +289,8 @@ export function SettingsView() {
             <h2 className="text-sm font-semibold text-[var(--ink)]">Config export</h2>
             <p className="text-xs text-[var(--muted)] mt-0.5 max-w-md">
               Downloads a redacted <span className="font-mono-data text-[var(--ink)]">config.json</span> twin of{' '}
-              <span className="font-mono-data text-[var(--ink)]">ocproxy config export</span>. Secrets, nodes,
-              usage, and logs are not included.
+              <span className="font-mono-data text-[var(--ink)]">ocproxy config export</span>. Secrets, nodes, usage,
+              and logs are not included.
             </p>
           </div>
           <button type="button" onClick={handleExport} className="btn-secondary text-xs shrink-0">
