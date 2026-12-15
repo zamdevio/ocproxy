@@ -48,9 +48,12 @@ jobs:
       - name: Check packed package
         run: |
           set -euo pipefail
-          TARBALL="$(find .release-artifacts -name '*.tgz' -type f | head -n 1)"
+          TARBALL="$(find .release-artifacts -name '*.tgz' -type f | sed -n '1p')"
           test -n "$TARBALL"
-          tar -tzf "$TARBALL" | grep -q 'package/dist/web/index.html'
+          if ! tar -tzf "$TARBALL" | grep -F 'package/dist/web/index.html' >/dev/null; then
+            echo "packed package is missing package/dist/web/index.html"
+            exit 1
+          fi
           tar -xOf "$TARBALL" package/package.json | node -e '
             const pkg = JSON.parse(require("fs").readFileSync(0, "utf8"));
             const deps = { ...(pkg.dependencies ?? {}), ...(pkg.optionalDependencies ?? {}) };
