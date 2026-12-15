@@ -15,9 +15,20 @@ ocproxy pair logout
 and `pair rotate` print those links plus the expiry. `--json` returns the
 same fields.
 
-`pair start --tunnel`, `pair rotate --tunnel`, and `pair url --tunnel` rotate
-the quick tunnel before printing. Named tunnels keep their hostname, so
-rotation is refused until `ocproxy tunnel clear`.
+`pair start --tunnel`, `pair rotate --tunnel`, `pair restart --tunnel`, and
+`pair url --tunnel` issue a new quick-tunnel URL before printing. The command
+waits for that URL and, in human mode, prints progress with the elapsed
+seconds. `--json` waits the same way and returns `tunnel_wait_ms`.
+Named tunnels keep their hostname, so rotation is refused until
+`ocproxy tunnel clear`.
+
+`pair start --serve`, `pair rotate --serve`, and `pair restart --serve` point
+Tailscale serve at the current port and print that HTTPS URL. The serve
+hostname stays the same; the command refreshes the target so it matches the
+running port. `pair start`, `pair rotate`, and `pair restart` also print the
+live tunnel from the same source as `pair url`. If Tailscale serve is already
+on and still points at a different port, those commands point it at the
+current port before printing the HTTPS URL.
 
 A pairing link signs the browser in once, sets an HttpOnly session cookie, and
 drops the nonce from the address bar.
