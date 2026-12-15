@@ -31,6 +31,41 @@ function Stop-Install([string]$Message) {
   throw $Message
 }
 
+function Write-Step([int]$Number, [string]$Text) {
+  if ($env:NO_COLOR) { Write-Host "[$Number/6] $Text"; return }
+  Write-Host "[$Number/6] $Text" -ForegroundColor Cyan
+}
+
+function Write-Ok([string]$Text) {
+  if ($env:NO_COLOR) { Write-Host $Text; return }
+  Write-Host $Text -ForegroundColor Green
+}
+
+function Write-WarnLine([string]$Text) {
+  if ($env:NO_COLOR) { Write-Host $Text; return }
+  Write-Host $Text -ForegroundColor Yellow
+}
+
+function Test-OnPath([string]$Dir) {
+  $Normalized = $Dir.TrimEnd("\", "/")
+  foreach ($Part in ($env:PATH -split ";")) {
+    if ($Part -and ($Part.TrimEnd("\", "/") -ieq $Normalized)) { return $true }
+  }
+  return $false
+}
+
+function Add-UserPath([string]$Dir) {
+  $Normalized = $Dir.TrimEnd("\", "/")
+  $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
+  if (-not $UserPath) { $UserPath = "" }
+  foreach ($Part in ($UserPath -split ";")) {
+    if ($Part -and ($Part.TrimEnd("\", "/") -ieq $Normalized)) { return $false }
+  }
+  $Next = if ($UserPath.Trim()) { "$Normalized;$UserPath" } else { $Normalized }
+  [Environment]::SetEnvironmentVariable("Path", $Next, "User")
+  return $true
+}
+
 function Get-DefaultWebDir {
   if ($env:OCPROXY_DATA_DIR) { return (Join-Path $env:OCPROXY_DATA_DIR "web") }
   if ($env:OCPROXY_HOME) { return (Join-Path $env:OCPROXY_HOME "data\web") }
@@ -69,7 +104,8 @@ if (-not $DefaultBin -and -not $BinDir) {
 }
 $DefaultWeb = Get-DefaultWebDir
 
-Write-Output "ocproxy release installer"
+if ($env:NO_COLOR) { Write-Host "ocproxy release installer" }
+else { Write-Host "ocproxy release installer" -ForegroundColor Cyan }
 
 if (-not $BinDir) { $BinDir = Read-InstallDir "CLI directory" $DefaultBin }
 if (-not $WebDir) { $WebDir = Read-InstallDir "Dashboard directory" $DefaultWeb }
@@ -99,16 +135,16 @@ foreach ($Name in @("Invoke-WebRequest", "Expand-Archive", "Get-FileHash")) {
 }
 
 if (Get-Command cloudflared -ErrorAction SilentlyContinue) {
-  Write-Output "cloudflared: found"
+  Write-Ok "cloudflared: found"
 }
 else {
-  Write-Output "cloudflared: not found (optional, used for tunnels)"
+  Write-WarnLine "cloudflared: not found (optional, used for tunnels)"
 }
 if (Get-Command tailscale -ErrorAction SilentlyContinue) {
-  Write-Output "tailscale: found"
+  Write-Ok "tailscale: found"
 }
 else {
-  Write-Output "tailscale: not found (optional, used for tailnet access)"
+  Write-WarnLine "tailscale: not found (optional, used for tailnet access)"
 }
 
 if ((Test-Path $Dest) -and -not (Test-Path $Dest -PathType Container)) {
@@ -168,7 +204,7 @@ function Get-ReleaseFile([string]$Uri, [string]$OutFile, [string]$Label, [string
         }
         throw "Could not reach GitHub while downloading $Label. Check the network, then run this installer again."
       }
-      Write-Output "Download of $Label failed; retrying in ${Delay}s."
+      Write-WarnLine "Download of $Label failed; retrying in ${Delay}s."
       Start-Sleep -Seconds $Delay
       $Attempt += 1
       $Delay *= 2
@@ -255,6 +291,7 @@ function Compare-Version([string]$Left, [string]$Right) {
 }
 
 try {
+  Write-Step 1 "Checking the latest release"
   $LatestFile = Join-Path $Tmp "latest.json"
   Get-ReleaseFile $Api $LatestFile "the latest release" "GitHub has no published release yet (HTTP 404)."
   $Raw = Get-Content $LatestFile -Raw
@@ -267,25 +304,39 @@ try {
     throw "The latest GitHub release did not include a version tag."
   }
 
+  Write-Step 2 "Looking for existing installs"
   $Found = @(Get-ExistingInstalls)
   Show-ExistingInstalls $Found
   Confirm-Reinstall $Found
 
   $Current = Get-InstalledVersion
+  $CurrentLabel = if ($Current) { $Current } else { "none" }
+  $PathCommand = Get-Command ocproxy -ErrorAction SilentlyContinue
+  $PathVersion = $null
+  if ($PathCommand -and $PathCommand.Source) { $PathVersion = Get-InstalledVersion $PathCommand.Source }
+  Write-Output ""
+  Write-Output "Current  $CurrentLabel"
+  if ($PathVersion -and $PathVersion -ne $Current) {
+    Write-Output "On PATH  $PathVersion ($($PathCommand.Source))"
+  }
+  Write-Output "Latest   $Latest"
   if ($Current -and $Current -eq $Latest) {
-    Write-Output "ocproxy $Current is installed at $(Join-Path $Dest 'ocproxy.exe'). Reinstalling $Latest."
+    Write-Output "Action   reinstall $Latest"
   }
   elseif ($Current -and (Compare-Version $Current $Latest) -gt 0) {
-    Write-Output "ocproxy $Current is installed at $(Join-Path $Dest 'ocproxy.exe'), which is newer than release $Latest. Reinstalling $Latest."
+    Write-Output "Action   replace $Current with $Latest"
   }
   elseif ($Current) {
-    Write-Output "Updating ocproxy $Current to $Latest."
+    Write-Output "Action   update $Current -> $Latest"
   }
   else {
-    Write-Output "Installing ocproxy $Latest."
+    Write-Output "Action   install $Latest"
   }
+  Write-Output ""
 
+  Write-Step 3 "Downloading $Archive"
   Get-ReleaseFile "$Base/$Archive" (Join-Path $Tmp $Archive) $Archive "Release $Latest does not include $Archive yet (HTTP 404)."
+  Write-Step 4 "Verifying SHA256SUMS"
   Get-ReleaseFile "$Base/SHA256SUMS" (Join-Path $Tmp "SHA256SUMS") "SHA256SUMS" "Release $Latest does not include SHA256SUMS yet (HTTP 404)."
   if (-not (Test-Path (Join-Path $Tmp $Archive)) -or ((Get-Item (Join-Path $Tmp $Archive)).Length -eq 0)) {
     throw "The downloaded archive $Archive is empty. The download was left uninstalled."
@@ -311,6 +362,7 @@ try {
     throw "The release archive is missing the dashboard page."
   }
 
+  Write-Step 5 "Installing the binary and dashboard files"
   New-Item -ItemType Directory -Path $Dest -Force | Out-Null
   $Target = Join-Path $Dest "ocproxy.exe"
   $Staged = Join-Path $Dest "ocproxy.exe.new"
@@ -338,6 +390,7 @@ try {
     Write-Output "Removed the previous dashboard files from $LegacyWeb."
   }
 
+  Write-Step 6 "Checking the installed command"
   try {
     $Started = & $Target version 2>&1
   }
@@ -348,14 +401,58 @@ try {
     throw "The installed binary did not print a version."
   }
 
-  Write-Output "Installed $Started"
+  Write-Ok "Installed $Started"
+  Write-Output "  previous   $CurrentLabel"
+  Write-Output "  installed  $Latest"
   Write-Output "  cli        $Target"
   Write-Output "  dashboard  $Web"
-  $OnPath = ($env:PATH -split ";") | Where-Object { $_ -and ((Resolve-Path $_ -ErrorAction SilentlyContinue).Path -eq (Resolve-Path $Dest).Path) }
-  if (-not $OnPath) {
-    Write-Output "Add $Dest to PATH if it is not already there."
+
+  $PathReady = $true
+  if (-not (Test-OnPath $Dest)) {
+    Write-WarnLine "$Dest is not on PATH."
+    if (Add-UserPath $Dest) {
+      Write-Output "Added $Dest to your user PATH."
+    }
+    else {
+      Write-Output "$Dest is already in your user PATH."
+    }
+    $env:PATH = "$Dest;$env:PATH"
+    Write-Output "This window can run ocproxy now."
+    Write-Output "If ocproxy is still missing, run:"
+    Write-Output "  `$env:PATH = `"$Dest;`$env:PATH`""
   }
-  Write-Output "Next: ocproxy doctor check"
+
+  $Resolved = Get-Command ocproxy -ErrorAction SilentlyContinue
+  if ($Resolved -and $Resolved.Source) {
+    $ResolvedPath = (Resolve-Path $Resolved.Source -ErrorAction SilentlyContinue).Path
+    $TargetPath = (Resolve-Path $Target -ErrorAction SilentlyContinue).Path
+    if ($ResolvedPath -and $TargetPath -and ($ResolvedPath -ne $TargetPath)) {
+      Write-WarnLine "This window currently runs $ResolvedPath."
+      $env:PATH = "$Dest;$env:PATH"
+      Write-Output "This window now prefers $Target."
+      Write-Output "If the other install still runs first, run:"
+      Write-Output "  `$env:PATH = `"$Dest;`$env:PATH`""
+    }
+  }
+
+  $Resolved = Get-Command ocproxy -ErrorAction SilentlyContinue
+  if ($Resolved -and $Resolved.Source) {
+    $ResolvedPath = (Resolve-Path $Resolved.Source -ErrorAction SilentlyContinue).Path
+    $TargetPath = (Resolve-Path $Target -ErrorAction SilentlyContinue).Path
+    if ($ResolvedPath -and $TargetPath -and ($ResolvedPath -ne $TargetPath)) { $PathReady = $false }
+  }
+  elseif (-not (Test-OnPath $Dest)) {
+    $PathReady = $false
+  }
+
+  if ($PathReady) {
+    Write-Output "Next: ocproxy doctor check"
+  }
+  else {
+    Write-Output "Run the installed binary directly:"
+    Write-Output "  & `"$Target`" doctor check"
+    Write-Output "A new terminal can use: ocproxy doctor check"
+  }
 }
 catch {
   $Message = $_.Exception.Message

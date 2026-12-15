@@ -76,9 +76,87 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-}" != "dumb" ]; then
+  C_RESET=$'\033[0m'
+  C_CYAN=$'\033[36m'
+  C_GREEN=$'\033[32m'
+  C_YELLOW=$'\033[33m'
+  C_RED=$'\033[31m'
+  C_BOLD=$'\033[1m'
+else
+  C_RESET=""
+  C_CYAN=""
+  C_GREEN=""
+  C_YELLOW=""
+  C_RED=""
+  C_BOLD=""
+fi
+
+say() {
+  printf '%s\n' "$*"
+}
+
+step() {
+  printf '%s[%s/6]%s %s\n' "$C_CYAN" "$1" "$C_RESET" "$2"
+}
+
+ok() {
+  printf '%s%s%s\n' "$C_GREEN" "$*" "$C_RESET"
+}
+
+warn() {
+  printf '%s%s%s\n' "$C_YELLOW" "$*" "$C_RESET"
+}
+
 die() {
-  echo "$*" >&2
+  printf '%s%s%s\n' "$C_RED" "$*" "$C_RESET" >&2
   exit 1
+}
+
+path_has_dir() {
+  case ":${PATH:-}:" in
+    *":$1:"*) return 0 ;;
+  esac
+  return 1
+}
+
+remember_path() {
+  local dir="$1"
+  local shell_name
+  local rc=""
+  local line=""
+  shell_name="$(basename "${SHELL:-sh}")"
+  case "$shell_name" in
+    zsh)
+      rc="${ZDOTDIR:-$HOME}/.zshrc"
+      line="export PATH=\"${dir}:\$PATH\""
+      ;;
+    bash)
+      rc="$HOME/.bashrc"
+      line="export PATH=\"${dir}:\$PATH\""
+      ;;
+    fish)
+      rc="$HOME/.config/fish/config.fish"
+      line="fish_add_path --move ${dir}"
+      ;;
+    *)
+      rc="$HOME/.profile"
+      line="export PATH=\"${dir}:\$PATH\""
+      ;;
+  esac
+  if [ -z "${HOME:-}" ]; then
+    return 1
+  fi
+  mkdir -p "$(dirname "$rc")" 2>/dev/null || true
+  if [ -f "$rc" ] && grep -F "$dir" "$rc" >/dev/null 2>&1; then
+    printf '%s' "$rc"
+    return 0
+  fi
+  {
+    printf '\n# added by ocproxy installer\n'
+    printf '%s\n' "$line"
+  } >> "$rc" || return 1
+  printf '%s' "$rc"
 }
 
 need() {
@@ -176,8 +254,8 @@ ask_dir() {
 DEFAULT_BIN="${HOME:-}/.local/bin"
 DEFAULT_WEB="$(default_web_dir)"
 
-echo "ocproxy release installer"
-echo "Platform: ${os}/${cpu}"
+printf '%s%socproxy release installer%s\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
+say "Platform: ${os}/${cpu}"
 
 if [ "$BIN_SET" = "0" ]; then
   BIN_DIR="$(ask_dir "CLI directory" "$DEFAULT_BIN")"
@@ -186,21 +264,23 @@ if [ "$WEB_SET" = "0" ]; then
   WEB_DIR="$(ask_dir "Dashboard directory" "$DEFAULT_WEB")"
 fi
 
-DEST="$BIN_DIR"
-WEB="$WEB_DIR"
+DEST="${BIN_DIR%/}"
+WEB="${WEB_DIR%/}"
+[ -n "$DEST" ] || DEST="$BIN_DIR"
+[ -n "$WEB" ] || WEB="$WEB_DIR"
 
-echo "CLI directory: ${DEST}"
-echo "Dashboard directory: ${WEB}"
+say "CLI directory: ${DEST}"
+say "Dashboard directory: ${WEB}"
 
 if command -v cloudflared >/dev/null 2>&1; then
-  echo "cloudflared: found"
+  ok "cloudflared: found"
 else
-  echo "cloudflared: not found (optional, used for tunnels)"
+  warn "cloudflared: not found (optional, used for tunnels)"
 fi
 if command -v tailscale >/dev/null 2>&1; then
-  echo "tailscale: found"
+  ok "tailscale: found"
 else
-  echo "tailscale: not found (optional, used for tailnet access)"
+  warn "tailscale: not found (optional, used for tailnet access)"
 fi
 
 writable_parent() {
@@ -268,7 +348,7 @@ fetch() {
       echo "Check the network, then run this installer again." >&2
       exit 1
     fi
-    echo "Download of ${label} failed (HTTP ${code:-network error}); retrying in ${delay}s." >&2
+    warn "Download of ${label} failed (HTTP ${code:-network error}); retrying in ${delay}s."
     sleep "$delay"
     attempt=$((attempt + 1))
     delay=$((delay * 2))
@@ -333,10 +413,10 @@ find_installs() {
 report_installs() {
   find_installs
   if [ "${#FOUND_INSTALLS[@]}" -eq 0 ]; then
-    echo "No existing ocproxy install was found."
+    say "No existing ocproxy install was found."
     return 0
   fi
-  echo "Existing ocproxy installs:"
+  say "Existing ocproxy installs:"
   local bin
   local ver
   for bin in "${FOUND_INSTALLS[@]}"; do
@@ -347,7 +427,7 @@ report_installs() {
       echo "  ${bin}"
     fi
   done
-  echo "This installer can reinstall ocproxy into ${DEST}."
+  say "This installer can reinstall ocproxy into ${DEST}."
 }
 
 confirm_reinstall() {
@@ -355,7 +435,7 @@ confirm_reinstall() {
     return 0
   fi
   if [ "$YES" = "1" ] || [ ! -r /dev/tty ] || [ ! -w /dev/tty ]; then
-    echo "Reinstalling into ${DEST}."
+    say "Reinstalling into ${DEST}."
     return 0
   fi
   local answer=""
@@ -363,7 +443,7 @@ confirm_reinstall() {
   IFS= read -r answer < /dev/tty || answer=""
   case "$answer" in
     n|N|no|No|NO)
-      echo "Install left unchanged."
+      say "Install left unchanged."
       exit 0
       ;;
   esac
@@ -392,6 +472,7 @@ newer_than() {
   return 1
 }
 
+step 1 "Checking the latest release"
 fetch "$API" "$tmp/latest.json" "the latest release" "GitHub has no published release yet (HTTP 404)."
 if ! grep -q '"tag_name"' "$tmp/latest.json"; then
   die "GitHub returned an unexpected release response. Run this installer again later."
@@ -401,21 +482,35 @@ if [ -z "$latest" ]; then
   die "The latest GitHub release did not include a version tag."
 fi
 
+step 2 "Looking for existing installs"
 report_installs
 confirm_reinstall
 
 current="$(installed_version "$DEST/ocproxy")"
-if [ -n "$current" ] && [ "$current" = "$latest" ]; then
-  echo "ocproxy ${current} is installed at $DEST/ocproxy. Reinstalling ${latest}."
-elif [ -n "$current" ] && newer_than "$current" "$latest"; then
-  echo "ocproxy ${current} is installed at $DEST/ocproxy, which is newer than release ${latest}. Reinstalling ${latest}."
-elif [ -n "$current" ]; then
-  echo "Updating ocproxy ${current} to ${latest}."
-else
-  echo "Installing ocproxy ${latest}."
+path_version=""
+if command -v ocproxy >/dev/null 2>&1; then
+  path_version="$(installed_version "$(command -v ocproxy)")"
 fi
+say ""
+say "Current  ${current:-none}"
+if [ -n "$path_version" ] && [ "$path_version" != "$current" ]; then
+  say "On PATH  ${path_version} ($(command -v ocproxy))"
+fi
+say "Latest   ${latest}"
+if [ -n "$current" ] && [ "$current" = "$latest" ]; then
+  say "Action   reinstall ${latest}"
+elif [ -n "$current" ] && newer_than "$current" "$latest"; then
+  say "Action   replace ${current} with ${latest}"
+elif [ -n "$current" ]; then
+  say "Action   update ${current} -> ${latest}"
+else
+  say "Action   install ${latest}"
+fi
+say ""
 
+step 3 "Downloading ${archive}"
 fetch "$base/$archive" "$tmp/$archive" "$archive" "Release ${latest} does not include ${archive} yet (HTTP 404)."
+step 4 "Verifying SHA256SUMS"
 fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" "SHA256SUMS" "Release ${latest} does not include SHA256SUMS yet (HTTP 404)."
 
 if [ ! -s "$tmp/$archive" ]; then
@@ -441,6 +536,7 @@ if [ ! -f "$tmp/web/index.html" ]; then
   die "The release archive is missing the dashboard page."
 fi
 
+step 5 "Installing the binary and dashboard files"
 mkdir -p "$DEST" || die "Could not create ${DEST}."
 cp "$tmp/$name" "$DEST/ocproxy.new" || die "Could not write ${DEST}/ocproxy.new."
 chmod 755 "$DEST/ocproxy.new"
@@ -458,9 +554,10 @@ printf '%s\n' "$WEB" > "$DEST/ocproxy.webdir"
 
 if [ -d "$DEST/web" ] && [ "$DEST/web" != "$WEB" ] && [ -f "$DEST/web/index.html" ]; then
   rm -rf "$DEST/web"
-  echo "Removed the previous dashboard files from ${DEST}/web."
+  say "Removed the previous dashboard files from ${DEST}/web."
 fi
 
+step 6 "Checking the installed command"
 if ! installed="$("$DEST/ocproxy" version 2>"$tmp/version.err")"; then
   echo "The installed binary did not start." >&2
   if [ -s "$tmp/version.err" ]; then
@@ -469,21 +566,59 @@ if ! installed="$("$DEST/ocproxy" version 2>"$tmp/version.err")"; then
   die "The previous files were replaced. Install the npm package if this machine cannot run the release binary: ${NPM_HINT}"
 fi
 
-echo "Installed ${installed}"
-echo "  cli        ${DEST}/ocproxy"
-echo "  dashboard  ${WEB}"
+ok "Installed ${installed}"
+say "  previous   ${current:-none}"
+say "  installed  ${latest}"
+say "  cli        ${DEST}/ocproxy"
+say "  dashboard  ${WEB}"
 
-case ":${PATH:-}:" in
-  *":${DEST}:"*) ;;
-  *) echo "${DEST} is not on PATH. Add it with: export PATH=\"${DEST}:\$PATH\"" ;;
-esac
-
-if command -v ocproxy >/dev/null 2>&1; then
-  current_cmd="$(command -v ocproxy)"
-  if [ "$current_cmd" != "$DEST/ocproxy" ]; then
-    echo "This shell currently runs ${current_cmd}."
-    echo "Use ${DEST}/ocproxy, or put ${DEST} first on PATH."
+path_ready=1
+need_path_cmd=0
+if ! path_has_dir "$DEST"; then
+  path_ready=0
+  need_path_cmd=1
+  warn "${DEST} is not on PATH."
+  if rc_file="$(remember_path "$DEST")"; then
+    say "New terminals pick up ${DEST} from ${rc_file}."
   fi
 fi
 
-echo "Next: ocproxy doctor check"
+resolved=""
+other_first=0
+if command -v ocproxy >/dev/null 2>&1; then
+  resolved="$(command -v ocproxy)"
+  if command -v readlink >/dev/null 2>&1; then
+    resolved="$(readlink -f "$resolved" 2>/dev/null || printf '%s' "$resolved")"
+  fi
+fi
+installed_bin="$DEST/ocproxy"
+if command -v readlink >/dev/null 2>&1; then
+  installed_bin="$(readlink -f "$installed_bin" 2>/dev/null || printf '%s' "$installed_bin")"
+fi
+if [ -n "$resolved" ] && [ "$resolved" != "$installed_bin" ]; then
+  path_ready=0
+  need_path_cmd=1
+  other_first=1
+  warn "This shell currently runs ${resolved}."
+  say "Putting ${DEST} first makes ${DEST}/ocproxy the command this shell finds."
+fi
+
+if [ "$need_path_cmd" = "1" ]; then
+  say "For this terminal, run:"
+  case "$(basename "${SHELL:-sh}")" in
+    fish) say "  fish_add_path --move ${DEST}" ;;
+    *) say "  export PATH=\"${DEST}:\$PATH\"" ;;
+  esac
+fi
+
+if [ "$path_ready" = "1" ]; then
+  say "Next: ocproxy doctor check"
+else
+  say "Or run the installed binary directly:"
+  say "  ${DEST}/ocproxy doctor check"
+  if [ "$other_first" = "1" ]; then
+    say "Until ${DEST} is first on PATH, ocproxy still runs ${resolved}."
+  else
+    say "A new terminal can use: ocproxy doctor check"
+  fi
+fi

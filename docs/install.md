@@ -71,8 +71,11 @@ versions. When a terminal is available and `--yes` is not set, it asks before
 reinstalling. A piped install, or `--yes`, continues and replaces the files.
 A missing release, a missing archive, a checksum failure, an unwritable
 destination, or a network error prints the reason. Network failures are
-retried with backoff. If the install directory is not on `PATH`, the
-installer says so.
+retried with backoff. The installer prints the current version and the
+latest release, and it shows each install step. If the install directory is
+not on `PATH`, it adds that directory for later terminals and prints the
+command that updates the current one. It also prints the full path of the
+installed binary, so `doctor check` can run before `ocproxy` is on `PATH`.
 
 The release archive contains the compiled binary and a `web/` directory. The
 dashboard files are not stored inside the binary. The installer copies `web/`

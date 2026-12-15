@@ -79,8 +79,9 @@ ocproxy doctor
 Release binaries. The installer checks the tools it needs, reports optional
 dependencies, lists any ocproxy install already on the machine, and asks where
 to put the binary and the dashboard files when a terminal is available. An
-existing install can be replaced. Dashboard files go in the platform data
-directory.
+existing install can be replaced. It prints the current and latest versions,
+and it adds the install directory to PATH when that directory is missing.
+Dashboard files go in the platform data directory.
 `--bin-dir` and `--web-dir` choose those directories, and `--yes` keeps the
 defaults. A missing release or a network failure prints the reason:
 
