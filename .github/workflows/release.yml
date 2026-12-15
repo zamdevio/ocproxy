@@ -42,13 +42,13 @@ jobs:
         working-directory: apps/cli
         run: |
           set -euo pipefail
-          mkdir -p ../../.release-artifacts
-          npm pack --pack-destination ../../.release-artifacts
-          ls -la ../../.release-artifacts
+          mkdir -p ../../release-artifacts
+          pnpm pack --pack-destination ../../release-artifacts
+          ls -la ../../release-artifacts
       - name: Check packed package
         run: |
           set -euo pipefail
-          TARBALL="$(find .release-artifacts -name '*.tgz' -type f | sed -n '1p')"
+          TARBALL="$(find release-artifacts -name '*.tgz' -type f | sed -n '1p')"
           test -n "$TARBALL"
           if ! tar -tzf "$TARBALL" | grep -F 'package/dist/web/index.html' >/dev/null; then
             echo "packed package is missing package/dist/web/index.html"
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ocproxy-package
-          path: .release-artifacts/*.tgz
+          path: release-artifacts/*.tgz
           if-no-files-found: error
           retention-days: 7
 
@@ -134,11 +134,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ocproxy-package
-          path: .release-artifacts
+          path: release-artifacts
       - name: Publish @zamdevio/ocproxy
         run: |
           set -euo pipefail
-          TARBALL="$(find .release-artifacts -name '*.tgz' -type f | head -n 1)"
+          TARBALL="$(find release-artifacts -name '*.tgz' -type f | sed -n '1p')"
           if [ -z "${TARBALL}" ]; then
             echo "::error::No package tarball found."
             exit 1

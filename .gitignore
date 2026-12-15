@@ -35,3 +35,4 @@ maintainer/temp/
 apps/cli/LICENSE
 apps/cli/README.md
 .release-artifacts/
+release-artifacts/
