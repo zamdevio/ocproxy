@@ -14,6 +14,7 @@ import { pairCommand } from './commands/pair';
 import { policyCommand } from './commands/policy';
 import { selftestCommand } from './commands/selftest';
 import { serveCommand, serviceCommand } from './commands/service';
+import { sessionsCommand } from './commands/sessions';
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
@@ -246,7 +247,11 @@ export function buildRegistry(): CommandSpec {
         'Quota-pool nodes',
         [
           leaf('list', 'List nodes'),
-          leaf('add', 'Add a node'),
+          leaf('add', 'Add a node', undefined, [
+            { flags: '--token <token>', summary: 'Bearer token for this node' },
+            { flags: '--label <text>', summary: 'Optional display label' },
+            { flags: '--cap <n>', summary: 'Soft daily request cap', default: '150' },
+          ]),
           leaf('rm', 'Remove a node'),
           leaf('enable', 'Enable a node'),
           leaf('disable', 'Disable a node'),
@@ -254,14 +259,28 @@ export function buildRegistry(): CommandSpec {
           leaf('wake', 'Probe and warm a node'),
           leaf('status', 'Show ready/cooling/capped'),
           leaf('rotate', 'Reset counters and cooldown'),
-          leaf('set', 'Update node fields'),
+          leaf('set', 'Update node fields', undefined, [
+            { flags: '--url <url>', summary: 'Replace node URL' },
+            { flags: '--token <token>', summary: 'Replace bearer token' },
+            { flags: '--label <text>', summary: 'Replace display label' },
+            { flags: '--cap <n>', summary: 'Soft daily request cap' },
+          ]),
         ],
         nodesCommand,
       ),
       group(
         'gateway',
-        'Node-pooling gateway',
-        [leaf('start', 'Start the gateway'), leaf('status', 'Show gateway status'), leaf('stop', 'Stop the gateway')],
+        'Node pool on /gateway (same service)',
+        [
+          leaf('on', 'Attach the pool (/gateway served)'),
+          leaf('off', 'Detach the pool (/gateway → 404)'),
+          leaf('up', 'Alias of gateway on'),
+          leaf('down', 'Alias of gateway off'),
+          leaf('status', 'Show enabled/disabled, URL, node counts'),
+          leaf('start', 'Deprecated alias of gateway on'),
+          leaf('stop', 'Deprecated alias of gateway off'),
+          leaf('restart', 'Deprecated alias of gateway on'),
+        ],
         gatewayCommand,
       ),
       group(
@@ -290,7 +309,7 @@ export function buildRegistry(): CommandSpec {
           ]),
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
-          leaf('logout', 'Revoke dashboard sessions'),
+          leaf('logout', 'Revoke dashboard sessions (alias of sessions revoke all)'),
           leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [
             REMOTE,
             DASH_PORT,
@@ -317,6 +336,12 @@ export function buildRegistry(): CommandSpec {
           ]),
         ],
         pairCommand,
+      ),
+      group(
+        'sessions',
+        'Dashboard auth sessions',
+        [leaf('list', 'List dashboard sessions'), leaf('revoke', 'Revoke all sessions or one public id')],
+        sessionsCommand,
       ),
       group(
         'inspector',

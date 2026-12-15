@@ -13,7 +13,7 @@ Stop unknown-flag noise on `nodes add`, make `nodes remove` work, improve probe 
 
 - [`apps/cli/src/registry.ts`](../../apps/cli/src/registry.ts): declare on `nodes add`: `--token`, `--label`, `--cap`. Declare on `gateway start` (until Phase 5): `--port` default **7412**, `--host`, `--fg`.
 - [`apps/cli/src/commands/nodes.ts`](../../apps/cli/src/commands/nodes.ts): alias `remove` → `rm` (same for egress `remove` → `rm`). Stop “planned, not implemented” for `remove`.
-- Do **not** add new CLI edit subcommands. Existing `set` may stay; docs say change fields via remove+add.
+- Prefer a thin `nodes set` / `update` that hits the same field-change path as the dashboard PATCH (architecture supersedes remove+add-only). Existing `set` may stay/expand; `remove`/`rm` still required.
 - [`apps/cli/src/commands/egress.ts`](../../apps/cli/src/commands/egress.ts): `remove` alias.
 - Probe/wake: use `progress()` from [`apps/cli/src/services.ts`](../../apps/cli/src/services.ts) for multi-target waits.
 - `service start|status` and `gateway start|status`: always show local URL `http://{host}:{port}`.

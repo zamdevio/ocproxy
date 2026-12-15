@@ -17,9 +17,10 @@ Commands:
   cloudflare   cloudflared binary
   tunnel       Manage cloudflared tunnels
   nodes        Quota-pool nodes
-  gateway      Node-pooling gateway
+  gateway      Node pool on /gateway (same service)
   egress       Exit rotation
   pair         Pair a client with the dashboard
+  sessions     Dashboard auth sessions
   inspector    Request inspector (traces + replay)
   capture      Refresh the free-lane fingerprint
   selftest     Offline fingerprint check

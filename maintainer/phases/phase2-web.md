@@ -5,7 +5,9 @@
 
 ## Goal
 
-Dashboard can edit/change nodes and egress the way operators need. CLI does **not** grow new edit commands (remove+add remains the CLI path).
+Dashboard can edit/change nodes and egress the way operators need. Shared model with CLI/API (thin CLI `set`/`update` allowed; same PATCH semantics).
+
+**Steer by** [`nodes-gateway.md`](./nodes-gateway.md) principles: shared API/CLI/web model; prefer status fields that explain **why** (probe detail, cooldown, lastError, enabled) over presence-only “online/offline”; gateway panel is status of pool policy, not a second product story.
 
 ## Work
 

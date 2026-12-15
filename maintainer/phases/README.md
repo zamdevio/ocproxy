@@ -4,7 +4,7 @@ Open work only. Shipped phase notes are folded into [`../shipped/README.md`](../
 
 **Locked program (2026-12-15):** nodes / gateway / egress / sessions / SEO / one-port merge.
 
-Product decisions live in [`nodes-gateway.md`](./nodes-gateway.md). Execute in order:
+Product decisions + architectural principles (gateway = policy / state, one-port routes, failure reasons, local-first, session control plane) live in [`nodes-gateway.md`](./nodes-gateway.md). Execute in order:
 
 1. [`phase1-cli.md`](./phase1-cli.md) — CLI flags, aliases, TTY, local URLs, docs
 2. [`phase2-web.md`](./phase2-web.md) — Web edit + API (CLI stays remove+add)

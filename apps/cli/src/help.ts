@@ -84,6 +84,22 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     examples: ['ocproxy pair url', 'ocproxy pair url --tunnel', 'ocproxy pair url --json'],
     related: ['pair rotate', 'tunnel url'],
   },
+  'pair logout': {
+    examples: ['ocproxy pair logout', 'ocproxy pair logout --json'],
+    related: ['sessions revoke', 'sessions list', 'pair start'],
+  },
+  sessions: {
+    examples: ['ocproxy sessions list', 'ocproxy sessions revoke all', 'ocproxy sessions revoke <id>'],
+    related: ['pair logout', 'pair start', 'service start'],
+  },
+  'sessions list': {
+    examples: ['ocproxy sessions list', 'ocproxy sessions list --json'],
+    related: ['sessions revoke', 'pair logout'],
+  },
+  'sessions revoke': {
+    examples: ['ocproxy sessions revoke all', 'ocproxy sessions revoke <id>'],
+    related: ['sessions list', 'pair logout'],
+  },
   tunnel: {
     examples: ['ocproxy tunnel start --quick', 'ocproxy tunnel url', 'ocproxy tunnel stop'],
     related: ['pair start', 'cloudflare check', 'service status'],
@@ -111,6 +127,89 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   version: {
     examples: ['ocproxy version'],
     related: ['upgrade', 'doctor check'],
+  },
+  nodes: {
+    examples: [
+      'ocproxy nodes list',
+      'ocproxy nodes add azvps https://example.ts.net --token SECRET --label vps',
+      'ocproxy nodes set azvps --url https://new-host:7410 --cap 150',
+      'ocproxy nodes remove azvps',
+    ],
+    related: ['gateway on', 'token add', 'service start'],
+  },
+  'nodes add': {
+    examples: [
+      'ocproxy nodes add azvps http://100.x.x.x:7410 --token SECRET',
+      'ocproxy nodes add azvps https://worker.example.com --token SECRET --label vps --cap 150',
+    ],
+    related: ['nodes set', 'nodes remove', 'nodes probe', 'gateway on'],
+  },
+  'nodes set': {
+    examples: [
+      'ocproxy nodes set azvps --url https://new-host:7410',
+      'ocproxy nodes set azvps --token SECRET --label vps --cap 150',
+    ],
+    related: ['nodes add', 'nodes probe', 'nodes enable'],
+  },
+  'nodes rm': {
+    examples: ['ocproxy nodes remove azvps', 'ocproxy nodes rm azvps'],
+    related: ['nodes add', 'nodes set', 'nodes list'],
+  },
+  'nodes list': {
+    examples: ['ocproxy nodes list', 'ocproxy nodes list --json'],
+    related: ['nodes status', 'nodes probe'],
+  },
+  'nodes status': {
+    examples: ['ocproxy nodes status', 'ocproxy nodes status --json'],
+    related: ['nodes list', 'nodes probe', 'gateway status'],
+  },
+  'nodes probe': {
+    examples: ['ocproxy nodes probe', 'ocproxy nodes probe azvps'],
+    related: ['nodes wake', 'nodes status'],
+  },
+  'nodes wake': {
+    examples: ['ocproxy nodes wake', 'ocproxy nodes wake azvps'],
+    related: ['nodes probe', 'nodes status'],
+  },
+  gateway: {
+    examples: ['ocproxy gateway on', 'ocproxy gateway off', 'ocproxy gateway status'],
+    related: ['nodes add', 'service start', 'token add'],
+  },
+  'gateway on': {
+    examples: ['ocproxy gateway on', 'ocproxy gateway up'],
+    related: ['gateway off', 'gateway status', 'service start'],
+  },
+  'gateway off': {
+    examples: ['ocproxy gateway off', 'ocproxy gateway down'],
+    related: ['gateway on', 'gateway status'],
+  },
+  'gateway status': {
+    examples: ['ocproxy gateway status', 'ocproxy gateway status --json'],
+    related: ['gateway on', 'nodes status'],
+  },
+  'gateway start': {
+    examples: ['ocproxy gateway on'],
+    related: ['gateway on', 'gateway status'],
+  },
+  'gateway stop': {
+    examples: ['ocproxy gateway off'],
+    related: ['gateway off', 'gateway status'],
+  },
+  egress: {
+    examples: ['ocproxy egress list', 'ocproxy egress add socks5://127.0.0.1:1080', 'ocproxy egress remove URL'],
+    related: ['egress probe', 'service status'],
+  },
+  'egress add': {
+    examples: ['ocproxy egress add socks5://127.0.0.1:1080', 'ocproxy egress add direct'],
+    related: ['egress remove', 'egress probe'],
+  },
+  'egress rm': {
+    examples: ['ocproxy egress remove socks5://127.0.0.1:1080', 'ocproxy egress rm URL'],
+    related: ['egress add', 'egress list'],
+  },
+  'egress probe': {
+    examples: ['ocproxy egress probe', 'ocproxy egress probe socks5://127.0.0.1:1080'],
+    related: ['egress list', 'egress reset'],
   },
 };
 
