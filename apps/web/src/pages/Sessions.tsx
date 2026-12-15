@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { ConfirmDialog } from '../components/Dialog';
+import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { QrSvg } from '../qrSvg';
 import { usePageRefresh } from '../usePageRefresh';
+
+type SessionTab = 'dashboard' | 'nodes';
+
+const TABS: { id: SessionTab; label: string }[] = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'nodes', label: 'Nodes' },
+];
 
 interface SessionRow {
   id: string;
@@ -14,12 +23,47 @@ interface SessionRow {
   current: boolean;
 }
 
+type NodeLinkRow = {
+  name: string;
+  prefix: string;
+  upstreams: string[];
+  scopes: string[];
+  allowed_models?: string[];
+  denied_models?: string[];
+  rate_limit_rpm?: number;
+  last_used_at: number | null;
+};
+
+type RevealPayload = { name: string; token: string; enrollment: string; url: string };
+
 function when(value: number): string {
   if (!value) return '—';
   return new Date(value).toLocaleString();
 }
 
+function parseTab(): SessionTab {
+  const hash = window.location.hash.replace(/^#/, '');
+  const q = hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '';
+  const tab = new URLSearchParams(q).get('tab');
+  return tab === 'nodes' ? 'nodes' : 'dashboard';
+}
+
+function writeTab(tab: SessionTab) {
+  window.location.hash = tab === 'dashboard' ? 'sessions' : `sessions?tab=${tab}`;
+}
+
+function allowlistSummary(row: NodeLinkRow): string {
+  const parts: string[] = [];
+  if (row.upstreams.length) parts.push(row.upstreams.join(', '));
+  else parts.push('all upstreams');
+  if (row.allowed_models?.length) parts.push(`models: ${row.allowed_models.join(', ')}`);
+  if (row.denied_models?.length) parts.push(`deny: ${row.denied_models.join(', ')}`);
+  if (row.rate_limit_rpm != null) parts.push(`${row.rate_limit_rpm} rpm`);
+  return parts.join(' · ');
+}
+
 export function SessionsView() {
+  const [tab, setTab] = useState<SessionTab>(() => parseTab());
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [max, setMax] = useState(5);
   const [presets, setPresets] = useState<number[]>([3, 5, 10, 20]);
@@ -27,9 +71,21 @@ export function SessionsView() {
   const [loading, setLoading] = useState(true);
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [revokeOthers, setRevokeOthers] = useState(false);
+
+  const [links, setLinks] = useState<NodeLinkRow[]>([]);
+  const [linksLoading, setLinksLoading] = useState(false);
+  const [mintName, setMintName] = useState('node-link');
+  const [mintUrl, setMintUrl] = useState('');
+  const [mintUpstreams, setMintUpstreams] = useState('opencode-free');
+  const [mintBusy, setMintBusy] = useState(false);
+  const [reveal, setReveal] = useState<RevealPayload | null>(null);
+  const [rotateTarget, setRotateTarget] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<string | null>(null);
+  const [copied, setCopied] = useState<'token' | 'enrollment' | null>(null);
+
   const { showToast } = useToast();
 
-  const load = async () => {
+  const loadSessions = async () => {
     try {
       const res = await api.getSessions();
       setRows(res.sessions ?? []);
@@ -43,116 +99,317 @@ export function SessionsView() {
     }
   };
 
+  const loadLinks = async () => {
+    try {
+      setLinksLoading(true);
+      const res = await api.getNodeLinks();
+      setLinks(res.links ?? []);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to load node enrollment tokens', 'error');
+    } finally {
+      setLinksLoading(false);
+    }
+  };
+
   useEffect(() => {
-    void load();
+    void loadSessions();
   }, []);
 
-  usePageRefresh(() => load(), 'sessions');
+  useEffect(() => {
+    if (tab === 'nodes') void loadLinks();
+  }, [tab]);
+
+  usePageRefresh(() => {
+    void loadSessions();
+    if (tab === 'nodes') void loadLinks();
+  }, 'sessions');
+
+  const selectTab = (next: SessionTab) => {
+    setTab(next);
+    writeTab(next);
+  };
 
   const saveMax = async (value: number) => {
     try {
       await api.setSessionMax(value);
       showToast(`Active session limit set to ${value}`, 'success');
-      await load();
+      await loadSessions();
     } catch (err: any) {
       showToast(err.message || 'Could not update the session limit', 'error');
     }
   };
 
-  if (loading && rows.length === 0) return <LoadingBlock label="Loading sessions" />;
+  const mintLink = async () => {
+    try {
+      setMintBusy(true);
+      const upstreams = mintUpstreams
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await api.createNodeLink({
+        name: mintName.trim() || 'node-link',
+        url: mintUrl.trim() || undefined,
+        upstreams: upstreams.length ? upstreams : undefined,
+      });
+      setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
+      showToast(`Enrollment ${res.name} minted — copy or scan once`, 'success');
+      await loadLinks();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to mint enrollment', 'error');
+    } finally {
+      setMintBusy(false);
+    }
+  };
+
+  const rotateLink = async (name: string) => {
+    try {
+      const res = await api.rotateNodeLink(name, { url: mintUrl.trim() || undefined });
+      setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
+      showToast(`Rotated ${name} — primary must re-scan`, 'success');
+      await loadLinks();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to rotate', 'error');
+    }
+  };
+
+  if (loading && rows.length === 0 && tab === 'dashboard') {
+    return <LoadingBlock label="Loading sessions" />;
+  }
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Sessions</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Active dashboard sessions. The oldest idle sessions are revoked when the limit is exceeded.
-        </p>
-      </div>
-
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-3">
-        <div className="text-sm font-semibold">Maximum active sessions</div>
-        <div className="flex flex-wrap gap-2">
-          {presets.map((preset) => (
+      <div className="pb-6 border-b border-[var(--rule)] space-y-4">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Sessions</h1>
+          <p className="text-xs text-[var(--muted)] mt-0.5">
+            Dashboard browser sessions, and (on a worker) enrollment tokens minted for primaries.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1 p-1 rounded-md border border-[var(--rule)] bg-[var(--surface-2)] w-fit">
+          {TABS.map((item) => (
             <button
-              key={preset}
               type="button"
-              className={preset === max ? 'btn-primary text-xs' : 'btn-secondary text-xs'}
-              onClick={() => void saveMax(preset)}
+              key={item.id}
+              onClick={() => selectTab(item.id)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors ${
+                tab === item.id
+                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
+              }`}
             >
-              {preset}
+              {item.label}
             </button>
           ))}
         </div>
-        <form
-          className="flex gap-2 max-w-xs"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void saveMax(Number(custom));
-          }}
-        >
-          <input
-            type="number"
-            min={1}
-            max={50}
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-            className="w-full font-mono-data"
-            aria-label="Custom session limit"
-          />
-          <button type="submit" className="btn-secondary text-xs">
-            Set
-          </button>
-        </form>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
-        <div className="p-3 border-b border-[var(--rule)] flex items-center justify-between">
-          <span className="text-xs font-semibold text-[var(--muted)]">
-            {rows.length} active · limit {max}
-          </span>
-          <button type="button" className="btn-secondary text-[11px] py-1 px-2" onClick={() => setRevokeOthers(true)}>
-            Revoke others
-          </button>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
-                <th className="py-2.5 px-3">Session</th>
-                <th className="py-2.5 px-3">Last seen</th>
-                <th className="py-2.5 px-3">Created</th>
-                <th className="py-2.5 px-3 text-right">Requests</th>
-                <th className="py-2.5 px-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--rule)]">
-              {rows.map((row) => (
-                <tr key={row.id}>
-                  <td className="py-3 px-3">
-                    <div className="font-mono-data">{row.id}</div>
-                    <div className="text-[var(--muted)] truncate max-w-xs">{row.label}</div>
-                    {row.current ? <div className="text-[var(--live)]">This session</div> : null}
-                  </td>
-                  <td className="py-3 px-3 font-mono-data">{when(row.seen)}</td>
-                  <td className="py-3 px-3 font-mono-data">{when(row.created)}</td>
-                  <td className="py-3 px-3 text-right font-mono-data">{row.requests}</td>
-                  <td className="py-3 px-3 text-right">
-                    <button
-                      type="button"
-                      className="btn-danger text-[11px] py-1 px-2"
-                      disabled={row.current}
-                      onClick={() => setRevokeId(row.id)}
-                    >
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
+      {tab === 'dashboard' ? (
+        <>
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-3">
+            <div className="text-sm font-semibold">Maximum active sessions</div>
+            <div className="flex flex-wrap gap-2">
+              {presets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={preset === max ? 'btn-primary text-xs' : 'btn-secondary text-xs'}
+                  onClick={() => void saveMax(preset)}
+                >
+                  {preset}
+                </button>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </div>
+            <form
+              className="flex gap-2 max-w-xs"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveMax(Number(custom));
+              }}
+            >
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={custom}
+                onChange={(e) => setCustom(e.target.value)}
+                className="w-full font-mono-data"
+                aria-label="Custom session limit"
+              />
+              <button type="submit" className="btn-secondary text-xs">
+                Set
+              </button>
+            </form>
+          </div>
+
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
+            <div className="p-3 border-b border-[var(--rule)] flex items-center justify-between">
+              <span className="text-xs font-semibold text-[var(--muted)]">
+                {rows.length} active · limit {max}
+              </span>
+              <button
+                type="button"
+                className="btn-secondary text-[11px] py-1 px-2"
+                onClick={() => setRevokeOthers(true)}
+              >
+                Revoke others
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
+                    <th className="py-2.5 px-3">Session</th>
+                    <th className="py-2.5 px-3">Last seen</th>
+                    <th className="py-2.5 px-3">Created</th>
+                    <th className="py-2.5 px-3 text-right">Requests</th>
+                    <th className="py-2.5 px-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--rule)]">
+                  {rows.map((row) => (
+                    <tr key={row.id}>
+                      <td className="py-3 px-3">
+                        <div className="font-mono-data">{row.id}</div>
+                        <div className="text-[var(--muted)] truncate max-w-xs">{row.label}</div>
+                        {row.current ? <div className="text-[var(--live)]">This session</div> : null}
+                      </td>
+                      <td className="py-3 px-3 font-mono-data">{when(row.seen)}</td>
+                      <td className="py-3 px-3 font-mono-data">{when(row.created)}</td>
+                      <td className="py-3 px-3 text-right font-mono-data">{row.requests}</td>
+                      <td className="py-3 px-3 text-right">
+                        <button
+                          type="button"
+                          className="btn-danger text-[11px] py-1 px-2"
+                          disabled={row.current}
+                          onClick={() => setRevokeId(row.id)}
+                        >
+                          Revoke
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-4">
+            <div>
+              <div className="text-sm font-semibold">Mint enrollment (`nodes rotate`)</div>
+              <p className="text-xs text-[var(--muted)] mt-1">
+                Worker-only list of tokens minted for primaries. Show-once QR on mint/rotate; the primary never sees
+                this table — only the single secret it scanned.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="sess-mint-name" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                  Credential name
+                </label>
+                <input
+                  id="sess-mint-name"
+                  className="w-full font-mono-data"
+                  value={mintName}
+                  onChange={(e) => setMintName(e.target.value)}
+                  placeholder="node-link"
+                />
+              </div>
+              <div>
+                <label htmlFor="sess-mint-url" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                  Advertise URL (optional)
+                </label>
+                <input
+                  id="sess-mint-url"
+                  className="w-full font-mono-data"
+                  value={mintUrl}
+                  onChange={(e) => setMintUrl(e.target.value)}
+                  placeholder="https://this-host:7410"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="sess-mint-up" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                  Upstreams allowlist
+                </label>
+                <input
+                  id="sess-mint-up"
+                  className="w-full font-mono-data"
+                  value={mintUpstreams}
+                  onChange={(e) => setMintUpstreams(e.target.value)}
+                  placeholder="opencode-free"
+                />
+              </div>
+            </div>
+            <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintLink()}>
+              {mintBusy ? 'Minting…' : 'Mint enrollment (show once)'}
+            </button>
+          </div>
+
+          {linksLoading && links.length === 0 ? (
+            <LoadingBlock label="Loading enrollment tokens" />
+          ) : links.length === 0 ? (
+            <EmptyState
+              title="No enrollment tokens"
+              description="When this machine is a worker, mint tokens here for primaries to Scan. The primary never lists this table."
+              actionText="Mint enrollment"
+              onAction={() => void mintLink()}
+            />
+          ) : (
+            <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
+              <div className="p-3 border-b border-[var(--rule)] text-xs font-semibold text-[var(--muted)]">
+                {links.length} enrollment token{links.length === 1 ? '' : 's'} on this worker
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
+                      <th className="py-2.5 px-3">Name</th>
+                      <th className="py-2.5 px-3">Allowlist</th>
+                      <th className="py-2.5 px-3">Last used</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--rule)]">
+                    {links.map((row) => (
+                      <tr key={row.name}>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold">{row.name}</div>
+                          <div className="font-mono-data text-[var(--muted)]">{row.prefix}…</div>
+                        </td>
+                        <td className="py-3 px-3 text-[var(--muted)] max-w-sm">
+                          <div className="truncate" title={allowlistSummary(row)}>
+                            {allowlistSummary(row)}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 font-mono-data">
+                          {row.last_used_at ? when(row.last_used_at) : '—'}
+                        </td>
+                        <td className="py-3 px-3 text-right space-x-2">
+                          <button
+                            type="button"
+                            className="btn-secondary text-[11px] py-1 px-2"
+                            onClick={() => setRotateTarget(row.name)}
+                          >
+                            Rotate
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-danger text-[11px] py-1 px-2"
+                            onClick={() => setRevokeTarget(row.name)}
+                          >
+                            Revoke
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       <ConfirmDialog
         isOpen={Boolean(revokeId)}
@@ -160,7 +417,7 @@ export function SessionsView() {
         onConfirm={() => {
           const id = revokeId;
           if (!id) return;
-          void api.revokeSession(id).then(() => load());
+          void api.revokeSession(id).then(() => loadSessions());
         }}
         title="Revoke session"
         message="That browser will need to sign in again."
@@ -171,13 +428,111 @@ export function SessionsView() {
         isOpen={revokeOthers}
         onClose={() => setRevokeOthers(false)}
         onConfirm={() => {
-          void api.revokeOtherSessions().then(() => load());
+          void api.revokeOtherSessions().then(() => loadSessions());
         }}
         title="Revoke other sessions"
         message="Every other signed-in browser will need to sign in again. This session stays active."
         confirmText="Revoke others"
         isDanger
       />
+      <ConfirmDialog
+        isOpen={Boolean(rotateTarget)}
+        onClose={() => setRotateTarget(null)}
+        onConfirm={() => {
+          const name = rotateTarget;
+          if (!name) return;
+          void rotateLink(name);
+        }}
+        title="Rotate enrollment"
+        message={`Rotate "${rotateTarget}"? Show-once secret again; primary must re-scan.`}
+        confirmText="Rotate"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={Boolean(revokeTarget)}
+        onClose={() => setRevokeTarget(null)}
+        onConfirm={() => {
+          const name = revokeTarget;
+          if (!name) return;
+          void api
+            .deleteNodeLink(name)
+            .then(() => {
+              showToast(`Revoked ${name}`, 'success');
+              return loadLinks();
+            })
+            .catch((err: any) => showToast(err.message || 'Revoke failed', 'error'));
+        }}
+        title="Revoke enrollment"
+        message={`Delete "${revokeTarget}" on this worker? Primaries using it will fail until they scan a new enrollment.`}
+        confirmText="Revoke"
+        isDanger
+      />
+
+      <Dialog isOpen={Boolean(reveal)} onClose={() => setReveal(null)} title="Enrollment (show once)">
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--danger)] font-medium">
+            Copy or scan now. Plaintext is not shown again on this list.
+          </p>
+          {reveal ? (
+            <>
+              <div className="flex flex-col sm:flex-row gap-4 items-start">
+                <QrSvg text={reveal.enrollment} title="Enrollment QR" />
+                <div className="space-y-2 text-xs flex-1 min-w-0">
+                  <div>
+                    <div className="text-[var(--muted)] mb-1">Name</div>
+                    <div className="font-mono-data">{reveal.name}</div>
+                  </div>
+                  <div>
+                    <div className="text-[var(--muted)] mb-1">Worker URL</div>
+                    <div className="font-mono-data break-all">{reveal.url}</div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] font-medium text-[var(--muted)] mb-1">Token</div>
+                <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-xs break-all select-all">
+                  {reveal.token}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] font-medium text-[var(--muted)] mb-1">Enrollment JSON</div>
+                <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-[11px] break-all select-all max-h-32 overflow-auto">
+                  {reveal.enrollment}
+                </div>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(reveal.token);
+                    setCopied('token');
+                    showToast('Token copied', 'success');
+                    setTimeout(() => setCopied(null), 2000);
+                  }}
+                >
+                  {copied === 'token' ? 'Copied token' : 'Copy token'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary text-xs"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(reveal.enrollment);
+                    setCopied('enrollment');
+                    showToast('Enrollment copied', 'success');
+                    setTimeout(() => setCopied(null), 2000);
+                  }}
+                >
+                  {copied === 'enrollment' ? 'Copied enrollment' : 'Copy enrollment'}
+                </button>
+                <button type="button" className="btn-secondary text-xs" onClick={() => setReveal(null)}>
+                  Close
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </Dialog>
     </div>
   );
 }
