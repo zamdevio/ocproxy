@@ -1,7 +1,5 @@
-version: 0.3.1
+version: 0.3.2
 
-Upgrade apply: stops and restarts a running service with quiet status lines only; shows a TTY download progress bar; refuses source/workspace checkouts with a git-pull-and-build hint; hides Windows console popups for the staged binary swap (minimize fallback). Update checks mark `--apply` as recommended for package and binary installs.
+Fix: bare `ocproxy completions` (no subcommand) now prints the per-shell guide instead of the group help listing. The CLI router was short-circuiting groups to help before the completions handler could run.
 
-Completions: bare `ocproxy completions` prints a short per-shell guide (bash/zsh/fish/PowerShell — Tab vs fish’s richer arrow UX, one eval/source example each). `completions auto` ends with a tip to press Tab in a new shell.
-
-Multi-token node sessions with host_id dedup on enroll (from the 0.3.0 line), and the `/gateway` pool remains fully removed — mesh stays on normal `/v1`.
+Also in this line (from 0.3.1): upgrade apply silent service stop/start, TTY download progress, source-build refusal with git-pull-and-build hint, recommended `--apply` for package/binary installs, hidden Windows console helpers; completions guide with Tab/arrow notes and post-auto Tab tip; multi-token node sessions with host_id dedup; `/gateway` removed (mesh on `/v1`); docs updates.
