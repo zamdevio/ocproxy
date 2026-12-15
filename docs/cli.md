@@ -93,12 +93,12 @@ stop command for this system. On Linux and macOS that is `kill <pid>`, then
 A missing Tailscale binary is treated as unavailable, so local pairing still
 works on a machine without Tailscale.
 
-Bare `ocproxy completions` prints a short per-shell guide (Tab vs fish’s
-richer arrow UX, plus one eval/source example each). `completions auto`
-checks that the detected shell exists before writing files, then reminds you
-to press Tab in a new shell. `completions bash`, `zsh`, `fish`, and
-`powershell` print a script for manual setup. Fish completions include
-command descriptions and flags; the right arrow accepts a unique completion
-or the shared prefix. `completions man` installs the man page on Linux and
-macOS so `man ocproxy` can find it. Redirect the command to print the page
-instead. Windows has no man reader, and the command says so.
+`completions guide` prints per-shell Tab notes, load examples, and a
+capability table (fish is richest; bash/zsh/PowerShell are Tab-functional).
+`completions auto` checks that the detected shell exists before writing
+files, then reminds you to press Tab in a new shell. `completions bash`,
+`zsh`, `fish`, and `powershell` print a script for manual setup. Fish
+completions include command descriptions and flags; the right arrow accepts
+a unique completion or the shared prefix. `completions man` installs the man
+page on Linux and macOS so `man ocproxy` can find it. Redirect the command to
+print the page instead. Windows has no man reader, and the command says so.
