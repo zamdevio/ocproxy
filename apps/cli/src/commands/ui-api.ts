@@ -11,13 +11,16 @@ import {
   loadConfig,
   mintToken,
   nodesFile,
+  parseNodeLinkEnrollment,
   readUsage,
   redactConfig,
 } from '@ocproxy/core';
 import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp, tailscaleStatus } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
 import { launchArgs } from '../launch';
+import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
+import { listNodeLinkClients, mintNodeLinkCredential, revokeNodeLinkClient } from '../node-link-mint';
 import {
   type ServiceName,
   isRunning,
@@ -34,52 +37,18 @@ import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
 import { nodeCounts, probeNode, readNodeStore, redactNode, writeNodeStore } from './nodes';
 import { ensureTailscaleServe, tailscaleServeUrl } from './tailscale';
 
+function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): string {
+  if (override && override.trim()) return override.trim().replace(/\/$/, '');
+  const proto = req.headers.get('x-forwarded-proto') || 'http';
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
+  if (host) return `${proto}://${host}`.replace(/\/$/, '');
+  const proxy = readService(ctx, 'proxy');
+  const port = proxy?.port ?? 7410;
+  return `http://127.0.0.1:${port}`;
+}
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}
-
-function gatewayAttached(ctx: CliContext): boolean {
-  try {
-    return loadConfig(ctx.configFile, ctx.runtime).gateway?.enabled !== false;
-  } catch {
-    return true;
-  }
-}
-
-function setGatewayAttached(ctx: CliContext, enabled: boolean): void {
-  createConfigStore(ctx.configFile, ctx.runtime).update((cfg) => {
-    cfg.gateway = { ...(cfg.gateway ?? {}), enabled };
-  });
-}
-
-function gatewayStatusPayload(ctx: CliContext) {
-  const proxy = readService(ctx, 'proxy');
-  const serviceRunning = isRunning(ctx, proxy);
-  const enabled = gatewayAttached(ctx);
-  let host = '127.0.0.1';
-  let port = 7410;
-  try {
-    const cfg = loadConfig(ctx.configFile, ctx.runtime);
-    host = serviceRunning ? proxy.host : cfg.host;
-    port = serviceRunning ? proxy.port : cfg.port;
-  } catch {
-    if (serviceRunning) {
-      host = proxy.host;
-      port = proxy.port;
-    }
-  }
-  const counts = nodeCounts(readNodeStore(ctx), ctx.runtime.system.now());
-  return {
-    enabled,
-    mode: 'in-process' as const,
-    prefix: '/gateway',
-    url: `http://${host}:${port}/gateway`,
-    service_url: `http://${host}:${port}`,
-    service_running: serviceRunning,
-    host,
-    port,
-    nodes: counts,
-  };
 }
 
 export async function handleApi(
@@ -94,20 +63,10 @@ export async function handleApi(
     const tunnel = readService(ctx, 'cloudflared');
     const tunnelRunning = isRunning(ctx, tunnel);
     const tunnelUrl = tunnelRunning ? (liveTunnelUrl(ctx) ?? quickTunnelUrl(ctx)) : null;
-    const enabled = gatewayAttached(ctx);
     const services = [
       {
         name: 'proxy' as const,
         running: proxyRunning,
-        pid: proxyRunning ? proxy.pid : null,
-        port: proxyRunning ? proxy.port : null,
-      },
-      {
-        name: 'gateway' as const,
-        running: proxyRunning && enabled,
-        enabled,
-        mode: 'in-process' as const,
-        path: '/gateway',
         pid: proxyRunning ? proxy.pid : null,
         port: proxyRunning ? proxy.port : null,
       },
@@ -124,29 +83,9 @@ export async function handleApi(
       platform: ctx.runtime.system.platform,
       paths: ctx.paths,
       services,
-      gateway: gatewayStatusPayload(ctx),
       tunnel: { running: tunnelRunning, url: tunnelUrl },
+      nodes: nodeCounts(readNodeStore(ctx), ctx.runtime.system.now()),
     });
-  }
-
-  if (url.pathname === '/api/gateway') {
-    if (req.method === 'GET') return json(200, gatewayStatusPayload(ctx));
-    if (req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as {
-        enabled?: boolean;
-        action?: string;
-      };
-      let enabled = body.enabled;
-      if (typeof enabled !== 'boolean') {
-        const action = body.action;
-        if (action === 'on' || action === 'up' || action === 'start' || action === 'restart') enabled = true;
-        else if (action === 'off' || action === 'down' || action === 'stop') enabled = false;
-        else return json(400, { error: 'enabled boolean or action on|off required' });
-      }
-      setGatewayAttached(ctx, enabled);
-      return json(200, { ok: true, ...gatewayStatusPayload(ctx) });
-    }
-    return json(405, { error: 'method not allowed' });
   }
 
   if (url.pathname === '/api/config') {
@@ -477,6 +416,45 @@ export async function handleApi(
       return json(200, { nodes: publicNodes() });
     }
 
+    if (url.pathname === '/api/nodes/enroll' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as {
+        enrollment?: string;
+        cap?: number;
+        name?: string;
+      };
+      const raw =
+        typeof body.enrollment === 'string'
+          ? body.enrollment
+          : typeof (body as { payload?: unknown }).payload === 'object'
+            ? JSON.stringify((body as { payload: unknown }).payload)
+            : '';
+      const parsed = parseNodeLinkEnrollment(raw || JSON.stringify(body));
+      if (!parsed) return json(400, { error: 'invalid node-link enrollment' });
+      const name = (typeof body.name === 'string' && body.name.trim() ? body.name.trim() : parsed.name) as string;
+      const existing = findByName(name);
+      if (existing) {
+        existing.url = parsed.url;
+        existing.token = parsed.token;
+        if (parsed.label) existing.label = parsed.label;
+        if (typeof body.cap === 'number' && Number.isFinite(body.cap) && body.cap > 0) existing.softCap = body.cap;
+        writeNodeStore(ctx, store);
+        return json(200, { ok: true, updated: true, node: redactNode(existing) });
+      }
+      store.nodes.push({
+        name,
+        url: parsed.url,
+        token: parsed.token,
+        label: parsed.label,
+        enabled: true,
+        softCap: typeof body.cap === 'number' && Number.isFinite(body.cap) ? body.cap : 150,
+        usedToday: 0,
+        cooldownUntil: 0,
+      });
+      writeNodeStore(ctx, store);
+      const created = findByName(name);
+      return json(200, { ok: true, created: true, node: created ? redactNode(created) : null });
+    }
+
     const nodeActionMatch = url.pathname.match(/^\/api\/nodes\/([^/]+)\/(probe|wake|rotate|enable|disable)$/);
     if (nodeActionMatch && req.method === 'POST') {
       const name = decodeURIComponent(nodeActionMatch[1] as string);
@@ -569,6 +547,24 @@ export async function handleApi(
     return json(405, { error: 'method not allowed' });
   }
 
+  if (url.pathname === '/api/models' && url.searchParams.has('mesh')) {
+    const store = readNodeStore(ctx);
+    const mesh = await fetchMeshCatalog(ctx, store.nodes, url.searchParams.has('refresh'));
+    return json(200, {
+      at: mesh.at,
+      stale: mesh.stale,
+      entries: mesh.entries,
+      nodes: mesh.nodes.map((n) => ({
+        name: n.name,
+        ok: n.ok,
+        error: n.error,
+        at: n.at,
+        stale: n.stale,
+        model_count: n.models.length,
+      })),
+      upstreams: mesh.local,
+    });
+  }
   if (url.pathname === '/api/models' && url.searchParams.has('rich')) {
     const rich = await fetchRichCatalog(ctx, url.searchParams.has('refresh'));
     return json(200, { upstreams: rich });
@@ -669,6 +665,76 @@ export async function handleApi(
     });
     appendAudit(ctx.runtime, { actor: 'dashboard', event: 'token.rotated', name, prefix: minted.token_prefix });
     return json(200, { name, token: minted.token });
+  }
+
+  if (url.pathname === '/api/node-links' && req.method === 'GET') {
+    return json(200, { links: listNodeLinkClients(ctx) });
+  }
+
+  if (url.pathname === '/api/node-links' && req.method === 'POST') {
+    const body = (await req.json().catch(() => ({}))) as {
+      name?: string;
+      url?: string;
+      upstreams?: string[];
+      label?: string;
+    };
+    const name = (body.name?.trim() || 'node-link') as string;
+    try {
+      const result = mintNodeLinkCredential(ctx, {
+        name,
+        url: advertiseWorkerUrl(ctx, req, body.url),
+        upstreams: Array.isArray(body.upstreams) ? body.upstreams.filter((u) => typeof u === 'string') : undefined,
+        label: typeof body.label === 'string' ? body.label : undefined,
+        actor: 'dashboard',
+      });
+      return json(200, {
+        name: result.name,
+        token: result.token,
+        enrollment: result.enrollment,
+        url: result.payload.url,
+        prefix: result.prefix,
+      });
+    } catch (e) {
+      const message = String((e as Error).message);
+      const status = message.includes('already exists') ? 409 : 400;
+      return json(status, { error: message });
+    }
+  }
+
+  if (url.pathname.startsWith('/api/node-links/') && url.pathname.endsWith('/rotate') && req.method === 'POST') {
+    const name = decodeURIComponent(url.pathname.slice('/api/node-links/'.length, -'/rotate'.length));
+    const body = (await req.json().catch(() => ({}))) as { url?: string; upstreams?: string[]; label?: string };
+    try {
+      const result = mintNodeLinkCredential(ctx, {
+        name,
+        url: advertiseWorkerUrl(ctx, req, body.url),
+        upstreams: Array.isArray(body.upstreams) ? body.upstreams.filter((u) => typeof u === 'string') : undefined,
+        label: typeof body.label === 'string' ? body.label : undefined,
+        rotate: true,
+        actor: 'dashboard',
+      });
+      return json(200, {
+        name: result.name,
+        token: result.token,
+        enrollment: result.enrollment,
+        url: result.payload.url,
+        prefix: result.prefix,
+      });
+    } catch (e) {
+      const message = String((e as Error).message);
+      const status = message.includes('not found') ? 404 : 400;
+      return json(status, { error: message });
+    }
+  }
+
+  if (url.pathname.startsWith('/api/node-links/') && req.method === 'DELETE') {
+    const name = decodeURIComponent(url.pathname.slice('/api/node-links/'.length));
+    if (name.includes('/')) return json(404, { error: 'not found' });
+    try {
+      return json(200, revokeNodeLinkClient(ctx, name));
+    } catch (e) {
+      return json(400, { error: String((e as Error).message) });
+    }
   }
 
   if (url.pathname === '/api/upstreams' && req.method === 'GET') {
@@ -1056,20 +1122,9 @@ export async function handleApi(
     const body = (await req.json().catch(() => ({}))) as { name?: string; action?: string };
     const name = body.name;
     const action = body.action;
-    if (name !== 'proxy' && name !== 'gateway') return json(400, { error: 'name must be proxy or gateway' });
+    if (name !== 'proxy') return json(400, { error: 'name must be proxy' });
     if (action !== 'start' && action !== 'stop' && action !== 'restart') {
       return json(400, { error: 'action must be start, stop, or restart' });
-    }
-    // Gateway is in-process: map start/stop/restart → on/off (no 7412 daemon).
-    if (name === 'gateway') {
-      const enabled = action !== 'stop';
-      setGatewayAttached(ctx, enabled);
-      return json(200, {
-        exitCode: 0,
-        stdout: enabled ? 'gateway on' : 'gateway off',
-        stderr: '',
-        ...gatewayStatusPayload(ctx),
-      });
     }
     const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
     const exec = ctx.runtime.system.execPath;

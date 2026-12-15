@@ -1,7 +1,26 @@
+import { parseNodeLinkEnrollment } from '@ocproxy/core';
+import { probeNodeModels } from '../models-mesh';
 import { type NodeFingerprint, parseNodeFingerprint } from '../node-info';
-import { fail, show, showTable } from '../output';
-import { progress } from '../services';
+import { mintNodeLinkCredential } from '../node-link-mint';
+import { fail, print, show, showTable } from '../output';
+import { renderQrTerminal } from '../qrterm';
+import { progress, readService } from '../services';
 import type { CliContext } from '../types';
+
+function csvFlag(value: string | boolean | undefined): string[] | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function defaultAdvertiseUrl(ctx: CliContext): string {
+  if (typeof ctx.flags.url === 'string' && ctx.flags.url.trim()) return ctx.flags.url.trim().replace(/\/$/, '');
+  const proxy = readService(ctx, 'proxy');
+  const port = proxy?.port ?? 7410;
+  return `http://127.0.0.1:${port}`;
+}
 
 export interface NodeRecord {
   name: string;
@@ -71,6 +90,14 @@ export async function probeNode(ctx: CliContext, node: NodeRecord): Promise<void
         }
       } catch {
         /* fingerprint is best-effort; health already succeeded */
+      }
+      // Refresh mesh model cache under the stored node token (stale ≠ wipe).
+      if (node.token) {
+        try {
+          await probeNodeModels(ctx, node, true);
+        } catch {
+          /* models probe is best-effort after health */
+        }
       }
     } else {
       node.cooldownUntil = started + 60_000;
@@ -319,6 +346,109 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
         ],
         ctx.opts,
         { name: node.name, changed, url: node.url, softCap: node.softCap, label: node.label ?? null },
+      );
+      return;
+    }
+    case 'link': {
+      // Worker-side: mint/rotate a dedicated node-link client token and print enrollment + QR.
+      const name = args[1] ?? (typeof ctx.flags.name === 'string' ? ctx.flags.name : 'node-link');
+      const rotate = Boolean(ctx.flags.rotate);
+      const upstreams = csvFlag(ctx.flags.upstreams) ?? csvFlag(ctx.flags.upstream);
+      try {
+        const result = mintNodeLinkCredential(ctx, {
+          name,
+          url: defaultAdvertiseUrl(ctx),
+          upstreams,
+          label: typeof ctx.flags.label === 'string' ? ctx.flags.label : undefined,
+          rotate,
+          actor: 'cli',
+        });
+        if (ctx.opts.json) {
+          print(
+            {
+              name: result.name,
+              prefix: result.prefix,
+              url: result.payload.url,
+              token: result.token,
+              enrollment: result.enrollment,
+            },
+            ctx.opts,
+          );
+          return;
+        }
+        show(
+          rotate ? 'nodes link rotate' : 'nodes link',
+          [
+            ['name', result.name],
+            ['prefix', result.prefix],
+            ['url', result.payload.url],
+            ['token', result.token],
+          ],
+          ctx.opts,
+        );
+        if (!ctx.opts.quiet) {
+          print('', ctx.opts);
+          print('enrollment (paste on primary Nodes → Scan):', ctx.opts);
+          print(result.enrollment, ctx.opts);
+          print('', ctx.opts);
+          print(renderQrTerminal(result.enrollment), ctx.opts);
+        }
+      } catch (e) {
+        fail(String((e as Error).message), ctx.opts);
+      }
+      return;
+    }
+    case 'enroll': {
+      // Primary-side: accept enrollment JSON (arg or --enrollment).
+      const raw = typeof ctx.flags.enrollment === 'string' ? ctx.flags.enrollment : args[1];
+      if (!raw || typeof raw !== 'string') {
+        fail("usage: ocproxy nodes enroll '<enrollment-json>' [--name NAME] [--cap N]", ctx.opts);
+      }
+      const parsed = parseNodeLinkEnrollment(raw);
+      if (!parsed) fail('invalid node-link enrollment', ctx.opts);
+      const name =
+        (typeof ctx.flags.name === 'string' && ctx.flags.name.trim() ? ctx.flags.name.trim() : parsed.name) as string;
+      const existing = findNode(store, name);
+      if (existing) {
+        existing.url = parsed.url;
+        existing.token = parsed.token;
+        if (parsed.label) existing.label = parsed.label;
+        if (ctx.flags.cap !== undefined) existing.softCap = Number(ctx.flags.cap);
+        writeNodeStore(ctx, store);
+        show(
+          'nodes enroll',
+          [
+            ['name', existing.name],
+            ['address', existing.url],
+            ['updated', 'yes'],
+            ['token', 'set'],
+          ],
+          ctx.opts,
+          { name: existing.name, url: existing.url, updated: true },
+        );
+        return;
+      }
+      store.nodes.push({
+        name,
+        url: parsed.url,
+        token: parsed.token,
+        label: parsed.label,
+        enabled: true,
+        softCap: Number(ctx.flags.cap ?? 150),
+        usedToday: 0,
+        cooldownUntil: 0,
+      });
+      writeNodeStore(ctx, store);
+      show(
+        'nodes enroll',
+        [
+          ['name', name],
+          ['address', parsed.url],
+          ['created', 'yes'],
+          ['token', 'set'],
+        ],
+        ctx.opts,
+        { name, url: parsed.url, created: true },
       );
       return;
     }

@@ -17,4 +17,4 @@ Examples:
   ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps --cap 150
 
 Related:
-  nodes set  ·  nodes remove  ·  nodes probe  ·  gateway on
+  nodes set  ·  nodes remove  ·  nodes probe  ·  nodes enroll

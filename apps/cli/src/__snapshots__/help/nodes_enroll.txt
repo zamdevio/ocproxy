@@ -1,0 +1,20 @@
+Usage:
+  ocproxy nodes enroll [options]
+
+Add or refresh a node from a worker enrollment JSON
+
+Options:
+  --enrollment <json>  Enrollment payload
+  --name <name>        Override node name on the primary
+  --cap <n>            Soft daily request cap (default: 150)
+  -j, --json           Machine-readable output
+  -v, --verbose        Extra detail on stderr
+  -q, --quiet          Suppress success lines
+  -h, --help           Show help
+
+Examples:
+  ocproxy nodes enroll
+  ocproxy nodes enroll --json
+
+Related:
+  nodes

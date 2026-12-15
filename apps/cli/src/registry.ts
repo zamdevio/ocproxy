@@ -6,7 +6,6 @@ import { contextCommand } from './commands/context';
 import { corsCommand } from './commands/cors';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
-import { gatewayCommand, gatewayServeCommand } from './commands/gateway';
 import { inspectorCommand } from './commands/inspector';
 import { modelsCommand } from './commands/models';
 import { nodesCommand } from './commands/nodes';
@@ -61,7 +60,7 @@ export function buildRegistry(): CommandSpec {
           leaf('status', 'Show service status'),
           leaf('enable', 'Start the service automatically at login'),
           leaf('disable', 'Stop starting the service at login'),
-          leaf('logs', 'Read service logs (proxy, cloudflared, gateway)', undefined, [
+          leaf('logs', 'Read service logs (proxy, cloudflared)', undefined, [
             { flags: '--follow, -f', summary: 'Keep streaming new lines' },
             { flags: '--lines <n>', summary: 'How many lines to tail', default: '50' },
             { flags: '--clear', summary: 'Delete the log files' },
@@ -74,7 +73,7 @@ export function buildRegistry(): CommandSpec {
         'Manage client tokens',
         [
           leaf('add', 'Create a token', undefined, [
-            { flags: '--scopes <list>', summary: 'proxy and/or gateway', default: 'proxy' },
+            { flags: '--scopes <list>', summary: 'proxy', default: 'proxy' },
             { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m', default: 'never' },
             { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
             { flags: '--upstream <name>', summary: 'Single upstream name' },
@@ -84,7 +83,7 @@ export function buildRegistry(): CommandSpec {
           leaf('remove', 'Remove a token'),
           leaf('rename', 'Rename a token'),
           leaf('update', 'Update token settings', undefined, [
-            { flags: '--scopes <list>', summary: 'proxy and/or gateway' },
+            { flags: '--scopes <list>', summary: 'proxy' },
             { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
           ]),
           leaf('rotate', 'Rotate a token (old one keeps a grace window)', undefined, [
@@ -254,6 +253,18 @@ export function buildRegistry(): CommandSpec {
             { flags: '--label <text>', summary: 'Optional display label' },
             { flags: '--cap <n>', summary: 'Soft daily request cap', default: '150' },
           ]),
+          leaf('link', 'Mint or rotate a worker node-link token (show-once + QR)', undefined, [
+            { flags: '--url <url>', summary: 'Worker URL written into the enrollment' },
+            { flags: '--upstreams <list>', summary: 'Comma-separated upstream allowlist' },
+            { flags: '--label <text>', summary: 'Optional label in the enrollment' },
+            { flags: '--rotate', summary: 'Rotate an existing node-link client' },
+            { flags: '--name <name>', summary: 'Client name (default: node-link or NAME arg)' },
+          ]),
+          leaf('enroll', 'Add or refresh a node from a worker enrollment JSON', undefined, [
+            { flags: '--enrollment <json>', summary: 'Enrollment payload' },
+            { flags: '--name <name>', summary: 'Override node name on the primary' },
+            { flags: '--cap <n>', summary: 'Soft daily request cap', default: '150' },
+          ]),
           leaf('rm', 'Remove a node'),
           leaf('enable', 'Enable a node'),
           leaf('disable', 'Disable a node'),
@@ -269,19 +280,6 @@ export function buildRegistry(): CommandSpec {
           ]),
         ],
         nodesCommand,
-      ),
-      group(
-        'gateway',
-        'Attach or detach the /gateway node pool',
-        [
-          leaf('on', 'Attach the /gateway pool for quota routing'),
-          leaf('off', 'Detach the /gateway pool (path returns 404)'),
-          leaf('status', 'Show pool attach state, URL, and node counts'),
-          leaf('start', 'Deprecated alias of gateway on'),
-          leaf('stop', 'Deprecated alias of gateway off'),
-          leaf('restart', 'Deprecated alias of gateway on'),
-        ],
-        gatewayCommand,
       ),
       group(
         'egress',
@@ -381,12 +379,6 @@ export function buildRegistry(): CommandSpec {
         summary: 'Internal: run the unified server in the foreground',
         hidden: true,
         run: serveCommand,
-      },
-      {
-        name: '__gateway-serve',
-        summary: 'Internal: run the gateway in the foreground',
-        hidden: true,
-        run: gatewayServeCommand,
       },
     ],
   };

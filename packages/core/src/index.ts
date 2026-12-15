@@ -12,6 +12,8 @@ export * from './auth';
 export * from './audit';
 export * from './pairing';
 export * from './qr';
+export * from './node-link';
+export * from './node-link-seen';
 export * from './secrets';
 export * from './upstream-accessor';
 export * from './usage';

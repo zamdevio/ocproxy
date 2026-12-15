@@ -47,8 +47,14 @@ export const ClientSchema = z
     grace_expires_at: z.union([z.string(), z.literal('never')]).optional(),
     upstream: z.string().optional(),
     upstreams: z.array(z.string()).optional(),
-    // What this credential may do: use the data plane, the node-pool gateway.
-    scopes: z.array(z.enum(['proxy', 'gateway'])).default(['proxy']),
+    // Data-plane access on this machine (`/v1`). Unknown historical values are dropped.
+    scopes: z
+      .preprocess((value) => {
+        if (!Array.isArray(value)) return ['proxy'];
+        const kept = value.filter((item) => item === 'proxy');
+        return kept.length ? kept : ['proxy'];
+      }, z.array(z.literal('proxy')))
+      .default(['proxy']),
     protocol: z.enum(['openai', 'anthropic', 'google']).default('openai'),
     rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
     allowed_models: z.array(z.string()).optional(),
@@ -56,6 +62,8 @@ export const ClientSchema = z
     max_body_bytes: z.number().optional(),
     expires_at: z.union([z.string(), z.literal('never')]).optional(),
     context: ContextSchema.partial().optional(),
+    /** Dedicated worker→primary link credential (Sessions Gateway / nodes link). */
+    node_link: z.boolean().optional(),
   })
   .refine((client) => Boolean(client.token || client.token_hash || client.previous_token_hash), {
     message: 'client needs token or token_hash',
@@ -122,12 +130,6 @@ export const ConfigSchema = z.object({
       cooldown_ms: z.number().default(60_000),
       soft_cap_default: z.number().default(150),
       retries: z.number().default(2),
-    })
-    .optional(),
-  /** In-process node pool attach (`/gateway` on the main service). Default on. */
-  gateway: z
-    .object({
-      enabled: z.boolean().default(true),
     })
     .optional(),
   cloudflared: z.record(z.any()).optional(),

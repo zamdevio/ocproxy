@@ -6,6 +6,8 @@ Quota-pool nodes
 Commands:
   list     List nodes
   add      Add a node
+  link     Mint or rotate a worker node-link token (show-once + QR)
+  enroll   Add or refresh a node from a worker enrollment JSON
   rm       Remove a node
   enable   Enable a node
   disable  Disable a node
@@ -28,4 +30,4 @@ Examples:
   ocproxy nodes remove worker
 
 Related:
-  gateway on  ·  token add  ·  service start
+  nodes enroll  ·  token add  ·  service start
