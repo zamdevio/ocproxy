@@ -45,17 +45,18 @@ function csvList(value: string): string[] {
 }
 
 async function fetchPoliciesBundle() {
-  const [res, modelRes, upstreamRes] = await Promise.all([
+  const [res, modelRes, upstreamRes, nodesRes] = await Promise.all([
     api.getPolicies(),
     api.getModels().catch(() => null),
     api.getUpstreams().catch(() => null),
+    api.getNodes().catch(() => null),
   ]);
   const list = Array.isArray(modelRes?.models) ? modelRes.models : Array.isArray(modelRes) ? modelRes : [];
   const models = list
     .map((item: any) => String(item?.id ?? item?.name ?? item ?? ''))
     .filter((id: string) => id.length > 0);
 
-  // Prefer policy-board upstreams; fall back to /api/upstreams so pickers never go empty on older servers.
+  // Prefer policy-board payloads; fall back to entity APIs so pickers work on older servers too.
   let upstreams = Array.isArray(res?.upstreams) ? res.upstreams : [];
   if (upstreams.length === 0) {
     const raw = Array.isArray(upstreamRes?.upstreams) ? upstreamRes.upstreams : [];
@@ -72,7 +73,27 @@ async function fetchPoliciesBundle() {
     }));
   }
 
-  return { policies: { ...res, upstreams }, models };
+  let nodes = Array.isArray(res?.nodes) ? res.nodes : [];
+  if (nodes.length === 0) {
+    const raw = Array.isArray(nodesRes?.nodes) ? nodesRes.nodes : [];
+    nodes = raw.map((n: any) => ({
+      name: n.name,
+      softCap: n.softCap ?? 150,
+      enabled: n.enabled !== false,
+      usedToday: n.usedToday ?? 0,
+      label: n.label ?? null,
+      url: n.url,
+    }));
+  }
+
+  return { policies: { ...res, upstreams, nodes }, models };
+}
+
+/** Prefer deep-link / focus name when it exists; otherwise sole item; else empty. */
+function pickEntityName(preferred: string, names: string[]): string {
+  if (preferred && names.includes(preferred)) return preferred;
+  if (names.length === 1) return names[0] as string;
+  return '';
 }
 
 export function PoliciesView() {
@@ -190,28 +211,35 @@ export function PoliciesView() {
       setRpm('60');
       setMaxOutput('4096');
     } else if (tab === 'clients') {
-      setClientName(focusName || '');
+      const names = (data?.clients ?? []).map((c: any) => String(c.name));
+      const name = pickEntityName(focusName, names);
       setClientRpm('');
       setClientAllow('');
       setClientDeny('');
       setClientMaxBody('');
       setClientExpires('');
       setClientUpstreams('');
-      const existing = (data?.clients ?? []).find((c: any) => c.name === focusName);
+      const existing = (data?.clients ?? []).find((c: any) => c.name === name);
       if (existing) fillClientForm(existing);
+      else setClientName(name);
     } else if (tab === 'upstreams') {
-      setUpstreamName(focusName || '');
+      const names = (data?.upstreams ?? []).map((u: any) => String(u.name));
+      const name = pickEntityName(focusName, names);
       setUpstreamRpm('');
       setUpstreamConcurrency('');
       setUpstreamWeight('');
-      const existing = (data?.upstreams ?? []).find((u: any) => u.name === focusName);
+      setUpstreamEnabled(true);
+      const existing = (data?.upstreams ?? []).find((u: any) => u.name === name);
       if (existing) fillUpstreamForm(existing);
+      else setUpstreamName(name);
     } else {
-      setNodeName(focusName || '');
+      const names = (data?.nodes ?? []).map((n: any) => String(n.name));
+      const name = pickEntityName(focusName, names);
       setNodeCap('150');
       setNodeEnabled(true);
-      const existing = (data?.nodes ?? []).find((n: any) => n.name === focusName);
+      const existing = (data?.nodes ?? []).find((n: any) => n.name === name);
       if (existing) fillNodeForm(existing);
+      else setNodeName(name);
     }
     setCreateOpen(true);
   };
@@ -636,8 +664,7 @@ export function PoliciesView() {
       {tab === 'nodes' && (
         <>
           <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)]">
-            Node soft daily cap (`softCap`) lives on the node record. Probe/wake stay on the Nodes page; gateway on/off
-            stays attach/detach.
+            Node soft daily cap (`softCap`) lives on the node record. Probe/wake stay on the Nodes page.
           </div>
           {nodes.length === 0 ? (
             <EmptyState
@@ -968,7 +995,14 @@ export function PoliciesView() {
         title={editNode ? `Edit node soft cap · ${editNode.name}` : 'Edit node soft cap'}
       >
         <form onSubmit={handleSaveNode} className="space-y-4">
-          <EntityPicker label="Node" options={nodeOptions} value={nodeName} onChange={setNodeName} />
+          <EntityPicker
+            label="Node"
+            options={nodeOptions}
+            value={nodeName}
+            onChange={setNodeName}
+            placeholder={nodeOptions.length ? 'Pick a registered node' : 'No nodes loaded — Refresh'}
+            emptyLabel={nodeOptions.length === 0 ? 'No nodes registered.' : 'No matches.'}
+          />
           <div>
             <label htmlFor="Policies-node-cap" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Soft daily cap
