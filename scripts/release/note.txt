@@ -1,5 +1,3 @@
-version: 0.3.3
+version: 0.3.4
 
-Upgrade apply: silent service stop/restart with clean status lines; TTY download progress that finishes without a duplicated final frame; source/workspace checkouts refuse `--apply` with a git-pull-and-build hint; update checks mark `--apply` as recommended for package and binary installs; Windows finish helpers run hidden (no console popups; minimize fallback).
-
-Completions: bare `ocproxy completions` is standard group help again. `ocproxy completions guide` prints per-shell Tab notes, load examples, and a shell capability table (fish richest; bash/zsh/PowerShell Tab-functional). The install alias is removed — use `completions auto`.
+Test release: empty bump so `ocproxy upgrade --apply` can be exercised end-to-end from 0.3.3 (download, progress bar, silent service stop/restart, binary swap). No functional code changes since 0.3.3.
