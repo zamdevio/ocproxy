@@ -26,22 +26,37 @@ Linux and macOS:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --yes
+curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
 ```
 
 Windows PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
+$install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
+& ([scriptblock]::Create($install)) -Yes
+& ([scriptblock]::Create($install)) -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
 ```
 
-The installer checks for the tools it needs, reports whether Bun, cloudflared,
-and Tailscale are present, downloads the matching GitHub release archive,
-checks `SHA256SUMS`, and installs the binary plus the `web/` dashboard assets
-beside it. Keep those two together. The release binary does not need Bun.
-If that version is already installed, it stops and says so. A missing release,
-a missing archive, a checksum failure, an unwritable destination, or a network
-error prints the reason. Network failures are retried with backoff. If the
-install directory is not on `PATH`, the installer says so.
+The installer checks for the tools it needs, reports whether cloudflared and
+Tailscale are present, downloads the matching GitHub release archive, and
+checks `SHA256SUMS`. The release binary does not need Bun.
+
+The binary goes in `~/.local/bin` on Linux and macOS, and in
+`%LOCALAPPDATA%\ocproxy` on Windows. Dashboard files go in the platform data
+directory: `~/.local/share/ocproxy/web` on Linux, `~/Library/Application Support/ocproxy/web`
+on macOS, and `%LOCALAPPDATA%\ocproxy\web` on Windows. When a terminal is
+available, the installer asks for those two directories. `--bin-dir` and
+`--web-dir` set them, and `--yes` keeps the defaults. On Windows the same
+choices are `-BinDir`, `-WebDir`, and `-Yes`. Missing dashboard files can be
+restored with `ocproxy pair assets --install`.
+
+If that version is already installed and the dashboard files are present, it
+stops and says so. A missing release, a missing archive, a checksum failure,
+an unwritable destination, or a network error prints the reason. Network
+failures are retried with backoff. If the install directory is not on `PATH`,
+the installer says so.
 
 ## First run
 

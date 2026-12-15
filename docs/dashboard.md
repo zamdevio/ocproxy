@@ -1,6 +1,7 @@
 # Dashboard
 
-`ocproxy pair` prints a single-use link. Opening it sets an HttpOnly session
+`ocproxy pair` prints a single-use link. It checks the dashboard files first.
+`ocproxy pair assets --install` reinstalls them when they are missing. Opening it sets an HttpOnly session
 cookie. Later visits use that cookie until the session expires or is revoked.
 
 ## Pages

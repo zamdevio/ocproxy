@@ -45,14 +45,9 @@ if (fs.existsSync(readme)) {
     .readFileSync(readme, 'utf8')
     // Repo-only files are not on the site: point them at GitHub instead.
     .replace(/\]\(\.\/(LICENSE|maintainer\/[^)]*)\)/g, (_, rel) => `](${githubUrl(rel)})`)
-    .replace(/\]\(\.\/docs\/([^)#\s]+)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)');
+    .replace(/\]\(\.\/docs\/([^)#\s]+)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)')
+    .replace(/src="\.\/apps\/docs\/public\/opencode\.svg"/g, 'src="/opencode.svg"');
   write(path.join(outDir, 'readme.md'), text);
-}
-
-// Images referenced by the synced pages (the README header mark).
-const assets = path.join(repoRoot, 'assets');
-if (fs.existsSync(assets)) {
-  fs.cpSync(assets, path.join(outDir, 'assets'), { recursive: true });
 }
 
 console.log(`synced ${fs.readdirSync(outDir).length} pages into apps/docs/content`);

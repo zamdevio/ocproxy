@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./assets/opencode.svg" width="72" height="72" alt="ocproxy mark" />
+  <img src="./apps/docs/public/opencode.svg" width="72" height="72" alt="ocproxy mark" />
 
   <h1>ocproxy</h1>
 
@@ -74,18 +74,29 @@ ocproxy doctor
 ```
 
 Release binaries. The installer checks the tools it needs, reports optional
-dependencies, stops when that release is already installed, and reports a
-missing release or a network failure:
+dependencies, and asks where to put the binary and the dashboard files when a
+terminal is available. Dashboard files go in the platform data directory.
+`--bin-dir` and `--web-dir` choose those directories, and `--yes` keeps the
+defaults. A missing release or a network failure prints the reason:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --yes
+curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
 ```
 
-Windows PowerShell:
+Windows PowerShell. `-BinDir` and `-WebDir` choose the directories, and `-Yes`
+keeps the defaults:
 
 ```powershell
 irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
+$install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
+& ([scriptblock]::Create($install)) -Yes
+& ([scriptblock]::Create($install)) -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
 ```
+
+If the dashboard files are missing, `ocproxy pair assets` reports that, and
+`ocproxy pair assets --install` puts them back.
 
 `ocproxy service enable` starts the service at login. After a reboot the
 service otherwise stays stopped until `ocproxy service start`.

@@ -48,7 +48,7 @@ including in `data.token`.
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
 | `policy client\|upstream\|rule` | Limits and rules |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
-| `pair start\|rotate\|restart\|url\|logout` | Dashboard pairing and session revoke |
+| `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
 | `tailscale status\|serve\|serve-start\|serve-stop` | Tailnet access and HTTPS serve |
 | `completions auto` | Detect the shell, then install completions and the man page |
