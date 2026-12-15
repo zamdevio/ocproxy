@@ -133,7 +133,7 @@ export function OverviewView() {
             </span>
           </div>
           <p className="text-xs text-[var(--muted)] mt-1">
-            Real-time telemetry, traffic analytics, and active upstream dispatch nodes.
+            Real-time telemetry, traffic analytics, and active upstreams on this primary.
           </p>
         </div>
         <button type="button" onClick={() => setPathsOpen(!pathsOpen)} className="btn-secondary text-xs">

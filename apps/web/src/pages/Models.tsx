@@ -233,8 +233,10 @@ export function ModelsView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Models</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Merged catalog (local + nodes){total > 0 ? ` · ${total} models` : ''}
+            Provider-first merge: local upstreams and enrolled nodes
+            {total > 0 ? ` · ${total} models` : ''}
             {meshStale ? ' · stale node data kept' : ''}
+            {meshRows.length > 0 ? ' · provenance on each row' : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">

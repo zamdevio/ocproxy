@@ -9,9 +9,10 @@ import { usePageRefresh } from '../usePageRefresh';
 
 type SessionTab = 'dashboard' | 'nodes';
 
+/** Tab labels must not collide with sidebar "Nodes" (inventory). */
 const TABS: { id: SessionTab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
-  { id: 'nodes', label: 'Nodes' },
+  { id: 'nodes', label: 'Node tokens' },
 ];
 
 interface SessionRow {
@@ -23,7 +24,7 @@ interface SessionRow {
   current: boolean;
 }
 
-type NodeLinkRow = {
+type NodeTokenRow = {
   name: string;
   prefix: string;
   upstreams: string[];
@@ -32,6 +33,8 @@ type NodeLinkRow = {
   denied_models?: string[];
   rate_limit_rpm?: number;
   last_used_at: number | null;
+  issued_at: string | null;
+  expires_at: string | null;
 };
 
 type RevealPayload = { name: string; token: string; enrollment: string; url: string };
@@ -42,17 +45,21 @@ function when(value: number): string {
 }
 
 function parseTab(): SessionTab {
-  const hash = window.location.hash.replace(/^#/, '');
+  // Match App hash style: `#/sessions` or `#/sessions?tab=nodes` (also accept legacy `#sessions…`).
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  const path = (hash.split('?')[0] ?? '').split('/')[0] ?? '';
+  if (path !== 'sessions') return 'dashboard';
   const q = hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '';
   const tab = new URLSearchParams(q).get('tab');
   return tab === 'nodes' ? 'nodes' : 'dashboard';
 }
 
 function writeTab(tab: SessionTab) {
-  window.location.hash = tab === 'dashboard' ? 'sessions' : `sessions?tab=${tab}`;
+  const next = tab === 'dashboard' ? '#/sessions' : `#/sessions?tab=${tab}`;
+  if (window.location.hash !== next) window.location.hash = next;
 }
 
-function allowlistSummary(row: NodeLinkRow): string {
+function allowlistSummary(row: NodeTokenRow): string {
   const parts: string[] = [];
   if (row.upstreams.length) parts.push(row.upstreams.join(', '));
   else parts.push('all upstreams');
@@ -72,11 +79,12 @@ export function SessionsView() {
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [revokeOthers, setRevokeOthers] = useState(false);
 
-  const [links, setLinks] = useState<NodeLinkRow[]>([]);
+  const [links, setLinks] = useState<NodeTokenRow[]>([]);
   const [linksLoading, setLinksLoading] = useState(false);
-  const [mintName, setMintName] = useState('node-link');
+  const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState('opencode-free');
+  const [mintExpires, setMintExpires] = useState('30d');
   const [mintBusy, setMintBusy] = useState(false);
   const [reveal, setReveal] = useState<RevealPayload | null>(null);
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
@@ -102,7 +110,7 @@ export function SessionsView() {
   const loadLinks = async () => {
     try {
       setLinksLoading(true);
-      const res = await api.getNodeLinks();
+      const res = await api.getNodeTokens();
       setLinks(res.links ?? []);
     } catch (err: any) {
       showToast(err.message || 'Failed to load node enrollment tokens', 'error');
@@ -118,6 +126,12 @@ export function SessionsView() {
   useEffect(() => {
     if (tab === 'nodes') void loadLinks();
   }, [tab]);
+
+  useEffect(() => {
+    const onHash = () => setTab(parseTab());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   usePageRefresh(() => {
     void loadSessions();
@@ -146,16 +160,17 @@ export function SessionsView() {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const res = await api.createNodeLink({
-        name: mintName.trim() || 'node-link',
+      const res = await api.createNodeToken({
+        name: mintName.trim() || undefined,
         url: mintUrl.trim() || undefined,
         upstreams: upstreams.length ? upstreams : undefined,
+        expires: mintExpires.trim() || '30d',
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
-      showToast(`Enrollment ${res.name} minted — copy or scan once`, 'success');
+      showToast(`Node session ${res.name} minted — copy or scan once`, 'success');
       await loadLinks();
     } catch (err: any) {
-      showToast(err.message || 'Failed to mint enrollment', 'error');
+      showToast(err.message || 'Failed to mint node session token', 'error');
     } finally {
       setMintBusy(false);
     }
@@ -163,13 +178,23 @@ export function SessionsView() {
 
   const rotateLink = async (name: string) => {
     try {
-      const res = await api.rotateNodeLink(name, { url: mintUrl.trim() || undefined });
+      const res = await api.rotateNodeToken(name, {
+        url: mintUrl.trim() || undefined,
+        expires: mintExpires.trim() || '30d',
+      });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
-      showToast(`Rotated ${name} — primary must re-scan`, 'success');
+      showToast(`Minted new token ${res.name} (kept ${name}) — primary can enroll`, 'success');
       await loadLinks();
     } catch (err: any) {
-      showToast(err.message || 'Failed to rotate', 'error');
+      showToast(err.message || 'Failed to mint new token', 'error');
     }
+  };
+
+  const formatExpiry = (value: string | null): string => {
+    if (!value) return '—';
+    if (value === 'never') return 'never';
+    const t = Date.parse(value);
+    return Number.isFinite(t) ? new Date(t).toLocaleString() : value;
   };
 
   if (loading && rows.length === 0 && tab === 'dashboard') {
@@ -182,14 +207,22 @@ export function SessionsView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Sessions</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Dashboard browser sessions, and (on a worker) enrollment tokens minted for primaries.
+            Browser sessions for this dashboard, plus worker node-session tokens (`nodes rotate`) when this box mints
+            for primaries. Remote inventory stays under sidebar Nodes.
           </p>
         </div>
-        <div className="flex flex-wrap gap-1 p-1 rounded-md border border-[var(--rule)] bg-[var(--surface-2)] w-fit">
+        <div
+          className="flex flex-wrap gap-1 p-1 rounded-md border border-[var(--rule)] bg-[var(--surface-2)] w-fit"
+          role="tablist"
+          aria-label="Sessions sections"
+        >
           {TABS.map((item) => (
             <button
               type="button"
+              role="tab"
               key={item.id}
+              aria-selected={tab === item.id}
+              data-session-tab={item.id}
               onClick={() => selectTab(item.id)}
               className={`px-3 py-1.5 text-xs font-medium rounded-[4px] transition-colors ${
                 tab === item.id
@@ -297,23 +330,23 @@ export function SessionsView() {
         <>
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-4">
             <div>
-              <div className="text-sm font-semibold">Mint enrollment (`nodes rotate`)</div>
+              <div className="text-sm font-semibold">Mint node session (`nodes rotate`)</div>
               <p className="text-xs text-[var(--muted)] mt-1">
-                Worker-only list of tokens minted for primaries. Show-once QR on mint/rotate; the primary never sees
-                this table — only the single secret it scanned.
+                Worker-side session tokens for primaries. Each mint creates a new credential (rotate does not replace).
+                Show-once QR; the primary never lists this table.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="sess-mint-name" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-                  Credential name
+                  Credential name (optional)
                 </label>
                 <input
                   id="sess-mint-name"
                   className="w-full font-mono-data"
                   value={mintName}
                   onChange={(e) => setMintName(e.target.value)}
-                  placeholder="node-link"
+                  placeholder="auto"
                 />
               </div>
               <div>
@@ -328,7 +361,7 @@ export function SessionsView() {
                   placeholder="https://this-host:7410"
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div>
                 <label htmlFor="sess-mint-up" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
                   Upstreams allowlist
                 </label>
@@ -340,25 +373,37 @@ export function SessionsView() {
                   placeholder="opencode-free"
                 />
               </div>
+              <div>
+                <label htmlFor="sess-mint-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                  Expiry
+                </label>
+                <input
+                  id="sess-mint-exp"
+                  className="w-full font-mono-data"
+                  value={mintExpires}
+                  onChange={(e) => setMintExpires(e.target.value)}
+                  placeholder="30d or never"
+                />
+              </div>
             </div>
             <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintLink()}>
-              {mintBusy ? 'Minting…' : 'Mint enrollment (show once)'}
+              {mintBusy ? 'Minting…' : 'Mint token (show once)'}
             </button>
           </div>
 
           {linksLoading && links.length === 0 ? (
-            <LoadingBlock label="Loading enrollment tokens" />
+            <LoadingBlock label="Loading node session tokens" />
           ) : links.length === 0 ? (
             <EmptyState
-              title="No enrollment tokens"
+              title="No node session tokens"
               description="When this machine is a worker, mint tokens here for primaries to Scan. The primary never lists this table."
-              actionText="Mint enrollment"
+              actionText="Mint token"
               onAction={() => void mintLink()}
             />
           ) : (
             <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
               <div className="p-3 border-b border-[var(--rule)] text-xs font-semibold text-[var(--muted)]">
-                {links.length} enrollment token{links.length === 1 ? '' : 's'} on this worker
+                {links.length} node session token{links.length === 1 ? '' : 's'} on this worker
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -367,6 +412,7 @@ export function SessionsView() {
                       <th className="py-2.5 px-3">Name</th>
                       <th className="py-2.5 px-3">Allowlist</th>
                       <th className="py-2.5 px-3">Last used</th>
+                      <th className="py-2.5 px-3">Expires</th>
                       <th className="py-2.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -385,13 +431,14 @@ export function SessionsView() {
                         <td className="py-3 px-3 font-mono-data">
                           {row.last_used_at ? when(row.last_used_at) : '—'}
                         </td>
+                        <td className="py-3 px-3 font-mono-data">{formatExpiry(row.expires_at)}</td>
                         <td className="py-3 px-3 text-right space-x-2">
                           <button
                             type="button"
                             className="btn-secondary text-[11px] py-1 px-2"
                             onClick={() => setRotateTarget(row.name)}
                           >
-                            Rotate
+                            Mint new
                           </button>
                           <button
                             type="button"
@@ -443,10 +490,9 @@ export function SessionsView() {
           if (!name) return;
           void rotateLink(name);
         }}
-        title="Rotate enrollment"
-        message={`Rotate "${rotateTarget}"? Show-once secret again; primary must re-scan.`}
-        confirmText="Rotate"
-        isDanger
+        title="Mint new node session"
+        message={`Mint a new token from "${rotateTarget}"? The old token stays valid until revoked. Show-once secret for the primary to enroll.`}
+        confirmText="Mint new"
       />
       <ConfirmDialog
         isOpen={Boolean(revokeTarget)}
@@ -455,20 +501,20 @@ export function SessionsView() {
           const name = revokeTarget;
           if (!name) return;
           void api
-            .deleteNodeLink(name)
+            .deleteNodeToken(name)
             .then(() => {
               showToast(`Revoked ${name}`, 'success');
               return loadLinks();
             })
             .catch((err: any) => showToast(err.message || 'Revoke failed', 'error'));
         }}
-        title="Revoke enrollment"
-        message={`Delete "${revokeTarget}" on this worker? Primaries using it will fail until they scan a new enrollment.`}
+        title="Revoke node session"
+        message={`Delete "${revokeTarget}" on this worker? Primaries still using that token will fail until they enroll another.`}
         confirmText="Revoke"
         isDanger
       />
 
-      <Dialog isOpen={Boolean(reveal)} onClose={() => setReveal(null)} title="Enrollment (show once)">
+      <Dialog isOpen={Boolean(reveal)} onClose={() => setReveal(null)} title="Node session (show once)">
         <div className="space-y-4">
           <p className="text-xs text-[var(--danger)] font-medium">
             Copy or scan now. Plaintext is not shown again on this list.

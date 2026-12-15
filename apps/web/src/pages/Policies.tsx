@@ -74,8 +74,8 @@ async function fetchPoliciesBundle() {
   }
 
   let nodes = Array.isArray(res?.nodes) ? res.nodes : [];
-  if (nodes.length === 0) {
-    const raw = Array.isArray(nodesRes?.nodes) ? nodesRes.nodes : [];
+  if (nodes.length === 0 && nodesRes && typeof nodesRes === 'object') {
+    const raw = Array.isArray(nodesRes.nodes) ? nodesRes.nodes : Array.isArray(nodesRes) ? nodesRes : [];
     nodes = raw.map((n: any) => ({
       name: n.name,
       softCap: n.softCap ?? 150,
@@ -86,7 +86,16 @@ async function fetchPoliciesBundle() {
     }));
   }
 
-  return { policies: { ...res, upstreams, nodes }, models };
+  return {
+    policies: {
+      ...(res && typeof res === 'object' ? res : {}),
+      rules: Array.isArray(res?.rules) ? res.rules : [],
+      clients: Array.isArray(res?.clients) ? res.clients : [],
+      upstreams,
+      nodes,
+    },
+    models,
+  };
 }
 
 /** Prefer deep-link / focus name when it exists; otherwise sole item; else empty. */
