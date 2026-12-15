@@ -157,7 +157,7 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     examples: [
       'ocproxy nodes list',
       'ocproxy nodes rotate --upstreams opencode-free',
-      'ocproxy nodes enroll \'<enrollment-json>\'',
+      "ocproxy nodes enroll '<enrollment-json>'",
       'ocproxy nodes set worker --url https://worker.example.com:7410 --cap 150',
     ],
     related: ['nodes rotate', 'nodes enroll', 'service start'],

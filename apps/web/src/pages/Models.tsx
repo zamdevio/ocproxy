@@ -101,9 +101,7 @@ export function ModelsView() {
         const mesh = await api.getModelsMesh(refresh);
         const rows: MeshRow[] = (mesh.entries ?? []).map((entry) => {
           const via = entry.backends
-            .map((b) =>
-              b.kind === 'local' ? `via local:${b.upstream}` : `via node:${b.node}/${b.upstream}`,
-            )
+            .map((b) => (b.kind === 'local' ? `via local:${b.upstream}` : `via node:${b.node}/${b.upstream}`))
             .join(' · ');
           const first = entry.backends[0];
           const upstream =

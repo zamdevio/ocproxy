@@ -990,10 +990,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  rotateNodeToken: (
-    name: string,
-    data?: { url?: string; upstreams?: string[]; label?: string; expires?: string },
-  ) =>
+  rotateNodeToken: (name: string, data?: { url?: string; upstreams?: string[]; label?: string; expires?: string }) =>
     apiFetch<{
       name: string;
       token: string;
@@ -1029,9 +1026,7 @@ export const api = {
       entries: Array<{
         providerType: string;
         modelId: string;
-        backends: Array<
-          { kind: 'local'; upstream: string } | { kind: 'node'; node: string; upstream: string }
-        >;
+        backends: Array<{ kind: 'local'; upstream: string } | { kind: 'node'; node: string; upstream: string }>;
         info?: Record<string, unknown>;
       }>;
       nodes: Array<{ name: string; ok: boolean; error?: string; stale: boolean; model_count: number }>;

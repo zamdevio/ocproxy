@@ -8,17 +8,22 @@ const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..');
 const docsDir = path.join(repoRoot, 'docs');
 const outDir = path.resolve(import.meta.dirname, '..', 'content');
 
-function fixLinks(text) {
-  // [label](./other.md) and [label](other.md#anchor) -> /content/other#anchor
-  // (never touches absolute URLs)
-  return text
-    .replace(/\]\(\.\/([^)#\s]+)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)')
-    .replace(/\]\((?!https?:\/\/)([^/)#\s][^)#\s]*)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)');
+function fixLinks(text, fileRel) {
+  // Resolve links relative to the file they appear in, then map to /content/...
+  const dir = path.posix.dirname(fileRel.replace(/\\/g, '/'));
+  return text.replace(/\]\((?!https?:\/\/|#|\/)([^)#\s]+)\.md(#?[^)\s]*)\)/g, (_, target, hash = '') => {
+    const joined = dir === '.' ? target : path.posix.join(dir, target);
+    const resolved = path.posix
+      .normalize(joined)
+      .replace(/^\.\//, '')
+      .replace(/^(\.\.\/)+/, '');
+    return `](/content/${resolved}${hash})`;
+  });
 }
 
-function write(target, text) {
+function write(target, text, fileRel) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, fixLinks(text));
+  fs.writeFileSync(target, fixLinks(text, fileRel));
 }
 
 function syncDir(source, relative = '') {
@@ -29,7 +34,8 @@ function syncDir(source, relative = '') {
       continue;
     }
     if (!entry.name.endsWith('.md')) continue;
-    write(path.join(outDir, next), fs.readFileSync(path.join(source, entry.name), 'utf8'));
+    const fileRel = next.replace(/\\/g, '/');
+    write(path.join(outDir, next), fs.readFileSync(path.join(source, entry.name), 'utf8'), fileRel);
   }
 }
 
@@ -48,7 +54,7 @@ if (fs.existsSync(readme)) {
     .replace(/\]\(\.\/docs\/([^)#\s]+)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)')
     .replace(/src="\.\/apps\/docs\/public\/opencode\.svg"/g, 'src="/opencode.svg"')
     .replace(/src="https:\/\/theocproxy\.pages\.dev\/opencode\.svg"/g, 'src="/opencode.svg"');
-  write(path.join(outDir, 'readme.md'), text);
+  write(path.join(outDir, 'readme.md'), text, 'readme.md');
 }
 
 console.log(`synced ${fs.readdirSync(outDir).length} pages into apps/docs/content`);

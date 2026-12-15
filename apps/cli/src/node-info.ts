@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { hostIdFromFingerprint, type RuntimeAdapters } from '@ocproxy/core';
+import { type RuntimeAdapters, hostIdFromFingerprint } from '@ocproxy/core';
 
 /** Compact host fingerprint advertised by every service instance. */
 export interface NodeFingerprint {
@@ -40,8 +40,6 @@ export function parseNodeFingerprint(body: unknown): NodeFingerprint | null {
   if (!osName || !arch || !hostname || user === null) return null;
   const base = { os: osName, arch, hostname, user };
   const host_id =
-    typeof raw.host_id === 'string' && raw.host_id.trim()
-      ? raw.host_id.trim()
-      : hostIdFromFingerprint(base);
+    typeof raw.host_id === 'string' && raw.host_id.trim() ? raw.host_id.trim() : hostIdFromFingerprint(base);
   return { ...base, host_id };
 }

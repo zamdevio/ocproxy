@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignore": ["expgov.config.ts"]
+  "ignore": ["expgov.config.ts", "scripts/release/notes.mjs", "scripts/smoke-artifact.ts"]
 }

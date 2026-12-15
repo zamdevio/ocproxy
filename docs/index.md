@@ -1,8 +1,9 @@
 # ocproxy
 
 A local proxy that lets coding agents use several upstream providers through
-one port. Client tokens, policies, model catalogs, registered **nodes** (mesh
-backends), Tailscale, cloudflared tunnels, and a dashboard share that service.
+one port. Client tokens, policies, model catalogs, registered **nodes** as
+provider-first mesh backends on `/v1`, Tailscale, cloudflared tunnels, and a
+dashboard share that service. There is no separate gateway listen port.
 
 The built-in OpenCode free lane is optional. When it is enabled, its catalog
 lists only the free models.
@@ -31,4 +32,13 @@ same model. The dashboard and the admin API use the same port after pairing.
 
 Enrollment for workers is separate: **`nodes rotate`** on the worker mints a
 new node-session token (show-once + QR; default 30d), **`nodes enroll`** on the
-primary merges by `host_id`. See [Nodes and mesh](./guides/nodes.md).
+primary merges by `host_id` (host fingerprint from `GET /api/node-info`). Soft
+caps and usage reset stay separate from mint. See
+[Nodes and mesh](./guides/nodes.md).
+
+### 0.3.0 highlights
+
+- Provider-first mesh on `/v1` (catalog merge, cooldown, failover) — **no `/gateway`**
+- Multi-token node sessions; Sessions is one page (dashboard + Node tokens)
+- Playground auto-mesh with optional backend pin
+- `@ocproxy/core` explicit barrels for [expgov](https://github.com/zamdevio/expgov) inventory

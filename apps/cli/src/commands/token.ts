@@ -68,10 +68,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
   if (sub === 'add') {
     const name = args[1];
     if (!name)
-      fail(
-        'usage: ocproxy token add NAME [VALUE] [--scopes proxy] [--upstreams a,b] [--expires never|30d]',
-        ctx.opts,
-      );
+      fail('usage: ocproxy token add NAME [VALUE] [--scopes proxy] [--upstreams a,b] [--expires never|30d]', ctx.opts);
     const cfg = store.read();
     if (cfg.clients[name]) fail(`client '${name}' already exists`, ctx.opts);
     const provided = args[2];

@@ -69,9 +69,7 @@ export function NodesView() {
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState('opencode-free');
   const [mintBusy, setMintBusy] = useState(false);
-  const [reveal, setReveal] = useState<{ name: string; token: string; enrollment: string; url: string } | null>(
-    null,
-  );
+  const [reveal, setReveal] = useState<{ name: string; token: string; enrollment: string; url: string } | null>(null);
   const [revokeMintTarget, setRevokeMintTarget] = useState<string | null>(null);
   const [rotateMintTarget, setRotateMintTarget] = useState<string | null>(null);
   const [copied, setCopied] = useState<'token' | 'enrollment' | null>(null);
@@ -365,7 +363,12 @@ export function NodesView() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
-          <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintCredential()}>
+          <button
+            type="button"
+            className="btn-primary text-xs"
+            disabled={mintBusy}
+            onClick={() => void mintCredential()}
+          >
             {mintBusy ? 'Minting…' : 'Mint token (show once)'}
           </button>
           <button
@@ -626,7 +629,12 @@ export function NodesView() {
             >
               Fill Add form
             </button>
-            <button type="button" className="btn-primary text-xs" disabled={busy || !enrollmentPaste.trim()} onClick={() => void handleEnroll()}>
+            <button
+              type="button"
+              className="btn-primary text-xs"
+              disabled={busy || !enrollmentPaste.trim()}
+              onClick={() => void handleEnroll()}
+            >
               {busy ? 'Enrolling…' : 'Enroll now'}
             </button>
           </div>

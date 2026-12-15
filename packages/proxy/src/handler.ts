@@ -37,11 +37,11 @@ import {
   sanitizeHeaders,
 } from './inspector';
 import {
+  type MeshCooldownMap,
   listNodeBackendsForModel,
   markMeshInstanceCooldown,
   markMeshNodeUnreachable,
   meshBackendKey,
-  type MeshCooldownMap,
 } from './mesh-select';
 import { getUpstreamAdapter } from './upstreams';
 

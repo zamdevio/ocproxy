@@ -10,8 +10,8 @@ import {
   isBuiltinUpstream,
   loadConfig,
   mintToken,
-  nodesFile,
   nodeNameFromEnrollmentUrl,
+  nodesFile,
   parseNodeTokenEnrollment,
   readUsage,
   redactConfig,
@@ -47,7 +47,7 @@ import {
 import { ensureTailscaleServe, tailscaleServeUrl } from './tailscale';
 
 function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): string {
-  if (override && override.trim()) return override.trim().replace(/\/$/, '');
+  if (override?.trim()) return override.trim().replace(/\/$/, '');
   const proto = req.headers.get('x-forwarded-proto') || 'http';
   const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
   if (host) return `${proto}://${host}`.replace(/\/$/, '');
@@ -449,9 +449,7 @@ export async function handleApi(
       const host_id = parsed.host_id;
       const byHost = host_id ? store.nodes.find((n) => n.host_id === host_id) : undefined;
       const name = (
-        typeof body.name === 'string' && body.name.trim()
-          ? body.name.trim()
-          : nodeNameFromEnrollmentUrl(parsed.url)
+        typeof body.name === 'string' && body.name.trim() ? body.name.trim() : nodeNameFromEnrollmentUrl(parsed.url)
       ) as string;
       const entry = {
         token: parsed.token,

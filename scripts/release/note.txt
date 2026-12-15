@@ -1,5 +1,9 @@
-version: 0.2.0
+version: 0.3.0
 
-This release reports existing ocproxy installs and allows a reinstall. GitHub release notes now come from the matching note or from the commits since the previous release.
+Provider-first mesh: node backends on the normal `/v1` path with cooldown and failover (no more `/gateway` pool). Catalog merges by provider + model; the playground auto-picks mesh with an optional pin.
 
-The archives contain a compiled binary and the dashboard files. The installer places the binary in the chosen directory and the dashboard files in the platform data directory.
+Multi-token node sessions: rotate mints a new coexisting token; enroll merges by host fingerprint (`host_id`). Sessions is a single page with a Node tokens tab (list / mint / revoke).
+
+`@ocproxy/core` barrels are explicit named + namespace exports so expgov can see the surface (~149 root flats) with publish-gate config and Exports CI.
+
+Docs and maintainer maps refreshed for mesh, rotate/enroll vocabulary, and the shipped provider-mesh receipt.

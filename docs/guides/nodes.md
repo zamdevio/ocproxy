@@ -45,7 +45,7 @@ node-session client. Soft-cap counters are separate (`nodes reset`).
 |---------|----------------|
 | Soft daily **cap** (policy) | `nodes set --cap` / Policies / Nodes edit |
 | Clear **today’s usage** + cooldown | `nodes reset [NAME]` / Nodes → **Reset** |
-| Node-session lifecycle | `nodes rotate` / Sessions → Nodes mint · Mint new · Revoke |
+| Node-session lifecycle | `nodes rotate` / Sessions → Node tokens · Mint new · Revoke |
 
 Soft cap is a policy knob. Credential mint never clears `usedToday`.
 
@@ -53,7 +53,7 @@ Soft cap is a policy knob. Credential mint never clears `usedToday`.
 
 | Role | Page | Purpose |
 |------|------|---------|
-| **Worker** | **Sessions → Nodes** | List every node-session token: allowlist, last used, expiry, mint new / revoke |
+| **Worker** | **Sessions → Node tokens** | List every node-session token: allowlist, last used, expiry, mint new / revoke |
 | **Primary** | **Nodes → Scan / paste** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
 | **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage |
 | **Primary** | **Models** | Merged catalog with `via local:…` / `via node:…` |

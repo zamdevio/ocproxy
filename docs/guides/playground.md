@@ -2,7 +2,8 @@
 
 The dashboard **Playground** talks only to **this machine’s** `/v1` (OpenAI-compatible
 chat completions) with a **primary** client token (`proxy` scope). You never paste a
-worker enrollment token into the browser.
+worker enrollment token into the browser. Mesh hops happen on the primary using
+secrets already stored in `nodes.json`.
 
 ## Auto mesh (default)
 
@@ -13,10 +14,13 @@ When the primary has registered nodes and a merged catalog:
 3. If needed, it hops to a **node backend** that still advertises the same
    `(providerType, modelId)`, using the **stored** node token server-side.
 4. Instance cooldown applies on 429/5xx; whole-node cooldown on unreachable/auth.
+5. There is no separate gateway path — everything stays on the unified `/v1`
+   surface.
 
 The Playground model list comes from that client token’s `/v1/models` view. Mesh
 catalog provenance (via local | via node:…) lives on the **Models** page
-(`GET /api/models?mesh=1`).
+(`GET /api/models?mesh=1`). Use **Use default token** to create/replace a
+`default` client with every configured provider when you just want to try mesh.
 
 ## Optional pin (debug)
 

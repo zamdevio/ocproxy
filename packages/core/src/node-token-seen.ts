@@ -1,5 +1,5 @@
-import type { RuntimeAdapters } from './runtime';
 import { resolvePathSet } from './paths';
+import type { RuntimeAdapters } from './runtime';
 
 /**
  * Per node-session client last-used timestamps (ms). Worker Sessions → Nodes.

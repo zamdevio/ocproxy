@@ -302,5 +302,4 @@ describe('integration: fake upstream', () => {
       else process.env.UPSTREAM_TIMEOUT_MS = prev;
     }
   });
-
 });

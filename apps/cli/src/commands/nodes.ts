@@ -1,12 +1,21 @@
 import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '@ocproxy/core';
 import { probeNodeModels } from '../models-mesh';
-import { type NodeFingerprint, parseNodeFingerprint } from '../node-info';
+import { parseNodeFingerprint } from '../node-info';
+import {
+  type NodeEnrolledToken,
+  type NodeRecord,
+  addEnrolledToken,
+  nodeBearerTokens,
+  primaryNodeToken,
+} from '../node-record';
 import { mintNodeToken } from '../node-rotate';
 import { fail, print, show, showTable } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { progress, readService } from '../services';
 import { report } from '../style';
 import type { CliContext } from '../types';
+
+export { addEnrolledToken, nodeBearerTokens } from '../node-record';
 
 function csvFlag(value: string | boolean | undefined): string[] | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
@@ -21,63 +30,6 @@ function defaultAdvertiseUrl(ctx: CliContext): string {
   const proxy = readService(ctx, 'proxy');
   const port = proxy?.port ?? 7410;
   return `http://127.0.0.1:${port}`;
-}
-
-/** One enrolled worker session token stored on the primary. */
-export type NodeEnrolledToken = {
-  token: string;
-  prefix?: string;
-  enrolled_at?: string;
-  expires_at?: string;
-};
-
-export interface NodeRecord {
-  name: string;
-  url: string;
-  /** @deprecated Prefer `tokens`; kept for older nodes.json. */
-  token?: string;
-  /** Multiple enrolled session tokens for the same worker host. */
-  tokens?: NodeEnrolledToken[];
-  /** Stable public host id (fingerprint) for dedupe. */
-  host_id?: string;
-  label?: string;
-  enabled: boolean;
-  softCap: number;
-  usedToday: number;
-  cooldownUntil: number;
-  lastProbe?: { at: number; ok: boolean; detail: string };
-  lastError?: string;
-  /** Compact host fingerprint from worker `GET /api/node-info`. */
-  fingerprint?: NodeFingerprint;
-  /** Optional provenance when a worker's children are imported later. */
-  parent?: string;
-  via?: string;
-}
-
-/** All bearer tokens for a node (tokens[] + legacy token). */
-export function nodeBearerTokens(node: NodeRecord): string[] {
-  const out: string[] = [];
-  if (Array.isArray(node.tokens)) {
-    for (const row of node.tokens) {
-      if (row?.token && !out.includes(row.token)) out.push(row.token);
-    }
-  }
-  if (node.token && !out.includes(node.token)) out.push(node.token);
-  return out;
-}
-
-export function primaryNodeToken(node: NodeRecord): string | undefined {
-  return nodeBearerTokens(node)[0];
-}
-
-export function addEnrolledToken(node: NodeRecord, entry: NodeEnrolledToken): void {
-  const tokens = Array.isArray(node.tokens) ? [...node.tokens] : [];
-  if (node.token && !tokens.some((t) => t.token === node.token)) {
-    tokens.unshift({ token: node.token, prefix: node.token.slice(0, 12) });
-  }
-  if (!tokens.some((t) => t.token === entry.token)) tokens.push(entry);
-  node.tokens = tokens;
-  node.token = tokens[0]?.token;
 }
 
 export interface NodeStore {
@@ -194,9 +146,7 @@ export function nodeCounts(
   return { total: store.nodes.length, ready, cooling, capped, disabled };
 }
 
-export function redactNode(
-  node: NodeRecord,
-): Omit<NodeRecord, 'token' | 'tokens'> & {
+export function redactNode(node: NodeRecord): Omit<NodeRecord, 'token' | 'tokens'> & {
   has_token: boolean;
   token_count: number;
   tokens?: Array<{ prefix?: string; enrolled_at?: string; expires_at?: string }>;
@@ -408,11 +358,7 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       const upstreams = csvFlag(ctx.flags.upstreams) ?? csvFlag(ctx.flags.upstream);
       const from = typeof args[1] === 'string' && args[1].trim() ? args[1].trim() : undefined;
       const expiresFlag =
-        typeof ctx.flags.expires === 'string'
-          ? ctx.flags.expires
-          : ctx.flags['never-expires']
-            ? 'never'
-            : undefined;
+        typeof ctx.flags.expires === 'string' ? ctx.flags.expires : ctx.flags['never-expires'] ? 'never' : undefined;
       try {
         const result = mintNodeToken(ctx, {
           url: defaultAdvertiseUrl(ctx),

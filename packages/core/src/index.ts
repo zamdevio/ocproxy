@@ -6,203 +6,268 @@
 // --- ./paths ---
 export * as paths from './paths';
 export {
-  FILES, cacheDir, configFile, ensurePathSet, nodesFile, resolvePathSet,
-  secretsFile, serviceLogFile, serviceStateFile,
+  FILES,
+  cacheDir,
+  configFile,
+  ensurePathSet,
+  nodesFile,
+  resolvePathSet,
+  secretsFile,
+  serviceLogFile,
+  serviceStateFile,
 } from './paths';
-export type {
-  PathSet,
-} from './paths';
+export type { PathSet } from './paths';
 
 // --- ./config ---
 export * as config from './config';
 export {
-  BUILTIN_NAMES, BUILTIN_UPSTREAMS, ClientSchema, ConfigSchema, ContextSchema, RuleSchema,
-  UpstreamSchema, builtinDefaults, isBuiltinUpstream, loadConfig, mergeBuiltinUpstreams, saveConfig,
-  stripBuiltinDefaultFields, stripDefaultedBuiltins,
+  BUILTIN_NAMES,
+  BUILTIN_UPSTREAMS,
+  ClientSchema,
+  ConfigSchema,
+  ContextSchema,
+  RuleSchema,
+  UpstreamSchema,
+  builtinDefaults,
+  isBuiltinUpstream,
+  loadConfig,
+  mergeBuiltinUpstreams,
+  saveConfig,
+  stripBuiltinDefaultFields,
+  stripDefaultedBuiltins,
 } from './config';
 export type {
-  BuiltinUpstream, ClientConfig, Config, RuleConfig, UpstreamConfig,
+  BuiltinUpstream,
+  ClientConfig,
+  Config,
+  RuleConfig,
+  UpstreamConfig,
 } from './config';
 
 // --- ./logger ---
 export * as logger from './logger';
-export {
-  createLogger,
-} from './logger';
-export type {
-  LogLevel,
-} from './logger';
+export { createLogger } from './logger';
+export type { LogLevel } from './logger';
 
 // --- ./runtime/contracts ---
 export type * as contracts from './runtime/contracts';
 export type {
-  RuntimeAdapters, RuntimeCryptoPort, RuntimeDirEntry, RuntimeFsPort, RuntimeKind, RuntimeNetworkPort,
-  RuntimePathPort, RuntimeProcessPort, RuntimeProcessResult, RuntimeServerPort, RuntimeSystemPort, ServerHandle,
+  RuntimeAdapters,
+  RuntimeCryptoPort,
+  RuntimeDirEntry,
+  RuntimeFsPort,
+  RuntimeKind,
+  RuntimeNetworkPort,
+  RuntimePathPort,
+  RuntimeProcessPort,
+  RuntimeProcessResult,
+  RuntimeServerPort,
+  RuntimeSystemPort,
+  ServerHandle,
 } from './runtime/contracts';
 
 // --- ./config-store ---
 export * as configStore from './config-store';
 export {
-  createConfigStore, parseValue,
+  createConfigStore,
+  parseValue,
 } from './config-store';
-export type {
-  ConfigStore,
-} from './config-store';
+export type { ConfigStore } from './config-store';
 
 // --- ./config-loader ---
 export * as configLoader from './config-loader';
-export {
-  createConfigLoader,
-} from './config-loader';
-export type {
-  ConfigLoader,
-} from './config-loader';
+export { createConfigLoader } from './config-loader';
+export type { ConfigLoader } from './config-loader';
 
 // --- ./migrations ---
 export * as migrations from './migrations';
 export {
-  CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION, migrateConfigRaw,
+  CONFIG_MIGRATIONS,
+  CONFIG_SCHEMA_VERSION,
+  migrateConfigRaw,
 } from './migrations';
 export type {
-  ConfigMigration, MigrationResult,
+  ConfigMigration,
+  MigrationResult,
 } from './migrations';
 
 // --- ./logs ---
 export * as logs from './logs';
 export {
-  AUDIT_RETENTION, DEFAULT_ROTATION, USAGE_RETENTION_DAYS, pruneDayFiles, rotateIfNeeded,
+  AUDIT_RETENTION,
+  DEFAULT_ROTATION,
+  USAGE_RETENTION_DAYS,
+  pruneDayFiles,
+  rotateIfNeeded,
 } from './logs';
-export type {
-  RotationOptions,
-} from './logs';
+export type { RotationOptions } from './logs';
 
 // --- ./expose ---
 export * as expose from './expose';
 export {
-  classifyCliFailure, cloudflaredAvailable, cloudflaredVersion, formatCliFailure, tailscaleAvailable, tailscaleIp,
+  classifyCliFailure,
+  cloudflaredAvailable,
+  cloudflaredVersion,
+  formatCliFailure,
+  tailscaleAvailable,
+  tailscaleIp,
   tailscaleStatus,
 } from './expose';
 export type {
-  CliFailure, ExposureMode, ExposureStatus, ExternalTool,
+  CliFailure,
+  ExposureMode,
+  ExposureStatus,
+  ExternalTool,
 } from './expose';
 
 // --- ./tokens ---
 export * as tokens from './tokens';
 export {
-  TOKEN_PREFIX, isExpired, mintToken, parseExpiry, rotateToken, tokenHash,
-  tokenPrefix, verifyPreviousToken, verifyToken,
+  TOKEN_PREFIX,
+  isExpired,
+  mintToken,
+  parseExpiry,
+  rotateToken,
+  tokenHash,
+  tokenPrefix,
+  verifyPreviousToken,
+  verifyToken,
 } from './tokens';
 export type {
-  RotationRecord, StoredTokenFields, TokenRecord,
+  RotationRecord,
+  StoredTokenFields,
+  TokenRecord,
 } from './tokens';
 
 // --- ./auth ---
 export * as auth from './auth';
 export {
-  hasAdminToken, mintAdminToken, verifyAdminToken,
+  hasAdminToken,
+  mintAdminToken,
+  verifyAdminToken,
 } from './auth';
 
 // --- ./audit ---
 export * as audit from './audit';
 export {
-  appendAudit, auditPrefix, upstreamDetail,
+  appendAudit,
+  auditPrefix,
+  upstreamDetail,
 } from './audit';
-export type {
-  AuditEntry,
-} from './audit';
+export type { AuditEntry } from './audit';
 
 // --- ./pairing ---
 export * as pairing from './pairing';
 export {
-  PAIRING_PREFIX, PAIRING_TTL_MS, clearPairingRecord, isPairingExpired, mintPairingSecret, pairingFile,
-  readPairingRecord, verifyPairingHash, writePairingRecord,
+  PAIRING_PREFIX,
+  PAIRING_TTL_MS,
+  clearPairingRecord,
+  isPairingExpired,
+  mintPairingSecret,
+  pairingFile,
+  readPairingRecord,
+  verifyPairingHash,
+  writePairingRecord,
 } from './pairing';
-export type {
-  PairingRecord,
-} from './pairing';
+export type { PairingRecord } from './pairing';
 
 // --- ./qr ---
 export * as qr from './qr';
-export {
-  qrMatrix,
-} from './qr';
-export type {
-  QrEcc,
-} from './qr';
+export { qrMatrix } from './qr';
+export type { QrEcc } from './qr';
 
 // --- ./node-token ---
 export * as nodeToken from './node-token';
 export {
-  NODE_TOKEN_DEFAULT_TTL_MS, NODE_TOKEN_KIND, encodeNodeTokenEnrollment, hostIdFromFingerprint, nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment,
+  NODE_TOKEN_DEFAULT_TTL_MS,
+  NODE_TOKEN_KIND,
+  encodeNodeTokenEnrollment,
+  hostIdFromFingerprint,
+  nodeNameFromEnrollmentUrl,
+  parseNodeTokenEnrollment,
 } from './node-token';
-export type {
-  NodeTokenEnrollment,
-} from './node-token';
+export type { NodeTokenEnrollment } from './node-token';
 
 // --- ./node-token-seen ---
 export * as nodeTokenSeen from './node-token-seen';
 export {
-  clearNodeTokenSeen, readNodeTokenSeen, touchNodeTokenSeen,
+  clearNodeTokenSeen,
+  readNodeTokenSeen,
+  touchNodeTokenSeen,
 } from './node-token-seen';
 
 // --- ./secrets ---
 export * as secrets from './secrets';
 export {
-  applySecrets, readSecrets, secretsFileFor, splitSecrets, writeSecrets,
+  applySecrets,
+  readSecrets,
+  secretsFileFor,
+  splitSecrets,
+  writeSecrets,
 } from './secrets';
-export type {
-  SecretsRecord,
-} from './secrets';
+export type { SecretsRecord } from './secrets';
 
 // --- ./upstream-accessor ---
 export * as upstreamAccessor from './upstream-accessor';
 export {
-  UPSTREAM_HEALTH_TTL_MS, UpstreamError, createUpstreamAccessor,
+  UPSTREAM_HEALTH_TTL_MS,
+  UpstreamError,
+  createUpstreamAccessor,
 } from './upstream-accessor';
 export type {
-  UpstreamAccessor, UpstreamDraft, UpstreamFlags, UpstreamHealth, UpstreamMutations, UpstreamStore,
-  UpstreamType, UpstreamView,
+  UpstreamAccessor,
+  UpstreamDraft,
+  UpstreamFlags,
+  UpstreamHealth,
+  UpstreamMutations,
+  UpstreamStore,
+  UpstreamType,
+  UpstreamView,
 } from './upstream-accessor';
 
 // --- ./usage ---
 export * as usage from './usage';
 export {
-  emptyTotals, parseSince, readUsage, recordUsage, usageDir,
+  emptyTotals,
+  parseSince,
+  readUsage,
+  recordUsage,
+  usageDir,
 } from './usage';
 export type {
-  UsageDay, UsageEvent, UsageSummary, UsageTotals,
+  UsageDay,
+  UsageEvent,
+  UsageSummary,
+  UsageTotals,
 } from './usage';
 
 // --- ./redact ---
 export * as redact from './redact';
-export {
-  redactConfig,
-} from './redact';
+export { redactConfig } from './redact';
 
 // --- ./version ---
 export * as version from './version';
-export {
-  VERSION,
-} from './version';
+export { VERSION } from './version';
 
 // --- ./permissions ---
 export * as permissions from './permissions';
-export {
-  assertPrivateFile,
-} from './permissions';
+export { assertPrivateFile } from './permissions';
 
 // --- ./output-contract ---
 export * as outputContract from './output-contract';
 export {
-  envelope, failureEnvelope, isEnvelope, successEnvelope,
+  envelope,
+  failureEnvelope,
+  isEnvelope,
+  successEnvelope,
 } from './output-contract';
 export type {
-  CliJsonEnvelope, Issue, IssueSeverity, ResultMeta,
+  CliJsonEnvelope,
+  Issue,
+  IssueSeverity,
+  ResultMeta,
 } from './output-contract';
 
 // --- ./cors ---
 export * as cors from './cors';
-export {
-  normalizeCorsOrigin,
-} from './cors';
-
+export { normalizeCorsOrigin } from './cors';

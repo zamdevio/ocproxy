@@ -49,11 +49,14 @@ export const ClientSchema = z
     upstreams: z.array(z.string()).optional(),
     // Data-plane access on this machine (`/v1`). Unknown historical values are dropped.
     scopes: z
-      .preprocess((value) => {
-        if (!Array.isArray(value)) return ['proxy'];
-        const kept = value.filter((item) => item === 'proxy');
-        return kept.length ? kept : ['proxy'];
-      }, z.array(z.literal('proxy')))
+      .preprocess(
+        (value) => {
+          if (!Array.isArray(value)) return ['proxy'];
+          const kept = value.filter((item) => item === 'proxy');
+          return kept.length ? kept : ['proxy'];
+        },
+        z.array(z.literal('proxy')),
+      )
       .default(['proxy']),
     protocol: z.enum(['openai', 'anthropic', 'google']).default('openai'),
     rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),

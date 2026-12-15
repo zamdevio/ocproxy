@@ -122,8 +122,8 @@ export function PlaygroundView() {
       <div className="pb-6 border-b border-[var(--rule)]">
         <h1 className="text-xl font-semibold tracking-tight">Data Plane Playground</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
-          Hits this machine’s <code className="font-mono-data">/v1</code> with a primary client token. Mesh is
-          automatic — the primary picks local or node backends. Optional pin is debug-only.
+          Hits this machine’s <code className="font-mono-data">/v1</code> with a primary client token. Mesh is automatic
+          — the primary picks local or node backends. Optional pin is debug-only.
         </p>
       </div>
 
@@ -234,7 +234,8 @@ export function PlaygroundView() {
                 ))}
               </select>
               <p className="text-[10px] text-[var(--muted)] mt-1">
-                Default leaves routing to the primary. Pin sends <code className="font-mono-data">x-ocproxy-pin-node</code>.
+                Default leaves routing to the primary. Pin sends{' '}
+                <code className="font-mono-data">x-ocproxy-pin-node</code>.
               </p>
             </div>
             <div className="flex items-center justify-between">

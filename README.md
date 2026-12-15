@@ -15,14 +15,16 @@
   [![Anthropic](https://img.shields.io/badge/API-Anthropic-D4A27F)](https://docs.anthropic.com/)
   [![Gemini](https://img.shields.io/badge/API-Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 
-  <p><strong>Multi-upstream proxy · client tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
+  <p><strong>Multi-upstream proxy · provider mesh · client tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
   <p>
     One local CLI puts coding agents behind hashed client tokens and routes
     them to OpenCode Go, OpenCode Console, or any OpenAI, Anthropic, or
     Gemini-compatible upstream. Each token can be limited to chosen providers,
-    rate limits, and model rules. The optional OpenCode free lane lists only
-    the free models. Tailscale and cloudflared expose the same port when a
-    phone or another machine needs it, and the dashboard shows the traffic.
+    rate limits, and model rules. Registered worker nodes join the same
+    <code>/v1</code> path as mesh backends (catalog merge, cooldown, failover)—no
+    separate gateway port. The optional OpenCode free lane lists only the free
+    models. Tailscale and cloudflared expose the same port when a phone or
+    another machine needs it, and the dashboard shows the traffic.
   </p>
   <p>
     <a href="https://theocproxy.pages.dev/">Docs</a> ·
@@ -31,25 +33,23 @@
   </p>
 </div>
 
-## What it runs
+## Features (0.3.0)
 
-| Piece | Role |
-|-------|------|
-| Bun CLI | Starts one background service and owns the commands |
-| Data plane | OpenAI, Anthropic, and Google routes on one port |
-| Client tokens | Hashed secrets, scopes, expiry, rotation, and upstream limits |
-| Upstreams | Several providers at once, custom headers, model catalogs, failover |
-| OpenCode free lane | Built-in provider that exposes only the free model ids |
-| Policies | Per-client and per-upstream limits, plus ordered rules |
-| Tailscale | Tailnet address and HTTPS serve for the current port |
-| cloudflared | Quick tunnels and named tunnels |
-| Dashboard | Pairing, inspector, models, playground, sessions, and recovery |
-| Gateway | Optional node pool on its own port |
-| Quality | Biome, knip, madge, [expgov](https://github.com/zamdevio/expgov), and bun test |
+| Area | What you get |
+|------|----------------|
+| **One port** | Proxy, dashboard, and mesh all on **7410** — OpenAI `/v1`, Anthropic, and Google paths. No separate gateway listen port. |
+| **Provider-first mesh** | Registered workers are `/v1` backends. Catalog merges by `(providerType, modelId)`. Local first, then node hops with instance cooldown on 429/5xx and whole-node cooldown on unreachable/auth. |
+| **Multi-token node sessions** | `nodes rotate` mints a **new** coexisting worker token (show-once + QR). `nodes enroll` on the primary merges by host fingerprint (`host_id`). Soft caps stay separate from mint. |
+| **Sessions (single page)** | Dashboard browser sessions plus a **Node tokens** tab on workers (list / mint / revoke). Sidebar **Nodes** stays inventory + enroll. |
+| **Playground auto-mesh** | Completions use a primary client token; the primary picks local or node backends. Optional **Backend pin** (`x-ocproxy-pin-node`) for debug. |
+| **Client tokens & policies** | Hashed secrets, expiry, rotation, upstream allowlists, rate limits, ordered rules. |
+| **OpenCode free lane** | Optional built-in provider that lists only free model ids. |
+| **Exposure** | Tailscale serve and cloudflared quick/named tunnels on the same port. |
+| **SDK governance** | `@ocproxy/core` uses inventoriable named + namespace barrels; [expgov](https://github.com/zamdevio/expgov) validates the public surface. |
 
 | Surface | URL | Role |
 |---------|-----|------|
-| Documentation | [theocproxy.pages.dev](https://theocproxy.pages.dev/) | Install, CLI, config, pairing, exposure |
+| Documentation | [theocproxy.pages.dev](https://theocproxy.pages.dev/) | Install, CLI, config, mesh, pairing, exposure |
 | GitHub | [github.com/zamdevio/ocproxy](https://github.com/zamdevio/ocproxy) | Source and issues |
 
 ## Install
@@ -128,6 +128,8 @@ documentation site.
 
 ## Quick start
 
+### Single machine
+
 ```bash
 ocproxy upstream add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
@@ -148,6 +150,29 @@ Repeat `--header` for more than one.
 
 `ocproxy models --refresh` asks each upstream for its catalog again. A failed
 refresh keeps the last successful list.
+
+### Mesh (primary + worker)
+
+On the **worker** (service already running on 7410):
+
+```bash
+ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free
+# optional: --expires never for a long-lived service credential
+```
+
+On the **primary**:
+
+```bash
+ocproxy nodes enroll '<enrollment-json-from-rotate>'
+ocproxy nodes probe
+```
+
+Clients still call the **primary** `/v1` with a normal proxy token. The primary
+hops to enrolled workers when needed. Dashboard **Models** shows the merged
+catalog (`via local` / `via node`); **Playground** auto-meshes. Enroll via
+**Nodes → Scan/paste**; mint/revoke on the worker under **Sessions → Node
+tokens**. See [`docs/guides/nodes.md`](./docs/guides/nodes.md) and
+[`docs/guides/playground.md`](./docs/guides/playground.md).
 
 ## Service
 
@@ -181,7 +206,8 @@ The dashboard includes:
 - Playground that lists models for the token in use, including a default token
 - Clients, upstreams with custom headers, policies, nodes, usage, and logs
 - Cloudflared and Tailscale pages for tunnel and serve controls
-- Sessions with a limit, last seen time, request counts, and revoke
+- Sessions (single page): dashboard browser sessions plus a Node tokens tab on workers
+- Models catalog merged across local + node backends; playground auto-mesh with optional pin
 - CORS settings, and a recovery screen when the current surface goes offline
 
 Browser callers get CORS headers on the data plane, `/health`, and dashboard

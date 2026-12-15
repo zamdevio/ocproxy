@@ -119,9 +119,7 @@ export function EntityPicker({
       {value && !selected ? (
         <p className="text-[11px] text-[var(--danger)]">
           `{value}` is not in the list
-          {options.length === 0
-            ? ' (nothing loaded yet — close and Refresh).'
-            : '. Clear and pick an existing entry.'}
+          {options.length === 0 ? ' (nothing loaded yet — close and Refresh).' : '. Clear and pick an existing entry.'}
         </p>
       ) : null}
       {open ? (

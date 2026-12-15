@@ -30,12 +30,7 @@ export function OverviewView() {
   const loadData = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const [s, c, u, up] = await Promise.all([
-        api.getStatus(),
-        api.getConfig(),
-        api.getUsage(),
-        api.getUpstreams(),
-      ]);
+      const [s, c, u, up] = await Promise.all([api.getStatus(), api.getConfig(), api.getUsage(), api.getUpstreams()]);
       setStatus(s);
       setConfig({ ...c, upstreams: up?.upstreams || up || [] });
       setUsage(u);
@@ -456,9 +451,7 @@ export function OverviewView() {
                     </div>
                     <span
                       className={`text-[10px] font-mono-data px-2 py-0.5 rounded ${
-                        isRunning
-                          ? 'text-[var(--live)] bg-[var(--live)]/10'
-                          : 'text-[var(--muted)] bg-[var(--surface)]'
+                        isRunning ? 'text-[var(--live)] bg-[var(--live)]/10' : 'text-[var(--muted)] bg-[var(--surface)]'
                       }`}
                     >
                       {isRunning ? 'Running' : 'Stopped'}

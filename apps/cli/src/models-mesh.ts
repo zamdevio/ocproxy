@@ -1,15 +1,12 @@
-import { loadConfig } from '@ocproxy/core';
-import type { NodeRecord } from './commands/nodes';
-import { nodeBearerTokens } from './commands/nodes';
-import { fetchRichCatalog, type ModelInfo, type RichUpstream } from './models-rich';
+import { type ModelInfo, type RichUpstream, fetchRichCatalog } from './models-rich';
+import type { NodeRecord } from './node-record';
+import { nodeBearerTokens } from './node-record';
 import type { CliContext } from './types';
 
 /** Mesh catalog TTL — design default ~10 minutes. */
 export const MESH_CATALOG_TTL_MS = 10 * 60 * 1000;
 
-export type MeshBackend =
-  | { kind: 'local'; upstream: string }
-  | { kind: 'node'; node: string; upstream: string };
+export type MeshBackend = { kind: 'local'; upstream: string } | { kind: 'node'; node: string; upstream: string };
 
 export type MeshCatalogEntry = {
   providerType: string;
@@ -41,11 +38,7 @@ type NodeModelsCache = {
 };
 
 function nodeCacheFile(ctx: CliContext, nodeName: string): string {
-  return ctx.runtime.path.join(
-    ctx.paths.cache,
-    'models',
-    `node-${nodeName.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`,
-  );
+  return ctx.runtime.path.join(ctx.paths.cache, 'models', `node-${nodeName.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);
 }
 
 function readNodeCache(ctx: CliContext, nodeName: string): NodeModelsCache | null {
@@ -111,11 +104,7 @@ export async function probeNodeModels(
           continue;
         }
         const payload = (await res.json()) as { data?: unknown[]; models?: unknown[] };
-        const rows = Array.isArray(payload.data)
-          ? payload.data
-          : Array.isArray(payload.models)
-            ? payload.models
-            : [];
+        const rows = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.models) ? payload.models : [];
         const models: NodeModelsCache['models'] = [];
         for (const row of rows) {
           if (!row || typeof row !== 'object') continue;
@@ -168,11 +157,7 @@ export async function probeNodeModels(
  * Merged provider-first catalog: (providerType, modelId) → local + node backends.
  * Trust: node probe already reflects worker token allowlist (worker /v1/models).
  */
-export async function fetchMeshCatalog(
-  ctx: CliContext,
-  nodes: NodeRecord[],
-  refresh = false,
-): Promise<MeshCatalog> {
+export async function fetchMeshCatalog(ctx: CliContext, nodes: NodeRecord[], refresh = false): Promise<MeshCatalog> {
   const local = await fetchRichCatalog(ctx, refresh);
   const nodeResults = await Promise.all(
     nodes
@@ -185,12 +170,7 @@ export async function fetchMeshCatalog(
 
   const map = new Map<string, MeshCatalogEntry>();
 
-  const upsert = (
-    providerType: string,
-    modelId: string,
-    backend: MeshBackend,
-    info?: ModelInfo,
-  ) => {
+  const upsert = (providerType: string, modelId: string, backend: MeshBackend, info?: ModelInfo) => {
     const key = catalogKey(providerType, modelId);
     let entry = map.get(key);
     if (!entry) {
@@ -240,14 +220,4 @@ export async function fetchMeshCatalog(
     local,
     nodes: nodeResults,
   };
-}
-
-/** Convenience: load config + nodes store caller already has nodes. */
-export function meshCatalogEnabled(_ctx: CliContext): boolean {
-  try {
-    loadConfig(_ctx.configFile, _ctx.runtime);
-    return true;
-  } catch {
-    return false;
-  }
 }

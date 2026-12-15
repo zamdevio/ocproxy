@@ -90,8 +90,8 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/nodes/probe`, `/wake`, `/reset` | Same actions for every registered node |
 | POST | `/api/nodes/enroll` | Primary: add/refresh a node from enrollment JSON (Scan/paste / `nodes enroll`) |
 | DELETE | `/api/nodes/:name` | Remove a node |
-| GET/POST/DELETE | `/api/node-links` | Worker: node-session credentials (`nodes rotate` clients). POST mints show-once token + enrollment JSON (default expiry 30d). Path kept for compatibility. |
-| POST | `/api/node-links/:name/rotate` | Worker: mint a **new** coexisting token (copies allowlist from `:name`; does not replace) |
+| GET/POST/DELETE | `/api/node-links` | Worker: node-session credentials (`nodes rotate`). POST mints a show-once token + enrollment JSON (default expiry 30d). URL path is legacy; product vocabulary is rotate / enroll / Node tokens. |
+| POST | `/api/node-links/:name/rotate` | Worker: mint a **new** coexisting node-session token (copies allowlist from `:name`; does not replace older tokens) |
 | GET | `/api/sessions` | Dashboard browser sessions: public id, created, last seen, request count, label, current flag, and the session limit |
 | POST | `/api/sessions/limit` | `{ max }` from 1 to 50. Saves `ui.session_max` and revokes oldest idle sessions over the limit |
 | POST | `/api/sessions/revoke-others` | Revoke every dashboard session except the current one |

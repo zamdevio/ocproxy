@@ -1,6 +1,6 @@
 import {
-  type NodeTokenEnrollment,
   NODE_TOKEN_DEFAULT_TTL_MS,
+  type NodeTokenEnrollment,
   appendAudit,
   clearNodeTokenSeen,
   createConfigStore,
@@ -81,7 +81,7 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
 
   const minted = mintToken(ctx.runtime.crypto);
   const name =
-    (input.name && input.name.trim()) ||
+    input.name?.trim() ||
     `ns_${tokenPrefix(minted.token).replace(/^ocp_/, '')}_${ctx.runtime.system.now().toString(36).slice(-4)}`;
   if (cfg.clients[name]) throw new Error(`client '${name}' already exists`);
 
@@ -97,7 +97,7 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
   }
   const resolved = requested
     ? resolveUpstreamNames(requested, cfg.upstreams).kept
-    : template?.upstreams ?? (template?.upstream ? [template.upstream] : defaultNodeTokenUpstreams(cfg));
+    : (template?.upstreams ?? (template?.upstream ? [template.upstream] : defaultNodeTokenUpstreams(cfg)));
 
   const issued_at = new Date(ctx.runtime.system.now()).toISOString();
   const expires_at = resolveExpiresAt(ctx, input.expires);

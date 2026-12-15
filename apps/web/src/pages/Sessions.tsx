@@ -428,9 +428,7 @@ export function SessionsView() {
                             {allowlistSummary(row)}
                           </div>
                         </td>
-                        <td className="py-3 px-3 font-mono-data">
-                          {row.last_used_at ? when(row.last_used_at) : '—'}
-                        </td>
+                        <td className="py-3 px-3 font-mono-data">{row.last_used_at ? when(row.last_used_at) : '—'}</td>
                         <td className="py-3 px-3 font-mono-data">{formatExpiry(row.expires_at)}</td>
                         <td className="py-3 px-3 text-right space-x-2">
                           <button
