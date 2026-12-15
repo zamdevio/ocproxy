@@ -1,3 +1,5 @@
-version: 0.3.6
+version: 0.3.7
 
-Test release: empty bump so `ocproxy upgrade` can be exercised end-to-end from 0.3.5 (recommended marker, download/apply path). No functional code changes since 0.3.5.
+- Package upgrade lines and `--apply` pin the exact version (`@0.x.y`), not `@latest`, so npm/pnpm/bun release-age gates and registry lag cannot leave you on an older build.
+- Package `--apply` prefers the package manager that owns the install.
+- Windows binary `--apply`: finish helper retries the replace with a `.old` dance, logs to `upgrade.log`, and launches via Start-Process so the swap is not killed with the CLI; success text notes the deferred swap.
