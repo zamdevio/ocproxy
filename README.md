@@ -33,7 +33,7 @@
   </p>
 </div>
 
-## Features (0.3.0)
+## Features
 
 | Area | What you get |
 |------|----------------|
@@ -119,8 +119,10 @@ If the dashboard files are missing, `ocproxy pair assets` reports that, and
 
 `ocproxy service enable` starts the service at login. After a reboot the
 service otherwise stays stopped until `ocproxy service start`.
-`ocproxy upgrade --apply` installs a newer release, shows download progress on
-a TTY, stops and restarts a running service with quiet status lines, refuses
+`ocproxy upgrade` checks for a newer release and marks the matching install
+path as `(recommended)` (binary → `--apply`, package → pnpm / npm / bun).
+`ocproxy upgrade --apply` installs that release, shows download progress on a
+TTY, stops and restarts a running service with quiet status lines, refuses
 source checkouts (with a git-pull-and-build hint), and on Windows finishes the
 binary swap in a hidden helper so no console popups appear.
 

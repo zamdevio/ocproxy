@@ -42,10 +42,11 @@ ocproxy upgrade --apply
 ```
 
 `upgrade` checks npm for a package install, and GitHub releases for a binary
-install. Without `--apply`, the update lines mark `ocproxy upgrade --apply`
-as `(recommended)` when this process is a package or binary install (not a
-source checkout). `--apply` updates a global package with pnpm, bun, or npm,
-or downloads the matching archive (with a TTY progress bar), verifies
+install. Without `--apply`, one update line is marked `(recommended)`: the
+`--apply` line for a release binary, or the matching package-manager line
+(pnpm / npm / bun) for a global package install. Source checkouts get no
+recommended marker. `--apply` updates a global package with pnpm, bun, or
+npm, or downloads the matching archive (with a TTY progress bar), verifies
 `SHA256SUMS`, and swaps the install.
 
 If the service was running, apply stops it first and starts it again after the
@@ -61,6 +62,6 @@ package-manager lines. Rebuild from the repo and restart the service instead
 of using apply.
 
 On Windows, a running executable cannot be replaced in place. Apply stages the
-new binary, then a hidden finish helper (no visible console window; minimized
-fallback) waits for the CLI to exit, moves the file into place, and restarts
-the proxy when it was running.
+new binary, then a hidden PowerShell finish helper (no visible console) waits
+for the CLI to exit, moves the file into place, and restarts the proxy when
+it was running.

@@ -1,6 +1,6 @@
 # ocproxy
 
-> Local multi-upstream proxy for coding agents. Client tokens, policies, OpenCode free models, Tailscale, cloudflared tunnels, nodes/gateway, and a private dashboard share one service (default `127.0.0.1:7410`).
+> Local multi-upstream proxy for coding agents. Client tokens, policies, OpenCode free models, Tailscale, cloudflared tunnels, provider-first node mesh on `/v1`, and a private dashboard share one service (default `127.0.0.1:7410`).
 
 Canonical docs: https://theocproxy.pages.dev/
 
@@ -9,7 +9,7 @@ Canonical docs: https://theocproxy.pages.dev/
 - Install and first commands
 - Pairing (single-use links, tunnel / Tailscale serve)
 - Service lifecycle (start, reboot hooks, upgrades)
-- Nodes and gateway (worker pool, probe/wake)
+- Nodes and mesh (workers as `/v1` backends, probe/wake, rotate/enroll)
 - Endpoints (data plane + dashboard API)
 - Configuration, CLI, tokens/policies, exposure, dashboard
 
@@ -19,11 +19,11 @@ Canonical docs: https://theocproxy.pages.dev/
 - [Install](https://theocproxy.pages.dev/content/install): npm, source, and release binaries
 - [CLI](https://theocproxy.pages.dev/content/cli): commands, human output, JSON envelope
 - [Configuration](https://theocproxy.pages.dev/content/configuration): paths, port, CORS, sessions
-- [Endpoints](https://theocproxy.pages.dev/content/endpoints): routes on 7410 and the gateway
+- [Endpoints](https://theocproxy.pages.dev/content/endpoints): routes on the unified service port
 - [Dashboard](https://theocproxy.pages.dev/content/dashboard): local SPA control surface
 - [Pairing](https://theocproxy.pages.dev/content/guides/pairing): pair links, rotate, logout
 - [Tokens and policies](https://theocproxy.pages.dev/content/guides/tokens): client tokens and rules
-- [Nodes and gateway](https://theocproxy.pages.dev/content/guides/nodes): register workers, pool, Phase 5 note
+- [Nodes and mesh](https://theocproxy.pages.dev/content/guides/nodes): register workers, catalog merge, failover
 - [Exposure](https://theocproxy.pages.dev/content/guides/exposure): local, tailnet, tunnels
 - [Service](https://theocproxy.pages.dev/content/guides/service): background process, autostart, upgrade
 

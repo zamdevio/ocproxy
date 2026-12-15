@@ -36,9 +36,9 @@ primary merges by `host_id` (host fingerprint from `GET /api/node-info`). Soft
 caps and usage reset stay separate from mint. See
 [Nodes and mesh](./guides/nodes.md).
 
-### 0.3.0 highlights
+### Highlights
 
-- Provider-first mesh on `/v1` (catalog merge, cooldown, failover) — **no `/gateway`**
+- Provider-first mesh on `/v1` (catalog merge, cooldown, failover) — no separate gateway listen port
 - Multi-token node sessions; Sessions is one page (dashboard + Node tokens)
 - Playground auto-mesh with optional backend pin
 - `@ocproxy/core` explicit barrels for [expgov](https://github.com/zamdevio/expgov) inventory

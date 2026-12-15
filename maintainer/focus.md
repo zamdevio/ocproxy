@@ -6,7 +6,7 @@
 
 1. **Open phase:** [`phases/backup.md`](./phases/backup.md) — zip backup/restore (later). Thin `config export` stays redacted-only.
 2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
-3. A `v*` tag runs release (archives + npm). Version is `0.2.0`.
+3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 
 Recently landed (UI/policies wrap): shell light/dark + mobile icons, typed Policies, hyphen-free hex tokens, TanStack `usePageQuery` on Policies, topology lines + traffic caps, always-fresh web on `cli:build`.
 
@@ -18,9 +18,8 @@ Service model: one persistent background service. `ocproxy service start` starts
 
 ## Parked
 
-- npm trusted publishing is configured for `release.yml`. A direct `npm publish` still needs that action allowed on the trusted publisher. Until that is fixed, `@zamdevio/ocproxy@0.2.0` is on GitHub releases only; npm latest stays `0.1.0`.
+- npm trusted publishing is configured for `release.yml`. Prefer the release workflow over a manual `npm publish`; check GitHub Releases and npm for what is actually published.
 - Docs Pages deploy still uses project name `ocproxy` in `apps/docs/package.json`; the live project is `theocproxy`. Redeploy when install/docs text should match main.
-- The doctor path-dir fix lives in `apps/cli`. Release/tag when binary and npm installs should pick it up.
 
 ## Scratch
 

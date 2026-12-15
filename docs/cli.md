@@ -20,7 +20,7 @@ are not a report still use a short prefix:
   "kind": "service.status",
   "data": {},
   "issues": [],
-  "meta": { "command": "service status", "version": "0.2.0" }
+  "meta": { "command": "service status", "version": "<cli-version>" }
 }
 ```
 
@@ -58,7 +58,7 @@ A newly minted token is shown once, including in `data.token`.
 | `doctor check` | Environment checks; creates missing directories on first run |
 | `doctor install` | Create the platform directories explicitly |
 | `upgrade` | Check for a newer release |
-| `upgrade --apply` | Install that release; silent service stop/start with status lines; TTY download progress; refused on source builds; Windows helper runs hidden |
+| `upgrade --apply` | Install that release (recommended for release binaries; package installs prefer the matching pnpm/npm/bun line); silent service stop/start; TTY download progress; refused on source builds; Windows helper runs hidden |
 
 Reachability is chosen by `pair --remote auto|tailscale|cloudflared|local`,
 plus `--tunnel` and `--serve`.
