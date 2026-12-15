@@ -9,11 +9,18 @@ export function redactConfig(value: unknown): unknown {
       if (client.token_hash) client.token_hash = '***';
     }
   }
-  const upstreams = copy.upstreams as Record<string, { api_key?: string; session?: string }> | undefined;
+  const upstreams = copy.upstreams as
+    | Record<string, { api_key?: string; session?: string; headers?: Record<string, string> }>
+    | undefined;
   if (upstreams) {
     for (const upstream of Object.values(upstreams)) {
       if (upstream.api_key) upstream.api_key = '***';
       if (upstream.session) upstream.session = '***';
+      if (upstream.headers) {
+        for (const name of Object.keys(upstream.headers)) {
+          if (/authorization|api-key|token|secret|cookie/i.test(name)) upstream.headers[name] = '***';
+        }
+      }
     }
   }
   const ui = copy.ui as { token?: string; token_hash?: string } | undefined;

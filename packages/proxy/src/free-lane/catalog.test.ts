@@ -18,9 +18,9 @@ test('only cost-0 chat models survive for the free lane', () => {
   expect(out.map((m) => m.id)).toEqual(['big-pickle']);
 });
 
-test('a catalog without cost info is kept whole (cannot classify)', () => {
-  const out = freeCatalogEntries([model('a'), model('b')]);
-  expect(out.map((m) => m.id)).toEqual(['a', 'b']);
+test('a catalog without cost info keeps only free-lane names', () => {
+  const out = freeCatalogEntries([model('a'), model('big-pickle'), model('mimo-v2.6-flash-free'), model('gpt-5')]);
+  expect(out.map((m) => m.id)).toEqual(['big-pickle', 'mimo-v2.6-flash-free']);
 });
 
 test('entries without an id are dropped', () => {

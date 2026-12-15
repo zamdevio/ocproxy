@@ -10,13 +10,21 @@ export interface CatalogModel {
   cost?: { text?: { input?: { price?: number } } };
 }
 
+function freeName(id: string): boolean {
+  return id === 'big-pickle' || id.endsWith('-free');
+}
+
+function chatLike(model: CatalogModel): boolean {
+  return model.type !== 'embedding' && model.type !== 'decision';
+}
+
+export function isFreeLaneId(id: string): boolean {
+  return freeName(id);
+}
+
 export function freeCatalogEntries(data: CatalogModel[]): CatalogModel[] {
-  const usable = data.filter((m) => m && typeof m.id === 'string');
-  const classified = usable.filter(
-    (m) => m.cost?.text?.input?.price === 0 && m.type !== 'embedding' && m.type !== 'decision',
-  );
-  // If the catalog carries no cost info at all we cannot classify: keep all
-  // rather than hiding every model.
+  const usable = data.filter((m) => m && typeof m.id === 'string' && chatLike(m));
   const hasCost = usable.some((m) => m.cost !== undefined);
-  return hasCost ? classified : usable;
+  if (!hasCost) return usable.filter((m) => freeName(m.id as string));
+  return usable.filter((m) => m.cost?.text?.input?.price === 0 || freeName(m.id as string));
 }

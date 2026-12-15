@@ -33,6 +33,7 @@ export const UpstreamSchema = z.object({
   weight: z.number().optional(),
   context_window: z.number().optional(),
   enabled: z.boolean().optional(),
+  headers: z.record(z.string()).optional(),
 });
 
 export const ClientSchema = z
@@ -108,6 +109,7 @@ export const ConfigSchema = z.object({
       expose_tailscale: z.boolean().optional(),
       expose_cloudflared: z.boolean().optional(),
       session_ttl_ms: z.number().optional(),
+      session_max: z.number().int().min(1).max(50).optional(),
       metrics: z.boolean().optional(),
     })
     .optional(),

@@ -380,8 +380,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
     try {
       if (fs.statKind(cacheFile) === 'file') {
         const cached = JSON.parse(fs.readText(cacheFile)) as unknown;
-        // Versioned shape only: a pre-filter cache (plain array) is ignored so
-        // the free lane cannot serve paid model ids from a stale file.
+        if (Array.isArray(cached)) {
+          const ids = cached.filter((id): id is string => typeof id === 'string');
+          return cfg.type === 'opencode-free' ? ids.filter((id) => id === 'big-pickle' || id.endsWith('-free')) : ids;
+        }
+        // Versioned shape is the proxy catalog cache.
         if (
           cached &&
           typeof cached === 'object' &&
@@ -390,7 +393,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
           Array.isArray((cached as { ids?: unknown }).ids) &&
           system.now() - Number((cached as { at?: number }).at ?? 0) < MODEL_CACHE_TTL_MS
         ) {
-          return (cached as { ids: string[] }).ids;
+          const ids = (cached as { ids: string[] }).ids;
+          return cfg.type === 'opencode-free' ? ids.filter((id) => id === 'big-pickle' || id.endsWith('-free')) : ids;
         }
       }
     } catch {
@@ -398,7 +402,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
     }
     try {
       const res = await network.fetch(endpoint, {
-        headers: adapter.modelsHeaders(adapterCtx),
+        headers: { ...adapter.modelsHeaders(adapterCtx), ...(cfg.headers ?? {}) },
         signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -747,6 +751,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         candHeaders.delete('content-length');
         candHeaders.delete('authorization');
         candAdapter.applyAuth(candCtx, candHeaders);
+        for (const [key, value] of Object.entries(candCfg.headers ?? {})) candHeaders.set(key, value);
         if (!candHeaders.has('user-agent')) candHeaders.set('user-agent', 'ocproxy/1.0');
         candHeaders.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
         // The free lane is gated on looking like the official CLI: never leak
@@ -894,6 +899,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       baseHeaders.delete('content-length');
       baseHeaders.delete('authorization');
       getUpstreamAdapter(upstreamType).applyAuth(retryCtx, baseHeaders);
+      for (const [key, value] of Object.entries(upstreamCfg.headers ?? {})) baseHeaders.set(key, value);
       if (!baseHeaders.has('user-agent')) baseHeaders.set('user-agent', 'ocproxy/1.0');
       if (upstreamType === 'opencode-free') {
         baseHeaders.delete('x-ocproxy-hop');

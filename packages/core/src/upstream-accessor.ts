@@ -21,6 +21,7 @@ export interface UpstreamFlags {
   requestsPerMinute?: number;
   concurrency?: number;
   weight?: number;
+  headers?: Record<string, string>;
 }
 
 export interface UpstreamView {
@@ -137,6 +138,7 @@ export function createUpstreamAccessor(
       target.rate_limit = { ...target.rate_limit, requests_per_minute: flags.requestsPerMinute };
     if (flags.concurrency !== undefined) target.concurrency = flags.concurrency;
     if (flags.weight !== undefined) target.weight = flags.weight;
+    if (flags.headers !== undefined) target.headers = flags.headers;
   };
 
   return {

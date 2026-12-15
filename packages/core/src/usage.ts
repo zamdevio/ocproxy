@@ -56,17 +56,26 @@ export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: Usa
   }
 }
 
+export interface UsageDay {
+  day: string;
+  requests: number;
+  errors: number;
+  ms: number;
+}
+
 export interface UsageSummary {
-  totals: UsageTotals;
+  totals: UsageTotals & { deltaRequests?: number };
   byClient: Record<string, UsageTotals>;
   byUpstream: Record<string, UsageTotals>;
   days: string[];
+  series: UsageDay[];
 }
 
 export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: number): UsageSummary {
   const dir = usageDir(runtime, paths);
   const cutoff = runtime.system.now() - sinceMs;
-  const summary: UsageSummary = { totals: emptyTotals(), byClient: {}, byUpstream: {}, days: [] };
+  const summary: UsageSummary = { totals: emptyTotals(), byClient: {}, byUpstream: {}, days: [], series: [] };
+  const byDay = new Map<string, UsageDay>();
   if (runtime.fs.statKind(dir) !== 'directory') return summary;
 
   for (const entry of runtime.fs.listDir(dir)) {
@@ -85,6 +94,11 @@ export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: num
       if (event.ts < cutoff) continue;
       used = true;
       add(summary.totals, event);
+      const bucket = byDay.get(day) ?? { day, requests: 0, errors: 0, ms: 0 };
+      bucket.requests++;
+      if (event.status >= 400) bucket.errors++;
+      bucket.ms += event.ms ?? 0;
+      byDay.set(day, bucket);
       if (event.client) {
         summary.byClient[event.client] ??= emptyTotals();
         add(summary.byClient[event.client] as UsageTotals, event);
@@ -97,6 +111,12 @@ export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: num
     if (used) summary.days.push(day);
   }
   summary.days.sort();
+  summary.series = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+  if (summary.series.length >= 2) {
+    const previous = summary.series[summary.series.length - 2]?.requests ?? 0;
+    const latest = summary.series[summary.series.length - 1]?.requests ?? 0;
+    if (previous > 0) summary.totals.deltaRequests = Math.round(((latest - previous) / previous) * 1000) / 10;
+  }
   return summary;
 }
 

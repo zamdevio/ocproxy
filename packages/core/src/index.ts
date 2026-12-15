@@ -19,3 +19,4 @@ export * from './redact';
 export * from './version';
 export * from './permissions';
 export * from './output-contract';
+export * from './cors';
