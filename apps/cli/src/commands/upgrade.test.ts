@@ -10,6 +10,9 @@ import {
   formatUpgradeDownloadProgress,
   formatUpgradeServiceStep,
   installKindFromArgv,
+  packageApplyAttempts,
+  packageInstallSpec,
+  packageManagerInstallCommand,
   recommendedUpgradeMethod,
   windowsHiddenDetachedSpawnOptions,
   windowsUpgradeFinishLaunch,
@@ -102,12 +105,34 @@ describe('recommended upgrade method', () => {
 
   test('update lines mark only the recommended method and keep plain text readable', () => {
     expect(stripAnsi(formatUpdateAvailableHeader('0.3.5', '0.3.6'))).toBe('update available: 0.3.5 -> 0.3.6');
-    expect(stripAnsi(formatUpdateOptionLine('pnpm', 'pnpm add -g @zamdevio/ocproxy@latest', 'pnpm', 'pnpm'))).toContain(
-      '(recommended)',
-    );
+    expect(
+      stripAnsi(formatUpdateOptionLine('pnpm', packageManagerInstallCommand('pnpm', '0.3.6').display, 'pnpm', 'pnpm')),
+    ).toContain('(recommended)');
     expect(stripAnsi(formatUpdateOptionLine('apply', 'ocproxy upgrade --apply', 'apply', 'pnpm'))).not.toContain(
       '(recommended)',
     );
+  });
+
+  test('package install lines pin the exact version — never @latest', () => {
+    expect(packageInstallSpec('0.3.7')).toBe('@zamdevio/ocproxy@0.3.7');
+    expect(packageManagerInstallCommand('pnpm', '0.3.7').display).toBe('pnpm add -g @zamdevio/ocproxy@0.3.7');
+    expect(packageManagerInstallCommand('npm', '0.3.7').display).toBe('npm i -g @zamdevio/ocproxy@0.3.7');
+    expect(packageManagerInstallCommand('bun', '0.3.7').display).toBe('bun add -g @zamdevio/ocproxy@0.3.7');
+    expect(packageManagerInstallCommand('pnpm', '0.3.7').display.toLowerCase()).not.toContain('@latest');
+  });
+
+  test('package apply prefers the owning package manager first', () => {
+    const pnpmFirst = packageApplyAttempts(
+      '0.3.7',
+      '/home/amf/.local/share/pnpm/global/v11/node_modules/@zamdevio/ocproxy/dist/cli.js',
+    );
+    expect(pnpmFirst[0]?.command).toBe('pnpm');
+    expect(pnpmFirst[0]?.args).toEqual(['add', '-g', '@zamdevio/ocproxy@0.3.7']);
+    const bunFirst = packageApplyAttempts(
+      '0.3.7',
+      '/home/amf/.bun/install/global/node_modules/@zamdevio/ocproxy/dist/cli.js',
+    );
+    expect(bunFirst[0]?.command).toBe('bun');
   });
 });
 
@@ -150,9 +175,15 @@ describe('windows upgrade apply (hidden consoles)', () => {
       stagedPath: 'C:\\ocproxy\\ocproxy.exe.new',
       targetPath: 'C:\\ocproxy\\ocproxy.exe',
       startProxyAfter: true,
+      logPath: 'C:\\ocproxy\\upgrade.log',
     });
     expect(script).toContain('Get-Process -Id 4242');
     expect(script).toContain("Move-Item -LiteralPath 'C:\\ocproxy\\ocproxy.exe.new'");
+    expect(script).toContain('.old');
+    expect(script).toContain('Write-UpgradeLog');
+    expect(script).toContain('for ($i = 0; $i -lt 40; $i++)');
+    expect(script).not.toContain('$ErrorActionPreference = "SilentlyContinue"');
+    expect(script).toContain('-ErrorAction Stop');
     expect(script).toContain('Start-Process -FilePath');
     expect(script).toContain('-WindowStyle Hidden');
     expect(script.toLowerCase()).not.toContain('tasklist');
@@ -164,8 +195,9 @@ describe('windows upgrade apply (hidden consoles)', () => {
     expect(launch.command).toBe('powershell.exe');
     expect(launch.args).toContain('-WindowStyle');
     expect(launch.args).toContain('Hidden');
-    expect(launch.args).toContain('-File');
-    expect(launch.args.at(-1)).toBe('C:\\Temp\\ocproxy-finish.ps1');
+    expect(launch.args).toContain('-Command');
+    expect(launch.args.some((arg) => arg.includes('Start-Process'))).toBe(true);
+    expect(launch.args.some((arg) => arg.includes('C:\\Temp\\ocproxy-finish.ps1'))).toBe(true);
   });
 
   test('finish script without restart still closes itself after the move', () => {

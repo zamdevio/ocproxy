@@ -44,10 +44,13 @@ ocproxy upgrade --apply
 `upgrade` checks npm for a package install, and GitHub releases for a binary
 install. Without `--apply`, one update line is marked `(recommended)`: the
 `--apply` line for a release binary, or the matching package-manager line
-(pnpm / npm / bun) for a global package install. Source checkouts get no
-recommended marker. `--apply` updates a global package with pnpm, bun, or
-npm, or downloads the matching archive (with a TTY progress bar), verifies
-`SHA256SUMS`, and swaps the install.
+(pnpm / npm / bun) for a global package install. Package-manager lines pin the
+exact version (`@0.x.y`), not `@latest`, so release-age gates and registry lag
+do not leave you on an older build. Source checkouts get no recommended
+marker. `--apply` updates a global package with that pinned version via pnpm,
+bun, or npm (preferring the manager that owns the install), or downloads the
+matching archive (with a TTY progress bar), verifies `SHA256SUMS`, and swaps
+the install.
 
 If the service was running, apply stops it first and starts it again after the
 swap. Those steps print only clean status lines (`stopping service: ok`,
@@ -63,5 +66,8 @@ of using apply.
 
 On Windows, a running executable cannot be replaced in place. Apply stages the
 new binary, then a hidden PowerShell finish helper (no visible console) waits
-for the CLI to exit, moves the file into place, and restarts the proxy when
-it was running.
+for the CLI to exit, retries moving the file into place (with a short `.old`
+backup dance), logs to `upgrade.log` next to the binary, and restarts the
+proxy when it was running. `ocproxy version` may still show the previous
+build until that swap finishes — open a new shell if it looks stuck, and check
+`upgrade.log` if it never moves.

@@ -109,6 +109,29 @@ export function formatUpdateOptionLine(
   return `  ${labelCol}${body}${recommendedSuffix(method, recommended)}`;
 }
 
+/** Pin the exact release — `@latest` can lag or skip fresh publishes (PM release-age gates). */
+export function packageInstallSpec(version: string): string {
+  return `@zamdevio/ocproxy@${version}`;
+}
+
+export function packageManagerInstallCommand(
+  manager: 'pnpm' | 'npm' | 'bun',
+  version: string,
+): { command: string; args: string[]; display: string } {
+  const spec = packageInstallSpec(version);
+  if (manager === 'pnpm') {
+    return { command: 'pnpm', args: ['add', '-g', spec], display: `pnpm add -g ${spec}` };
+  }
+  if (manager === 'npm') {
+    return { command: 'npm', args: ['install', '-g', spec], display: `npm i -g ${spec}` };
+  }
+  if (manager === 'bun') {
+    return { command: 'bun', args: ['add', '-g', spec], display: `bun add -g ${spec}` };
+  }
+  const _exhaustive: never = manager;
+  return _exhaustive;
+}
+
 function printUpdateOptions(
   ctx: CliContext,
   latest: string,
@@ -118,9 +141,18 @@ function printUpdateOptions(
   const recommended = recommendedUpgradeMethod(kind);
   print(formatUpdateAvailableHeader(VERSION, latest), ctx.opts);
   print(formatUpdateOptionLine('apply', 'ocproxy upgrade --apply', 'apply', recommended), ctx.opts);
-  print(formatUpdateOptionLine('pnpm', 'pnpm add -g @zamdevio/ocproxy@latest', 'pnpm', recommended), ctx.opts);
-  print(formatUpdateOptionLine('npm', 'npm i -g @zamdevio/ocproxy@latest', 'npm', recommended), ctx.opts);
-  print(formatUpdateOptionLine('bun', 'bun add -g @zamdevio/ocproxy@latest', 'bun', recommended), ctx.opts);
+  print(
+    formatUpdateOptionLine('pnpm', packageManagerInstallCommand('pnpm', latest).display, 'pnpm', recommended),
+    ctx.opts,
+  );
+  print(
+    formatUpdateOptionLine('npm', packageManagerInstallCommand('npm', latest).display, 'npm', recommended),
+    ctx.opts,
+  );
+  print(
+    formatUpdateOptionLine('bun', packageManagerInstallCommand('bun', latest).display, 'bun', recommended),
+    ctx.opts,
+  );
   if (releaseUrl) print(`  ${style.dim('release:')} ${style.cyan(releaseUrl)}`, ctx.opts);
 }
 
@@ -137,9 +169,9 @@ export function printSourceApplyRefusal(ctx: CliContext, latest: string, release
     process.stderr.write(`${tag} ${SOURCE_APPLY_REFUSAL}\n`);
   }
   print(style.dim(SOURCE_BUILD_HINT), ctx.opts);
-  print(formatUpdateOptionLine('pnpm', 'pnpm add -g @zamdevio/ocproxy@latest', null, null), ctx.opts);
-  print(formatUpdateOptionLine('npm', 'npm i -g @zamdevio/ocproxy@latest', null, null), ctx.opts);
-  print(formatUpdateOptionLine('bun', 'bun add -g @zamdevio/ocproxy@latest', null, null), ctx.opts);
+  print(formatUpdateOptionLine('pnpm', packageManagerInstallCommand('pnpm', latest).display, null, null), ctx.opts);
+  print(formatUpdateOptionLine('npm', packageManagerInstallCommand('npm', latest).display, null, null), ctx.opts);
+  print(formatUpdateOptionLine('bun', packageManagerInstallCommand('bun', latest).display, null, null), ctx.opts);
   if (releaseUrl) print(`  ${style.dim('release:')} ${style.cyan(releaseUrl)}`, ctx.opts);
   process.exit(1);
 }
@@ -343,20 +375,30 @@ async function restartIfRunning(ctx: CliContext): Promise<void> {
   await startServicesForUpgrade(ctx, plan);
 }
 
-async function applyPackage(ctx: CliContext): Promise<void> {
-  const attempts: Array<[string, string[]]> = [
-    ['pnpm', ['add', '-g', '@zamdevio/ocproxy@latest']],
-    ['bun', ['add', '-g', '@zamdevio/ocproxy@latest']],
-    ['npm', ['install', '-g', '@zamdevio/ocproxy@latest']],
-  ];
+/** Prefer the PM that owns this install, then fall back. Always pin an exact version. */
+export function packageApplyAttempts(
+  version: string,
+  argvPath: string = process.argv[1] ?? '',
+): Array<{ command: string; args: string[]; display: string }> {
+  const order: Array<'pnpm' | 'npm' | 'bun'> = ['pnpm', 'bun', 'npm'];
+  const preferred = recommendedUpgradeMethod('package', argvPath);
+  if (preferred === 'pnpm' || preferred === 'npm' || preferred === 'bun') {
+    const rest = order.filter((name) => name !== preferred);
+    return [preferred, ...rest].map((name) => packageManagerInstallCommand(name, version));
+  }
+  return order.map((name) => packageManagerInstallCommand(name, version));
+}
+
+async function applyPackage(ctx: CliContext, version: string): Promise<void> {
+  const attempts = packageApplyAttempts(version);
   const failures: string[] = [];
-  for (const [command, args] of attempts) {
-    const result = await ctx.runtime.process.run(command, args, { timeoutMs: 120_000 });
+  for (const attempt of attempts) {
+    const result = await ctx.runtime.process.run(attempt.command, attempt.args, { timeoutMs: 120_000 });
     if (result.exitCode === 0) return;
     const detail = result.stderr.trim().split('\n').filter(Boolean).at(-1);
-    failures.push(detail ? `${command}: ${detail}` : `${command} exited ${result.exitCode}`);
+    failures.push(detail ? `${attempt.command}: ${detail}` : `${attempt.command} exited ${result.exitCode}`);
   }
-  fail(`could not install @zamdevio/ocproxy@latest (${failures.join('; ')})`, ctx.opts);
+  fail(`could not install ${packageInstallSpec(version)} (${failures.join('; ')})`, ctx.opts);
 }
 
 async function latestPackageVersion(ctx: CliContext): Promise<string | null> {
@@ -417,23 +459,58 @@ export function buildWindowsUpgradeFinishScript(opts: {
   targetPath: string;
   /** Restart supervised proxy after the swap (quiet; no interactive console). */
   startProxyAfter?: boolean;
+  /** Optional log path (defaults next to the target as upgrade.log). */
+  logPath?: string;
 }): string {
   const staged = psSingleQuote(opts.stagedPath);
   const target = psSingleQuote(opts.targetPath);
+  const logPath = psSingleQuote(opts.logPath ?? `${opts.targetPath}.upgrade.log`);
   const lines = [
-    '$ErrorActionPreference = "SilentlyContinue"',
+    // Do not swallow move failures — previous SilentlyContinue left installs on the old binary.
+    `$log = ${logPath}`,
+    'function Write-UpgradeLog([string]$Message) {',
+    '  try { Add-Content -LiteralPath $log -Value ("{0} {1}" -f (Get-Date -Format o), $Message) } catch {}',
+    '}',
+    `Write-UpgradeLog ('waiting for pid {0}' -f ${opts.waitPid})`,
     `while (Get-Process -Id ${opts.waitPid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }`,
-    `Move-Item -LiteralPath ${staged} -Destination ${target} -Force`,
+    `Write-UpgradeLog ('replacing {0} <- {1}' -f ${target}, ${staged})`,
+    '$moved = $false',
+    'for ($i = 0; $i -lt 40; $i++) {',
+    '  try {',
+    `    if (Test-Path -LiteralPath ${target}) {`,
+    `      Move-Item -LiteralPath ${target} -Destination (${target} + '.old') -Force -ErrorAction Stop`,
+    '    }',
+    `    Move-Item -LiteralPath ${staged} -Destination ${target} -Force -ErrorAction Stop`,
+    `    Remove-Item -LiteralPath (${target} + '.old') -Force -ErrorAction SilentlyContinue`,
+    '    $moved = $true',
+    `    Write-UpgradeLog ('move ok on attempt {0}' -f ($i + 1))`,
+    '    break',
+    '  } catch {',
+    `    Write-UpgradeLog ('move attempt {0}: {1}' -f ($i + 1), $_.Exception.Message)`,
+    '    Start-Sleep -Milliseconds 500',
+    '  }',
+    '}',
+    `if (-not $moved -or -not (Test-Path -LiteralPath ${target}) -or (Test-Path -LiteralPath ${staged})) {`,
+    "  Write-UpgradeLog 'FAILED: could not replace the installed binary'",
+    '  exit 1',
+    '}',
   ];
   if (opts.startProxyAfter) {
+    lines.push(`Write-UpgradeLog 'starting service'`);
     lines.push(`Start-Process -FilePath ${target} -ArgumentList @('service','start','-q') -WindowStyle Hidden`);
   }
   lines.push('Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue');
+  lines.push('exit 0');
   return `${lines.join('\r\n')}\r\n`;
 }
 
-/** How to launch the Win32 finish helper with no visible console. */
+/**
+ * How to launch the Win32 finish helper with no visible console.
+ * Outer powershell only starts an independent Hidden child via Start-Process,
+ * then exits — so the finish script is not tied to this CLI process tree.
+ */
 export function windowsUpgradeFinishLaunch(helperPath: string): { command: string; args: string[] } {
+  const fileArg = helperPath.replace(/'/g, "''");
   return {
     command: 'powershell.exe',
     args: [
@@ -443,8 +520,8 @@ export function windowsUpgradeFinishLaunch(helperPath: string): { command: strin
       'Bypass',
       '-WindowStyle',
       'Hidden',
-      '-File',
-      helperPath,
+      '-Command',
+      `Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','${fileArg}')`,
     ],
   };
 }
@@ -496,6 +573,7 @@ async function applyBinary(
     installWeb(ctx, path.join(dir, 'web'), destDir);
     const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.ps1`);
     const startProxyAfter = Boolean(servicePlan?.proxy);
+    const logFile = path.join(destDir, 'upgrade.log');
     fs.writeFileSync(
       helper,
       buildWindowsUpgradeFinishScript({
@@ -503,9 +581,10 @@ async function applyBinary(
         stagedPath: staged,
         targetPath: target,
         startProxyAfter,
+        logPath: logFile,
       }),
     );
-    const logFile = path.join(destDir, 'upgrade.log');
+    // Start-Process detaches from this process tree so the finish helper survives exit.
     const launch = windowsUpgradeFinishLaunch(helper);
     ctx.runtime.process.spawnDetached(launch.command, launch.args, {
       ...windowsHiddenDetachedSpawnOptions(logFile),
@@ -550,7 +629,7 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
       printUpdateOptions(ctx, latest);
       return;
     }
-    await applyPackage(ctx);
+    await applyPackage(ctx, latest);
     await restartIfRunning(ctx);
     ok(`updated to ${latest}`, ctx.opts);
     return;
@@ -610,10 +689,13 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
   await stopServicesForUpgrade(ctx, plan);
   const applyResult = await applyBinary(ctx, release.assets ?? [], plan);
   if (applyResult === 'win32-deferred') {
-    // Hidden finish helper restarts the proxy after the move; status line only (no console).
-    if (plan.proxy || plan.tunnel) ok(formatUpgradeServiceStep('starting', true), ctx.opts);
-    ok(`updated to ${tag}`, ctx.opts);
-    return;
+    // Finish helper replaces the .exe after this process exits (cannot overwrite while locked).
+    if (plan.proxy || plan.tunnel) {
+      ok(formatUpgradeServiceStep('starting', true), ctx.opts);
+    }
+    ok(`update staged for ${tag}; binary swaps after this process exits`, ctx.opts);
+    // Exit ASAP so the helper can unlock and replace the running image.
+    process.exit(0);
   }
   await startServicesForUpgrade(ctx, plan);
   ok(`updated to ${tag}`, ctx.opts);

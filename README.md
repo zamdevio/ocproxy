@@ -121,6 +121,7 @@ If the dashboard files are missing, `ocproxy pair assets` reports that, and
 service otherwise stays stopped until `ocproxy service start`.
 `ocproxy upgrade` checks for a newer release and marks the matching install
 path as `(recommended)` (binary → `--apply`, package → pnpm / npm / bun).
+Package-manager lines pin the exact version (not `@latest`).
 `ocproxy upgrade --apply` installs that release, shows download progress on a
 TTY, stops and restarts a running service with quiet status lines, refuses
 source checkouts (with a git-pull-and-build hint), and on Windows finishes the
