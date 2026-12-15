@@ -80,7 +80,6 @@ export function LogsView() {
             className="font-mono-data text-xs cursor-pointer"
           >
             <option value="proxy">proxy</option>
-            <option value="gateway">gateway</option>
             <option value="cloudflared">cloudflared</option>
           </select>
 
