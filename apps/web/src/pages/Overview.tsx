@@ -1,6 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
+import { ConfirmDialog } from '../components/Dialog';
 import { useToast } from '../components/Toasts';
+
+function sparkPath(series: Array<{ requests?: number }>, key: 'requests' | 'errors' | 'ms' = 'requests'): string {
+  if (!series.length) return 'M 0 28 L 100 28';
+  const values = series.map((item) => Number((item as Record<string, number>)[key]) || 0);
+  const max = Math.max(...values, 1);
+  return values
+    .map((value, index) => {
+      const x = values.length === 1 ? 0 : (index / (values.length - 1)) * 100;
+      const y = 28 - (value / max) * 24;
+      return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(' ');
+}
 
 export function OverviewView() {
   const [status, setStatus] = useState<any>(null);
@@ -8,6 +22,8 @@ export function OverviewView() {
   const [usage, setUsage] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [pathsOpen, setPathsOpen] = useState(false);
+  const [pendingService, setPendingService] = useState<string | null>(null);
+  const [confirmStop, setConfirmStop] = useState<{ name: string; action: 'stop' | 'restart' } | null>(null);
   const { showToast } = useToast();
 
   const loadData = async () => {
@@ -28,9 +44,22 @@ export function OverviewView() {
     loadData();
   }, []);
 
+  const requestServiceControl = (name: string, action: 'start' | 'stop' | 'restart') => {
+    if (action === 'stop' || (name === 'proxy' && action === 'restart')) {
+      setConfirmStop({ name, action });
+      return;
+    }
+    void handleServiceControl(name, action);
+  };
+
   const handleServiceControl = async (name: string, action: 'start' | 'stop' | 'restart') => {
+    if (pendingService) return;
+    setPendingService(name);
     try {
-      const res = await api.controlService(name, action);
+      const res =
+        name === 'cloudflared'
+          ? await api.controlTunnel(action === 'restart' ? 'rotate' : action)
+          : await api.controlService(name, action);
       if (res.stderr) {
         showToast(res.stderr, 'error');
       } else {
@@ -39,6 +68,8 @@ export function OverviewView() {
       loadData();
     } catch (err: any) {
       showToast(err.message || 'Service control failed', 'error');
+    } finally {
+      setPendingService(null);
     }
   };
 
@@ -59,10 +90,16 @@ export function OverviewView() {
   const clients = config?.clients || {};
   const upstreams = config?.upstreams || [];
   const reloadError = config?._reload_error;
-  const totals = usage?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0, deltaRequests: 0 };
+  const totals = usage?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0 };
   const series = usage?.series || [];
   const byClient = usage?.byClient || {};
   const byUpstream = usage?.byUpstream || {};
+  const avgLatency = totals.requests > 0 ? Math.round(totals.ms / totals.requests) : 0;
+  const upstreamShares = Object.entries(byUpstream).map(([name, data]: [string, any]) => ({
+    name,
+    requests: Number(data.requests) || 0,
+  }));
+  const upstreamTotal = upstreamShares.reduce((sum, item) => sum + item.requests, 0);
 
   const errorRate = totals.requests > 0 ? ((totals.errors / totals.requests) * 100).toFixed(2) : '0.00';
 
@@ -116,7 +153,14 @@ export function OverviewView() {
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
           <div className="flex items-center justify-between text-xs text-[var(--muted)] font-mono-data uppercase">
             <span>Requests (7d)</span>
-            <span className="text-[var(--live)] font-semibold">+{totals.deltaRequests || 12.4}%</span>
+            {typeof usage?.totals?.deltaRequests === 'number' ? (
+              <span className="text-[var(--live)] font-semibold">
+                {usage.totals.deltaRequests > 0 ? '+' : ''}
+                {usage.totals.deltaRequests}%
+              </span>
+            ) : (
+              <span className="text-[var(--muted)]">vs prior day</span>
+            )}
           </div>
           <div className="my-3">
             <div className="text-2xl font-bold tabular-nums font-mono-data">{totals.requests.toLocaleString()}</div>
@@ -129,12 +173,7 @@ export function OverviewView() {
               viewBox="0 0 100 30"
               preserveAspectRatio="none"
             >
-              <path
-                d="M 0 25 Q 15 20, 30 15 T 60 10 T 90 5 L 100 2"
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth="2"
-              />
+              <path d={sparkPath(series)} fill="none" stroke="var(--accent)" strokeWidth="2" />
             </svg>
           </div>
         </div>
@@ -143,7 +182,7 @@ export function OverviewView() {
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
           <div className="flex items-center justify-between text-xs text-[var(--muted)] font-mono-data uppercase">
             <span>Error Rate</span>
-            <span className="text-[var(--live)]">Nominal</span>
+            <span className="text-[var(--muted)]">{totals.errors ? `${totals.errors} errors` : 'none'}</span>
           </div>
           <div className="my-3">
             <div className="text-2xl font-bold tabular-nums font-mono-data text-[var(--danger)]">{errorRate}%</div>
@@ -155,7 +194,7 @@ export function OverviewView() {
               viewBox="0 0 100 30"
               preserveAspectRatio="none"
             >
-              <path d="M 0 20 Q 20 22, 40 18 T 70 25 T 100 22" fill="none" stroke="var(--danger)" strokeWidth="2" />
+              <path d={sparkPath(series, 'errors')} fill="none" stroke="var(--danger)" strokeWidth="2" />
             </svg>
           </div>
         </div>
@@ -164,10 +203,10 @@ export function OverviewView() {
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
           <div className="flex items-center justify-between text-xs text-[var(--muted)] font-mono-data uppercase">
             <span>Avg Latency</span>
-            <span className="text-[var(--muted)]">p95 410ms</span>
+            <span className="text-[var(--muted)]">average</span>
           </div>
           <div className="my-3">
-            <div className="text-2xl font-bold tabular-nums font-mono-data">{totals.ms}ms</div>
+            <div className="text-2xl font-bold tabular-nums font-mono-data">{avgLatency}ms</div>
           </div>
           <div className="h-8 w-full flex items-end">
             <svg
@@ -176,7 +215,7 @@ export function OverviewView() {
               viewBox="0 0 100 30"
               preserveAspectRatio="none"
             >
-              <path d="M 0 15 Q 25 10, 50 18 T 80 8 L 100 12" fill="none" stroke="var(--live)" strokeWidth="2" />
+              <path d={sparkPath(series, 'ms')} fill="none" stroke="var(--live)" strokeWidth="2" />
             </svg>
           </div>
         </div>
@@ -199,7 +238,7 @@ export function OverviewView() {
               viewBox="0 0 100 30"
               preserveAspectRatio="none"
             >
-              <path d="M 0 22 Q 20 12, 50 15 T 80 5 L 100 8" fill="none" stroke="var(--accent)" strokeWidth="2" />
+              <path d={sparkPath(series)} fill="none" stroke="var(--accent)" strokeWidth="2" />
             </svg>
           </div>
         </div>
@@ -228,8 +267,13 @@ export function OverviewView() {
               <div className="border-b border-[var(--rule)] w-full" />
             </div>
 
+            {series.length === 0 && (
+              <p className="text-xs text-[var(--muted)] font-mono-data self-center">
+                No traffic recorded in the last 7 days.
+              </p>
+            )}
             {series.map((s: any, idx: number) => {
-              const maxReq = Math.max(...series.map((x: any) => x.requests), 3000);
+              const maxReq = Math.max(...series.map((x: any) => x.requests), 1);
               const heightPct = Math.max(12, Math.round((s.requests / maxReq) * 100));
               const errHeightPct = Math.round((s.errors / maxReq) * 100 * 3);
               return (
@@ -274,39 +318,26 @@ export function OverviewView() {
           <div className="flex items-center justify-center py-4">
             <svg aria-hidden="true" className="w-36 h-36" viewBox="0 0 42 42">
               <circle cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="var(--rule)" strokeWidth="5" />
-              {/* Anthropic 57% */}
-              <circle
-                cx="21"
-                cy="21"
-                r="15.91549430918954"
-                fill="transparent"
-                stroke="var(--accent)"
-                strokeWidth="5"
-                strokeDasharray="57 43"
-                strokeDashoffset="25"
-              />
-              {/* OpenAI 29% */}
-              <circle
-                cx="21"
-                cy="21"
-                r="15.91549430918954"
-                fill="transparent"
-                stroke="var(--live)"
-                strokeWidth="5"
-                strokeDasharray="29 71"
-                strokeDashoffset="68"
-              />
-              {/* Gemini 14% */}
-              <circle
-                cx="21"
-                cy="21"
-                r="15.91549430918954"
-                fill="transparent"
-                stroke="var(--warn)"
-                strokeWidth="5"
-                strokeDasharray="14 86"
-                strokeDashoffset="97"
-              />
+              {upstreamShares.map((item, idx) => {
+                const colors = ['var(--accent)', 'var(--live)', 'var(--warn)'];
+                const pct = upstreamTotal ? (item.requests / upstreamTotal) * 100 : 0;
+                const before = upstreamShares
+                  .slice(0, idx)
+                  .reduce((sum, part) => sum + (upstreamTotal ? (part.requests / upstreamTotal) * 100 : 0), 0);
+                return (
+                  <circle
+                    key={item.name}
+                    cx="21"
+                    cy="21"
+                    r="15.91549430918954"
+                    fill="transparent"
+                    stroke={colors[idx % colors.length]}
+                    strokeWidth="5"
+                    strokeDasharray={`${pct} ${100 - pct}`}
+                    strokeDashoffset={25 - before}
+                  />
+                );
+              })}
               <text
                 x="21"
                 y="21.5"
@@ -331,7 +362,9 @@ export function OverviewView() {
                     />
                     <span className="capitalize">{name}</span>
                   </div>
-                  <span className="font-semibold">{data.share || (idx === 0 ? 57 : idx === 1 ? 29 : 14)}%</span>
+                  <span className="font-semibold">
+                    {upstreamTotal ? Math.round(((Number(data.requests) || 0) / upstreamTotal) * 100) : 0}%
+                  </span>
                 </div>
               );
             })}
@@ -359,6 +392,13 @@ export function OverviewView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--rule)] font-mono-data">
+                {Object.keys(byClient).length === 0 && (
+                  <tr>
+                    <td className="py-4 px-3 text-[var(--muted)]" colSpan={4}>
+                      No client traffic in the last 7 days.
+                    </td>
+                  </tr>
+                )}
                 {Object.entries(byClient).map(([name, stats]: [string, any]) => (
                   <tr key={name} className="hover:bg-[var(--surface-2)] transition-colors">
                     <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
@@ -366,7 +406,9 @@ export function OverviewView() {
                     <td className="py-3 px-3 text-right tabular-nums text-[var(--danger)]">
                       {stats.errors.toLocaleString()}
                     </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">{stats.ms}ms</td>
+                    <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
+                      {stats.requests ? Math.round(stats.ms / stats.requests) : 0}ms
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -374,40 +416,78 @@ export function OverviewView() {
           </div>
         </div>
 
-        {/* Managed Services Status Cards (1/3) */}
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 shadow-xs space-y-4 flex flex-col justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Managed services</h2>
-            <p className="text-xs text-[var(--muted)]">Daemons & tunnel status</p>
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 shadow-xs space-y-4 flex flex-col">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Managed services</h2>
+              <p className="text-xs text-[var(--muted)]">Proxy, gateway, and tunnel process status</p>
+            </div>
+            <span className="text-[10px] font-mono-data text-[var(--muted)]">
+              {(status?.services ?? []).filter((srv: { running?: boolean }) => srv.running).length} running
+            </span>
           </div>
 
           <div className="space-y-3">
             {status?.services?.map((srv: any) => {
               const isRunning = srv.running;
+              const detail =
+                srv.name === 'proxy'
+                  ? 'Dashboard and data plane'
+                  : srv.name === 'gateway'
+                    ? 'Node gateway'
+                    : 'Public tunnel';
               return (
                 <div
                   key={srv.name}
-                  className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md flex items-center justify-between"
+                  className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md space-y-3"
                 >
-                  <div>
-                    <div className="font-semibold text-xs capitalize text-[var(--ink)]">{srv.name}</div>
-                    <div className="text-[10px] font-mono-data text-[var(--muted)]">Port: {srv.port || '—'}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="relative flex h-2.5 w-2.5 items-center justify-center">
-                      {isRunning ? (
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
-                      ) : (
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--muted)]" />
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleServiceControl(srv.name, isRunning ? 'stop' : 'start')}
-                      className="btn-secondary text-[10px] py-1 px-2 font-mono-data"
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="font-semibold text-xs capitalize text-[var(--ink)]">{srv.name}</div>
+                      <div className="text-[11px] text-[var(--muted)]">{detail}</div>
+                    </div>
+                    <span
+                      className={`text-[10px] font-mono-data px-2 py-0.5 rounded ${
+                        isRunning ? 'text-[var(--live)] bg-[var(--live)]/10' : 'text-[var(--muted)] bg-[var(--surface)]'
+                      }`}
                     >
-                      {isRunning ? 'Stop' : 'Start'}
-                    </button>
+                      {isRunning ? 'Running' : 'Stopped'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono-data text-[var(--muted)]">
+                    <span>Port {srv.port || '—'}</span>
+                    <span>PID {srv.pid || '—'}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {isRunning ? (
+                      <button
+                        type="button"
+                        disabled={pendingService !== null}
+                        onClick={() => requestServiceControl(srv.name, 'stop')}
+                        className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                      >
+                        {pendingService === srv.name ? 'Waiting…' : 'Stop'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={pendingService !== null}
+                        onClick={() => requestServiceControl(srv.name, 'start')}
+                        className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                      >
+                        {pendingService === srv.name ? 'Waiting…' : 'Start'}
+                      </button>
+                    )}
+                    {isRunning ? (
+                      <button
+                        type="button"
+                        disabled={pendingService !== null}
+                        onClick={() => requestServiceControl(srv.name, 'restart')}
+                        className="btn-ghost text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                      >
+                        Restart
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -415,6 +495,23 @@ export function OverviewView() {
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        isOpen={Boolean(confirmStop)}
+        onClose={() => setConfirmStop(null)}
+        onConfirm={() => {
+          if (confirmStop) void handleServiceControl(confirmStop.name, confirmStop.action);
+        }}
+        title={confirmStop?.action === 'restart' ? 'Restart service' : 'Stop service'}
+        message={
+          confirmStop?.name === 'proxy'
+            ? 'Stopping or restarting the proxy also takes this dashboard offline until `ocproxy service start` brings it back.'
+            : confirmStop?.name === 'cloudflared' && window.location.hostname.endsWith('trycloudflare.com')
+              ? 'This browser is using the Cloudflare tunnel. Stopping it disconnects this page until the tunnel is started again.'
+              : `Stop ${confirmStop?.name ?? 'this service'}?`
+        }
+        confirmText={confirmStop?.action === 'restart' ? 'Restart' : 'Stop'}
+        isDanger
+      />
 
       {/* Row 4: Active Routing Topology */}
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 shadow-xs">

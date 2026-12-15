@@ -41,6 +41,12 @@ interface Session {
   created: number;
   seen: number;
   publicId: string;
+  requests: number;
+  label: string;
+}
+
+interface StoredSession extends Session {
+  hash: string;
 }
 
 function requestHost(req: Request): string {
@@ -133,6 +139,24 @@ function webDist(ctx: CliContext): string | null {
     if (ctx.runtime.fs.statKind(ctx.runtime.path.join(candidate, 'index.html')) === 'file') return candidate;
   }
   return null;
+}
+
+function stampTheme(html: string, cookieHeader: string | null): string {
+  const cookies = parseCookies(cookieHeader);
+  const mode = cookies.theme;
+  const resolved = cookies.theme_resolved;
+  const dark = mode === 'dark' || (mode !== 'light' && resolved === 'dark');
+  const light = mode === 'light' || (mode !== 'dark' && resolved === 'light');
+  if (!dark && !light) return html;
+  const bg = dark ? '#0E0F12' : '#FAF9F5';
+  const scheme = dark ? 'dark' : 'light';
+  const cls = dark ? ' class="dark"' : '';
+  return html
+    .replace(
+      '<html lang="en">',
+      `<html lang="en"${cls} data-theme="${scheme}" style="background-color:${bg};color-scheme:${scheme}">`,
+    )
+    .replace('<body>', `<body style="background-color:${bg};color-scheme:${scheme}">`);
 }
 
 function parseCookies(header: string | null): Record<string, string> {
@@ -267,6 +291,45 @@ export function createDashboardHandler(
   };
 
   const sessions = new Map<string, Session>();
+  const sessionFile = ctx.runtime.path.join(ctx.paths.state, 'sessions.json');
+  const sessionMax = (config?: Config) => {
+    const value = config?.ui?.session_max;
+    return typeof value === 'number' && Number.isInteger(value) ? Math.min(50, Math.max(1, value)) : 5;
+  };
+  const persistSessions = () => {
+    const rows: StoredSession[] = [...sessions.entries()].map(([hash, session]) => ({ hash, ...session }));
+    try {
+      ctx.runtime.fs.mkdirp(ctx.paths.state);
+      ctx.runtime.fs.writeText(sessionFile, `${JSON.stringify({ sessions: rows })}\n`);
+      ctx.runtime.fs.chmod(sessionFile, 0o600);
+    } catch {}
+  };
+  const loadSessions = () => {
+    try {
+      if (ctx.runtime.fs.statKind(sessionFile) !== 'file') return;
+      const parsed = JSON.parse(ctx.runtime.fs.readText(sessionFile)) as { sessions?: StoredSession[] };
+      for (const row of parsed.sessions ?? []) {
+        if (!row?.hash || !row.publicId || !row.csrf) continue;
+        sessions.set(row.hash, {
+          csrf: row.csrf,
+          created: row.created,
+          seen: row.seen,
+          publicId: row.publicId,
+          requests: row.requests ?? 0,
+          label: row.label ?? 'browser',
+        });
+      }
+    } catch {}
+  };
+  const trimSessions = (max: number) => {
+    if (sessions.size <= max) return;
+    const ordered = [...sessions.entries()].sort((a, b) => a[1].seen - b[1].seen);
+    while (sessions.size > max && ordered.length > 0) {
+      const oldest = ordered.shift();
+      if (oldest) sessions.delete(oldest[0]);
+    }
+  };
+  loadSessions();
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
   const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
 
@@ -302,26 +365,35 @@ export function createDashboardHandler(
     function currentSession(req2: Request): { id: string; session: Session } | null {
       const id = parseCookies(req2.headers.get('cookie')).ocproxy_session;
       if (!id) return null;
-      const session = sessions.get(id);
+      const hash = ctx.runtime.crypto.sha256(id);
+      const session = sessions.get(hash);
       if (!session) return null;
       const now = ctx.runtime.system.now();
       if (now - session.seen > ttlMs || now - session.created > ttlMs * 8) {
-        sessions.delete(id);
+        sessions.delete(hash);
+        persistSessions();
         return null;
       }
       session.seen = now;
-      return { id, session };
+      session.requests += 1;
+      persistSessions();
+      return { id: hash, session };
     }
 
     function createSession(req2: Request): string {
       const id = ctx.runtime.crypto.randomToken(24);
       const now = ctx.runtime.system.now();
-      sessions.set(id, {
+      const agent = (req2.headers.get('user-agent') ?? 'browser').replace(/\s+/g, ' ').slice(0, 80);
+      sessions.set(ctx.runtime.crypto.sha256(id), {
         csrf: ctx.runtime.crypto.randomToken(18),
         created: now,
         seen: now,
         publicId: ctx.runtime.crypto.randomToken(8),
+        requests: 0,
+        label: agent,
       });
+      trimSessions(sessionMax(config));
+      persistSessions();
       return cookie(req2, 'ocproxy_session', id, { httpOnly: true });
     }
 
@@ -372,6 +444,7 @@ export function createDashboardHandler(
       }
       const revoked = sessions.size;
       sessions.clear();
+      persistSessions();
       return new Response(JSON.stringify({ ok: true, revoked }), { headers: { 'content-type': 'application/json' } });
     }
 
@@ -460,6 +533,7 @@ export function createDashboardHandler(
 
     if (url.pathname === '/logout' && req.method === 'POST') {
       sessions.delete(active.id);
+      persistSessions();
       return new Response(null, {
         status: 302,
         headers: { location: '/login', 'set-cookie': cookie(req, 'ocproxy_session', '', { maxAge: 0 }) },
@@ -477,22 +551,59 @@ export function createDashboardHandler(
         id: session.publicId,
         created: session.created,
         seen: session.seen,
+        requests: session.requests,
+        label: session.label,
         current: id === active.id,
       }));
-      return new Response(JSON.stringify({ sessions: list }), {
+      return new Response(JSON.stringify({ sessions: list, max: sessionMax(config), presets: [3, 5, 10, 20] }), {
         headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
       });
+    }
+
+    if (url.pathname === '/api/sessions/limit' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { max?: number };
+      const max = Number(body.max);
+      if (!Number.isInteger(max) || max < 1 || max > 50) {
+        return new Response(JSON.stringify({ error: 'max must be an integer from 1 to 50' }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      const store = createConfigStore(ctx.configFile, ctx.runtime);
+      store.update((draft) => {
+        draft.ui = { ...(draft.ui ?? {}), session_max: max };
+      });
+      const others = [...sessions.entries()].filter(([id]) => id !== active.id).sort((a, b) => a[1].seen - b[1].seen);
+      while (sessions.size > max && others.length > 0) {
+        const oldest = others.shift();
+        if (oldest) sessions.delete(oldest[0]);
+      }
+      if (sessions.size > max) trimSessions(max);
+      persistSessions();
+      return new Response(JSON.stringify({ ok: true, max }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+
+    if (url.pathname === '/api/sessions/revoke-others' && req.method === 'POST') {
+      for (const id of [...sessions.keys()]) {
+        if (id !== active.id) sessions.delete(id);
+      }
+      persistSessions();
+      return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
     }
 
     if (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE') {
       const publicId = decodeURIComponent(url.pathname.slice('/api/sessions/'.length));
       if (publicId === 'revoke-all') {
         sessions.clear();
+        persistSessions();
         return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
       }
       for (const [id, session] of sessions) {
         if (session.publicId === publicId) {
           sessions.delete(id);
+          persistSessions();
           return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
         }
       }
@@ -545,7 +656,9 @@ export function createDashboardHandler(
       'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     };
     if (ext === '.html') Object.assign(headers, SECURITY_HEADERS);
-    return new Response(ctx.runtime.fs.readText(file), { headers });
+    let body = ctx.runtime.fs.readText(file);
+    if (ext === '.html') body = stampTheme(body, req.headers.get('cookie'));
+    return new Response(body, { headers });
   };
 }
 
@@ -686,5 +799,5 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
     return;
   }
   if (sub === 'token') return uiTokenCommand(ctx, args.slice(1));
-  fail(`pair ${sub}: unknown subcommand (start, status, stop, logout, rotate, token, url)`, ctx.opts);
+  fail(`pair ${sub}: unknown subcommand (start, status, stop, logout, rotate, restart, token, url)`, ctx.opts);
 }

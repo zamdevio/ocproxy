@@ -1,5 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
+import { ConfirmDialog } from '../components/Dialog';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function SettingsView() {
@@ -14,13 +16,21 @@ export function SettingsView() {
   const [exposeCloudflared, setExposeCloudflared] = useState(true);
   const [sessionTtl, setSessionTtl] = useState(86400000);
   const [importText, setImportText] = useState('');
+  const [corsOrigins, setCorsOrigins] = useState<string[]>([]);
+  const [corsOrigin, setCorsOrigin] = useState('');
+  const [corsPolicy, setCorsPolicy] = useState('any');
+  const [corsRemove, setCorsRemove] = useState<string | null>(null);
+  const [corsReset, setCorsReset] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { showToast } = useToast();
 
   const loadSettings = async () => {
     try {
       setLoading(true);
-      const [s, st] = await Promise.all([api.getSettings(), api.getStatus()]);
+      const [s, st, cors] = await Promise.all([api.getSettings(), api.getStatus(), api.getCors()]);
+      setCorsOrigins(cors?.origins ?? []);
+      setCorsPolicy(cors?.policy ?? 'any');
       setSettings(s);
       setStatus(st);
       if (s) {
@@ -75,8 +85,8 @@ export function SettingsView() {
     }
   };
 
-  const handleImport = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleImport = async (e?: FormEvent) => {
+    e?.preventDefault();
     try {
       const parsed = JSON.parse(importText);
       await api.importConfig(parsed.config || parsed);
@@ -89,7 +99,7 @@ export function SettingsView() {
   };
 
   if (loading && !settings) {
-    return <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading settings...</div>;
+    return <LoadingBlock label="Loading settings" />;
   }
 
   return (
@@ -192,6 +202,83 @@ export function SettingsView() {
         </div>
       </form>
 
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--ink)]">CORS origins</h2>
+            <p className="text-xs text-[var(--muted)]">
+              {corsPolicy === 'any' ? 'Allow any origin' : `${corsOrigins.length} allowed origins`}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-secondary text-xs"
+              onClick={() => {
+                void fetch('/health', { method: 'OPTIONS' })
+                  .then((res) =>
+                    showToast(
+                      res.ok ? 'Browser preflight succeeded' : `Preflight returned ${res.status}`,
+                      res.ok ? 'success' : 'error',
+                    ),
+                  )
+                  .catch(() => showToast('Browser preflight failed', 'error'));
+              }}
+            >
+              Test from this browser
+            </button>
+            <button type="button" className="btn-secondary text-xs" onClick={() => setCorsReset(true)}>
+              Reset to any
+            </button>
+          </div>
+        </div>
+        {corsOrigins.length === 0 ? (
+          <p className="text-xs text-[var(--muted)]">
+            An empty list allows any origin, which is the local default. Add origins to restrict browser callers.
+          </p>
+        ) : (
+          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
+            {corsOrigins.map((origin) => (
+              <div key={origin} className="flex items-center justify-between px-3 py-2 text-xs font-mono-data">
+                <span>{origin}</span>
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  onClick={() => setCorsRemove(origin)}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void api
+              .saveCors({ origin: corsOrigin.trim() })
+              .then((res) => {
+                setCorsOrigins(res.origins ?? []);
+                setCorsPolicy(res.policy ?? 'any');
+                setCorsOrigin('');
+                showToast('CORS origin added', 'success');
+              })
+              .catch((err: any) => showToast(err.message || 'Could not add origin', 'error'));
+          }}
+        >
+          <input
+            value={corsOrigin}
+            onChange={(e) => setCorsOrigin(e.target.value)}
+            placeholder="https://app.example"
+            className="flex-1 font-mono-data"
+          />
+          <button type="submit" className="btn-primary text-xs">
+            Add origin
+          </button>
+        </form>
+      </div>
+
       {/* Config Export / Import Card */}
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
         <div className="flex items-center justify-between pb-4 border-b border-[var(--rule)]">
@@ -204,7 +291,13 @@ export function SettingsView() {
           </button>
         </div>
 
-        <form onSubmit={handleImport} className="space-y-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setImportOpen(true);
+          }}
+          className="space-y-3"
+        >
           <label htmlFor="Settings-field-3" className="block text-[12px] font-medium text-[var(--muted)]">
             Import Configuration Bundle
           </label>
@@ -235,6 +328,48 @@ export function SettingsView() {
           ))}
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(corsRemove)}
+        onClose={() => setCorsRemove(null)}
+        onConfirm={() => {
+          const origin = corsRemove;
+          if (!origin) return;
+          void api.saveCors({ action: 'remove', origin }).then((res) => {
+            setCorsOrigins(res.origins ?? []);
+            setCorsPolicy(res.policy ?? 'any');
+          });
+        }}
+        title="Remove CORS origin"
+        message={`Remove ${corsRemove ?? 'this origin'} from the allow list?`}
+        confirmText="Remove"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={corsReset}
+        onClose={() => setCorsReset(false)}
+        onConfirm={() => {
+          void api.saveCors({ action: 'reset' }).then((res) => {
+            setCorsOrigins(res.origins ?? []);
+            setCorsPolicy(res.policy ?? 'any');
+            showToast('CORS reset to any origin', 'success');
+          });
+        }}
+        title="Reset CORS"
+        message="Clear the origin allow list and allow any origin?"
+        confirmText="Reset"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onConfirm={() => {
+          void handleImport();
+        }}
+        title="Import configuration"
+        message="Importing replaces the current configuration with the pasted bundle."
+        confirmText="Import"
+        isDanger
+      />
     </div>
   );
 }

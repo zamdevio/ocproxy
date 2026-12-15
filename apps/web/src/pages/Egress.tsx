@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
+import { ConfirmDialog } from '../components/Dialog';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function EgressView() {
@@ -7,6 +9,8 @@ export function EgressView() {
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
   const { showToast } = useToast();
 
   const load = async () => {
@@ -74,7 +78,7 @@ export function EgressView() {
       </form>
 
       {loading && list.length === 0 ? (
-        <div className="py-8 text-center text-sm text-[var(--muted)] font-mono-data">Loading egress allowlist…</div>
+        <LoadingBlock label="Loading egress allowlist" />
       ) : list.length === 0 ? (
         <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)] leading-relaxed">
           No allowlist entries — all upstream requests leave{' '}
@@ -87,7 +91,7 @@ export function EgressView() {
             <span>Allowed outbound destinations ({list.length})</span>
             <button
               type="button"
-              onClick={() => void mutate(() => api.resetEgress(), 'Egress reset to direct')}
+              onClick={() => setResetOpen(true)}
               className="btn-ghost text-[11px] py-1 px-2"
               disabled={busy}
             >
@@ -100,7 +104,7 @@ export function EgressView() {
                 <span className="truncate">{eurl}</span>
                 <button
                   type="button"
-                  onClick={() => void mutate(() => api.removeEgress(eurl), `Removed ${eurl}`)}
+                  onClick={() => setRemoveTarget(eurl)}
                   className="btn-ghost text-[11px] py-1 px-2 text-[var(--danger)]"
                   disabled={busy}
                 >
@@ -116,6 +120,28 @@ export function EgressView() {
         Changes apply to new upstream requests immediately — no restart needed. The same list is editable from the CLI:
         <span className="font-mono-data text-[var(--ink)]"> ocproxy egress add|rm|reset</span>.
       </div>
+      <ConfirmDialog
+        isOpen={Boolean(removeTarget)}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={() => {
+          if (removeTarget) void mutate(() => api.removeEgress(removeTarget), `Removed ${removeTarget}`);
+        }}
+        title="Remove egress destination"
+        message={`Remove ${removeTarget ?? 'this destination'} from the egress allowlist?`}
+        confirmText="Remove"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={resetOpen}
+        onClose={() => setResetOpen(false)}
+        onConfirm={() => {
+          void mutate(() => api.resetEgress(), 'Egress reset to direct');
+        }}
+        title="Reset egress"
+        message="Clear the allowlist and send upstream requests directly?"
+        confirmText="Reset"
+        isDanger
+      />
     </div>
   );
 }

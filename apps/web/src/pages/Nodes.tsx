@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function NodesView() {
@@ -63,7 +64,7 @@ export function NodesView() {
   };
 
   if (loading && !data) {
-    return <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading nodes...</div>;
+    return <LoadingBlock label="Loading nodes" />;
   }
 
   const nodes = data?.nodes || [];

@@ -1,12 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import React, { useEffect, useRef, useState } from 'react';
+import { ConnectionBanner } from './components/ConnectionBanner';
 import { Dialog } from './components/Dialog';
 import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toasts';
+import { queryClient } from './page-cache';
 
 import { ClientsView } from './pages/Clients';
+import { CloudflaredView } from './pages/Cloudflared';
 import { ContextView } from './pages/Context';
 import { EgressView } from './pages/Egress';
-import { ExposeView } from './pages/Expose';
 import { FailoverView } from './pages/Failover';
 import { InspectorView } from './pages/Inspector';
 import { LogsView } from './pages/Logs';
@@ -15,26 +18,82 @@ import { NodesView } from './pages/Nodes';
 import { OverviewView } from './pages/Overview';
 import { PlaygroundView } from './pages/Playground';
 import { PoliciesView } from './pages/Policies';
+import { SessionsView } from './pages/Sessions';
 import { SettingsView } from './pages/Settings';
+import { TailscaleView } from './pages/Tailscale';
 import { UpstreamsView } from './pages/Upstreams';
 import { UsageView } from './pages/Usage';
 
+const REFRESH_MS = 30_000;
+
+function viewFromHash(): string {
+  const hash = window.location.hash.replace('#/', '');
+  if (hash === 'expose') return 'cloudflared';
+  return hash || 'overview';
+}
+
+function renderNamed(view: string) {
+  switch (view) {
+    case 'overview':
+      return <OverviewView />;
+    case 'inspector':
+      return <InspectorView />;
+    case 'failover':
+      return <FailoverView />;
+    case 'clients':
+      return <ClientsView />;
+    case 'upstreams':
+      return <UpstreamsView />;
+    case 'models':
+      return <ModelsView />;
+    case 'nodes':
+      return <NodesView />;
+    case 'policies':
+      return <PoliciesView />;
+    case 'context':
+      return <ContextView />;
+    case 'cloudflared':
+    case 'expose':
+      return <CloudflaredView />;
+    case 'tailscale':
+      return <TailscaleView />;
+    case 'logs':
+      return <LogsView />;
+    case 'usage':
+      return <UsageView />;
+    case 'settings':
+      return <SettingsView />;
+    case 'sessions':
+      return <SessionsView />;
+    case 'playground':
+      return <PlaygroundView />;
+    case 'egress':
+      return <EgressView />;
+    default:
+      return <OverviewView />;
+  }
+}
+
 export default function App() {
   const [notImpl, setNotImpl] = useState<string | null>(null);
-  const [currentView, setCurrentView] = useState<string>(() => {
-    const hash = window.location.hash.replace('#/', '');
-    if (hash) return hash;
-    return 'overview';
-  });
+  const [currentView, setCurrentView] = useState<string>(viewFromHash);
+  const [seen, setSeen] = useState<string[]>(() => [viewFromHash()]);
+  const [nonce, setNonce] = useState<Record<string, number>>({});
+  const lastRefresh = useRef<Record<string, number>>({ [viewFromHash()]: Date.now() });
 
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#/', '');
-      if (hash) setCurrentView(hash);
+      const hash = viewFromHash();
+      setCurrentView(hash);
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
+
+  useEffect(() => {
+    setSeen((prev) => (prev.includes(currentView) ? prev : [...prev, currentView]));
+    if (!lastRefresh.current[currentView]) lastRefresh.current[currentView] = Date.now();
+  }, [currentView]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -45,60 +104,44 @@ export default function App() {
     return () => window.removeEventListener('ocp:not-implemented', handler);
   }, []);
 
-  const handleNavigate = (view: string) => {
-    setCurrentView(view);
-    window.location.hash = `#/${view}`;
+  const refreshCurrent = () => {
+    lastRefresh.current[currentView] = Date.now();
+    setNonce((prev) => ({ ...prev, [currentView]: (prev[currentView] ?? 0) + 1 }));
   };
 
-  const renderView = () => {
-    switch (currentView) {
-      case 'overview':
-        return <OverviewView />;
-      case 'inspector':
-        return <InspectorView />;
-      case 'failover':
-        return <FailoverView />;
-      case 'clients':
-        return <ClientsView />;
-      case 'upstreams':
-        return <UpstreamsView />;
-      case 'models':
-        return <ModelsView />;
-      case 'nodes':
-        return <NodesView />;
-      case 'policies':
-        return <PoliciesView />;
-      case 'context':
-        return <ContextView />;
-      case 'expose':
-        return <ExposeView />;
-      case 'logs':
-        return <LogsView />;
-      case 'usage':
-        return <UsageView />;
-      case 'settings':
-        return <SettingsView />;
-      case 'playground':
-        return <PlaygroundView />;
-      case 'egress':
-        return <EgressView />;
-      default:
-        return <OverviewView />;
-    }
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const last = lastRefresh.current[currentView] ?? Date.now();
+      if (Date.now() - last >= REFRESH_MS) refreshCurrent();
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [currentView]);
+
+  const handleNavigate = (view: string) => {
+    const next = view === 'expose' ? 'cloudflared' : view;
+    setCurrentView(next);
+    window.location.hash = `#/${next}`;
   };
 
   return (
-    <ToastProvider>
-      <Shell currentView={currentView} onNavigate={handleNavigate}>
-        {renderView()}
-      </Shell>
-      <Dialog isOpen={!!notImpl} onClose={() => setNotImpl(null)} title="Not yet implemented">
-        <p className="text-xs text-[var(--muted)] leading-relaxed">
-          The endpoint <span className="font-mono-data text-[var(--ink)]">{notImpl}</span> is not available on this
-          server build yet. This part of the dashboard is wired to the UI but the backend route still needs to be
-          implemented.
-        </p>
-      </Dialog>
-    </ToastProvider>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <Shell currentView={currentView} onNavigate={handleNavigate} onRefresh={refreshCurrent}>
+          {seen.map((view) => (
+            <div key={`${view}:${nonce[view] ?? 0}`} hidden={view !== currentView} className="page-enter">
+              {renderNamed(view)}
+            </div>
+          ))}
+        </Shell>
+        <ConnectionBanner />
+        <Dialog isOpen={!!notImpl} onClose={() => setNotImpl(null)} title="Not yet implemented">
+          <p className="text-xs text-[var(--muted)] leading-relaxed">
+            The endpoint <span className="font-mono-data text-[var(--ink)]">{notImpl}</span> is not available on this
+            server build yet. This part of the dashboard is wired to the UI but the backend route still needs to be
+            implemented.
+          </p>
+        </Dialog>
+      </ToastProvider>
+    </QueryClientProvider>
   );
 }

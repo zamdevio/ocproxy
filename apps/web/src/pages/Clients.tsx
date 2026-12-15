@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { type UpstreamChoice, UpstreamPicker } from '../components/UpstreamPicker';
 
@@ -31,6 +32,7 @@ export function ClientsView() {
   const [tokenModalData, setTokenModalData] = useState<{ name: string; token: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [rotateTarget, setRotateTarget] = useState<string | null>(null);
 
   const { showToast } = useToast();
 
@@ -113,7 +115,7 @@ export function ClientsView() {
   };
 
   if (loading && !config) {
-    return <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading clients...</div>;
+    return <LoadingBlock label="Loading clients" />;
   }
 
   const clients = config?.clients || {};
@@ -175,7 +177,7 @@ export function ClientsView() {
                   <td className="py-3 px-3 text-right space-x-2">
                     <button
                       type="button"
-                      onClick={() => handleRotate(name)}
+                      onClick={() => setRotateTarget(name)}
                       className="btn-secondary text-[11px] py-1 px-2"
                     >
                       Rotate
@@ -279,6 +281,15 @@ export function ClientsView() {
         title="Revoke Client Token"
         message={`Are you sure you want to revoke and delete client "${deleteTarget}"? Any active connections using this token will fail immediately.`}
         confirmText="Revoke Client"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={Boolean(rotateTarget)}
+        onClose={() => setRotateTarget(null)}
+        onConfirm={() => rotateTarget && handleRotate(rotateTarget)}
+        title="Rotate client token"
+        message={`Rotate the token for "${rotateTarget}"? The current token stops working after the grace period.`}
+        confirmText="Rotate"
         isDanger
       />
     </div>

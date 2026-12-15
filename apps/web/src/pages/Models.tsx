@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/Toasts';
+import { recallPage, rememberPage } from '../page-cache';
 
 interface ModelInfo {
   id: string;
@@ -71,8 +72,9 @@ const CAP_LABELS: Record<string, string> = {
 };
 
 export function ModelsView() {
-  const [upstreams, setUpstreams] = useState<RichUpstream[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cached = recallPage<RichUpstream[]>('models');
+  const [upstreams, setUpstreams] = useState<RichUpstream[]>(cached ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -83,7 +85,14 @@ export function ModelsView() {
     try {
       refresh ? setRefreshing(true) : setLoading(true);
       const res = await api.getModelsRich(refresh);
-      setUpstreams(res?.upstreams ?? []);
+      const next = res?.upstreams ?? [];
+      const failed = refresh && next.every((up: RichUpstream) => up.error && up.source !== 'network');
+      if (failed && upstreams.length > 0) {
+        showToast('Refresh failed; keeping the last model list', 'error');
+      } else {
+        setUpstreams(next);
+        rememberPage('models', next);
+      }
     } catch (err: any) {
       showToast(err.message || 'Failed to load model catalog', 'error');
     } finally {
@@ -208,48 +217,60 @@ export function ModelsView() {
             const colors = PROVIDER_COLORS[provider] ?? 'bg-[var(--surface-2)] text-[var(--muted)]';
             const caps = model.capabilities ?? [];
             return (
-              <button
-                type="button"
+              <div
                 key={`${upstream}:${model.id}`}
-                onClick={() => setSelected({ model, upstream })}
                 className="text-left bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 hover:border-[var(--rule-strong)] hover:shadow-sm transition-all flex gap-3"
               >
-                <div className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center text-sm font-bold ${colors}`}>
-                  {label.slice(0, 2).toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm truncate">{label}</span>
-                    {model.context_length ? (
-                      <span className="shrink-0 text-[10px] font-mono-data text-[var(--muted)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded">
-                        {countSuffix(model.context_length)}
-                      </span>
-                    ) : null}
+                <button type="button" onClick={() => setSelected({ model, upstream })} className="contents text-left">
+                  <div className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center text-sm font-bold ${colors}`}>
+                    {label.slice(0, 2).toUpperCase()}
                   </div>
-                  <div className="font-mono-data text-[11px] text-[var(--muted)] truncate mt-0.5">{model.id}</div>
-                  <p className="text-xs text-[var(--muted)] mt-1.5 line-clamp-2">
-                    {model.description ?? <span className="italic opacity-60">No description provided</span>}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--muted)] border border-[var(--rule)]">
-                      {upstream}
-                    </span>
-                    {caps.slice(0, 2).map((c) => (
-                      <span
-                        key={c}
-                        className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)]"
-                      >
-                        {CAP_LABELS[c] ?? c}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm truncate">{label}</span>
+                      {model.context_length ? (
+                        <span className="shrink-0 text-[10px] font-mono-data text-[var(--muted)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded">
+                          {countSuffix(model.context_length)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <div className="font-mono-data text-[11px] text-[var(--muted)] truncate">{model.id}</div>
+                    </div>
+                    <p className="text-xs text-[var(--muted)] mt-1.5 line-clamp-2">
+                      {model.description ?? <span className="italic opacity-60">No description provided</span>}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--muted)] border border-[var(--rule)]">
+                        {upstream}
                       </span>
-                    ))}
-                    {model.pricing_out !== undefined ? (
-                      <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--live)]/10 text-[var(--live)]">
-                        {price(model.pricing_in) ?? '?'} → {price(model.pricing_out)}
-                      </span>
-                    ) : null}
+                      {caps.slice(0, 2).map((c) => (
+                        <span
+                          key={c}
+                          className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)]"
+                        >
+                          {CAP_LABELS[c] ?? c}
+                        </span>
+                      ))}
+                      {model.pricing_out !== undefined ? (
+                        <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--live)]/10 text-[var(--live)]">
+                          {price(model.pricing_in) ?? '?'} → {price(model.pricing_out)}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              </button>
+                </button>
+                <button
+                  type="button"
+                  className="self-start text-[10px] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded border border-[var(--rule)]"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    copy(model.id);
+                  }}
+                >
+                  copy id
+                </button>
+              </div>
             );
           })}
         </div>
@@ -258,7 +279,7 @@ export function ModelsView() {
       {/* Detail dialog */}
       {selected && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-4 md:p-10 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-end"
           onClick={() => setSelected(null)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setSelected(null);
@@ -266,7 +287,7 @@ export function ModelsView() {
           role="presentation"
         >
           <div
-            className="bg-[var(--surface)] border border-[var(--rule-strong)] rounded-xl max-w-2xl w-full shadow-[var(--shadow-dialog)]"
+            className="model-drawer bg-[var(--surface)] border-l border-[var(--rule-strong)] w-full max-w-xl h-full overflow-y-auto shadow-[var(--shadow-dialog)]"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               if (e.key === 'Escape') setSelected(null);

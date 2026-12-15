@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function UpstreamsView() {
@@ -13,6 +14,9 @@ export function UpstreamsView() {
   const [type, setType] = useState('openai');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([
+    { id: 'header-0', name: '', value: '' },
+  ]);
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const { showToast } = useToast();
@@ -37,16 +41,22 @@ export function UpstreamsView() {
     e.preventDefault();
     if (!name.trim()) return;
     try {
+      const custom: Record<string, string> = {};
+      for (const header of headers) {
+        if (header.name.trim()) custom[header.name.trim()] = header.value;
+      }
       await api.createUpstream({
         name: name.trim(),
         type,
         base_url: baseUrl.trim() || undefined,
         api_key: apiKey.trim() || undefined,
+        headers: Object.keys(custom).length ? custom : undefined,
       });
       setCreateOpen(false);
       setName('');
       setBaseUrl('');
       setApiKey('');
+      setHeaders([{ id: 'header-0', name: '', value: '' }]);
       loadUpstreams();
       showToast('Upstream created successfully', 'success');
     } catch (err: any) {
@@ -75,7 +85,7 @@ export function UpstreamsView() {
   };
 
   if (loading && !data) {
-    return <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading upstreams...</div>;
+    return <LoadingBlock label="Loading upstreams" />;
   }
 
   const upstreams = data?.upstreams || [];
@@ -230,6 +240,44 @@ export function UpstreamsView() {
               onChange={(e) => setApiKey(e.target.value)}
               className="w-full font-mono-data"
             />
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="block text-[12px] font-medium text-[var(--muted)]">Custom headers</span>
+              <button
+                type="button"
+                className="btn-secondary text-[11px] py-1 px-2"
+                onClick={() =>
+                  setHeaders((prev) => [...prev, { id: `header-${Date.now()}-${prev.length}`, name: '', value: '' }])
+                }
+              >
+                Add header
+              </button>
+            </div>
+            {headers.map((header, index) => (
+              <div key={header.id} className="grid grid-cols-2 gap-2">
+                <input
+                  value={header.name}
+                  placeholder="Header name"
+                  className="font-mono-data"
+                  onChange={(e) =>
+                    setHeaders((prev) =>
+                      prev.map((item, i) => (i === index ? { ...item, name: e.target.value } : item)),
+                    )
+                  }
+                />
+                <input
+                  value={header.value}
+                  placeholder="Value"
+                  className="font-mono-data"
+                  onChange={(e) =>
+                    setHeaders((prev) =>
+                      prev.map((item, i) => (i === index ? { ...item, value: e.target.value } : item)),
+                    )
+                  }
+                />
+              </div>
+            ))}
           </div>
           <div className="flex justify-end gap-3 pt-4">
             <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">

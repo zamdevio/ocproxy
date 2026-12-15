@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function PoliciesView() {
@@ -72,7 +73,7 @@ export function PoliciesView() {
   };
 
   if (loading && !data) {
-    return <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading policies...</div>;
+    return <LoadingBlock label="Loading policies" />;
   }
 
   const rules = data?.rules || [];

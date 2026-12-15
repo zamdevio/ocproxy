@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function ExposeView() {
@@ -36,9 +37,7 @@ export function ExposeView() {
   };
 
   if (loading && !exposeData) {
-    return (
-      <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading exposure settings...</div>
-    );
+    return <LoadingBlock label="Loading exposure settings" />;
   }
 
   const tunnel = exposeData?.tunnel || { running: false, url: null };

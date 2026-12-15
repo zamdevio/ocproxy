@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { type ThemeMode, useTheme } from '../theme';
 import { BrandMark } from './BrandMark';
@@ -25,6 +25,7 @@ import { useToast } from './Toasts';
 interface ShellProps {
   currentView: string;
   onNavigate: (view: string) => void;
+  onRefresh?: () => void;
   children: React.ReactNode;
 }
 
@@ -38,9 +39,11 @@ const NAV_ITEMS = [
   { id: 'nodes', label: 'Nodes', icon: IconNodes },
   { id: 'policies', label: 'Policies', icon: IconPolicies },
   { id: 'context', label: 'Context', icon: IconContext },
-  { id: 'expose', label: 'Expose', icon: IconExpose },
+  { id: 'cloudflared', label: 'Cloudflared', icon: IconExpose },
+  { id: 'tailscale', label: 'Tailscale', icon: IconExpose },
   { id: 'logs', label: 'Logs', icon: IconLogs },
   { id: 'usage', label: 'Usage', icon: IconUsage },
+  { id: 'sessions', label: 'Sessions', icon: IconClients },
   { id: 'settings', label: 'Settings', icon: IconSettings },
   { id: 'playground', label: 'Playground', icon: IconPlayground },
   { id: 'egress', label: 'Egress', icon: IconEgress },
@@ -48,7 +51,7 @@ const NAV_ITEMS = [
 
 const MOBILE_PRIMARY = ['overview', 'inspector', 'failover', 'clients', 'upstreams', 'playground'];
 
-export function Shell({ currentView, onNavigate, children }: ShellProps) {
+export function Shell({ currentView, onNavigate, onRefresh, children }: ShellProps) {
   const { theme, setTheme } = useTheme();
   const [isCmdOpen, setIsCmdOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -56,6 +59,15 @@ export function Shell({ currentView, onNavigate, children }: ShellProps) {
   const [version, setVersion] = useState('0.9.4');
   const [moreOpen, setMoreOpen] = useState(false);
   const { showToast } = useToast();
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const active = navRef.current?.querySelector('[aria-current="page"]');
+      active?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [currentView, sidebarCollapsed]);
 
   useEffect(() => {
     api
@@ -123,7 +135,7 @@ export function Shell({ currentView, onNavigate, children }: ShellProps) {
         </div>
 
         {/* Navigation list (independently scrollable) */}
-        <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+        <nav ref={navRef} className="flex-1 overflow-y-auto p-2 space-y-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = currentView === item.id;
@@ -247,7 +259,7 @@ export function Shell({ currentView, onNavigate, children }: ShellProps) {
       {/* More Drawer for Mobile */}
       {moreOpen && (
         <div className="md:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex flex-col justify-end">
-          <div className="bg-[var(--surface)] border-t border-[var(--rule)] rounded-t-xl p-4 max-h-[70vh] overflow-y-auto space-y-2">
+          <div className="drawer-enter bg-[var(--surface)] border-t border-[var(--rule)] rounded-t-xl p-4 max-h-[70vh] overflow-y-auto space-y-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between pb-2 border-b border-[var(--rule)]">
               <span className="font-semibold text-xs uppercase tracking-wider text-[var(--muted)]">All Views</span>
               <button
@@ -295,11 +307,15 @@ export function Shell({ currentView, onNavigate, children }: ShellProps) {
           </div>
 
           <div className="flex items-center gap-3">
+            <button type="button" onClick={() => onRefresh?.()} className="btn-secondary text-xs">
+              Refresh
+            </button>
             <button
               type="button"
               onClick={() => setTheme(theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark')}
               title={`Current theme: ${theme}. Click to cycle.`}
-              className="p-1.5 rounded-md border border-[var(--rule)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors"
+              aria-label={`Theme ${theme}. Click to cycle.`}
+              className="p-1.5 rounded-md border border-[var(--rule)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors inline-flex items-center gap-1.5"
             >
               <svg aria-hidden="true" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
@@ -309,6 +325,7 @@ export function Shell({ currentView, onNavigate, children }: ShellProps) {
                   d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
                 />
               </svg>
+              <span className="text-[10px] font-mono-data uppercase tracking-wide">{theme}</span>
             </button>
 
             <button
@@ -325,7 +342,11 @@ export function Shell({ currentView, onNavigate, children }: ShellProps) {
         </header>
 
         {/* View Viewport */}
-        <main className="flex-1 px-6 md:px-8 py-8 max-w-[1280px] w-full mx-auto space-y-8">{children}</main>
+        <main className="flex-1 px-6 md:px-8 py-8 max-w-[1280px] w-full mx-auto space-y-8">
+          <div key={currentView} className="page-enter">
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );

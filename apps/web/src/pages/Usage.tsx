@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function UsageView() {
@@ -24,9 +25,7 @@ export function UsageView() {
   }, []);
 
   if (loading && !data) {
-    return (
-      <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading usage analytics...</div>
-    );
+    return <LoadingBlock label="Loading usage analytics" />;
   }
 
   const totals = data?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0 };
@@ -58,7 +57,9 @@ export function UsageView() {
         </div>
         <div className="p-4">
           <div className="text-[12px] text-[var(--muted)] mb-1">Avg latency</div>
-          <div className="text-[28px] font-semibold tabular-nums text-[var(--ink)] leading-none">{totals.ms}ms</div>
+          <div className="text-[28px] font-semibold tabular-nums text-[var(--ink)] leading-none">
+            {totals.requests ? Math.round(totals.ms / totals.requests) : 0}ms
+          </div>
         </div>
         <div className="p-4">
           <div className="text-[12px] text-[var(--muted)] mb-1">Bytes in</div>
@@ -96,7 +97,9 @@ export function UsageView() {
                   <td className="py-3 px-3 text-right tabular-nums text-[var(--danger)]">
                     {stats.errors.toLocaleString()}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums">{stats.ms}ms</td>
+                  <td className="py-3 px-3 text-right tabular-nums">
+                    {stats.requests ? Math.round(stats.ms / stats.requests) : 0}ms
+                  </td>
                   <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
                     {(stats.bytesIn / 1024 / 1024).toFixed(1)} MB / {(stats.bytesOut / 1024 / 1024).toFixed(1)} MB
                   </td>
@@ -129,7 +132,9 @@ export function UsageView() {
                   <td className="py-3 px-3 text-right tabular-nums text-[var(--danger)]">
                     {stats.errors.toLocaleString()}
                   </td>
-                  <td className="py-3 px-3 text-right tabular-nums">{stats.ms}ms</td>
+                  <td className="py-3 px-3 text-right tabular-nums">
+                    {stats.requests ? Math.round(stats.ms / stats.requests) : 0}ms
+                  </td>
                   <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
                     {(stats.bytesIn / 1024 / 1024).toFixed(1)} MB / {(stats.bytesOut / 1024 / 1024).toFixed(1)} MB
                   </td>

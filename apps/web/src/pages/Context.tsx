@@ -1,5 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
+import { ConfirmDialog } from '../components/Dialog';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function ContextView() {
@@ -13,6 +15,7 @@ export function ContextView() {
   const [safetyMargin, setSafetyMargin] = useState(0.1);
   const [keepTurns, setKeepTurns] = useState(8);
   const [keepTail, setKeepTail] = useState(4);
+  const [resetOpen, setResetOpen] = useState(false);
 
   const { showToast } = useToast();
 
@@ -72,9 +75,7 @@ export function ContextView() {
   };
 
   if (loading && !data) {
-    return (
-      <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading context budgeting...</div>
-    );
+    return <LoadingBlock label="Loading context budgeting" />;
   }
 
   return (
@@ -191,7 +192,7 @@ export function ContextView() {
         </div>
 
         <div className="flex justify-between items-center pt-4 border-t border-[var(--rule)]">
-          <button type="button" onClick={handleReset} className="btn-danger">
+          <button type="button" onClick={() => setResetOpen(true)} className="btn-danger">
             Reset Defaults
           </button>
           <button type="submit" className="btn-primary">
@@ -199,6 +200,17 @@ export function ContextView() {
           </button>
         </div>
       </form>
+      <ConfirmDialog
+        isOpen={resetOpen}
+        onClose={() => setResetOpen(false)}
+        onConfirm={() => {
+          void handleReset();
+        }}
+        title="Reset context defaults"
+        message="Reset context budgeting to the default settings?"
+        confirmText="Reset"
+        isDanger
+      />
     </div>
   );
 }

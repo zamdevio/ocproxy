@@ -66,7 +66,7 @@ export function UpstreamPicker({
       />
       <div className="max-h-52 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
         {loading ? (
-          <p className="px-3 py-3 text-xs text-[var(--muted)]">Loading upstreams...</p>
+          <output className="block px-3 py-3 text-xs text-[var(--muted)] animate-pulse">Loading upstreams</output>
         ) : error ? (
           <p className="px-3 py-3 text-xs text-[var(--danger)]">{error}</p>
         ) : visible.length === 0 ? (

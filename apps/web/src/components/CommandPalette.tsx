@@ -31,9 +31,11 @@ const VIEWS = [
   { id: 'nodes', label: 'Nodes', icon: IconNodes },
   { id: 'policies', label: 'Policies', icon: IconPolicies },
   { id: 'context', label: 'Context Budgeting', icon: IconContext },
-  { id: 'expose', label: 'Exposure & Tunnel', icon: IconExpose },
+  { id: 'cloudflared', label: 'Cloudflared', icon: IconExpose },
+  { id: 'tailscale', label: 'Tailscale', icon: IconExpose },
   { id: 'logs', label: 'Service Logs', icon: IconLogs },
   { id: 'usage', label: 'Usage & Quotas', icon: IconUsage },
+  { id: 'sessions', label: 'Sessions', icon: IconClients },
   { id: 'settings', label: 'Settings', icon: IconSettings },
   { id: 'playground', label: 'Playground', icon: IconPlayground },
   { id: 'egress', label: 'Egress Endpoints', icon: IconEgress },
@@ -60,10 +62,6 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
           setSelectedIndex((prev) => (prev - 1 + VIEWS.length) % VIEWS.length);
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          useEffect(() => {
-            if (isOpen) inputRef.current?.focus();
-          }, [isOpen]);
-
           const filtered = VIEWS.filter((v) => v.label.toLowerCase().includes(query.toLowerCase()));
           const target = filtered[selectedIndex] || filtered[0];
           if (target) {
@@ -77,11 +75,11 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose, onNavigate, query, selectedIndex]);
 
-  if (!isOpen) return null;
-
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
+
+  if (!isOpen) return null;
 
   const filtered = VIEWS.filter((v) => v.label.toLowerCase().includes(query.toLowerCase()));
 
@@ -112,7 +110,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            className="w-full bg-[var(--surface-2)] text-sm text-[var(--ink)] placeholder-[var(--muted)] outline-none font-mono-data px-3 py-2 rounded-md border border-[var(--rule)]"
+            className="palette-search w-full bg-[var(--surface-2)] text-sm text-[var(--ink)] placeholder-[var(--muted)] outline-none font-mono-data px-3 py-2 rounded-md border border-[var(--rule)]"
           />
         </div>
         <div className="max-h-80 overflow-y-auto p-2 space-y-0.5">

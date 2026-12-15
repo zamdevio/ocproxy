@@ -382,11 +382,18 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     headers['x-ocproxy-csrf'] = csrfToken;
   }
 
-  const res = await fetch(path, {
-    credentials: 'same-origin',
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      credentials: 'same-origin',
+      ...options,
+      headers,
+    });
+    window.dispatchEvent(new Event('ocp:online'));
+  } catch {
+    window.dispatchEvent(new Event('ocp:offline'));
+    throw new Error('ocproxy is unreachable');
+  }
 
   if (res.status === 401) {
     window.location.href = '/login?expired=1';
@@ -394,13 +401,12 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
-    if (res.status === 404) {
+    const errBody = await res.json().catch(() => ({ error: res.statusText }));
+    const message = typeof errBody.error === 'string' ? errBody.error : JSON.stringify(errBody.error || res.statusText);
+    if (res.status === 404 && (message === 'not found' || message === 'Not Found' || message === res.statusText)) {
       notifyNotImplemented(path);
     }
-    const errBody = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(
-      typeof errBody.error === 'string' ? errBody.error : JSON.stringify(errBody.error || res.statusText),
-    );
+    throw new Error(message);
   }
 
   return res.json();
@@ -683,6 +689,23 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
 
 export const api = {
   getSession: () => apiFetch<{ csrf: string }>('/api/session'),
+  getSessions: () =>
+    apiFetch<{
+      sessions: Array<{
+        id: string;
+        created: number;
+        seen: number;
+        requests: number;
+        label: string;
+        current: boolean;
+      }>;
+      max: number;
+      presets: number[];
+    }>('/api/sessions'),
+  setSessionMax: (max: number) =>
+    apiFetch<{ ok: boolean; max: number }>('/api/sessions/limit', { method: 'POST', body: JSON.stringify({ max }) }),
+  revokeSession: (id: string) => apiFetch<{ ok: boolean }>(`/api/sessions/${id}`, { method: 'DELETE' }),
+  revokeOtherSessions: () => apiFetch<{ ok: boolean }>('/api/sessions/revoke-others', { method: 'POST' }),
   getStatus: () => apiFetch<any>('/api/status'),
   getConfig: () => apiFetch<any>('/api/config'),
   createClient: (data: { name: string; upstreams?: string[]; expires?: string; budget_limit_tokens?: number }) =>
@@ -701,6 +724,16 @@ export const api = {
   createNode: (data: any) => apiFetch<any>('/api/nodes', { method: 'POST', body: JSON.stringify(data) }),
   deleteNode: (name: string) => apiFetch<any>(`/api/nodes/${name}`, { method: 'DELETE' }),
   getModels: () => apiFetch<any>('/api/models'),
+  listModelsForToken: async (token: string) => {
+    const res = await fetch('/openai/v1/models', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(typeof err.error === 'string' ? err.error : JSON.stringify(err.error || res.statusText));
+    }
+    return res.json() as Promise<{ data?: Array<{ id: string; owned_by?: string }> }>;
+  },
   getModelsRich: (refresh = false) => apiFetch<any>(`/api/models?rich=1${refresh ? '&refresh=1' : ''}`),
   getEgress: () => apiFetch<any>('/api/egress'),
   addEgress: (eurl: string) => apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ url: eurl }) }),
@@ -726,8 +759,15 @@ export const api = {
   getExpose: () => apiFetch<any>('/api/expose'),
   setExposeMode: (mode: string) => apiFetch<any>('/api/expose', { method: 'POST', body: JSON.stringify({ mode }) }),
   getTunnel: () => apiFetch<any>('/api/tunnel'),
-  controlTunnel: (action: 'start' | 'stop') =>
-    apiFetch<any>('/api/tunnel', { method: 'POST', body: JSON.stringify({ action }) }),
+  controlTunnel: (action: string, extra: Record<string, string> = {}) =>
+    apiFetch<any>('/api/tunnel', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
+  getTailscale: () => apiFetch<any>('/api/tailscale'),
+  controlTailscale: (action: string) =>
+    apiFetch<any>('/api/tailscale', { method: 'POST', body: JSON.stringify({ action }) }),
+  getCors: () => apiFetch<any>('/api/cors'),
+  saveCors: (data: { action?: string; origin?: string; origins?: string[] }) =>
+    apiFetch<any>('/api/cors', { method: 'POST', body: JSON.stringify(data) }),
+  getClients: () => apiFetch<any>('/api/clients'),
   getSettings: () => apiFetch<any>('/api/settings'),
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
   chatCompletion: (token: string, data: any) => {

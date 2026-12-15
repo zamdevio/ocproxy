@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 interface TraceMedia {
@@ -38,6 +39,69 @@ interface Trace {
 }
 
 type Tab = 'timeline' | 'request' | 'response' | 'media';
+type ResponseMode = 'raw' | 'parsed' | 'reply';
+
+function prettyJson(raw?: string): string {
+  if (!raw) return '';
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function parseStream(raw?: string): { events: unknown[]; reply: string } | null {
+  if (!raw?.trim()) return null;
+  const events: unknown[] = [];
+  let reply = '';
+  const take = (value: any) => {
+    const delta =
+      value?.choices?.[0]?.delta?.content ??
+      value?.choices?.[0]?.message?.content ??
+      value?.delta?.text ??
+      value?.content_block?.text ??
+      (typeof value?.delta?.content === 'string' ? value.delta.content : undefined);
+    if (typeof delta === 'string') reply += delta;
+    if (Array.isArray(value?.content)) {
+      for (const part of value.content) {
+        if (typeof part?.text === 'string') reply += part.text;
+      }
+    }
+  };
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      events.push(parsed);
+      take(parsed);
+      return { events, reply };
+    } catch {
+      return null;
+    }
+  }
+  let saw = false;
+  for (const line of raw.split('\n')) {
+    const text = line.trim();
+    if (!text.startsWith('data:')) continue;
+    const payload = text.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const parsed = JSON.parse(payload);
+      events.push(parsed);
+      take(parsed);
+      saw = true;
+    } catch {
+      /* skip a broken event */
+    }
+  }
+  return saw ? { events, reply } : null;
+}
+
+function headersText(headers?: Record<string, string>): string {
+  return Object.entries(headers ?? {})
+    .map(([key, value]) => `${key}: ${value}`)
+    .join('\n');
+}
 
 function fmtBytes(n: number): string {
   if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -130,7 +194,14 @@ export function InspectorView() {
   const [replaying, setReplaying] = useState(false);
   const [replayResult, setReplayResult] = useState<any>(null);
   const [filter, setFilter] = useState('');
+  const [responseMode, setResponseMode] = useState<ResponseMode>('raw');
+  const [copyOpen, setCopyOpen] = useState(false);
   const { showToast } = useToast();
+
+  const copyText = (text: string, label: string) => {
+    void navigator.clipboard?.writeText(text).catch(() => {});
+    showToast(`${label} copied`, 'success');
+  };
 
   const loadTraces = async () => {
     try {
@@ -200,9 +271,7 @@ export function InspectorView() {
   };
 
   if (loading && traces.length === 0) {
-    return (
-      <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading request inspector…</div>
-    );
+    return <LoadingBlock label="Loading request inspector" />;
   }
 
   return (
@@ -410,13 +479,33 @@ export function InspectorView() {
                   {tab === 'request' && (
                     <div className="space-y-4">
                       <section className="space-y-2">
-                        <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
-                          Headers (client → ocproxy)
-                        </h3>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
+                            Headers (client → ocproxy)
+                          </h3>
+                          <button
+                            type="button"
+                            className="btn-secondary text-[11px] py-1 px-2"
+                            onClick={() => copyText(headersText(selected.request_headers), 'Request headers')}
+                          >
+                            Copy headers
+                          </button>
+                        </div>
                         <HeadersTable headers={selected.request_headers ?? {}} />
                       </section>
                       <section className="space-y-2">
-                        <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">Body</h3>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
+                            Body
+                          </h3>
+                          <button
+                            type="button"
+                            className="btn-secondary text-[11px] py-1 px-2"
+                            onClick={() => copyText(prettyJson(selected.request_body), 'Request JSON')}
+                          >
+                            Copy JSON
+                          </button>
+                        </div>
                         <pre className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md text-[11px] font-mono-data whitespace-pre-wrap break-all max-h-72 overflow-y-auto">
                           {selected.request_body ?? '—'}
                         </pre>
@@ -427,18 +516,91 @@ export function InspectorView() {
                   {tab === 'response' && (
                     <div className="space-y-4">
                       <section className="space-y-2">
-                        <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
-                          Headers (upstream → ocproxy)
-                        </h3>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
+                            Headers (upstream → ocproxy)
+                          </h3>
+                          <button
+                            type="button"
+                            className="btn-secondary text-[11px] py-1 px-2"
+                            onClick={() => copyText(headersText(selected.response_headers), 'Response headers')}
+                          >
+                            Copy headers
+                          </button>
+                        </div>
                         <HeadersTable headers={selected.response_headers ?? {}} />
                       </section>
                       <section className="space-y-2">
-                        <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
-                          Body
-                          {selected.response_content_type ? ` (${selected.response_content_type.split(';')[0]})` : ''}
-                        </h3>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[11px] uppercase tracking-wider text-[var(--muted)] font-semibold">
+                            Body
+                            {selected.response_content_type ? ` (${selected.response_content_type.split(';')[0]})` : ''}
+                          </h3>
+                          <div className="relative">
+                            <button
+                              type="button"
+                              className="btn-secondary text-[11px] py-1 px-2"
+                              onClick={() => setCopyOpen((open) => !open)}
+                            >
+                              Copy
+                            </button>
+                            {copyOpen && (
+                              <div className="absolute right-0 mt-1 z-10 bg-[var(--surface)] border border-[var(--rule)] rounded-md shadow-[var(--shadow-dialog)] min-w-36">
+                                {parseStream(selected.response_body)?.reply ? (
+                                  <button
+                                    type="button"
+                                    className="block w-full text-left px-3 py-1.5 text-[11px] hover:bg-[var(--surface-2)]"
+                                    onClick={() => {
+                                      const reply = parseStream(selected.response_body)?.reply ?? '';
+                                      copyText(reply, 'Markdown reply');
+                                      setCopyOpen(false);
+                                    }}
+                                  >
+                                    Markdown
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  className="block w-full text-left px-3 py-1.5 text-[11px] hover:bg-[var(--surface-2)]"
+                                  onClick={() => {
+                                    const parsed = parseStream(selected.response_body);
+                                    copyText(
+                                      parsed
+                                        ? JSON.stringify(parsed.events, null, 2)
+                                        : prettyJson(selected.response_body),
+                                      'Response JSON',
+                                    );
+                                    setCopyOpen(false);
+                                  }}
+                                >
+                                  JSON
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex gap-1 bg-[var(--surface-2)] rounded-md p-0.5 border border-[var(--rule)] w-fit">
+                          {(['raw', 'parsed', 'reply'] as ResponseMode[]).map((mode) => (
+                            <button
+                              type="button"
+                              key={mode}
+                              onClick={() => setResponseMode(mode)}
+                              className={`px-3 py-1 text-[11px] font-medium rounded-[4px] capitalize ${
+                                responseMode === mode
+                                  ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
+                                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                              }`}
+                            >
+                              {mode === 'parsed' ? 'Parsed stream' : mode === 'reply' ? 'Model reply' : 'Raw'}
+                            </button>
+                          ))}
+                        </div>
                         <pre className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md text-[11px] font-mono-data whitespace-pre-wrap break-all max-h-96 overflow-y-auto">
-                          {selected.response_body || '—'}
+                          {responseMode === 'raw'
+                            ? selected.response_body || '—'
+                            : responseMode === 'parsed'
+                              ? JSON.stringify(parseStream(selected.response_body)?.events ?? [], null, 2)
+                              : parseStream(selected.response_body)?.reply || 'No model reply could be extracted.'}
                         </pre>
                       </section>
                     </div>

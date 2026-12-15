@@ -157,13 +157,75 @@ textarea:focus {
 }
 
 button:focus,
-button:focus-visible,
 input:focus,
-input:focus-visible,
 select:focus,
+textarea:focus {
+  outline: none;
+}
+
+button:focus-visible,
+input:focus-visible,
 select:focus-visible,
-textarea:focus,
-textarea:focus-visible {
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.palette-search:focus,
+.palette-search:focus-visible {
   outline: none;
   box-shadow: none;
+}
+
+.page-enter {
+  animation: page-enter 180ms ease-out;
+}
+
+.drawer-enter {
+  animation: drawer-enter 180ms ease-out;
+}
+
+.model-drawer {
+  animation: model-drawer 180ms ease-out;
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes model-drawer {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .drawer-enter,
+  .model-drawer,
+  .animate-pulse {
+    animation: none;
+  }
 }

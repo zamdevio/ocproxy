@@ -4,8 +4,10 @@ import { useToast } from '../components/Toasts';
 
 export function PlaygroundView() {
   const [token, setToken] = useState('');
-  const [modelsMap, setModelsMap] = useState<any>({});
-  const [selectedModel, setSelectedModel] = useState('claude-3-5-sonnet-20241022');
+  const [modelsMap, setModelsMap] = useState<Record<string, string[]>>({});
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [selectedModel, setSelectedModel] = useState('');
+  const [preparingToken, setPreparingToken] = useState(false);
   const [prompt, setPrompt] = useState('Hello, explain proxy routing in one sentence.');
   const [stream, setStream] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -14,27 +16,45 @@ export function PlaygroundView() {
 
   const { showToast } = useToast();
 
+  const loadModelsForToken = async (value: string) => {
+    const tokenValue = value.trim();
+    if (!tokenValue) {
+      setModelsMap({});
+      setSelectedModel('');
+      return;
+    }
+    setModelsLoading(true);
+    try {
+      const res = await api.listModelsForToken(tokenValue);
+      const map: Record<string, string[]> = {};
+      for (const model of res.data ?? []) {
+        const group = model.owned_by || 'models';
+        map[group] = [...(map[group] ?? []), model.id];
+      }
+      setModelsMap(map);
+      const ids = Object.values(map).flat();
+      let next = ids[0] ?? '';
+      try {
+        const preselect = localStorage.getItem('ocp_playground_model');
+        if (preselect && ids.includes(preselect)) next = preselect;
+        localStorage.removeItem('ocp_playground_model');
+      } catch {}
+      setSelectedModel((current) => (ids.includes(current) ? current : next));
+    } catch (err: any) {
+      setModelsMap({});
+      setSelectedModel('');
+      showToast(err.message || 'Could not load models for this token', 'error');
+    } finally {
+      setModelsLoading(false);
+    }
+  };
+
   useEffect(() => {
-    api
-      .getModels()
-      .then((res) => {
-        const map = res.models || {};
-        setModelsMap(map);
-        const firstModels = Object.values(map)[0];
-        if (Array.isArray(firstModels) && firstModels.length > 0) {
-          setSelectedModel(firstModels[0]);
-        }
-        // Preselect a model handed over from the Models page.
-        try {
-          const preselect = localStorage.getItem('ocp_playground_model');
-          if (preselect && Object.values(map).some((list: any) => Array.isArray(list) && list.includes(preselect))) {
-            setSelectedModel(preselect);
-          }
-          localStorage.removeItem('ocp_playground_model');
-        } catch {}
-      })
-      .catch(() => {});
-  }, []);
+    const handle = window.setTimeout(() => {
+      void loadModelsForToken(token);
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [token]);
 
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
@@ -90,37 +110,85 @@ export function PlaygroundView() {
           <label htmlFor="Playground-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
             Client Bearer Token (`ocp_…`)
           </label>
-          <input
-            id="Playground-field-0"
-            type="password"
-            required
-            placeholder="ocp_..."
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            className="w-full font-mono-data"
-          />
+          <div className="flex gap-2">
+            <input
+              id="Playground-field-0"
+              type="password"
+              required
+              placeholder="ocp_..."
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="w-full font-mono-data"
+            />
+            <button
+              type="button"
+              className="btn-secondary text-xs shrink-0"
+              disabled={preparingToken}
+              onClick={() => {
+                void (async () => {
+                  setPreparingToken(true);
+                  try {
+                    const ups = await api.getUpstreams();
+                    const upstreams = (ups.upstreams ?? []).map((item: { name: string }) => item.name);
+                    try {
+                      await api.deleteClient('default');
+                    } catch {}
+                    const created = await api.createClient({ name: 'default', upstreams });
+                    setToken(created.token);
+                    showToast('Ready to use the default token', 'success');
+                  } catch (err: any) {
+                    showToast(err.message || 'Could not prepare the default token', 'error');
+                  } finally {
+                    setPreparingToken(false);
+                  }
+                })();
+              }}
+            >
+              {preparingToken ? 'Preparing…' : 'Use default token'}
+            </button>
+          </div>
+          <p className="text-[10px] text-[var(--muted)] mt-1">
+            Creates or replaces the client named default and fills its token. The token is shown once.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label htmlFor="Playground-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Target Model
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="Playground-field-1" className="block text-[12px] font-medium text-[var(--muted)]">
+                Target Model
+              </label>
+              <button
+                type="button"
+                className="btn-secondary text-[11px] py-1 px-2"
+                disabled={modelsLoading || !token.trim()}
+                onClick={() => void loadModelsForToken(token)}
+              >
+                {modelsLoading ? 'Refreshing…' : 'Refresh'}
+              </button>
+            </div>
             <select
               id="Playground-field-1"
               value={selectedModel}
               onChange={(e) => setSelectedModel(e.target.value)}
               className="w-full font-mono-data cursor-pointer"
+              disabled={modelsLoading || Object.keys(modelsMap).length === 0}
             >
-              {Object.entries(modelsMap).map(([upName, mList]: [string, any]) => (
-                <optgroup key={upName} label={upName}>
-                  {mList.map((m: string) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
+              {Object.keys(modelsMap).length === 0 ? (
+                <option value="">
+                  {token.trim() ? 'No models available for this token' : 'Enter a token to load models'}
+                </option>
+              ) : (
+                Object.entries(modelsMap).map(([upName, mList]) => (
+                  <optgroup key={upName} label={upName}>
+                    {mList.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))
+              )}
             </select>
           </div>
 
@@ -153,7 +221,7 @@ export function PlaygroundView() {
         </div>
 
         <div className="flex justify-end">
-          <button type="submit" disabled={loading} className="btn-primary disabled:opacity-50">
+          <button type="submit" disabled={loading || !selectedModel} className="btn-primary disabled:opacity-50">
             {loading ? 'Sending Request...' : 'Send Completion'}
           </button>
         </div>

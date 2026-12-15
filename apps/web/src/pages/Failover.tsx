@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
+import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function FailoverView() {
@@ -44,9 +45,7 @@ export function FailoverView() {
   };
 
   if (loading && !data) {
-    return (
-      <div className="py-12 text-center text-sm text-[var(--muted)] font-mono-data">Loading failover telemetry...</div>
-    );
+    return <LoadingBlock label="Loading failover telemetry" />;
   }
 
   const chain = data?.fallback_chain || [];
