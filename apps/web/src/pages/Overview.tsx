@@ -668,47 +668,194 @@ export function OverviewView() {
         isDanger
       />
 
-      {/* Row 4: Active Routing Topology */}
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 shadow-xs">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] font-mono-data mb-4">
-          Active routing topology
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
-          <div className="space-y-2">
-            <span className="text-[11px] font-mono-data text-[var(--muted)] uppercase">
-              Clients ({Object.keys(clients).length})
-            </span>
-            {Object.keys(clients).map((name) => (
-              <div
-                key={name}
-                className="p-2 bg-[var(--surface-2)] border border-[var(--rule)] rounded text-xs font-mono-data font-semibold"
-              >
-                {name}
-              </div>
-            ))}
-          </div>
+      {/* Row 4: Active Routing Topology — capped by traffic, with flow lines */}
+      <TopologyPanel
+        clients={clients}
+        upstreams={upstreams}
+        byClient={byClient}
+        byUpstream={byUpstream}
+        port={config?.port || 7410}
+      />
+    </div>
+  );
+}
 
-          <div className="p-4 bg-[var(--surface-2)] border border-[var(--rule)] rounded-lg text-center font-mono-data">
-            <div className="text-xs font-semibold text-[var(--accent)]">ocproxy Router</div>
-            <div className="text-[11px] text-[var(--muted)]">Port {config?.port || 7410}</div>
-          </div>
+const TOPOLOGY_CAP = 5;
 
-          <div className="space-y-2">
-            <span className="text-[11px] font-mono-data text-[var(--muted)] uppercase">
-              Upstreams ({upstreams.length})
-            </span>
-            {upstreams.map((u: any) => (
-              <div
-                key={u.name}
-                className="p-2 bg-[var(--surface-2)] border border-[var(--rule)] rounded text-xs font-mono-data flex justify-between"
-              >
-                <span className="font-semibold">{u.name}</span>
-                {u.default && <span className="text-[10px] bg-[var(--accent)] text-white px-1 rounded">default</span>}
-              </div>
-            ))}
-          </div>
+function rankNames(names: string[], usageMap: Record<string, { requests?: number }>, cap: number) {
+  const ranked = [...names]
+    .map((name) => ({ name, requests: Number(usageMap[name]?.requests) || 0 }))
+    .sort((a, b) => b.requests - a.requests || a.name.localeCompare(b.name));
+  return { shown: ranked.slice(0, cap), hidden: Math.max(0, ranked.length - cap), total: ranked.length };
+}
+
+function TopologyPanel({
+  clients,
+  upstreams,
+  byClient,
+  byUpstream,
+  port,
+}: {
+  clients: Record<string, unknown>;
+  upstreams: any[];
+  byClient: Record<string, { requests?: number }>;
+  byUpstream: Record<string, { requests?: number }>;
+  port: number;
+}) {
+  const clientRank = rankNames(Object.keys(clients), byClient, TOPOLOGY_CAP);
+  const upstreamRank = rankNames(
+    upstreams.map((u: any) => String(u.name)),
+    byUpstream,
+    TOPOLOGY_CAP,
+  );
+  const upstreamMeta = new Map(upstreams.map((u: any) => [String(u.name), u]));
+
+  return (
+    <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 shadow-xs">
+      <div className="flex items-start justify-between gap-3 mb-4">
+        <div>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] font-mono-data">
+            Active routing topology
+          </h2>
+          <p className="text-[11px] text-[var(--muted)] mt-1">Top {TOPOLOGY_CAP} by traffic · remaining collapsed</p>
         </div>
       </div>
+
+      <div className="hidden md:grid grid-cols-[1fr_auto_1fr_auto_1fr] gap-0 items-stretch">
+        <TopologyColumn
+          title={`Clients (${clientRank.total})`}
+          items={clientRank.shown.map((item) => ({
+            key: item.name,
+            title: item.name,
+            meta: item.requests ? `${item.requests.toLocaleString()} req` : 'idle',
+          }))}
+          hidden={clientRank.hidden}
+          align="end"
+        />
+        <TopologyHubLines side="left" count={Math.max(clientRank.shown.length, 1)} />
+        <div className="flex items-center justify-center px-2">
+          <div className="w-full max-w-[11rem] p-4 bg-[var(--surface-2)] border border-[var(--accent)]/40 rounded-lg text-center font-mono-data shadow-xs">
+            <div className="text-xs font-semibold text-[var(--accent)]">ocproxy Router</div>
+            <div className="text-[11px] text-[var(--muted)] mt-1">Port {port}</div>
+          </div>
+        </div>
+        <TopologyHubLines side="right" count={Math.max(upstreamRank.shown.length, 1)} />
+        <TopologyColumn
+          title={`Upstreams (${upstreamRank.total})`}
+          items={upstreamRank.shown.map((item) => {
+            const meta = upstreamMeta.get(item.name);
+            return {
+              key: item.name,
+              title: item.name,
+              meta: item.requests ? `${item.requests.toLocaleString()} req` : 'idle',
+              badge: meta?.default ? 'default' : undefined,
+            };
+          })}
+          hidden={upstreamRank.hidden}
+          align="start"
+        />
+      </div>
+
+      {/* Mobile: stacked without SVG lines */}
+      <div className="md:hidden space-y-4">
+        <TopologyColumn
+          title={`Clients (${clientRank.total})`}
+          items={clientRank.shown.map((item) => ({
+            key: item.name,
+            title: item.name,
+            meta: item.requests ? `${item.requests.toLocaleString()} req` : 'idle',
+          }))}
+          hidden={clientRank.hidden}
+          align="start"
+        />
+        <div className="flex justify-center text-[10px] font-mono-data text-[var(--muted)]">↓</div>
+        <div className="p-4 bg-[var(--surface-2)] border border-[var(--accent)]/40 rounded-lg text-center font-mono-data">
+          <div className="text-xs font-semibold text-[var(--accent)]">ocproxy Router</div>
+          <div className="text-[11px] text-[var(--muted)] mt-1">Port {port}</div>
+        </div>
+        <div className="flex justify-center text-[10px] font-mono-data text-[var(--muted)]">↓</div>
+        <TopologyColumn
+          title={`Upstreams (${upstreamRank.total})`}
+          items={upstreamRank.shown.map((item) => {
+            const meta = upstreamMeta.get(item.name);
+            return {
+              key: item.name,
+              title: item.name,
+              meta: item.requests ? `${item.requests.toLocaleString()} req` : 'idle',
+              badge: meta?.default ? 'default' : undefined,
+            };
+          })}
+          hidden={upstreamRank.hidden}
+          align="start"
+        />
+      </div>
+    </div>
+  );
+}
+
+function TopologyColumn({
+  title,
+  items,
+  hidden,
+  align,
+}: {
+  title: string;
+  items: Array<{ key: string; title: string; meta: string; badge?: string }>;
+  hidden: number;
+  align: 'start' | 'end';
+}) {
+  return (
+    <div className={`space-y-2 flex flex-col ${align === 'end' ? 'items-end' : 'items-start'}`}>
+      <span className="text-[11px] font-mono-data text-[var(--muted)] uppercase w-full">{title}</span>
+      {items.length === 0 ? (
+        <div className="w-full p-2 border border-dashed border-[var(--rule)] rounded text-[11px] text-[var(--muted)] font-mono-data">
+          none
+        </div>
+      ) : (
+        items.map((item) => (
+          <div
+            key={item.key}
+            className="w-full p-2 bg-[var(--surface-2)] border border-[var(--rule)] rounded text-xs font-mono-data flex items-center justify-between gap-2"
+          >
+            <span className="font-semibold truncate">{item.title}</span>
+            <span className="flex items-center gap-1.5 shrink-0">
+              {item.badge ? (
+                <span className="text-[10px] bg-[var(--accent)] text-white px-1 rounded">{item.badge}</span>
+              ) : null}
+              <span className="text-[10px] text-[var(--muted)] tabular-nums">{item.meta}</span>
+            </span>
+          </div>
+        ))
+      )}
+      {hidden > 0 ? (
+        <div className="text-[10px] font-mono-data text-[var(--muted)]">+{hidden} more by traffic</div>
+      ) : null}
+    </div>
+  );
+}
+
+function TopologyHubLines({ side, count }: { side: 'left' | 'right'; count: number }) {
+  const h = Math.max(80, count * 44);
+  const midY = h / 2;
+  const xs = side === 'left' ? { from: 4, to: 36 } : { from: 36, to: 4 };
+  return (
+    <div className="flex items-center min-w-[2.5rem]">
+      <svg aria-hidden="true" className="w-10 h-full" viewBox={`0 0 40 ${h}`} preserveAspectRatio="none">
+        {Array.from({ length: count }, (_, i) => {
+          const y = count === 1 ? midY : 22 + (i * (h - 44)) / Math.max(count - 1, 1);
+          return (
+            <path
+              key={`${side}-y-${y.toFixed(2)}`}
+              d={`M ${xs.from} ${y} C 20 ${y}, 20 ${midY}, ${xs.to} ${midY}`}
+              fill="none"
+              stroke="var(--rule-strong)"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+            />
+          );
+        })}
+        <circle cx={side === 'left' ? 36 : 4} cy={midY} r="2.5" fill="var(--accent)" />
+      </svg>
     </div>
   );
 }

@@ -27,9 +27,10 @@ import { UsageView } from './pages/Usage';
 const REFRESH_MS = 30_000;
 
 function viewFromHash(): string {
-  const hash = window.location.hash.replace('#/', '');
-  if (hash === 'expose') return 'cloudflared';
-  return hash || 'overview';
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const path = (raw.split('?')[0] ?? '').split('/')[0] ?? '';
+  if (path === 'expose') return 'cloudflared';
+  return path || 'overview';
 }
 
 function renderNamed(view: string) {
@@ -103,9 +104,12 @@ export default function App() {
     return () => window.removeEventListener('ocp:not-implemented', handler);
   }, []);
 
-  const refreshCurrent = () => {
+  const refreshCurrent = async () => {
     lastRefresh.current[currentView] = Date.now();
     window.dispatchEvent(new CustomEvent('ocp:refresh', { detail: { view: currentView } }));
+    await queryClient.invalidateQueries({ queryKey: ['page', currentView] });
+    // Soft-refresh listeners may still be mid-fetch; brief settle so the button state is visible.
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
   };
 
   useEffect(() => {

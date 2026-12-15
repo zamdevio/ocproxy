@@ -16,8 +16,12 @@ if (!process.argv.includes('--no-deps')) {
   }
 }
 
-const forceWeb = process.argv.includes('--web');
-if (forceWeb || !fs.existsSync(path.join(webDist, 'index.html'))) {
+// Always rebuild the dashboard so pack/publish/cli:build never ship a stale SPA.
+// Pass --no-web to reuse apps/web/dist when iterating on the CLI bundle only.
+const skipWeb = process.argv.includes('--no-web');
+if (skipWeb && fs.existsSync(path.join(webDist, 'index.html'))) {
+  console.log('• reusing existing web dist (--no-web)');
+} else {
   console.log('• building web');
   await $`pnpm --filter @ocproxy/web build`.cwd(root);
 }

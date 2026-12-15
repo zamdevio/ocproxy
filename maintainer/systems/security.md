@@ -11,7 +11,7 @@
 - Session cookies are `Secure` on HTTPS surfaces. `x-forwarded-proto` is trusted only from a loopback peer.
 - `pair logout` revokes dashboard sessions and leaves the service running.
 - Dashboard sessions are stored by cookie hash. See [`sessions.md`](./sessions.md).
-- Theme cookies `theme` and `theme_resolved` are read before paint. They are not credentials.
+- Theme cookies `theme` and `theme_resolved` are read before paint (`light`|`dark` only; legacy `system` migrates once). They are not credentials.
 - `config.json` and `secrets.json` must not be group- or world-readable on macOS and Linux.
 
 ## CORS
