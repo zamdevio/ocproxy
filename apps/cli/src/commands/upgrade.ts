@@ -147,6 +147,25 @@ async function latestPackageVersion(ctx: CliContext): Promise<string | null> {
   return null;
 }
 
+function webInstallDir(ctx: CliContext, destDir: string): string {
+  const sidecar = path.join(destDir, 'ocproxy.webdir');
+  if (fs.existsSync(sidecar)) {
+    const recorded = fs.readFileSync(sidecar, 'utf8').trim();
+    if (recorded) return recorded;
+  }
+  const custom = process.env.OCPROXY_WEB_DIR;
+  if (custom) return path.resolve(custom);
+  return path.join(ctx.paths.data, 'web');
+}
+
+function installWeb(ctx: CliContext, webSrc: string, destDir: string): void {
+  if (!fs.existsSync(webSrc)) return;
+  const webDest = webInstallDir(ctx, destDir);
+  fs.mkdirSync(path.dirname(webDest), { recursive: true });
+  fs.rmSync(webDest, { recursive: true, force: true });
+  fs.cpSync(webSrc, webDest, { recursive: true });
+}
+
 async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<void> {
   const platform = ctx.runtime.system.platform;
   const arch = process.arch;
@@ -177,12 +196,7 @@ async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<voi
   fs.copyFileSync(extracted, staged);
   if (platform !== 'win32') fs.chmodSync(staged, 0o755);
   if (platform === 'win32') {
-    const webSrcEarly = path.join(dir, 'web');
-    if (fs.existsSync(webSrcEarly)) {
-      const webDest = path.join(destDir, 'web');
-      fs.rmSync(webDest, { recursive: true, force: true });
-      fs.cpSync(webSrcEarly, webDest, { recursive: true });
-    }
+    installWeb(ctx, path.join(dir, 'web'), destDir);
     const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.cmd`);
     fs.writeFileSync(
       helper,
@@ -204,12 +218,7 @@ async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<voi
       fail(`could not replace the installed binary: ${String((e as Error).message)}`, ctx.opts);
     }
   }
-  const webSrc = path.join(dir, 'web');
-  if (fs.existsSync(webSrc)) {
-    const webDest = path.join(destDir, 'web');
-    fs.rmSync(webDest, { recursive: true, force: true });
-    fs.cpSync(webSrc, webDest, { recursive: true });
-  }
+  installWeb(ctx, path.join(dir, 'web'), destDir);
   fs.rmSync(dir, { recursive: true, force: true });
 }
 

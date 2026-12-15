@@ -312,6 +312,9 @@ export function buildRegistry(): CommandSpec {
             { flags: '--remove', summary: 'Clear the dashboard token' },
           ]),
           leaf('url', 'Print the dashboard URLs', undefined, [TUNNEL_ROTATE, SERVE_START]),
+          leaf('assets', 'Check or reinstall the dashboard files', undefined, [
+            { flags: '--install', summary: 'Reinstall the dashboard files' },
+          ]),
         ],
         pairCommand,
       ),

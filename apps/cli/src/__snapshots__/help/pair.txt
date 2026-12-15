@@ -12,6 +12,7 @@ Commands:
   restart  Print a fresh pairing link and refresh tunnel or serve
   token    Get a dashboard token (bare shows help; --new mints one)
   url      Print the dashboard URLs
+  assets   Check or reinstall the dashboard files
 
 Options:
   -j, --json     Machine-readable output

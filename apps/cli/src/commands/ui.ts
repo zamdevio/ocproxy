@@ -23,6 +23,7 @@ import { fail, ok, print, show } from '../output';
 import { quickTunnelUrl } from '../services';
 import { isRunning, readService, serviceStatus, stopService } from '../services';
 import type { CliContext } from '../types';
+import { findWebDir } from '../web-assets';
 import { tailscaleServeUrl } from './tailscale';
 import { handleApi } from './ui-api';
 
@@ -128,17 +129,7 @@ interface PairingState {
 }
 
 function webDist(ctx: CliContext): string | null {
-  const candidates = [
-    // Installed/standalone binary: web assets extracted beside the executable.
-    ctx.runtime.path.resolve(ctx.runtime.path.dirname(ctx.runtime.system.execPath), 'web'),
-    ctx.runtime.path.resolve(import.meta.dir, '..', 'dist', 'web'),
-    ctx.runtime.path.resolve(import.meta.dir, '..', '..', '..', 'web', 'dist'),
-    ctx.runtime.path.join(ctx.runtime.system.cwd(), 'apps', 'web', 'dist'),
-  ];
-  for (const candidate of candidates) {
-    if (ctx.runtime.fs.statKind(ctx.runtime.path.join(candidate, 'index.html')) === 'file') return candidate;
-  }
-  return null;
+  return findWebDir(ctx);
 }
 
 function stampTheme(html: string, cookieHeader: string | null): string {

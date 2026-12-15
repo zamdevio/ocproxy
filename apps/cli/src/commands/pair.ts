@@ -13,6 +13,7 @@ import {
 } from '../services';
 import { report } from '../style';
 import type { CliContext } from '../types';
+import { ensureWebAssets, pairAssetsCommand } from '../web-assets';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from './tailscale';
 import { uiCommand } from './ui';
 
@@ -130,6 +131,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
  */
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
+  if (sub === 'assets') return pairAssetsCommand(ctx);
   if (sub === 'url') return pairUrlCommand(ctx);
   if (sub !== 'start' && sub !== 'rotate' && sub !== 'restart') {
     await uiCommand(ctx, args);
@@ -149,6 +151,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     fail('--remote must be auto, tailscale, cloudflared, or local', ctx.opts);
   }
 
+  await ensureWebAssets(ctx);
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
   const remote = raw === 'auto' ? (tailnetIp ? 'tailscale' : 'cloudflared') : raw;
   if (remote === 'tailscale' && !tailnetIp) fail('tailscale is not available', ctx.opts);
