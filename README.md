@@ -58,6 +58,13 @@ Requires **Bun >= 1.1**. The CLI runs on Linux, macOS, and Windows. Paths
 follow each platform: XDG, `~/Library`, or AppData.
 
 ```bash
+pnpm add -g @zamdevio/ocproxy
+ocproxy doctor
+```
+
+From source:
+
+```bash
 git clone https://github.com/zamdevio/ocproxy.git ~/Tools/ocproxy
 cd ~/Tools/ocproxy
 pnpm install
@@ -66,7 +73,9 @@ cd apps/cli && pnpm add -g .
 ocproxy doctor
 ```
 
-Release binaries, once a GitHub release exists:
+Release binaries, once a GitHub release exists. The installer stops when that
+release is already installed, and it reports a missing release or a network
+failure instead of a raw download error:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash

@@ -41,11 +41,12 @@ ocproxy upgrade
 ocproxy upgrade --apply
 ```
 
-`upgrade` checks the latest GitHub release. `--apply` downloads the matching
-archive, verifies `SHA256SUMS`, replaces a release-binary install, or updates
-a global package install. If the service was running, it is stopped before
-the replacement and started again afterwards. Login hooks are rewritten so
-they still point at the installed command.
+`upgrade` checks npm for a package install, and GitHub releases for a binary
+install. `--apply` updates a global package with pnpm, bun, or npm, or
+downloads the matching archive and verifies `SHA256SUMS`. If the service was
+running, it is stopped before the replacement and started again afterwards.
+Login hooks are rewritten so they still point at the installed command.
+A missing release or package, and a network failure, print the reason.
 
 A source checkout is updated with git and `pnpm cli:build`, then
 `ocproxy service restart`.

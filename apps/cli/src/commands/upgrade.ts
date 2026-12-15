@@ -9,6 +9,7 @@ import { isRunning, readService, startService, stopService } from '../services';
 import type { CliContext } from '../types';
 
 const RELEASES = 'https://api.github.com/repos/zamdevio/ocproxy/releases/latest';
+const PACKAGE_LATEST = 'https://registry.npmjs.org/@zamdevio/ocproxy/latest';
 
 interface ReleaseAsset {
   name?: string;
@@ -107,12 +108,43 @@ async function restartIfRunning(ctx: CliContext): Promise<void> {
 }
 
 async function applyPackage(ctx: CliContext): Promise<void> {
-  const bun = await ctx.runtime.process.run('bun', ['add', '-g', '@zamdevio/ocproxy@latest'], { timeoutMs: 120_000 });
-  if (bun.exitCode === 0) return;
-  const npm = await ctx.runtime.process.run('npm', ['install', '-g', '@zamdevio/ocproxy@latest'], {
-    timeoutMs: 120_000,
-  });
-  if (npm.exitCode !== 0) fail('could not install @zamdevio/ocproxy@latest with bun or npm', ctx.opts);
+  const attempts: Array<[string, string[]]> = [
+    ['pnpm', ['add', '-g', '@zamdevio/ocproxy@latest']],
+    ['bun', ['add', '-g', '@zamdevio/ocproxy@latest']],
+    ['npm', ['install', '-g', '@zamdevio/ocproxy@latest']],
+  ];
+  const failures: string[] = [];
+  for (const [command, args] of attempts) {
+    const result = await ctx.runtime.process.run(command, args, { timeoutMs: 120_000 });
+    if (result.exitCode === 0) return;
+    const detail = result.stderr.trim().split('\n').filter(Boolean).at(-1);
+    failures.push(detail ? `${command}: ${detail}` : `${command} exited ${result.exitCode}`);
+  }
+  fail(`could not install @zamdevio/ocproxy@latest (${failures.join('; ')})`, ctx.opts);
+}
+
+async function latestPackageVersion(ctx: CliContext): Promise<string | null> {
+  let lastError = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await ctx.runtime.network.fetch(PACKAGE_LATEST, {
+        headers: { accept: 'application/json', 'user-agent': `ocproxy/${VERSION}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 404) return null;
+      if (res.ok) {
+        const body = (await res.json()) as { version?: string };
+        return body.version ?? null;
+      }
+      lastError = `HTTP ${res.status}`;
+      if (res.status < 500) break;
+    } catch (e) {
+      lastError = String((e as Error).message);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+  }
+  fail(`could not check the npm package: ${lastError || 'network error'}`, ctx.opts);
+  return null;
 }
 
 async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<void> {
@@ -184,26 +216,64 @@ async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<voi
 export async function upgradeCommand(ctx: CliContext): Promise<void> {
   if (ctx.opts.json) ctx.opts.jsonErrors = true;
   ctx.opts.json = false;
-  let release: ReleaseInfo = {};
-  try {
-    const res = await ctx.runtime.network.fetch(RELEASES, {
-      headers: { accept: 'application/vnd.github+json', 'user-agent': `ocproxy/${VERSION}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (res.status === 404) {
-      ok(`no releases published yet; running ${VERSION}`, ctx.opts);
+  const kind = installKind();
+  const apply = ctx.flags.apply === true || ctx.flags.apply === 'true';
+
+  if (kind === 'package') {
+    const latest = await latestPackageVersion(ctx);
+    if (!latest) {
+      ok(`@zamdevio/ocproxy is not published on npm yet; running ${VERSION}`, ctx.opts);
       return;
     }
-    if (!res.ok) fail(`could not check releases (HTTP ${res.status})`, ctx.opts);
-    release = (await res.json()) as ReleaseInfo;
-  } catch (e) {
-    fail(`could not check releases: ${String((e as Error).message)}`, ctx.opts);
+    if (!newer(latest, VERSION)) {
+      ok(`up to date (${VERSION})`, ctx.opts);
+      if (apply) await refreshAutostart(ctx);
+      return;
+    }
+    if (!apply) {
+      print(`update available: ${VERSION} -> ${latest}`, ctx.opts);
+      print('  apply: ocproxy upgrade --apply', ctx.opts);
+      print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
+      print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
+      print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
+      return;
+    }
+    await applyPackage(ctx);
+    await restartIfRunning(ctx);
+    ok(`updated to ${latest}`, ctx.opts);
+    return;
   }
+
+  let release: ReleaseInfo = {};
+  let lastError = '';
+  let checked = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await ctx.runtime.network.fetch(RELEASES, {
+        headers: { accept: 'application/vnd.github+json', 'user-agent': `ocproxy/${VERSION}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 404) {
+        ok(`no GitHub release is published yet; running ${VERSION}`, ctx.opts);
+        return;
+      }
+      if (res.ok) {
+        release = (await res.json()) as ReleaseInfo;
+        checked = true;
+        break;
+      }
+      lastError = `HTTP ${res.status}`;
+      if (res.status < 500 && res.status !== 429) break;
+    } catch (e) {
+      lastError = String((e as Error).message);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+  }
+  if (!checked) fail(`could not check GitHub releases: ${lastError || 'network error'}`, ctx.opts);
 
   const tag = String(release.tag_name ?? '').replace(/^v/, '');
   const url = release.html_url ?? '';
   const update = tag ? newer(tag, VERSION) : false;
-  const apply = ctx.flags.apply === true || ctx.flags.apply === 'true';
 
   if (!tag) {
     ok(`no releases found; running ${VERSION}`, ctx.opts);
@@ -217,18 +287,17 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
   if (!apply) {
     print(`update available: ${VERSION} -> ${tag}`, ctx.opts);
     print('  apply: ocproxy upgrade --apply', ctx.opts);
+    print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
     print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
     print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
     if (url) print(`  release: ${url}`, ctx.opts);
     return;
   }
 
-  const kind = installKind();
   if (kind === 'source') {
     fail('this is a source checkout; pull, run pnpm cli:build, then ocproxy service restart', ctx.opts);
   }
-  if (kind === 'package') await applyPackage(ctx);
-  else await applyBinary(ctx, release.assets ?? []);
+  await applyBinary(ctx, release.assets ?? []);
   await restartIfRunning(ctx);
   ok(`updated to ${tag}`, ctx.opts);
 }

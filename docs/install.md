@@ -2,6 +2,13 @@
 
 Requires Bun 1.1 or newer. The same CLI runs on Linux, macOS, and Windows.
 
+## From npm
+
+```bash
+pnpm add -g @zamdevio/ocproxy
+ocproxy doctor
+```
+
 ## From source
 
 ```bash
@@ -29,7 +36,9 @@ irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 
 
 The installer downloads the matching GitHub release archive, checks
 `SHA256SUMS`, and installs the binary plus the `web/` dashboard assets beside
-it. Keep those two together.
+it. Keep those two together. If that version is already installed, it stops
+and says so. A missing release, a checksum failure, or a network error prints
+the reason. Network failures are retried with backoff.
 
 ## First run
 
