@@ -1,3 +1,3 @@
-version: 0.3.11
+version: 0.3.12
 
-- Windows `upgrade --apply`: fix hang after download 100% — trampoline `run` uses ignored stdio so `cmd /c start /b` cannot deadlock on inherited pipes while the finish helper waits for the CLI PID.
+Test release: empty bump so Windows `ocproxy upgrade --apply` can be exercised from 0.3.11 (start /b trampoline without stdio deadlock). No functional code changes since 0.3.11.
