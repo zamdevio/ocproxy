@@ -26,6 +26,7 @@
     "versions:sync": "node scripts/release/sync.mjs --sync",
     "versions:verify": "node scripts/release/sync.mjs --verify",
     "versions:up": "node scripts/release/sync.mjs --up",
+    "publish:check": "node scripts/release/publish-check.mjs",
     "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build",
     "expgov": "expgov validate"
   },
