@@ -1,17 +1,20 @@
 Usage:
   ocproxy nodes rotate [options]
 
-Reset counters and cooldown
+Mint or replace a worker enrollment token (show-once + QR)
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --url <url>         Worker URL written into the enrollment
+  --upstreams <list>  Comma-separated upstream allowlist
+  --label <text>      Optional label in the enrollment
+  -j, --json          Machine-readable output
+  -v, --verbose       Extra detail on stderr
+  -q, --quiet         Suppress success lines
+  -h, --help          Show help
 
 Examples:
-  ocproxy nodes rotate
+  ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free
   ocproxy nodes rotate --json
 
 Related:
-  nodes
+  nodes enroll  ·  nodes reset  ·  service start

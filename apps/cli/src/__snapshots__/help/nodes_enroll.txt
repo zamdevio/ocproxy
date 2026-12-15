@@ -13,8 +13,8 @@ Options:
   -h, --help           Show help
 
 Examples:
-  ocproxy nodes enroll
-  ocproxy nodes enroll --json
+  ocproxy nodes enroll '<enrollment-json>'
+  ocproxy nodes enroll --enrollment '{"v":1,...}'
 
 Related:
-  nodes
+  nodes rotate  ·  nodes list  ·  nodes probe

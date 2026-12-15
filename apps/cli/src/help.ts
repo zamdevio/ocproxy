@@ -156,11 +156,26 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   nodes: {
     examples: [
       'ocproxy nodes list',
-      'ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps',
+      'ocproxy nodes rotate --upstreams opencode-free',
+      'ocproxy nodes enroll \'<enrollment-json>\'',
       'ocproxy nodes set worker --url https://worker.example.com:7410 --cap 150',
-      'ocproxy nodes remove worker',
     ],
-    related: ['nodes enroll', 'token add', 'service start'],
+    related: ['nodes rotate', 'nodes enroll', 'service start'],
+  },
+  'nodes rotate': {
+    examples: [
+      'ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free',
+      'ocproxy nodes rotate --json',
+    ],
+    related: ['nodes enroll', 'nodes reset', 'service start'],
+  },
+  'nodes enroll': {
+    examples: ["ocproxy nodes enroll '<enrollment-json>'", 'ocproxy nodes enroll --enrollment \'{"v":1,...}\''],
+    related: ['nodes rotate', 'nodes list', 'nodes probe'],
+  },
+  'nodes reset': {
+    examples: ['ocproxy nodes reset', 'ocproxy nodes reset worker'],
+    related: ['nodes set', 'nodes status', 'nodes rotate'],
   },
   'nodes add': {
     examples: [

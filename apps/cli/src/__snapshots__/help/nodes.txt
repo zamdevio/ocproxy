@@ -6,7 +6,7 @@ Quota-pool nodes
 Commands:
   list     List nodes
   add      Add a node
-  link     Mint or rotate a worker node-link token (show-once + QR)
+  rotate   Mint or replace a worker enrollment token (show-once + QR)
   enroll   Add or refresh a node from a worker enrollment JSON
   rm       Remove a node
   enable   Enable a node
@@ -14,7 +14,7 @@ Commands:
   probe    Probe reachability
   wake     Probe and warm a node
   status   Show ready/cooling/capped
-  rotate   Reset counters and cooldown
+  reset    Reset soft-cap usage counters and cooldown
   set      Update node fields
 
 Options:
@@ -25,9 +25,9 @@ Options:
 
 Examples:
   ocproxy nodes list
-  ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps
+  ocproxy nodes rotate --upstreams opencode-free
+  ocproxy nodes enroll '<enrollment-json>'
   ocproxy nodes set worker --url https://worker.example.com:7410 --cap 150
-  ocproxy nodes remove worker
 
 Related:
-  nodes enroll  ·  token add  ·  service start
+  nodes rotate  ·  nodes enroll  ·  service start
