@@ -28,7 +28,10 @@
     "versions:up": "node scripts/release/sync.mjs --up",
     "publish:check": "node scripts/release/publish-check.mjs",
     "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build",
-    "expgov": "expgov validate"
+    "expgov": "expgov validate",
+    "expgov:inventory": "expgov inventory -v",
+    "expgov:diff": "expgov diff -v",
+    "expgov:doctor": "expgov doctor"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.0",
