@@ -5,12 +5,20 @@ import {
   SOURCE_BUILD_HINT,
   buildUpgradeDownloadProgressWrite,
   buildWindowsUpgradeFinishScript,
+  formatUpdateAvailableHeader,
+  formatUpdateOptionLine,
   formatUpgradeDownloadProgress,
   formatUpgradeServiceStep,
   installKindFromArgv,
   recommendedUpgradeMethod,
   windowsHiddenDetachedSpawnOptions,
+  windowsUpgradeFinishLaunch,
 } from './upgrade';
+
+function stripAnsi(value: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: test helper
+  return value.replace(/\x1b\[[0-9;]*m/g, '');
+}
 
 describe('installKindFromArgv', () => {
   test('classifies workspace apps/cli src as source', () => {
@@ -67,10 +75,39 @@ describe('upgrade service status lines', () => {
 });
 
 describe('recommended upgrade method', () => {
-  test('marks apply for binary and package; none for source', () => {
+  test('binary recommends apply; source recommends nothing', () => {
     expect(recommendedUpgradeMethod('binary')).toBe('apply');
-    expect(recommendedUpgradeMethod('package')).toBe('apply');
     expect(recommendedUpgradeMethod('source')).toBeNull();
+  });
+
+  test('package recommends the owning package manager, not apply', () => {
+    expect(
+      recommendedUpgradeMethod(
+        'package',
+        '/home/amf/.local/share/pnpm/global/v11/node_modules/@zamdevio/ocproxy/dist/cli.js',
+      ),
+    ).toBe('pnpm');
+    expect(
+      recommendedUpgradeMethod('package', '/home/amf/.bun/install/global/node_modules/@zamdevio/ocproxy/dist/cli.js'),
+    ).toBe('bun');
+    expect(recommendedUpgradeMethod('package', '/usr/lib/node_modules/@zamdevio/ocproxy/dist/cli.js')).toBe('npm');
+    // Never tell a package install that GitHub --apply is the recommended path.
+    expect(
+      recommendedUpgradeMethod(
+        'package',
+        '/home/amf/.local/share/pnpm/global/v11/node_modules/@zamdevio/ocproxy/dist/cli.js',
+      ),
+    ).not.toBe('apply');
+  });
+
+  test('update lines mark only the recommended method and keep plain text readable', () => {
+    expect(stripAnsi(formatUpdateAvailableHeader('0.3.5', '0.3.6'))).toBe('update available: 0.3.5 -> 0.3.6');
+    expect(stripAnsi(formatUpdateOptionLine('pnpm', 'pnpm add -g @zamdevio/ocproxy@latest', 'pnpm', 'pnpm'))).toContain(
+      '(recommended)',
+    );
+    expect(stripAnsi(formatUpdateOptionLine('apply', 'ocproxy upgrade --apply', 'apply', 'pnpm'))).not.toContain(
+      '(recommended)',
+    );
   });
 });
 
@@ -107,21 +144,28 @@ describe('windows upgrade apply (hidden consoles)', () => {
     });
   });
 
-  test('finish script waits, moves quietly, exits, and never leaves a stuck window', () => {
+  test('finish helper is PowerShell — no cmd find/timeout that flash console tabs', () => {
     const script = buildWindowsUpgradeFinishScript({
       waitPid: 4242,
       stagedPath: 'C:\\ocproxy\\ocproxy.exe.new',
       targetPath: 'C:\\ocproxy\\ocproxy.exe',
       startProxyAfter: true,
     });
-    expect(script).toContain('tasklist /FI "PID eq 4242"');
-    expect(script).toContain('move /y "C:\\ocproxy\\ocproxy.exe.new" "C:\\ocproxy\\ocproxy.exe" >nul 2>&1');
-    expect(script).toContain('start "" /b "C:\\ocproxy\\ocproxy.exe" service start -q');
-    expect(script).toContain('exit /b 0');
-    // Minimize fallback if launched without CREATE_NO_WINDOW, then re-enter as __run.
-    expect(script).toContain('start "ocproxy-upgrade" /min cmd.exe /d /c "%~f0" __run');
-    // No bare interactive start that would leave a visible console open.
-    expect(script).not.toMatch(/\bstart\s+"[^"]*"\s+"[^"]+"\s*$/m);
+    expect(script).toContain('Get-Process -Id 4242');
+    expect(script).toContain("Move-Item -LiteralPath 'C:\\ocproxy\\ocproxy.exe.new'");
+    expect(script).toContain('Start-Process -FilePath');
+    expect(script).toContain('-WindowStyle Hidden');
+    expect(script.toLowerCase()).not.toContain('tasklist');
+    expect(script.toLowerCase()).not.toContain('find ');
+    expect(script.toLowerCase()).not.toContain('timeout');
+    expect(script.toLowerCase()).not.toContain('cmd.exe');
+
+    const launch = windowsUpgradeFinishLaunch('C:\\Temp\\ocproxy-finish.ps1');
+    expect(launch.command).toBe('powershell.exe');
+    expect(launch.args).toContain('-WindowStyle');
+    expect(launch.args).toContain('Hidden');
+    expect(launch.args).toContain('-File');
+    expect(launch.args.at(-1)).toBe('C:\\Temp\\ocproxy-finish.ps1');
   });
 
   test('finish script without restart still closes itself after the move', () => {
@@ -130,8 +174,7 @@ describe('windows upgrade apply (hidden consoles)', () => {
       stagedPath: 'a.exe.new',
       targetPath: 'a.exe',
     });
-    expect(script).not.toContain('service start');
-    expect(script).toContain('exit /b 0');
-    expect(script).toContain('del "%~f0"');
+    expect(script).not.toContain('service');
+    expect(script).toContain('Remove-Item -LiteralPath $MyInvocation.MyCommand.Path');
   });
 });

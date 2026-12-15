@@ -66,11 +66,47 @@ function installKind(): InstallKind {
   return installKindFromArgv(process.argv[1] ?? '');
 }
 
-/** Which update line to mark recommended from the detected install kind (null = none). */
-export function recommendedUpgradeMethod(kind: InstallKind): 'apply' | null {
-  // Binary and package installs can use `--apply`. Source checkouts must rebuild locally.
-  if (kind === 'binary' || kind === 'package') return 'apply';
+export type RecommendedUpgradeMethod = 'apply' | 'pnpm' | 'npm' | 'bun' | null;
+
+/**
+ * Pick the upgrade line that matches how this process was installed.
+ * Binary → `--apply` (GitHub swap). Package → the owning package manager.
+ * Never mark `--apply` as recommended for a pnpm/npm/bun global install.
+ */
+export function recommendedUpgradeMethod(
+  kind: InstallKind,
+  argvPath: string = process.argv[1] ?? '',
+): RecommendedUpgradeMethod {
+  if (kind === 'binary') return 'apply';
+  if (kind === 'source') return null;
+  if (kind === 'package') {
+    const normalized = argvPath.replace(/\\/g, '/').toLowerCase();
+    if (normalized.includes('/pnpm/') || normalized.includes('/.local/share/pnpm/')) return 'pnpm';
+    if (normalized.includes('/.bun/') || normalized.includes('/bun/')) return 'bun';
+    return 'npm';
+  }
   return null;
+}
+
+function recommendedSuffix(method: RecommendedUpgradeMethod, current: RecommendedUpgradeMethod): string {
+  return method !== null && method === current ? `  ${style.dim(style.green('(recommended)'))}` : '';
+}
+
+/** Color the update-available block (TTY only; style no-ops otherwise). */
+export function formatUpdateAvailableHeader(current: string, latest: string): string {
+  return `${style.dim('update available:')} ${style.cyan(current)} ${style.dim('->')} ${style.cyan(latest)}`;
+}
+
+export function formatUpdateOptionLine(
+  label: string,
+  command: string,
+  method: RecommendedUpgradeMethod,
+  recommended: RecommendedUpgradeMethod,
+): string {
+  const isRec = method !== null && method === recommended;
+  const labelCol = style.dim(`${label}:`.padEnd(7));
+  const body = isRec ? style.cyan(command) : command;
+  return `  ${labelCol}${body}${recommendedSuffix(method, recommended)}`;
 }
 
 function printUpdateOptions(
@@ -80,12 +116,12 @@ function printUpdateOptions(
   kind: InstallKind = installKind(),
 ): void {
   const recommended = recommendedUpgradeMethod(kind);
-  print(`update available: ${VERSION} -> ${latest}`, ctx.opts);
-  print(`  apply: ocproxy upgrade --apply${recommended === 'apply' ? '  (recommended)' : ''}`, ctx.opts);
-  print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
-  print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
-  print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
-  if (releaseUrl) print(`  release: ${releaseUrl}`, ctx.opts);
+  print(formatUpdateAvailableHeader(VERSION, latest), ctx.opts);
+  print(formatUpdateOptionLine('apply', 'ocproxy upgrade --apply', 'apply', recommended), ctx.opts);
+  print(formatUpdateOptionLine('pnpm', 'pnpm add -g @zamdevio/ocproxy@latest', 'pnpm', recommended), ctx.opts);
+  print(formatUpdateOptionLine('npm', 'npm i -g @zamdevio/ocproxy@latest', 'npm', recommended), ctx.opts);
+  print(formatUpdateOptionLine('bun', 'bun add -g @zamdevio/ocproxy@latest', 'bun', recommended), ctx.opts);
+  if (releaseUrl) print(`  ${style.dim('release:')} ${style.cyan(releaseUrl)}`, ctx.opts);
 }
 
 /** Refuse `--apply` for source builds: error, build hint, then package-manager lines. */
@@ -94,17 +130,17 @@ export function printSourceApplyRefusal(ctx: CliContext, latest: string, release
   if (ctx.opts.json || ctx.opts.jsonErrors) {
     fail(`${SOURCE_APPLY_REFUSAL} (${SOURCE_BUILD_HINT.trim()})`, ctx.opts);
   }
-  print(`update available: ${VERSION} -> ${latest}`, ctx.opts);
+  print(formatUpdateAvailableHeader(VERSION, latest), ctx.opts);
   // Mirror fail() chrome but continue so the hint + package lines can follow.
   if (!ctx.opts.silent) {
     const tag = `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')}`;
     process.stderr.write(`${tag} ${SOURCE_APPLY_REFUSAL}\n`);
   }
-  print(SOURCE_BUILD_HINT, ctx.opts);
-  print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
-  print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
-  print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
-  if (releaseUrl) print(`  release: ${releaseUrl}`, ctx.opts);
+  print(style.dim(SOURCE_BUILD_HINT), ctx.opts);
+  print(formatUpdateOptionLine('pnpm', 'pnpm add -g @zamdevio/ocproxy@latest', null, null), ctx.opts);
+  print(formatUpdateOptionLine('npm', 'npm i -g @zamdevio/ocproxy@latest', null, null), ctx.opts);
+  print(formatUpdateOptionLine('bun', 'bun add -g @zamdevio/ocproxy@latest', null, null), ctx.opts);
+  if (releaseUrl) print(`  ${style.dim('release:')} ${style.cyan(releaseUrl)}`, ctx.opts);
   process.exit(1);
 }
 
@@ -163,7 +199,7 @@ function writeDownloadProgress(ctx: CliContext, received: number, total: number 
   process.stderr.write(buildUpgradeDownloadProgressWrite(received, total, { final, prefix: tag }));
 }
 
-async function download(ctx: CliContext, url: string): Promise<Uint8Array> {
+async function download(ctx: CliContext, url: string, opts: { progress?: boolean } = {}): Promise<Uint8Array> {
   const res = await ctx.runtime.network.fetch(url, {
     headers: { 'user-agent': `ocproxy/${VERSION}` },
     signal: AbortSignal.timeout(60_000),
@@ -173,8 +209,11 @@ async function download(ctx: CliContext, url: string): Promise<Uint8Array> {
   const totalHeader = res.headers.get('content-length');
   const total = totalHeader ? Number(totalHeader) : Number.NaN;
   const knownTotal = Number.isFinite(total) && total > 0 ? total : null;
+  // Checksums / tiny files: never paint a second "100%" bar after the archive.
+  const wantProgress =
+    opts.progress !== false && downloadProgressEnabled(ctx) && (knownTotal === null || knownTotal >= 64 * 1024);
   const body = res.body;
-  if (!body || !downloadProgressEnabled(ctx)) {
+  if (!body || !wantProgress) {
     return new Uint8Array(await res.arrayBuffer());
   }
 
@@ -363,9 +402,14 @@ function installWeb(ctx: CliContext, webSrc: string, destDir: string): void {
   fs.cpSync(webSrc, webDest, { recursive: true });
 }
 
+function psSingleQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
 /**
- * Finish script for Win32 self-replace: wait for this PID, move staged → target,
- * optionally restart the proxy, then exit (never leave a stuck console).
+ * PowerShell finish helper for Win32 self-replace.
+ * Avoids cmd.exe + `find`/`timeout` (those flash visible console tabs titled
+ * like `find "PID"` even when the parent asked for CREATE_NO_WINDOW).
  */
 export function buildWindowsUpgradeFinishScript(opts: {
   waitPid: number;
@@ -374,25 +418,35 @@ export function buildWindowsUpgradeFinishScript(opts: {
   /** Restart supervised proxy after the swap (quiet; no interactive console). */
   startProxyAfter?: boolean;
 }): string {
+  const staged = psSingleQuote(opts.stagedPath);
+  const target = psSingleQuote(opts.targetPath);
   const lines = [
-    '@echo off',
-    'setlocal',
-    // If somehow launched without CREATE_NO_WINDOW, shrink immediately then continue.
-    'if /I not "%~1"=="__run" (',
-    '  start "ocproxy-upgrade" /min cmd.exe /d /c "%~f0" __run',
-    '  exit /b 0',
-    ')',
-    ':wait',
-    `tasklist /FI "PID eq ${opts.waitPid}" | find "${opts.waitPid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
-    `move /y "${opts.stagedPath}" "${opts.targetPath}" >nul 2>&1`,
+    '$ErrorActionPreference = "SilentlyContinue"',
+    `while (Get-Process -Id ${opts.waitPid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }`,
+    `Move-Item -LiteralPath ${staged} -Destination ${target} -Force`,
   ];
   if (opts.startProxyAfter) {
-    // /b = same console (already hidden/minimized); -q keeps CLI quiet; redirects for safety.
-    lines.push(`start "" /b "${opts.targetPath}" service start -q >nul 2>&1`);
+    lines.push(`Start-Process -FilePath ${target} -ArgumentList @('service','start','-q') -WindowStyle Hidden`);
   }
-  lines.push('del "%~f0" >nul 2>&1');
-  lines.push('exit /b 0');
+  lines.push('Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue');
   return `${lines.join('\r\n')}\r\n`;
+}
+
+/** How to launch the Win32 finish helper with no visible console. */
+export function windowsUpgradeFinishLaunch(helperPath: string): { command: string; args: string[] } {
+  return {
+    command: 'powershell.exe',
+    args: [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-WindowStyle',
+      'Hidden',
+      '-File',
+      helperPath,
+    ],
+  };
 }
 
 /** Spawn options so Win32 upgrade/service helpers never flash a visible console. */
@@ -418,7 +472,8 @@ async function applyBinary(
     fail(`release is missing ${name} or SHA256SUMS`, ctx.opts);
   }
   const archiveBytes = await download(ctx, asset.browser_download_url);
-  const sumsText = new TextDecoder().decode(await download(ctx, sums.browser_download_url));
+  // No progress for SUMS — a second 100% bar looked like a duplicate of the archive download.
+  const sumsText = new TextDecoder().decode(await download(ctx, sums.browser_download_url, { progress: false }));
   const expected = sumsText
     .split('\n')
     .map((line) => line.trim().split(/\s+/))
@@ -439,7 +494,7 @@ async function applyBinary(
   if (platform !== 'win32') fs.chmodSync(staged, 0o755);
   if (platform === 'win32') {
     installWeb(ctx, path.join(dir, 'web'), destDir);
-    const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.cmd`);
+    const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.ps1`);
     const startProxyAfter = Boolean(servicePlan?.proxy);
     fs.writeFileSync(
       helper,
@@ -451,8 +506,8 @@ async function applyBinary(
       }),
     );
     const logFile = path.join(destDir, 'upgrade.log');
-    // Pass __run so the helper skips the minimize relaunch when already hidden.
-    ctx.runtime.process.spawnDetached('cmd.exe', ['/d', '/c', helper, '__run'], {
+    const launch = windowsUpgradeFinishLaunch(helper);
+    ctx.runtime.process.spawnDetached(launch.command, launch.args, {
       ...windowsHiddenDetachedSpawnOptions(logFile),
     });
     return 'win32-deferred';
