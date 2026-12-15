@@ -62,11 +62,13 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 | GET | `/api/status` | version, platform, paths, services |
 | GET | `/api/config` | Redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/upstreams` | Upstream views (credentials stripped) |
-| POST | `/api/upstreams` | Create (built-ins refuse with 409) |
+| POST | `/api/upstreams` | Create (built-ins refuse with 409). Accepts `headers` as a name-to-value object |
 | DELETE | `/api/upstreams/:name` | Remove (built-ins refuse with 409) |
 | POST | `/api/upstreams/:name/default` | Set default |
 | GET/POST/DELETE | `/api/nodes` | Node registry; tokens are not returned (`has_token` only) |
-| GET | `/api/sessions` | Dashboard sessions (public id, timestamps, current flag) |
+| GET | `/api/sessions` | Dashboard sessions: public id, created, last seen, request count, label, current flag, and the session limit |
+| POST | `/api/sessions/limit` | `{ max }` from 1 to 50. Saves `ui.session_max` and revokes oldest idle sessions over the limit |
+| POST | `/api/sessions/revoke-others` | Revoke every dashboard session except the current one |
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
 | POST | `/api/sessions/revoke-all` | Loopback-only: revoke every dashboard session |
 | GET/POST/DELETE | `/api/clients` | Client tokens |
@@ -75,7 +77,9 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 | GET/POST | `/api/policies` | Ordered rules list / add |
 | DELETE | `/api/policies/:id` | Remove a rule |
 | GET/POST | `/api/expose` | Live tailscale and tunnel state |
-| GET/POST | `/api/tunnel` | Quick-tunnel state / `{ action: "start"\|"stop" }` |
+| GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `dns`, and `route`. `url` is returned only while the tunnel is running |
+| GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
+| GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
 | GET/POST | `/api/settings` | Port, host, metrics, session TTL |
 | GET | `/api/usage` | 7-day rollups |
 | GET | `/api/logs?name=&lines=` | Log tail |
@@ -94,10 +98,11 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 returns `{ nonce, expires_at }` to loopback callers only, and `pair` uses it to
 print fresh links without restarting the service.
 
-Quick-tunnel rotation is a CLI action. `ocproxy tunnel rotate` restarts a
-quick tunnel and prints the new URL once it resolves; named tunnels are
-refused. `ocproxy pair start`, `pair rotate`, and `pair url` accept `--tunnel`
-to rotate before printing pairing links or the current URLs.
+`ocproxy tunnel rotate` and the dashboard rotate action restart a quick
+tunnel and return the new URL. Named tunnels keep their hostname.
+`ocproxy pair start`, `pair rotate`, `pair restart`, and `pair url` accept
+`--tunnel` to rotate before printing, and `--serve` to point Tailscale serve
+at the current port.
 
 ## Gateway (`ocproxy gateway start`, default `127.0.0.1:7412`)
 

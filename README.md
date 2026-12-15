@@ -6,44 +6,56 @@
   [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
   [![Bun](https://img.shields.io/badge/runtime-Bun-f9f1e1?logo=bun)](https://bun.sh)
   [![TypeScript](https://img.shields.io/badge/lang-TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+  [![pnpm](https://img.shields.io/badge/workspace-pnpm-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
+  [![React](https://img.shields.io/badge/dashboard-React-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+  [![Vite](https://img.shields.io/badge/build-Vite-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+  [![Tailscale](https://img.shields.io/badge/tailnet-Tailscale-242424?logo=tailscale&logoColor=white)](https://tailscale.com/)
+  [![cloudflared](https://img.shields.io/badge/tunnel-cloudflared-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
+  [![OpenAI](https://img.shields.io/badge/API-OpenAI-412991?logo=openai&logoColor=white)](https://platform.openai.com/docs/api-reference)
+  [![Anthropic](https://img.shields.io/badge/API-Anthropic-D4A27F)](https://docs.anthropic.com/)
+  [![Gemini](https://img.shields.io/badge/API-Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 
-  <p><strong>Local proxy · client tokens · upstreams · policies · models · tunnels · dashboard</strong></p>
+  <p><strong>Multi-upstream proxy · client tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
   <p>
-    A local proxy that lets Cursor and other coding agents use OpenCode Go, OpenCode Console,
-    or any OpenAI / Anthropic / Gemini-compatible upstream — with per-client tokens, rate
-    limits, structured logs, tunnels, and a dashboard. Also includes an optional,
-    second-class lane for OpenCode's free-tier models.
+    One local CLI puts coding agents behind hashed client tokens and routes
+    them to OpenCode Go, OpenCode Console, or any OpenAI, Anthropic, or
+    Gemini-compatible upstream. Each token can be limited to chosen providers,
+    rate limits, and model rules. The optional OpenCode free lane lists only
+    the free models. Tailscale and cloudflared expose the same port when a
+    phone or another machine needs it, and the dashboard shows the traffic.
+  </p>
+  <p>
+    <a href="https://theocproxy.pages.dev/">Docs</a> ·
+    <a href="https://github.com/zamdevio/ocproxy">GitHub</a> ·
+    <a href="#quick-start">Quick start</a>
   </p>
 </div>
 
-## Tech stack
+## What it runs
 
-| Layer | Tech |
+| Piece | Role |
 |-------|------|
-| Runtime | [Bun](https://bun.sh) (CLI and proxy) |
-| Language | TypeScript, strict |
-| Workspace | pnpm |
-| Proxy | Fetch API data plane, Bun.serve / node:http ports |
-| Dashboard | Vite + React + TypeScript |
-| Exposure | cloudflared tunnels, Tailscale |
-| Quality | Biome, knip, madge, expgov, bun test |
-| CI | GitHub Actions on Ubuntu, macOS and Windows |
+| Bun CLI | Starts one background service and owns the commands |
+| Data plane | OpenAI, Anthropic, and Google routes on one port |
+| Client tokens | Hashed secrets, scopes, expiry, rotation, and upstream limits |
+| Upstreams | Several providers at once, custom headers, model catalogs, failover |
+| OpenCode free lane | Built-in provider that exposes only the free model ids |
+| Policies | Per-client and per-upstream limits, plus ordered rules |
+| Tailscale | Tailnet address and HTTPS serve for the current port |
+| cloudflared | Quick tunnels and named tunnels |
+| Dashboard | Pairing, inspector, models, playground, sessions, and recovery |
+| Gateway | Optional node pool on its own port |
+| Quality | Biome, knip, madge, [expgov](https://github.com/zamdevio/expgov), and bun test |
 
----
-
-## Disclaimer
-
-OpenCode's free tier is not a supported third-party API. The optional free-tier lane in
-this project impersonates the official OpenCode CLI wire fingerprint to reach those models.
-It may break on any OpenCode release, may be restricted or revoked by OpenCode at any
-time, and using it may not comply with OpenCode's terms. It is provided as-is, without
-affiliation with or endorsement by OpenCode. Prefer OpenCode Go / Console / a Console API
-key for supported, stable access.
+| Surface | URL | Role |
+|---------|-----|------|
+| Documentation | [theocproxy.pages.dev](https://theocproxy.pages.dev/) | Install, CLI, config, pairing, exposure |
+| GitHub | [github.com/zamdevio/ocproxy](https://github.com/zamdevio/ocproxy) | Source and issues |
 
 ## Install
 
-Requires **Bun >= 1.1**. The CLI is Bun-only; the packages under `packages/*`
-are runtime-agnostic and can be reused from another runtime.
+Requires **Bun >= 1.1**. The CLI runs on Linux, macOS, and Windows. Paths
+follow each platform: XDG, `~/Library`, or AppData.
 
 ```bash
 git clone https://github.com/zamdevio/ocproxy.git ~/Tools/ocproxy
@@ -66,14 +78,14 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
 ```
 
-The same CLI runs on Linux, macOS, and Windows. Paths follow each platform
-(XDG, `~/Library`, or AppData). `ocproxy service enable` starts the service
-at login; a machine reboot otherwise leaves it stopped until
-`ocproxy service start`. `ocproxy upgrade --apply` installs a newer release
-and restarts the service when it was already running.
+`ocproxy service enable` starts the service at login. After a reboot the
+service otherwise stays stopped until `ocproxy service start`.
+`ocproxy upgrade --apply` installs a newer release and restarts a service
+that was already running.
 
-For development, `pnpm dev` runs the CLI from source and `pnpm cli:build`
-rebuilds the web assets and the single-file CLI bundle.
+For development, `pnpm dev` runs the CLI from source, `pnpm cli:build`
+rebuilds the dashboard and the CLI bundle, and `pnpm docs:dev` serves the
+documentation site.
 
 ## Quick start
 
@@ -81,52 +93,75 @@ rebuilds the web assets and the single-file CLI bundle.
 ocproxy upstream add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
 ocproxy service start
-ocproxy completions auto      # detect the shell, then install completions and the man page
+ocproxy completions auto
 ```
 
-Point your client at `http://127.0.0.1:7410/v1` with the client token as the API key.
+Point the client at `http://127.0.0.1:7410/v1` and use the client token as
+the API key.
 
 `ocproxy token add NAME --upstreams a,b` limits a token to those upstreams.
-Unknown names are ignored when at least one name is real; the command prints
+Unknown names are ignored when at least one name is real. The command prints
 the available upstreams and suggests a close match for a typo. If every name
-is unknown, the command fails. The dashboard **Create Client** form picks
-upstreams from the configured list.
+is unknown, the command fails.
 
-Browser callers get CORS headers on the data plane, `/health`, and dashboard
-responses. `cors_origins` defaults to `[]`, which allows any origin.
-`OC_PROXY_CORS_ORIGINS` is a comma-separated override. A non-empty list allows
-only those origins, plus `*`. Preflight `OPTIONS` returns 204 without a token.
+`ocproxy upstream add NAME --header "Name: value"` stores custom headers.
+Repeat `--header` for more than one.
+
+`ocproxy models --refresh` asks each upstream for its catalog again. A failed
+refresh keeps the last successful list.
+
+## Service
+
+The service listens on one port. The default is `7410`, unless `port` is set
+or `--port` is passed. `--host` and `host` choose the bind address. The
+default is `127.0.0.1`.
+
+If the port is busy, start fails and names the process that holds it.
+`--yes` stops that holder only when it is ocproxy.
+
+`ocproxy pair start --remote local` keeps the service on loopback.
+`--remote tailscale` binds all interfaces. `--remote cloudflared` starts a
+quick tunnel. `--remote auto` prefers Tailscale when it is available.
+
+`pair start --tunnel`, `pair rotate --tunnel`, and `pair restart --tunnel`
+issue a new quick-tunnel URL and print progress while it comes up.
+`pair start --serve`, `pair rotate --serve`, and `pair restart --serve`
+point Tailscale serve at the current port.
 
 ## Dashboard
 
-`ocproxy pair` starts the service and prints a single-use, 5-minute pairing
-link (QR included) for local, tailnet and tunnel surfaces; `ocproxy pair
-rotate` mints fresh links without a restart, and `ocproxy pair token --new`
-prints a dashboard token for `?token=` sign-ins. `ocproxy tunnel rotate`
-restarts a quick tunnel and prints the new `*.trycloudflare.com` URL after
-the hostname resolves. `pair start --tunnel`, `pair rotate --tunnel`, and
-`pair url --tunnel` do the same rotation before printing. A stopped
-cloudflared process does not keep showing the previous quick-tunnel URL.
-Named tunnels keep their hostname, so `tunnel rotate` refuses them until
-`ocproxy tunnel clear`. The dashboard ships:
+`ocproxy pair` prints a single-use pairing link that expires after five
+minutes. `pair rotate` mints a fresh link without restarting the service.
+`pair logout` revokes dashboard sessions and leaves the proxy running.
 
-- an **Overview** with KPI cards and hand-rolled SVG charts,
-- a **request inspector** (timing waterfall, request/response headers, body
-  previews, image/video captures with download, one-click replay to the
-  upstream) fed live over Server-Sent Events,
-- a **models catalog** normalized per provider (pricing, context,
-  capabilities) with search and detail dialogs,
-- editable **egress allowlist** and **failover** config (the data plane reads
-  the failover file live and walks same-type upstreams on 429/5xx/network
-  errors), plus a streaming **Playground** and live **logs**.
+The dashboard includes:
 
-See [`docs/endpoints.md`](./docs/endpoints.md) for every route.
+- Overview with service controls, traffic, and confirmation before stop or restart
+- Request inspector with copy actions and parsed stream views
+- Models catalog with refresh, model-id copy, and a side panel
+- Playground that lists models for the token in use, including a default token
+- Clients, upstreams with custom headers, policies, nodes, usage, and logs
+- Cloudflared and Tailscale pages for tunnel and serve controls
+- Sessions with a limit, last seen time, request counts, and revoke
+- CORS settings, and a recovery screen when the current surface goes offline
 
-## Layout
+Browser callers get CORS headers on the data plane, `/health`, and dashboard
+responses. An empty `cors_origins` list allows any origin.
+`ocproxy cors list|get|set|add|remove|reset` edits that list.
 
-See [`maintainer/agents/tree.md`](./maintainer/agents/tree.md).
+See [`docs/endpoints.md`](./docs/endpoints.md) for every route, and
+[`docs/index.md`](./docs/index.md) for the rest of the guides.
+
+## Disclaimer
+
+OpenCode's free tier is not a supported third-party API. The optional free
+lane impersonates the official OpenCode CLI wire fingerprint to reach those
+models. It may break on any OpenCode release, may be restricted or revoked
+by OpenCode at any time, and using it may not comply with OpenCode's terms.
+It is provided as-is, without affiliation with or endorsement by OpenCode.
+Prefer OpenCode Go, Console, or a Console API key for supported access.
 
 ## Maintainer docs
 
-Contributor-only docs live in [`maintainer/`](./maintainer/). Start at
+Contributor notes live in [`maintainer/`](./maintainer/). Start at
 [`maintainer/focus.md`](./maintainer/focus.md).

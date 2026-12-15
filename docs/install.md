@@ -37,6 +37,7 @@ it. Keep those two together.
 ocproxy upstream add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
 ocproxy service start
+ocproxy completions auto
 ocproxy doctor
 ```
 

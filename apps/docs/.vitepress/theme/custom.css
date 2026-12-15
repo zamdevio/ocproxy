@@ -1,0 +1,148 @@
+/**
+ * ocproxy docs chrome — warm paper surfaces and a copper accent,
+ * distinct from the dashboard while staying readable in both themes.
+ */
+
+:root {
+  --ocp-docs-radius: 0.4rem;
+
+  --vp-c-bg: #faf9f5;
+  --vp-c-bg-alt: #f3f0e8;
+  --vp-c-bg-elv: #fffdf8;
+  --vp-c-bg-soft: #efeae0;
+
+  --vp-c-text-1: #1c1915;
+  --vp-c-text-2: #5c564c;
+  --vp-c-text-3: #8a8276;
+
+  --vp-c-border: #ddd6c8;
+  --vp-c-divider: #e7e1d6;
+  --vp-c-gutter: #e7e1d6;
+
+  --vp-c-brand-1: #9a4d1c;
+  --vp-c-brand-2: #b85a22;
+  --vp-c-brand-3: #d06a28;
+  --vp-c-brand-soft: rgb(184 90 34 / 0.12);
+
+  --vp-nav-bg-color: color-mix(in srgb, #faf9f5 86%, transparent);
+  --vp-nav-screen-bg-color: var(--vp-c-bg);
+  --vp-local-nav-bg-color: color-mix(in srgb, #faf9f5 92%, transparent);
+  --vp-sidebar-bg-color: #f3f0e8;
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #9a4d1c 0%, #1f6f62 100%);
+  --vp-button-brand-bg: #9a4d1c;
+  --vp-button-brand-hover-bg: #b85a22;
+  --vp-button-brand-active-bg: #7d3e16;
+}
+
+.dark {
+  --vp-c-bg: #0e0f12;
+  --vp-c-bg-alt: #15171c;
+  --vp-c-bg-elv: #1b1e24;
+  --vp-c-bg-soft: #22262e;
+
+  --vp-c-text-1: #f4efe6;
+  --vp-c-text-2: #b7b0a4;
+  --vp-c-text-3: #8d867b;
+
+  --vp-c-border: #2c313a;
+  --vp-c-divider: #23272f;
+  --vp-c-gutter: #1b1e24;
+
+  --vp-c-brand-1: #e8a06a;
+  --vp-c-brand-2: #f0b184;
+  --vp-c-brand-3: #f6c39e;
+  --vp-c-brand-soft: rgb(232 160 106 / 0.14);
+
+  --vp-nav-bg-color: color-mix(in srgb, #0e0f12 86%, transparent);
+  --vp-nav-screen-bg-color: var(--vp-c-bg);
+  --vp-local-nav-bg-color: color-mix(in srgb, #0e0f12 90%, transparent);
+  --vp-sidebar-bg-color: #15171c;
+
+  --vp-home-hero-name-background: linear-gradient(120deg, #f0b184 0%, #7dcdc0 100%);
+  --vp-button-brand-bg: #c46a32;
+  --vp-button-brand-hover-bg: #d67b42;
+  --vp-button-brand-active-bg: #a85628;
+}
+
+.VPNavBar,
+.VPLocalNav {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.vp-doc :not(pre) > code,
+.custom-block,
+.VPFeature {
+  border-radius: var(--ocp-docs-radius);
+}
+
+.VPFeature {
+  border: 1px solid var(--vp-c-border);
+  background: color-mix(in srgb, var(--vp-c-bg-elv) 82%, transparent);
+}
+
+.VPHero .image {
+  filter: drop-shadow(0 14px 28px rgb(154 77 28 / 0.18));
+}
+
+.dark .VPHero .image {
+  filter: drop-shadow(0 14px 32px rgb(232 160 106 / 0.2));
+}
+
+.ocp-docs-textures {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ocp-docs-textures__dots,
+.ocp-docs-textures__glow,
+.ocp-docs-textures__grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ocp-docs-textures__dots {
+  opacity: 0.45;
+  background-image: radial-gradient(rgb(154 77 28 / 0.16) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 10%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 10%, transparent 72%);
+}
+
+.dark .ocp-docs-textures__dots {
+  opacity: 0.35;
+  background-image: radial-gradient(rgb(232 160 106 / 0.18) 1px, transparent 1px);
+}
+
+.ocp-docs-textures__glow {
+  background: radial-gradient(circle at 12% -6%, rgb(184 90 34 / 0.16) 0%, transparent 46%),
+    radial-gradient(circle at 88% -10%, rgb(31 111 98 / 0.12) 0%, transparent 42%);
+}
+
+.dark .ocp-docs-textures__glow {
+  background: radial-gradient(circle at 12% -6%, rgb(232 160 106 / 0.12) 0%, transparent 46%),
+    radial-gradient(circle at 88% -10%, rgb(125 205 192 / 0.1) 0%, transparent 42%);
+}
+
+.ocp-docs-textures__grain {
+  opacity: 0.035;
+  background-image: repeating-linear-gradient(115deg, rgb(28 25 21 / 0.18) 0 1px, transparent 1px 7px);
+}
+
+.Layout .VPContent,
+.Layout .VPFooter {
+  position: relative;
+  z-index: 1;
+}
+
+@media (min-width: 960px) {
+  .VPSidebar {
+    border-right: 1px solid color-mix(in srgb, var(--vp-c-border) 70%, transparent);
+  }
+}

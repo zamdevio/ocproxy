@@ -43,19 +43,30 @@ including in `data.token`.
 |---------|---------|
 | `service start\|stop\|restart\|status\|logs` | Background service. Status shows host, port, uptime, and exposure |
 | `service enable\|disable` | Start the service at login, or stop doing that |
-| `token add\|list\|rotate\|remove` | Client tokens |
-| `upstream add\|list\|enable\|disable` | Providers |
+| `token add\|list\|rotate\|remove` | Client tokens, optionally limited with `--upstreams` |
+| `upstream add\|set\|list\|enable\|disable` | Providers. `--header "Name: value"` can be repeated |
+| `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
 | `policy client\|upstream\|rule` | Limits and rules |
-| `pair start\|rotate\|url\|logout` | Dashboard pairing and session revoke |
+| `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
+| `pair start\|rotate\|restart\|url\|logout` | Dashboard pairing and session revoke |
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
-| `tailscale status\|serve` | Tailnet access |
+| `tailscale status\|serve\|serve-start\|serve-stop` | Tailnet access and HTTPS serve |
 | `completions auto` | Detect the shell, then install completions and the man page |
 | `doctor` | Environment checks |
 | `upgrade` | Check for a newer release |
 | `upgrade --apply` | Install that release and restart a running service |
 
 Reachability is chosen by `pair --remote auto|tailscale|cloudflared|local`,
-plus the `tunnel` and `tailscale` commands.
+plus `--tunnel` and `--serve`.
+
+`pair start --tunnel`, `pair rotate --tunnel`, `pair restart --tunnel`, and
+`pair url --tunnel` issue a new quick-tunnel URL. Human mode prints progress.
+After the URL appears, DNS and health checks wait at most 15 seconds, then
+the command prints its result. The URL may already answer before that check
+finishes.
+
+`pair start --serve`, `pair rotate --serve`, and `pair restart --serve` point
+Tailscale serve at the current port. The serve hostname stays the same.
 
 The service listens on one port. The default is `7410`, unless `port` is set
 in the config or `--port` is passed. `--host` and `host` choose the bind
@@ -70,8 +81,13 @@ stop command for this system. On Linux and macOS that is `kill <pid>`, then
 `kill -9 <pid>` if it stays up. On Windows it is `taskkill /PID <pid>`, then
 `taskkill /F /PID <pid>`.
 
+A missing Tailscale binary is treated as unavailable, so local pairing still
+works on a machine without Tailscale.
+
 `completions auto` checks that the detected shell exists before writing
 files. `completions bash`, `zsh`, `fish`, and `powershell` print a script
-for manual setup. `completions man` installs the man page on Linux and
-macOS so `man ocproxy` can find it. Redirect the command to print the page
-instead. Windows has no man reader, and the command says so.
+for manual setup. Fish completions include command descriptions and flags.
+In fish, the right arrow accepts a unique completion or the shared prefix.
+`completions man` installs the man page on Linux and macOS so `man ocproxy`
+can find it. Redirect the command to print the page instead. Windows has no
+man reader, and the command says so.

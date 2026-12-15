@@ -21,6 +21,11 @@
     "cli:typecheck": "pnpm --filter @zamdevio/ocproxy typecheck",
     "web:build": "pnpm --filter @ocproxy/web build",
     "web:dev": "pnpm --filter @ocproxy/web dev",
+    "docs:dev": "pnpm --filter @ocproxy/docs dev",
+    "docs:build": "pnpm --filter @ocproxy/docs build",
+    "versions:sync": "node scripts/release/sync.mjs --sync",
+    "versions:verify": "node scripts/release/sync.mjs --verify",
+    "versions:up": "node scripts/release/sync.mjs --up",
     "build:packages": "pnpm --filter @ocproxy/core build && pnpm --filter @ocproxy/proxy build",
     "expgov": "expgov validate"
   },

@@ -20,15 +20,13 @@ daemon). With mock off, all requests are same-origin `fetch` with
 
 ## Features
 
-- **Views**: Overview (KPI cards, SVG traffic charts), Inspector (request
-  traces: timing waterfall, headers, body previews, media captures, replay),
-  Failover, Clients, Upstreams, Models (rich per-provider catalog), Nodes,
-  Policies, Context, Expose, Logs (live SSE follow), Usage, Settings,
-  Playground (streaming SSE), Egress (editable allowlist).
+- **Views**: Overview, Inspector, Failover, Clients, Upstreams, Models,
+  Nodes, Policies, Context, Cloudflared, Tailscale, Sessions, Logs, Usage,
+  Settings, Playground, and Egress.
 - **Live push**: `GET /api/events` streams log lines, inspector traces and
   snapshots to the dashboard (EventSource, poll fallback).
-- **Theme**: system/light/dark with a pre-paint script (no white flash on
-  reload) persisted to `localStorage` and the `theme` cookie.
+- **Theme**: system, light, or dark. The `theme` and `theme_resolved` cookies
+  are applied before paint so a dark reload does not flash white.
 - **Command palette** (⌘K) with outside-click close; collapsible sidebar
   (Ctrl+B); focus-ring-free inputs.
 

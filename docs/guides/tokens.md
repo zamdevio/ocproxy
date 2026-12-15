@@ -18,6 +18,12 @@ ocproxy token rotate cursor --grace 24
 when at least one requested name exists, and a close typo gets a suggestion.
 If every name is unknown, the command fails.
 
+A token sees models only for the upstreams it can use. `/v1/models` and the
+playground model list follow that access.
+
+The built-in `opencode-free` upstream lists only free models: `big-pickle`
+and ids that end in `-free`.
+
 Policies can set rate limits, body caps, model allow/deny lists, and ordered
 rules:
 

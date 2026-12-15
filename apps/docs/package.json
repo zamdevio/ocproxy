@@ -11,6 +11,7 @@
     "deploy": "node scripts/sync.js && vitepress build && npx wrangler pages deploy .vitepress/dist --project-name ocproxy"
   },
   "devDependencies": {
-    "vitepress": "^1.6.0"
+    "vitepress": "^1.6.0",
+    "vue": "^3.5.47"
   }
 }

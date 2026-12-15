@@ -27,5 +27,5 @@ if (fs.existsSync(readme)) {
   });
 }
 
-const vitepress = spawn('npx', ['vitepress', 'dev'], { cwd: here, stdio: 'inherit' });
+const vitepress = spawn('pnpm', ['exec', 'vitepress', 'dev'], { cwd: here, stdio: 'inherit' });
 vitepress.on('exit', (code) => process.exit(code ?? 0));

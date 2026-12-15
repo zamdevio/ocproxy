@@ -18,7 +18,9 @@ same fields.
 `pair start --tunnel`, `pair rotate --tunnel`, `pair restart --tunnel`, and
 `pair url --tunnel` issue a new quick-tunnel URL before printing. The command
 waits for that URL and, in human mode, prints progress with the elapsed
-seconds. `--json` waits the same way and returns `tunnel_wait_ms`.
+seconds. After the URL appears, DNS and health checks stop after 15 seconds
+and the command prints its result. `--json` waits the same way and returns
+`tunnel_wait_ms`.
 Named tunnels keep their hostname, so rotation is refused until
 `ocproxy tunnel clear`.
 

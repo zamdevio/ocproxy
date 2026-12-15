@@ -2,38 +2,60 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vitepress';
 
-// The sidebar is generated from the synced content, so a new docs/*.md page
-// appears without editing this file. Titles come from each page's first H1.
+function titleOf(file: string, fallback: string): string {
+  if (!fs.existsSync(file)) return fallback;
+  return fs.readFileSync(file, 'utf8').match(/^#\s+(.+)$/m)?.[1] ?? fallback;
+}
+
 function contentSidebar() {
   const dir = path.resolve(import.meta.dirname, '..', 'content');
-  if (!fs.existsSync(dir)) return [{ text: 'Overview', link: '/' }];
-  const items: Array<{ text: string; link: string }> = [];
-  const walk = (current: string, prefix: string) => {
-    for (const name of fs.readdirSync(current).sort()) {
-      const full = path.join(current, name);
-      if (fs.statSync(full).isDirectory()) {
-        walk(full, prefix ? `${prefix}/${name}` : name);
-        continue;
-      }
-      if (!name.endsWith('.md')) continue;
-      const text = fs.readFileSync(full, 'utf8');
-      const title = text.match(/^#\s+(.+)$/m)?.[1] ?? name.replace(/\.md$/, '');
-      const slug = name.replace(/\.md$/, '');
-      items.push({ text: title, link: `/content/${prefix ? `${prefix}/` : ''}${slug}` });
-    }
-  };
-  walk(dir, '');
-  return [{ text: 'Guides', items }];
+  const page = (rel: string, fallback: string) => ({
+    text: titleOf(path.join(dir, rel), fallback),
+    link: `/content/${rel.replace(/\.md$/, '')}`,
+  });
+  return [
+    {
+      text: 'Start',
+      items: [page('index.md', 'Overview'), page('install.md', 'Install'), page('readme.md', 'README')],
+    },
+    {
+      text: 'Reference',
+      items: [
+        page('cli.md', 'CLI'),
+        page('configuration.md', 'Configuration'),
+        page('endpoints.md', 'Endpoints'),
+        page('dashboard.md', 'Dashboard'),
+      ],
+    },
+    {
+      text: 'Guides',
+      items: [
+        page('guides/pairing.md', 'Pairing'),
+        page('guides/tokens.md', 'Tokens and policies'),
+        page('guides/exposure.md', 'Exposure'),
+        page('guides/service.md', 'Service'),
+      ],
+    },
+  ];
 }
 
 export default defineConfig({
   title: 'ocproxy',
-  description: 'Local proxy for AI clients: tokens, upstreams, policies, tunnels and a dashboard.',
+  description: 'Local multi-upstream proxy for coding agents, with tokens, policies, tunnels, and a dashboard.',
   cleanUrls: true,
   lastUpdated: false,
+  appearance: true,
+  site: 'https://theocproxy.pages.dev',
+  head: [
+    ['link', { rel: 'icon', href: '/opencode.svg', type: 'image/svg+xml' }],
+    ['meta', { name: 'theme-color', content: '#0E0F12' }],
+  ],
   themeConfig: {
+    logo: '/opencode.svg',
     nav: [
-      { text: 'Home', link: '/' },
+      { text: 'Install', link: '/content/install' },
+      { text: 'CLI', link: '/content/cli' },
+      { text: 'Dashboard', link: '/content/dashboard' },
       { text: 'Endpoints', link: '/content/endpoints' },
       { text: 'GitHub', link: 'https://github.com/zamdevio/ocproxy' },
     ],
