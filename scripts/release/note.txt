@@ -1,0 +1,5 @@
+version: 0.1.0
+
+First public release of ocproxy.
+
+The archives contain a compiled binary and the dashboard files. The installer places the binary in the chosen directory and the dashboard files in the platform data directory.
