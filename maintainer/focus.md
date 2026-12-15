@@ -15,7 +15,9 @@ Service model: one persistent background service. `ocproxy service start` starts
 
 ## Parked
 
-- npm trusted publishing is configured for `release.yml`. A direct `npm publish` still needs that action allowed on the trusted publisher.
+- npm trusted publishing is configured for `release.yml`. A direct `npm publish` still needs that action allowed on the trusted publisher. Until that is fixed, `@zamdevio/ocproxy@0.2.0` is on GitHub releases only; npm latest stays `0.1.0`.
+- Docs Pages deploy still uses project name `ocproxy` in `apps/docs/package.json`; the live project is `theocproxy`. Redeploy when install/docs text should match main.
+- The doctor path-dir fix lives in `apps/cli`. Release/tag when binary and npm installs should pick it up.
 
 ## Scratch
 

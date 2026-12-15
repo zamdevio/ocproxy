@@ -1,7 +1,7 @@
 Usage:
   ocproxy doctor install [options]
 
-Install missing deps
+Create missing directories
 
 Options:
   -j, --json     Machine-readable output

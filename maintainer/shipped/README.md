@@ -71,7 +71,8 @@ Receipts for completed work. Add one when a slice lands.
 - `policy client|upstream|rule` edits config through the store; rules are
   enforced in the proxy (deny, rpm, max output tokens).
 - `doctor` reports platform, paths, config, services, ports, and optional
-  binaries, with `--fix` to create missing dirs.
+  binaries. `doctor check` creates missing directories on first run;
+  `doctor install` creates them explicitly when that fails.
 - Cross-platform CI matrix (Ubuntu, macOS, Windows) plus multi-target release
   binaries.
 

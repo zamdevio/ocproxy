@@ -333,7 +333,7 @@ export function buildRegistry(): CommandSpec {
       group(
         'doctor',
         'Environment checks',
-        [leaf('check', 'Check the environment'), leaf('install', 'Install missing deps')],
+        [leaf('check', 'Check the environment'), leaf('install', 'Create missing directories')],
         doctorCommand,
       ),
       group('completions', 'Shell completions and man page', [

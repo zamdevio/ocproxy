@@ -5,7 +5,7 @@ Environment checks
 
 Commands:
   check    Check the environment
-  install  Install missing deps
+  install  Create missing directories
 
 Options:
   -j, --json     Machine-readable output

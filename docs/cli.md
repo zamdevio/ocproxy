@@ -52,7 +52,8 @@ including in `data.token`.
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
 | `tailscale status\|serve\|serve-start\|serve-stop` | Tailnet access and HTTPS serve |
 | `completions auto` | Detect the shell, then install completions and the man page |
-| `doctor` | Environment checks |
+| `doctor check` | Environment checks; creates missing directories on first run |
+| `doctor install` | Create the platform directories explicitly |
 | `upgrade` | Check for a newer release |
 | `upgrade --apply` | Install that release and restart a running service |
 

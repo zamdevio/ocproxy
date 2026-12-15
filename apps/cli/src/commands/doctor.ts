@@ -13,24 +13,36 @@ interface Check {
   detail: string;
 }
 
+function ensureDirs(ctx: CliContext): string | null {
+  try {
+    ensurePathSet(ctx.runtime, ctx.paths);
+    return null;
+  } catch (e) {
+    return String((e as Error).message);
+  }
+}
+
 export async function doctorCommand(ctx: CliContext, args: string[] = []): Promise<void> {
-  if (args[0] === 'install' || ctx.flags.fix) {
+  if (args[0] === 'install') {
     const before = Object.entries(ctx.paths).map(([name, dir]) => ({
       name,
       path: dir,
       present: ctx.runtime.fs.statKind(dir) === 'directory',
     }));
-    ensurePathSet(ctx.runtime, ctx.paths);
-    if (args[0] === 'install') {
-      showTable(
-        'doctor install',
-        ['path', 'result', 'location'],
-        before.map((row) => [row.name, row.present ? 'already present' : 'created', row.path]),
-        ctx.opts,
-        { paths: before.map((row) => ({ ...row, result: row.present ? 'already present' : 'created' })) },
-      );
+    const error = ensureDirs(ctx);
+    if (error) {
+      warn(`could not create directories: ${error}`, ctx.opts);
+      warn('Pick a writable location, or re-run the release installer.', ctx.opts);
       return;
     }
+    showTable(
+      'doctor install',
+      ['path', 'result', 'location'],
+      before.map((row) => [row.name, row.present ? 'already present' : 'created', row.path]),
+      ctx.opts,
+      { paths: before.map((row) => ({ ...row, result: row.present ? 'already present' : 'created' })) },
+    );
+    return;
   }
 
   const checks: Check[] = [];
@@ -39,9 +51,20 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
   checks.push({ name: 'platform', ok: true, detail: `${runtime.system.platform}` });
   checks.push({ name: 'exec', ok: true, detail: runtime.system.execPath });
 
+  const dirError = ensureDirs(ctx);
   for (const [name, dir] of Object.entries(ctx.paths)) {
     const exists = runtime.fs.statKind(dir) === 'directory';
-    checks.push({ name: `path:${name}`, ok: exists, detail: exists ? dir : `${dir} (missing, run --fix)` });
+    if (exists) {
+      checks.push({ name: `path:${name}`, ok: true, detail: dir });
+      continue;
+    }
+    checks.push({
+      name: `path:${name}`,
+      ok: false,
+      detail: dirError
+        ? `${dir} (could not create: ${dirError}; run doctor install)`
+        : `${dir} (missing; run doctor install)`,
+    });
   }
 
   try {
