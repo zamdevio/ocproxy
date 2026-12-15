@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { COMPLETIONS_TAB_TIP, completionsGuideCapabilityRows, formatCompletionsGuide } from './completions';
 
+function stripAnsi(value: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: test helper
+  return value.replace(/\x1b\[[0-9;]*m/g, '');
+}
+
 describe('completions guide', () => {
   test('lists bash, zsh, fish, and powershell with Tab notes and one load example each', () => {
-    const guide = formatCompletionsGuide();
+    const guide = stripAnsi(formatCompletionsGuide());
     expect(guide).toContain('bash');
     expect(guide).toContain('zsh');
     expect(guide).toContain('fish');

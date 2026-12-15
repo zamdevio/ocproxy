@@ -5,6 +5,7 @@
 import path from 'node:path';
 import { generateCompletions, generateManPage } from '../completions';
 import { fail, ok, print, show, showTable, warn } from '../output';
+import { style } from '../style';
 import type { CliContext } from '../types';
 import type { CommandSpec } from '../types';
 
@@ -192,26 +193,33 @@ async function installShell(ctx: CliContext, root: CommandSpec, target: Shell): 
 /** Post-install tip after `completions auto`. */
 export const COMPLETIONS_TAB_TIP = 'in a new shell, type ocproxy and press Tab to complete commands';
 
+function paintCapabilityCell(value: string): string {
+  if (value === 'yes') return style.green(value);
+  if (value === 'no') return style.dim(value);
+  return style.dim(value);
+}
+
 /**
  * Load / UX notes for `ocproxy completions guide` (table is printed separately).
  * Tab everywhere; fish also has richer right-arrow accept; others are Tab-first.
  */
 export function formatCompletionsGuide(): string {
+  const shellRow = (name: string, cmd: string) => `  ${style.dim(name.padEnd(12))}${style.cyan(cmd)}`;
   return [
-    'Supported shells: bash, zsh, fish, PowerShell — same command tree from the registry.',
-    'Fish is the richest UI; bash / zsh / PowerShell are Tab-functional, not fish-parity.',
+    `${style.dim('Supported shells:')} bash, zsh, fish, PowerShell ${style.dim('— same command tree from the registry.')}`,
+    `${style.dim('Fish is the richest UI; bash / zsh / PowerShell are Tab-functional, not fish-parity.')}`,
     '',
-    'Load examples (print script only):',
-    '  bash        eval "$(ocproxy completions bash)"',
-    '  zsh         eval "$(ocproxy completions zsh)"',
-    '  fish        ocproxy completions fish | source',
-    '  powershell  ocproxy completions powershell | Out-String | Invoke-Expression',
+    style.bold(style.magenta('Load examples (print script only):')),
+    shellRow('bash', 'eval "$(ocproxy completions bash)"'),
+    shellRow('zsh', 'eval "$(ocproxy completions zsh)"'),
+    shellRow('fish', 'ocproxy completions fish | source'),
+    shellRow('powershell', 'ocproxy completions powershell | Out-String | Invoke-Expression'),
     '',
-    'Wire this shell permanently:  ocproxy completions auto',
+    `${style.dim('Wire this shell permanently:')}  ${style.cyan('ocproxy completions auto')}`,
   ].join('\n');
 }
 
-/** Capability matrix rows for `completions guide` (CLI table). */
+/** Capability matrix rows for `completions guide` (plain text; paint for TTY separately). */
 export function completionsGuideCapabilityRows(): string[][] {
   return [
     ['commands / flags / values', 'yes', 'yes', 'yes', 'yes'],
@@ -222,20 +230,25 @@ export function completionsGuideCapabilityRows(): string[][] {
   ];
 }
 
+function paintCompletionsGuideCapabilityRows(rows: string[][]): string[][] {
+  return rows.map(([feature, ...cells]) => [
+    style.dim(feature ?? ''),
+    ...cells.map((cell) => paintCapabilityCell(cell ?? '')),
+  ]);
+}
+
 function printCompletionsGuide(ctx: CliContext): void {
+  const rows = completionsGuideCapabilityRows();
   print(formatCompletionsGuide(), ctx.opts);
   showTable(
-    'shell capabilities',
+    style.bold(style.magenta('shell capabilities')),
     ['', 'bash', 'zsh', 'fish', 'powershell'],
-    completionsGuideCapabilityRows(),
+    paintCompletionsGuideCapabilityRows(rows),
     ctx.opts,
     {
       shells: ['bash', 'zsh', 'fish', 'powershell'],
       capabilities: Object.fromEntries(
-        completionsGuideCapabilityRows().map(([feature, bash, zsh, fish, powershell]) => [
-          feature,
-          { bash, zsh, fish, powershell },
-        ]),
+        rows.map(([feature, bash, zsh, fish, powershell]) => [feature, { bash, zsh, fish, powershell }]),
       ),
     },
   );
