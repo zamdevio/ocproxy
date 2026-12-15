@@ -3,10 +3,22 @@ import type { RuntimeAdapters } from '@ocproxy/core';
 export type MeshNodeRecord = {
   name: string;
   url: string;
+  /** @deprecated Prefer `tokens`; kept for older nodes.json. */
   token?: string;
+  /** Multiple enrolled session tokens for the same worker host. */
+  tokens?: Array<{ token: string; prefix?: string; enrolled_at?: string; expires_at?: string }>;
   enabled: boolean;
   cooldownUntil?: number;
 };
+
+function meshNodeBearer(node: MeshNodeRecord): string | undefined {
+  if (Array.isArray(node.tokens)) {
+    for (const row of node.tokens) {
+      if (row?.token) return row.token;
+    }
+  }
+  return node.token;
+}
 
 type NodeModelsCache = {
   v: 1;
@@ -70,7 +82,8 @@ export function listNodeBackendsForModel(
 ): MeshNodeBackend[] {
   const out: MeshNodeBackend[] = [];
   for (const node of readMeshNodes(runtime, nodesPath)) {
-    if (!node.enabled || !node.token || !node.url) continue;
+    const bearer = meshNodeBearer(node);
+    if (!node.enabled || !bearer || !node.url) continue;
     if (typeof node.cooldownUntil === 'number' && node.cooldownUntil > now) continue;
     const cache = readNodeModelCache(runtime, cacheDir, node.name);
     if (!cache) continue;
@@ -84,7 +97,7 @@ export function listNodeBackendsForModel(
         kind: 'node',
         node: node.name,
         url: node.url,
-        token: node.token,
+        token: bearer,
         providerType: entry.providerType,
         modelId: entry.modelId,
         upstreamLabel: entry.upstream,

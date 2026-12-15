@@ -61,8 +61,13 @@ export const ClientSchema = z
     denied_models: z.array(z.string()).optional(),
     max_body_bytes: z.number().optional(),
     expires_at: z.union([z.string(), z.literal('never')]).optional(),
+    /** ISO time when this credential was minted (node session tokens). */
+    issued_at: z.string().optional(),
     context: ContextSchema.partial().optional(),
-    /** Dedicated worker→primary link credential (Sessions Gateway / nodes link). */
+    /**
+     * Worker-minted node-session credential (`nodes rotate` / Sessions → Nodes).
+     * Field name is stable in config.json.
+     */
     node_link: z.boolean().optional(),
   })
   .refine((client) => Boolean(client.token || client.token_hash || client.previous_token_hash), {

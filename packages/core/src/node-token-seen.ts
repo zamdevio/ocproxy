@@ -1,13 +1,16 @@
 import type { RuntimeAdapters } from './runtime';
 import { resolvePathSet } from './paths';
 
-/** Per node_link client last-used timestamps (ms). Worker Sessions Nodes tab. */
+/**
+ * Per node-session client last-used timestamps (ms). Worker Sessions → Nodes.
+ * On-disk filename kept for existing installs.
+ */
 function seenFile(runtime: RuntimeAdapters): string {
   const paths = resolvePathSet(runtime);
   return runtime.path.join(paths.state, 'node-link-seen.json');
 }
 
-export function readNodeLinkSeen(runtime: RuntimeAdapters): Record<string, number> {
+export function readNodeTokenSeen(runtime: RuntimeAdapters): Record<string, number> {
   try {
     const file = seenFile(runtime);
     if (runtime.fs.statKind(file) !== 'file') return {};
@@ -24,12 +27,12 @@ export function readNodeLinkSeen(runtime: RuntimeAdapters): Record<string, numbe
 }
 
 /** Best-effort; never throws into the request path. */
-export function touchNodeLinkSeen(runtime: RuntimeAdapters, clientName: string, at = runtime.system.now()): void {
+export function touchNodeTokenSeen(runtime: RuntimeAdapters, clientName: string, at = runtime.system.now()): void {
   try {
     const paths = resolvePathSet(runtime);
     runtime.fs.mkdirp(paths.state);
     const file = seenFile(runtime);
-    const current = readNodeLinkSeen(runtime);
+    const current = readNodeTokenSeen(runtime);
     current[clientName] = at;
     runtime.fs.writeText(file, `${JSON.stringify(current)}\n`);
     runtime.fs.chmod(file, 0o600);
@@ -38,9 +41,9 @@ export function touchNodeLinkSeen(runtime: RuntimeAdapters, clientName: string, 
   }
 }
 
-export function clearNodeLinkSeen(runtime: RuntimeAdapters, clientName: string): void {
+export function clearNodeTokenSeen(runtime: RuntimeAdapters, clientName: string): void {
   try {
-    const current = readNodeLinkSeen(runtime);
+    const current = readNodeTokenSeen(runtime);
     if (!(clientName in current)) return;
     delete current[clientName];
     const file = seenFile(runtime);

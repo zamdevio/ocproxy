@@ -1,5 +1,6 @@
 import { loadConfig } from '@ocproxy/core';
 import type { NodeRecord } from './commands/nodes';
+import { nodeBearerTokens } from './commands/nodes';
 import { fetchRichCatalog, type ModelInfo, type RichUpstream } from './models-rich';
 import type { CliContext } from './types';
 
@@ -90,67 +91,70 @@ export async function probeNodeModels(
     return { ok: true, at: cached.at, stale: false, models: cached.models };
   }
 
-  if (!node.token) {
+  const bearers = nodeBearerTokens(node);
+  if (bearers.length === 0) {
     if (cached) return { ok: false, error: 'no token', at: cached.at, stale: true, models: cached.models };
     return { ok: false, error: 'no token', at: now, stale: false, models: [] };
   }
 
   const paths = ['/v1/models', '/openai/v1/models'];
   let lastError = 'unreachable';
-  for (const path of paths) {
-    try {
-      const res = await ctx.runtime.network.fetch(new URL(path, node.url), {
-        headers: { Authorization: `Bearer ${node.token}`, accept: 'application/json' },
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!res.ok) {
-        lastError = `HTTP ${res.status}`;
-        continue;
-      }
-      const payload = (await res.json()) as { data?: unknown[]; models?: unknown[] };
-      const rows = Array.isArray(payload.data)
-        ? payload.data
-        : Array.isArray(payload.models)
-          ? payload.models
-          : [];
-      const models: NodeModelsCache['models'] = [];
-      for (const row of rows) {
-        if (!row || typeof row !== 'object') continue;
-        const rec = row as Record<string, unknown>;
-        const modelId =
-          typeof rec.id === 'string'
-            ? rec.id.replace(/^models\//, '')
-            : typeof rec.name === 'string'
-              ? String(rec.name).replace(/^models\//, '')
-              : null;
-        if (!modelId) continue;
-        const upstream =
-          typeof rec.owned_by === 'string' && rec.owned_by
-            ? rec.owned_by
-            : typeof rec.ownedBy === 'string'
-              ? rec.ownedBy
-              : 'remote';
-        const providerType =
-          typeof rec.provider === 'string' && rec.provider
-            ? rec.provider
-            : typeof rec.provider_type === 'string'
-              ? rec.provider_type
-              : 'openai-compatible';
-        models.push({
-          providerType,
-          modelId,
-          upstream,
-          info: {
-            id: modelId,
-            owned_by: upstream,
-            name: typeof rec.display_name === 'string' ? rec.display_name : undefined,
-          },
+  for (const bearer of bearers) {
+    for (const path of paths) {
+      try {
+        const res = await ctx.runtime.network.fetch(new URL(path, node.url), {
+          headers: { Authorization: `Bearer ${bearer}`, accept: 'application/json' },
+          signal: AbortSignal.timeout(15_000),
         });
+        if (!res.ok) {
+          lastError = `HTTP ${res.status}`;
+          continue;
+        }
+        const payload = (await res.json()) as { data?: unknown[]; models?: unknown[] };
+        const rows = Array.isArray(payload.data)
+          ? payload.data
+          : Array.isArray(payload.models)
+            ? payload.models
+            : [];
+        const models: NodeModelsCache['models'] = [];
+        for (const row of rows) {
+          if (!row || typeof row !== 'object') continue;
+          const rec = row as Record<string, unknown>;
+          const modelId =
+            typeof rec.id === 'string'
+              ? rec.id.replace(/^models\//, '')
+              : typeof rec.name === 'string'
+                ? String(rec.name).replace(/^models\//, '')
+                : null;
+          if (!modelId) continue;
+          const upstream =
+            typeof rec.owned_by === 'string' && rec.owned_by
+              ? rec.owned_by
+              : typeof rec.ownedBy === 'string'
+                ? rec.ownedBy
+                : 'remote';
+          const providerType =
+            typeof rec.provider === 'string' && rec.provider
+              ? rec.provider
+              : typeof rec.provider_type === 'string'
+                ? rec.provider_type
+                : 'openai-compatible';
+          models.push({
+            providerType,
+            modelId,
+            upstream,
+            info: {
+              id: modelId,
+              owned_by: upstream,
+              name: typeof rec.display_name === 'string' ? rec.display_name : undefined,
+            },
+          });
+        }
+        writeNodeCache(ctx, node.name, models);
+        return { ok: true, at: now, stale: false, models };
+      } catch (e) {
+        lastError = String((e as Error).message);
       }
-      writeNodeCache(ctx, node.name, models);
-      return { ok: true, at: now, stale: false, models };
-    } catch (e) {
-      lastError = String((e as Error).message);
     }
   }
 

@@ -253,14 +253,23 @@ export function buildRegistry(): CommandSpec {
             { flags: '--label <text>', summary: 'Optional display label' },
             { flags: '--cap <n>', summary: 'Soft daily request cap', default: '150' },
           ]),
-          leaf('link', 'Mint or rotate a worker node-link token (show-once + QR)', undefined, [
-            { flags: '--url <url>', summary: 'Worker URL written into the enrollment' },
-            { flags: '--upstreams <list>', summary: 'Comma-separated upstream allowlist' },
-            { flags: '--label <text>', summary: 'Optional label in the enrollment' },
-            { flags: '--rotate', summary: 'Rotate an existing node-link client' },
-            { flags: '--name <name>', summary: 'Client name (default: node-link or NAME arg)' },
-          ]),
-          leaf('enroll', 'Add or refresh a node from a worker enrollment JSON', undefined, [
+          leaf(
+            'rotate',
+            'Mint a new worker node-session token (coexists; show-once + QR). Optional FROM copies allowlist',
+            undefined,
+            [
+              { flags: '--url <url>', summary: 'Worker URL written into the enrollment' },
+              { flags: '--upstreams <list>', summary: 'Comma-separated upstream allowlist' },
+              { flags: '--label <text>', summary: 'Optional label in the enrollment' },
+              {
+                flags: '--expires <when>',
+                summary: 'never, ISO date, or 30d/12h/30m (default 30d)',
+                default: '30d',
+              },
+              { flags: '--never-expires', summary: 'Same as --expires never (service credential)' },
+            ],
+          ),
+          leaf('enroll', 'Add a token to a node from enrollment JSON (same host_id merges)', undefined, [
             { flags: '--enrollment <json>', summary: 'Enrollment payload' },
             { flags: '--name <name>', summary: 'Override node name on the primary' },
             { flags: '--cap <n>', summary: 'Soft daily request cap', default: '150' },
@@ -271,7 +280,7 @@ export function buildRegistry(): CommandSpec {
           leaf('probe', 'Probe reachability'),
           leaf('wake', 'Probe and warm a node'),
           leaf('status', 'Show ready/cooling/capped'),
-          leaf('rotate', 'Reset counters and cooldown'),
+          leaf('reset', 'Reset soft-cap usage counters and cooldown'),
           leaf('set', 'Update node fields', undefined, [
             { flags: '--url <url>', summary: 'Replace node URL' },
             { flags: '--token <token>', summary: 'Replace bearer token' },

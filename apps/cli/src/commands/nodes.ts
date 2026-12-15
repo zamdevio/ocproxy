@@ -1,10 +1,11 @@
-import { parseNodeLinkEnrollment } from '@ocproxy/core';
+import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '@ocproxy/core';
 import { probeNodeModels } from '../models-mesh';
 import { type NodeFingerprint, parseNodeFingerprint } from '../node-info';
-import { mintNodeLinkCredential } from '../node-link-mint';
+import { mintNodeToken } from '../node-rotate';
 import { fail, print, show, showTable } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { progress, readService } from '../services';
+import { report } from '../style';
 import type { CliContext } from '../types';
 
 function csvFlag(value: string | boolean | undefined): string[] | undefined {
@@ -22,10 +23,23 @@ function defaultAdvertiseUrl(ctx: CliContext): string {
   return `http://127.0.0.1:${port}`;
 }
 
+/** One enrolled worker session token stored on the primary. */
+export type NodeEnrolledToken = {
+  token: string;
+  prefix?: string;
+  enrolled_at?: string;
+  expires_at?: string;
+};
+
 export interface NodeRecord {
   name: string;
   url: string;
+  /** @deprecated Prefer `tokens`; kept for older nodes.json. */
   token?: string;
+  /** Multiple enrolled session tokens for the same worker host. */
+  tokens?: NodeEnrolledToken[];
+  /** Stable public host id (fingerprint) for dedupe. */
+  host_id?: string;
   label?: string;
   enabled: boolean;
   softCap: number;
@@ -38,6 +52,32 @@ export interface NodeRecord {
   /** Optional provenance when a worker's children are imported later. */
   parent?: string;
   via?: string;
+}
+
+/** All bearer tokens for a node (tokens[] + legacy token). */
+export function nodeBearerTokens(node: NodeRecord): string[] {
+  const out: string[] = [];
+  if (Array.isArray(node.tokens)) {
+    for (const row of node.tokens) {
+      if (row?.token && !out.includes(row.token)) out.push(row.token);
+    }
+  }
+  if (node.token && !out.includes(node.token)) out.push(node.token);
+  return out;
+}
+
+export function primaryNodeToken(node: NodeRecord): string | undefined {
+  return nodeBearerTokens(node)[0];
+}
+
+export function addEnrolledToken(node: NodeRecord, entry: NodeEnrolledToken): void {
+  const tokens = Array.isArray(node.tokens) ? [...node.tokens] : [];
+  if (node.token && !tokens.some((t) => t.token === node.token)) {
+    tokens.unshift({ token: node.token, prefix: node.token.slice(0, 12) });
+  }
+  if (!tokens.some((t) => t.token === entry.token)) tokens.push(entry);
+  node.tokens = tokens;
+  node.token = tokens[0]?.token;
 }
 
 export interface NodeStore {
@@ -86,13 +126,16 @@ export async function probeNode(ctx: CliContext, node: NodeRecord): Promise<void
         });
         if (infoRes.ok) {
           const parsed = parseNodeFingerprint(await infoRes.json().catch(() => null));
-          if (parsed) node.fingerprint = parsed;
+          if (parsed) {
+            node.fingerprint = parsed;
+            if (parsed.host_id) node.host_id = parsed.host_id;
+          }
         }
       } catch {
         /* fingerprint is best-effort; health already succeeded */
       }
-      // Refresh mesh model cache under the stored node token (stale ≠ wipe).
-      if (node.token) {
+      // Refresh mesh model cache under a stored node token (stale ≠ wipe).
+      if (primaryNodeToken(node)) {
         try {
           await probeNodeModels(ctx, node, true);
         } catch {
@@ -151,9 +194,21 @@ export function nodeCounts(
   return { total: store.nodes.length, ready, cooling, capped, disabled };
 }
 
-export function redactNode(node: NodeRecord): Omit<NodeRecord, 'token'> & { has_token: boolean } {
-  const { token, ...rest } = node;
-  return { ...rest, has_token: Boolean(token) };
+export function redactNode(
+  node: NodeRecord,
+): Omit<NodeRecord, 'token' | 'tokens'> & {
+  has_token: boolean;
+  token_count: number;
+  tokens?: Array<{ prefix?: string; enrolled_at?: string; expires_at?: string }>;
+} {
+  const { token: _token, tokens, ...rest } = node;
+  const bearers = nodeBearerTokens(node);
+  return {
+    ...rest,
+    has_token: bearers.length > 0,
+    token_count: bearers.length,
+    tokens: tokens?.map(({ prefix, enrolled_at, expires_at }) => ({ prefix, enrolled_at, expires_at })),
+  };
 }
 
 export async function nodesCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -211,16 +266,36 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       const url = args[2];
       if (!name || !url) fail('usage: ocproxy nodes add NAME URL [--token T] [--label L] [--cap N]', ctx.opts);
       if (findNode(store, name)) fail(`node '${name}' already exists`, ctx.opts);
-      store.nodes.push({
+      // Best-effort host_id probe so re-add can dedupe.
+      let host_id: string | undefined;
+      try {
+        const infoRes = await ctx.runtime.network.fetch(new URL('/api/node-info', url), {
+          signal: AbortSignal.timeout(5000),
+        });
+        if (infoRes.ok) {
+          const fp = parseNodeFingerprint(await infoRes.json().catch(() => null));
+          if (fp?.host_id) {
+            host_id = fp.host_id;
+            const clash = store.nodes.find((n) => n.host_id === host_id);
+            if (clash) fail(`node already exists as '${clash.name}' (host_id ${host_id})`, ctx.opts);
+          }
+        }
+      } catch {
+        /* optional */
+      }
+      const token = typeof ctx.flags.token === 'string' ? ctx.flags.token : undefined;
+      const node: NodeRecord = {
         name,
         url,
-        token: typeof ctx.flags.token === 'string' ? ctx.flags.token : undefined,
+        host_id,
         label: typeof ctx.flags.label === 'string' ? ctx.flags.label : undefined,
         enabled: true,
         softCap: Number(ctx.flags.cap ?? 150),
         usedToday: 0,
         cooldownUntil: 0,
-      });
+      };
+      if (token) addEnrolledToken(node, { token, prefix: token.slice(0, 12), enrolled_at: new Date().toISOString() });
+      store.nodes.push(node);
       writeNodeStore(ctx, store);
       show(
         'nodes add',
@@ -228,9 +303,10 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
           ['name', name],
           ['address', url],
           ['enabled', 'yes'],
+          ['host_id', host_id ?? '-'],
         ],
         ctx.opts,
-        { name, url, enabled: true },
+        { name, url, enabled: true, host_id: host_id ?? null },
       );
       return;
     }
@@ -304,7 +380,8 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       );
       return;
     }
-    case 'rotate': {
+    case 'reset': {
+      // Soft-cap usage / cooldown are policy state — not credential lifecycle.
       const name = args[1];
       const targets = name ? store.nodes.filter((node) => node.name === name) : store.nodes;
       if (targets.length === 0) fail(`node '${name ?? ''}' not found`, ctx.opts);
@@ -315,15 +392,72 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       }
       writeNodeStore(ctx, store);
       show(
-        'nodes rotate',
+        'nodes reset',
         [
           ['nodes', String(targets.length)],
           ['counters', 'reset'],
           ['cooldown', 'cleared'],
         ],
         ctx.opts,
-        { rotated: targets.length, counters: 'reset', cooldown: 'cleared' },
+        { reset: targets.length, counters: 'reset', cooldown: 'cleared' },
       );
+      return;
+    }
+    case 'rotate': {
+      // Worker-side: mint a **new** node-session token (never replaces). Multiple coexist.
+      const upstreams = csvFlag(ctx.flags.upstreams) ?? csvFlag(ctx.flags.upstream);
+      const from = typeof args[1] === 'string' && args[1].trim() ? args[1].trim() : undefined;
+      const expiresFlag =
+        typeof ctx.flags.expires === 'string'
+          ? ctx.flags.expires
+          : ctx.flags['never-expires']
+            ? 'never'
+            : undefined;
+      try {
+        const result = mintNodeToken(ctx, {
+          url: defaultAdvertiseUrl(ctx),
+          upstreams,
+          label: typeof ctx.flags.label === 'string' ? ctx.flags.label : undefined,
+          expires: expiresFlag,
+          from,
+          actor: 'cli',
+        });
+        if (ctx.opts.json) {
+          print(
+            {
+              prefix: result.prefix,
+              url: result.payload.url,
+              token: result.token,
+              enrollment: result.enrollment,
+              issued_at: result.issued_at,
+              expires_at: result.expires_at,
+              host_id: result.host_id,
+              action: 'minted',
+            },
+            ctx.opts,
+          );
+          return;
+        }
+        if (ctx.opts.quiet) return;
+        print('');
+        print('new node session token. paste via Nodes → Scan / `nodes enroll` (show once).');
+        print('');
+        print(
+          report('nodes rotate', [
+            ['url', result.payload.url],
+            ['token', `${result.prefix}…`],
+            ['expires', result.expires_at],
+            ['host_id', result.host_id],
+            ['action', 'minted'],
+          ]),
+        );
+        print('');
+        print(renderQrTerminal(result.enrollment));
+        print('');
+        print('scan the qr on the primary; use --json when you need the full enrollment payload');
+      } catch (e) {
+        fail(String((e as Error).message), ctx.opts);
+      }
       return;
     }
     case 'set': {
@@ -332,7 +466,10 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       if (!node) fail(`node '${name ?? ''}' not found`, ctx.opts);
       if (ctx.flags.cap !== undefined) node.softCap = Number(ctx.flags.cap);
       if (ctx.flags.url !== undefined) node.url = String(ctx.flags.url);
-      if (ctx.flags.token !== undefined) node.token = String(ctx.flags.token);
+      if (ctx.flags.token !== undefined) {
+        const t = String(ctx.flags.token);
+        addEnrolledToken(node, { token: t, prefix: t.slice(0, 12), enrolled_at: new Date().toISOString() });
+      }
       if (ctx.flags.label !== undefined) node.label = String(ctx.flags.label);
       writeNodeStore(ctx, store);
       const changed = ['cap', 'url', 'token', 'label'].filter((key) => ctx.flags[key] !== undefined);
@@ -349,106 +486,80 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       );
       return;
     }
-    case 'link': {
-      // Worker-side: mint/rotate a dedicated node-link client token and print enrollment + QR.
-      const name = args[1] ?? (typeof ctx.flags.name === 'string' ? ctx.flags.name : 'node-link');
-      const rotate = Boolean(ctx.flags.rotate);
-      const upstreams = csvFlag(ctx.flags.upstreams) ?? csvFlag(ctx.flags.upstream);
-      try {
-        const result = mintNodeLinkCredential(ctx, {
-          name,
-          url: defaultAdvertiseUrl(ctx),
-          upstreams,
-          label: typeof ctx.flags.label === 'string' ? ctx.flags.label : undefined,
-          rotate,
-          actor: 'cli',
-        });
-        if (ctx.opts.json) {
-          print(
-            {
-              name: result.name,
-              prefix: result.prefix,
-              url: result.payload.url,
-              token: result.token,
-              enrollment: result.enrollment,
-            },
-            ctx.opts,
-          );
-          return;
-        }
-        show(
-          rotate ? 'nodes link rotate' : 'nodes link',
-          [
-            ['name', result.name],
-            ['prefix', result.prefix],
-            ['url', result.payload.url],
-            ['token', result.token],
-          ],
-          ctx.opts,
-        );
-        if (!ctx.opts.quiet) {
-          print('', ctx.opts);
-          print('enrollment (paste on primary Nodes → Scan):', ctx.opts);
-          print(result.enrollment, ctx.opts);
-          print('', ctx.opts);
-          print(renderQrTerminal(result.enrollment), ctx.opts);
-        }
-      } catch (e) {
-        fail(String((e as Error).message), ctx.opts);
-      }
-      return;
-    }
     case 'enroll': {
       // Primary-side: accept enrollment JSON (arg or --enrollment).
       const raw = typeof ctx.flags.enrollment === 'string' ? ctx.flags.enrollment : args[1];
       if (!raw || typeof raw !== 'string') {
         fail("usage: ocproxy nodes enroll '<enrollment-json>' [--name NAME] [--cap N]", ctx.opts);
       }
-      const parsed = parseNodeLinkEnrollment(raw);
-      if (!parsed) fail('invalid node-link enrollment', ctx.opts);
-      const name =
-        (typeof ctx.flags.name === 'string' && ctx.flags.name.trim() ? ctx.flags.name.trim() : parsed.name) as string;
-      const existing = findNode(store, name);
-      if (existing) {
-        existing.url = parsed.url;
-        existing.token = parsed.token;
-        if (parsed.label) existing.label = parsed.label;
-        if (ctx.flags.cap !== undefined) existing.softCap = Number(ctx.flags.cap);
+      const parsed = parseNodeTokenEnrollment(raw);
+      if (!parsed) fail('invalid enrollment JSON', ctx.opts);
+      const host_id = parsed.host_id;
+      const byHost = host_id ? store.nodes.find((n) => n.host_id === host_id) : undefined;
+      const requestedName =
+        typeof ctx.flags.name === 'string' && ctx.flags.name.trim()
+          ? ctx.flags.name.trim()
+          : nodeNameFromEnrollmentUrl(parsed.url);
+      const entry: NodeEnrolledToken = {
+        token: parsed.token,
+        prefix: parsed.token.slice(0, 12),
+        enrolled_at: new Date().toISOString(),
+        expires_at: parsed.expires_at,
+      };
+      if (byHost) {
+        byHost.url = parsed.url;
+        if (parsed.label) byHost.label = parsed.label;
+        if (ctx.flags.cap !== undefined) byHost.softCap = Number(ctx.flags.cap);
+        addEnrolledToken(byHost, entry);
         writeNodeStore(ctx, store);
         show(
           'nodes enroll',
           [
-            ['name', existing.name],
-            ['address', existing.url],
-            ['updated', 'yes'],
-            ['token', 'set'],
+            ['name', byHost.name],
+            ['address', byHost.url],
+            ['host_id', host_id ?? '-'],
+            ['tokens', String(nodeBearerTokens(byHost).length)],
+            ['note', `node already exists as '${byHost.name}'`],
           ],
           ctx.opts,
-          { name: existing.name, url: existing.url, updated: true },
+          {
+            name: byHost.name,
+            url: byHost.url,
+            host_id: host_id ?? null,
+            updated: true,
+            already_exists: true,
+            token_count: nodeBearerTokens(byHost).length,
+          },
         );
         return;
       }
-      store.nodes.push({
-        name,
+      if (findNode(store, requestedName)) {
+        fail(`node '${requestedName}' already exists (different host_id); pick --name`, ctx.opts);
+      }
+      const created: NodeRecord = {
+        name: requestedName,
         url: parsed.url,
-        token: parsed.token,
+        host_id,
         label: parsed.label,
         enabled: true,
         softCap: Number(ctx.flags.cap ?? 150),
         usedToday: 0,
         cooldownUntil: 0,
-      });
+      };
+      addEnrolledToken(created, entry);
+      store.nodes.push(created);
       writeNodeStore(ctx, store);
       show(
         'nodes enroll',
         [
-          ['name', name],
+          ['name', requestedName],
           ['address', parsed.url],
+          ['host_id', host_id ?? '-'],
           ['created', 'yes'],
-          ['token', 'set'],
+          ['tokens', '1'],
         ],
         ctx.opts,
-        { name, url: parsed.url, created: true },
+        { name: requestedName, url: parsed.url, host_id: host_id ?? null, created: true, token_count: 1 },
       );
       return;
     }

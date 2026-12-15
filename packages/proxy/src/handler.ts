@@ -8,7 +8,7 @@ import {
   isExpired,
   recordUsage,
   resolvePathSet,
-  touchNodeLinkSeen,
+  touchNodeTokenSeen,
   verifyToken,
 } from '@ocproxy/core';
 import { audit } from './audit';
@@ -552,7 +552,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       return sendJson(401, { error: 'Invalid or missing token' });
     }
     authFailures.delete(peer);
-    if (client.node_link) touchNodeLinkSeen(runtime, client.name, now);
+    if (client.node_link) touchNodeTokenSeen(runtime, client.name, now);
 
     const clientRate = rateAllowed(`client:${client.name}`, client.rate_limit?.requests_per_minute);
     if (!clientRate.ok) {
@@ -601,7 +601,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const resolved = await resolveUpstream(client, config, requestedModel, forcedUpstream);
       // Provider-first mesh: if no local upstream has the model, try node backends
       // from the last probe cache before failing the request.
-      if (!resolved?.cfg && !forcedUpstream && bareModel) {
+      const pinNode = (req.headers.get('x-ocproxy-pin-node') ?? '').trim();
+      const pinLocalOnly = pinNode === 'local';
+      if (!resolved?.cfg && !forcedUpstream && bareModel && !pinLocalOnly) {
         const nodeOnly = listNodeBackendsForModel(
           runtime,
           meshNodesPath,
@@ -610,7 +612,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           undefined,
           system.now(),
           meshInstanceCooldown,
-        );
+        ).filter((nb) => !pinNode || nb.node === pinNode);
         for (const nb of nodeOnly) {
           const target = new URL(`${url.pathname}${url.search}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
@@ -955,7 +957,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
 
       // After local upstreams are exhausted, try node backends that still
       // advertise this model under the same provider type.
-      if (!upstreamRes && !forcedUpstream) {
+      // Optional debug pin: `x-ocproxy-pin-node: local` skips nodes; otherwise
+      // a node name restricts hops to that worker.
+      if (!upstreamRes && !forcedUpstream && !pinLocalOnly) {
         const nodeBackends = listNodeBackendsForModel(
           runtime,
           meshNodesPath,
@@ -964,7 +968,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           upstreamType,
           system.now(),
           meshInstanceCooldown,
-        );
+        ).filter((nb) => !pinNode || nb.node === pinNode);
         for (const nb of nodeBackends) {
           const target = new URL(`${url.pathname}${url.search}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
