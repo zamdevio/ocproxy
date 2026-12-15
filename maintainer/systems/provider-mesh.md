@@ -1,6 +1,6 @@
 # Provider-first mesh (design)
 
-**Status:** design locked; implementation in progress.  
+**Status:** design locked; core mesh slice shipped (see [`../shipped/provider-mesh.md`](../shipped/provider-mesh.md)).  
 **Cursor plan:** `provider_mesh_design_7f6847aa`  
 **Extends:** nodes inventory + softCap/probe/wake from phases 1–5.
 
@@ -12,8 +12,10 @@ Treat registered workers as **backends behind models** (providers in the catalog
 
 | Prefer | Avoid |
 |--------|--------|
-| **`nodes rotate`** (mint/rotate enrollment secret, show once + QR) | Inventing a second token product name |
-| **Stored node token** (primary `nodes.json` field next to URL) | Surfacing the secret in the primary UI |
+| **`nodes rotate`** (worker: mint/replace enrollment secret, show once + QR) | `nodes link` (retired) |
+| **`nodes enroll`** (primary: paste/scan into `nodes.json`) | Surfacing the secret in the primary UI |
+| **`nodes reset`** (clear soft-cap **usage** + cooldown) | Treating soft cap as part of credential rotate |
+| **Stored node token** (primary `nodes.json` field next to URL) | Inventing a second token product name |
 | **Node backend** / provider-via-node | A second client data-plane path |
 
 ## Locked architecture
@@ -26,28 +28,46 @@ Treat registered workers as **backends behind models** (providers in the catalog
 - **Nodes are providers** in that catalog — same merge key, same cooldown/failover rules as local upstreams; remote transport uses the stored node token as bearer to the worker’s **7410**.
 - Client tokens stay dumb. Primary picks backend, cools instances, fails over to another backend that still has the same model.
 
-### Worker allowlists — `nodes rotate` (A)
+### Worker allowlists — `nodes rotate` (A) — multi-token session model
 
-- **Worker is the source of truth.** It mints via **`nodes rotate`** (same show-once + QR pattern as `pair rotate`).
+- **Worker is the source of truth.** Node tokens are **session tokens**: each
+  **`nodes rotate`** mints a **new** node-session client (show-once + QR, same
+  family as `pair rotate`). It does **not** replace an existing client.
+- Each token has its own allowlist, **`issued_at`**, and **`expires_at`**
+  (default **30 days**; `never` is a per-token option for service credentials).
 - That reveal is the **only** full visibility of the plaintext secret.
-- Primary receives it via **Scan or paste**, stores it in **`nodes.json` next to the node’s URL**, and attaches it as **`Authorization: Bearer …` on every request to that worker’s 7410**.
-- Primary **never** displays the secret again and **never** sends it to the browser.
-- On rotate: **old token dies on the worker**; primary’s copy goes **stale** until re-scan / re-paste.
+- Primary receives it via **Scan or paste**, stores it under **one node entry**
+  in **`nodes.json`** (`tokens[]` + legacy `token`), keyed by stable **`host_id`**
+  from the worker fingerprint. Re-enrolling the same host merges tokens and
+  reports **node already exists as X** instead of duplicating the entry.
+- Mesh hops use a stored bearer (`tokens[0]` / legacy `token`) as
+  **`Authorization: Bearer …`** to that worker’s **7410**.
+- Primary **never** displays secrets again and **never** sends them to the browser.
+- **Revoke** removes one worker-side client; other coexisting tokens stay valid.
+- **`nodes rotate` does not reset soft caps.** Soft cap (`softCap`) and today’s
+  usage (`usedToday`) are **policy state**. Use **`nodes reset`** / Nodes → Reset
+  for usage/cooldown; **`nodes set --cap`** / Policies for the cap.
 - Worker enforces policy via existing client policy — no parallel “node accept” config.
 - **Reject** one global shared secret across all control planes.
 
-CLI note: reconcile credential rotate vs softCap counter reset naming without inventing a second product vocabulary — prefer **`nodes rotate`** for enrollment like **`pair rotate`**.
+Commands: **`nodes rotate`** (worker mint-new) and **`nodes enroll`** (primary Scan/paste / merge). Soft-cap counters: **`nodes reset`**.
 
 ### Worker Sessions → Nodes tab (locked)
 
-Symmetric to the primary’s **Nodes** inventory, but for **outbound enrollment secrets this worker minted for primaries**:
+Symmetric to the primary’s **Nodes** inventory, but for **outbound node-session tokens this worker minted for primaries**:
 
 - On the **worker**, **Sessions** has a **Nodes** tab (not the primary’s remote inventory).
-- That tab lists **every token this worker minted for a primary**: allowlist (upstreams/models), **last-used** time, and per-token **rotate** / **revoke**.
-- The **primary never sees this list** — it only holds the **single secret it scanned** into `nodes.json`.
-- This is the **worker-side counterpart to `nodes rotate`**: mint/QR still show-once; ongoing management of those credentials lives here on the worker.
+- That tab lists **every node-session token**: allowlist (upstreams/models),
+  **last-used**, **expiry**, and per-token **mint new** / **revoke** (same
+  management pattern as pair/session tokens).
+- The **primary never sees this list** — it only holds secrets it enrolled into
+  `nodes.json` (possibly several per host).
+- This is the **worker-side counterpart to `nodes rotate`**: mint/QR still
+  show-once; ongoing management lives here on the worker.
 
-**Implemented:** Sessions Dashboard|Nodes tabs; `GET /api/node-links` includes allowlist + `last_used_at` (touched on worker `/v1` auth for `node_link` clients via `node-link-seen.json`).
+**Implemented:** Sessions Dashboard|Nodes tabs; worker list API includes
+allowlist + `last_used_at` + `issued_at` / `expires_at` (last-used touched on
+worker `/v1` auth for node-session clients).
 
 ### Policy split
 
@@ -82,16 +102,17 @@ flowchart TB
   worker --> workerPolicy
 ```
 
-## Two-token model
+## Two-token model (multi-token per node)
 
 Scopes are **path gates on the receiving machine**.
 
 | Token | Minted on | Used by | Scope |
 |-------|-----------|---------|--------|
 | Primary client | Primary | Apps, playground, Models → primary `/v1` | `proxy` on primary |
-| Node enrollment (`nodes rotate`) | Worker | Primary → worker `/v1` (server-side only; stored in `nodes.json`) | `proxy` on worker + narrow allowlist |
+| Node session (`nodes rotate`) | Worker | Primary → worker `/v1` (server-side; one or more in `nodes.json` `tokens[]`) | `proxy` on worker + per-token allowlist |
 
-- Scope enum is **`proxy` only**. Browser never holds or dials the stored node token.
+- Scope enum is **`proxy` only**. Browser never holds or dials stored node tokens.
+- One primary node entry ↔ one worker host (`host_id`); many enrolled session tokens.
 
 ## The 10 — locked defaults
 
@@ -120,13 +141,12 @@ Scopes are **path gates on the receiving machine**.
 | **Nodes** | Inventory, Scan/paste; dual-role mint/QR when this box is a worker |
 | **Sessions** | Dashboard + worker Nodes tab for enrollment management |
 | **Capture / pair** | Unchanged |
-| **CLI** | `nodes link` / `nodes enroll` / rotate family; local checks stay local |
+| **CLI** | `nodes rotate` / `nodes enroll` (+ `nodes reset` for usage counters); local checks stay local |
 
 ## Creds UX
 
-- Worker: **`nodes rotate`** / Sessions Nodes mint → show once + QR.
-- Primary Nodes: Scan/paste → write token next to URL in `nodes.json`; never show again.
-- On rotate: worker invalidates old secret; primary must re-scan.
+- Worker: **`nodes rotate`** / Sessions Nodes mint → **new** session token, show once + QR. Soft-cap counters untouched. Mint new from an existing row copies allowlist; old token stays until revoked.
+- Primary Nodes: Scan/paste / **`nodes enroll`** → append under matching `host_id` (or create one entry); never show secrets again. Enroll does not reset usage (optional `--cap` only sets the policy knob).
 
 ## Non-goals (first slice)
 
@@ -140,8 +160,8 @@ Scopes are **path gates on the receiving machine**.
 2. Creds UX — Sessions Nodes tab + Scan/paste + CLI enrollment.
 3. Catalog merge + probe — TTL, trust intersection, Models provenance.
 4. Provider-first routing on `/v1` — backend pick + instance/node cooldown/failover.
-5. Playground docs for auto mesh.
-6. Fold into `systems/nodes.md` on ship; receipt under `shipped/`.
+5. Playground docs + optional pin UI — done (`docs/guides/playground.md`).
+6. Fold into `systems/nodes.md` on ship; session receipt at [`../shipped/provider-mesh.md`](../shipped/provider-mesh.md).
 
 ## Relationship to shipped work
 

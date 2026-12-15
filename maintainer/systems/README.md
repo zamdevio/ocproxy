@@ -13,3 +13,5 @@ Durable engineering maps.
 | [impersonation](./impersonation.md) | OpenCode free-tier fingerprint lane |
 | [tunnels](./tunnels.md) | cloudflared quick and named tunnels, Tailscale serve |
 | [cli](./cli.md) | Command surface, output, completions, and port rules |
+| [nodes](./nodes.md) | Registered workers as `/v1` backends |
+| [provider-mesh](./provider-mesh.md) | Provider-first mesh design (locked; shipped) |

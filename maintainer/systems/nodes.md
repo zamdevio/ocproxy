@@ -22,7 +22,7 @@ Worker URL = anything that hits that proxy: Tailscale IP, Cloudflare tunnel to 7
 
 Primary hops with the node’s bearer token. Remote proxy enforces that token’s upstreams/models. Free-only is a mint-time policy.
 
-**Enrollment credentials:** worker mints a dedicated client (`node_link: true`) via `nodes link` / Sessions → Nodes (show-once + QR). Primary stores it with `nodes enroll` or Nodes → Scan / paste. See `phases/provider-mesh.md`.
+**Enrollment credentials:** worker mints a dedicated node-session client via `nodes rotate` / Sessions → Nodes (show-once + QR). Primary stores it with `nodes enroll` or Nodes → Scan / paste. Soft-cap usage resets use `nodes reset`, not rotate. See [`provider-mesh.md`](./provider-mesh.md).
 
 ## Ports
 
@@ -32,7 +32,7 @@ Primary hops with the node’s bearer token. Remote proxy enforces that token’
 
 ## Surfaces (same model)
 
-Field mutation and ops (add / rm / set / enable / disable / probe / wake / rotate / enroll / status with **reasons**) live in **API + CLI + dashboard**. No surface-owned business logic.
+Field mutation and ops (add / rm / set / enable / disable / probe / wake / reset / rotate / enroll / status with **reasons**) live in **API + CLI + dashboard**. No surface-owned business logic.
 
 ## Fingerprint
 

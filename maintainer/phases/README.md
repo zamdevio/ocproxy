@@ -4,7 +4,8 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
 
 ## Open
 
-1. [`provider-mesh.md`](./provider-mesh.md) — provider-first mesh on `/v1`; design locked; implementation in flight.
-2. [`backup.md`](./backup.md) — first-class zip backup/restore (CLI + web later). Thin `config export` stays redacted-only.
+1. [`backup.md`](./backup.md) — first-class zip backup/restore (CLI + web later). Thin `config export` stays redacted-only.
+
+Provider-first mesh design lives under [`../systems/provider-mesh.md`](../systems/provider-mesh.md); receipt [`../shipped/provider-mesh.md`](../shipped/provider-mesh.md).
 
 Commit/push only when asked.
