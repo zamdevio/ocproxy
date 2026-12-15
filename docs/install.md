@@ -40,8 +40,9 @@ $install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/i
 ```
 
 The installer checks for the tools it needs, reports whether cloudflared and
-Tailscale are present, downloads the matching GitHub release archive, and
-checks `SHA256SUMS`. The release binary does not need Bun.
+Tailscale are present, and lists any ocproxy install it finds on this machine.
+An existing install can be replaced. It then downloads the matching GitHub
+release archive and checks `SHA256SUMS`. The release binary does not need Bun.
 
 The binary goes in `~/.local/bin` on Linux and macOS, and in
 `%LOCALAPPDATA%\ocproxy` on Windows. Dashboard files go in the platform data
@@ -52,11 +53,20 @@ available, the installer asks for those two directories. `--bin-dir` and
 choices are `-BinDir`, `-WebDir`, and `-Yes`. Missing dashboard files can be
 restored with `ocproxy pair assets --install`.
 
-If that version is already installed and the dashboard files are present, it
-stops and says so. A missing release, a missing archive, a checksum failure,
-an unwritable destination, or a network error prints the reason. Network
-failures are retried with backoff. If the install directory is not on `PATH`,
-the installer says so.
+If ocproxy is already installed, the installer prints those paths and
+versions. When a terminal is available and `--yes` is not set, it asks before
+reinstalling. A piped install, or `--yes`, continues and replaces the files.
+A missing release, a missing archive, a checksum failure, an unwritable
+destination, or a network error prints the reason. Network failures are
+retried with backoff. If the install directory is not on `PATH`, the
+installer says so.
+
+The release archive contains the compiled binary and a `web/` directory. The
+dashboard files are not stored inside the binary. The installer copies `web/`
+into the dashboard directory. If those files are later missing and the binary
+is still present, `ocproxy pair assets --install` copies a local dashboard
+build when one exists, or downloads the matching release archive and restores
+`web/`. If the binary itself is missing, run the installer again.
 
 ## First run
 

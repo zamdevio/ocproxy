@@ -184,8 +184,8 @@ function Get-ReleaseFile([string]$Uri, [string]$OutFile, [string]$Label, [string
   }
 }
 
-function Get-InstalledVersion {
-  $Bin = Join-Path $Dest "ocproxy.exe"
+function Get-InstalledVersion([string]$Bin = "") {
+  if (-not $Bin) { $Bin = Join-Path $Dest "ocproxy.exe" }
   if (-not (Test-Path $Bin)) { return $null }
   try {
     $Text = & $Bin version 2>$null
@@ -195,6 +195,54 @@ function Get-InstalledVersion {
     return $null
   }
   return $null
+}
+
+function Get-ExistingInstalls {
+  $Found = New-Object System.Collections.Generic.List[string]
+  $Candidates = New-Object System.Collections.Generic.List[string]
+  $Candidates.Add((Join-Path $Dest "ocproxy.exe"))
+  if ($env:LOCALAPPDATA) { $Candidates.Add((Join-Path $env:LOCALAPPDATA "ocproxy\ocproxy.exe")) }
+  if ($env:LOCALAPPDATA) { $Candidates.Add((Join-Path $env:LOCALAPPDATA "pnpm\ocproxy.exe")) }
+  if ($env:USERPROFILE) { $Candidates.Add((Join-Path $env:USERPROFILE ".bun\bin\ocproxy.exe")) }
+  $Commands = @(Get-Command ocproxy -All -ErrorAction SilentlyContinue)
+  foreach ($Command in $Commands) {
+    if ($Command.Source) { $Candidates.Add($Command.Source) }
+  }
+  foreach ($Candidate in $Candidates) {
+    if (-not $Candidate -or -not (Test-Path $Candidate)) { continue }
+    $Resolved = (Resolve-Path $Candidate).Path
+    if (-not $Found.Contains($Resolved)) { $Found.Add($Resolved) }
+  }
+  return $Found
+}
+
+function Show-ExistingInstalls([object[]]$Found) {
+  if (-not $Found -or $Found.Count -eq 0) {
+    Write-Output "No existing ocproxy install was found."
+    return
+  }
+  Write-Output "Existing ocproxy installs:"
+  foreach ($Bin in $Found) {
+    $Version = Get-InstalledVersion $Bin
+    if ($Version) { Write-Output "  $Bin ($Version)" }
+    else { Write-Output "  $Bin" }
+  }
+  Write-Output "This installer can reinstall ocproxy into $Dest."
+}
+
+function Confirm-Reinstall([object[]]$Found) {
+  if (-not $Found -or $Found.Count -eq 0) { return }
+  if ($Yes -or -not [Environment]::UserInteractive) {
+    Write-Output "Reinstalling into $Dest."
+    return
+  }
+  $Answer = ""
+  try { $Answer = Read-Host "Reinstall ocproxy into $Dest? [Y/n]" }
+  catch { $Answer = "" }
+  if ($Answer -match '^(n|no)$') {
+    Write-Output "Install left unchanged."
+    exit 0
+  }
 }
 
 function Compare-Version([string]$Left, [string]$Right) {
@@ -219,19 +267,16 @@ try {
     throw "The latest GitHub release did not include a version tag."
   }
 
+  $Found = @(Get-ExistingInstalls)
+  Show-ExistingInstalls $Found
+  Confirm-Reinstall $Found
+
   $Current = Get-InstalledVersion
-  $WebReady = Test-Path (Join-Path $Web "index.html")
-  if ($Current -and $Current -eq $Latest -and $WebReady) {
-    Write-Output "ocproxy $Current is already installed at $(Join-Path $Dest 'ocproxy.exe')."
-    Write-Output "Dashboard files are already in $Web."
-    return
-  }
-  if ($Current -and (Compare-Version $Current $Latest) -gt 0) {
-    Write-Output "ocproxy $Current is installed at $(Join-Path $Dest 'ocproxy.exe'), which is newer than release $Latest."
-    return
-  }
   if ($Current -and $Current -eq $Latest) {
-    Write-Output "ocproxy $Current is installed. Refreshing the dashboard files."
+    Write-Output "ocproxy $Current is installed at $(Join-Path $Dest 'ocproxy.exe'). Reinstalling $Latest."
+  }
+  elseif ($Current -and (Compare-Version $Current $Latest) -gt 0) {
+    Write-Output "ocproxy $Current is installed at $(Join-Path $Dest 'ocproxy.exe'), which is newer than release $Latest. Reinstalling $Latest."
   }
   elseif ($Current) {
     Write-Output "Updating ocproxy $Current to $Latest."

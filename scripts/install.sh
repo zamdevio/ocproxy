@@ -276,11 +276,97 @@ fetch() {
 }
 
 installed_version() {
-  local bin="$DEST/ocproxy"
+  local bin="$1"
   if [ ! -x "$bin" ]; then
     return 0
   fi
   "$bin" version 2>/dev/null | awk '{ print $2 }' || true
+}
+
+seen_install() {
+  local candidate="$1"
+  local item
+  for item in "${FOUND_INSTALLS[@]+"${FOUND_INSTALLS[@]}"}"; do
+    if [ "$item" = "$candidate" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+remember_install() {
+  local candidate="$1"
+  [ -n "$candidate" ] || return 0
+  [ -e "$candidate" ] || return 0
+  local resolved="$candidate"
+  if command -v readlink >/dev/null 2>&1; then
+    resolved="$(readlink -f "$candidate" 2>/dev/null || printf '%s' "$candidate")"
+  fi
+  if seen_install "$resolved"; then
+    return 0
+  fi
+  FOUND_INSTALLS+=("$resolved")
+}
+
+find_installs() {
+  FOUND_INSTALLS=()
+  remember_install "$DEST/ocproxy"
+  remember_install "${HOME:-}/.local/bin/ocproxy"
+  remember_install "${HOME:-}/.local/share/pnpm/ocproxy"
+  remember_install "${HOME:-}/.bun/bin/ocproxy"
+  if command -v npm >/dev/null 2>&1; then
+    local prefix
+    prefix="$(npm prefix -g 2>/dev/null || true)"
+    if [ -n "$prefix" ]; then
+      remember_install "$prefix/bin/ocproxy"
+    fi
+  fi
+  local dir
+  local IFS=:
+  for dir in ${PATH:-}; do
+    [ -n "$dir" ] || continue
+    remember_install "$dir/ocproxy"
+  done
+  unset IFS
+}
+
+report_installs() {
+  find_installs
+  if [ "${#FOUND_INSTALLS[@]}" -eq 0 ]; then
+    echo "No existing ocproxy install was found."
+    return 0
+  fi
+  echo "Existing ocproxy installs:"
+  local bin
+  local ver
+  for bin in "${FOUND_INSTALLS[@]}"; do
+    ver="$(installed_version "$bin")"
+    if [ -n "$ver" ]; then
+      echo "  ${bin} (${ver})"
+    else
+      echo "  ${bin}"
+    fi
+  done
+  echo "This installer can reinstall ocproxy into ${DEST}."
+}
+
+confirm_reinstall() {
+  if [ "${#FOUND_INSTALLS[@]}" -eq 0 ]; then
+    return 0
+  fi
+  if [ "$YES" = "1" ] || [ ! -r /dev/tty ] || [ ! -w /dev/tty ]; then
+    echo "Reinstalling into ${DEST}."
+    return 0
+  fi
+  local answer=""
+  printf 'Reinstall ocproxy into %s? [Y/n]: ' "$DEST" > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=""
+  case "$answer" in
+    n|N|no|No|NO)
+      echo "Install left unchanged."
+      exit 0
+      ;;
+  esac
 }
 
 newer_than() {
@@ -315,18 +401,14 @@ if [ -z "$latest" ]; then
   die "The latest GitHub release did not include a version tag."
 fi
 
-current="$(installed_version)"
-if [ -n "$current" ] && [ "$current" = "$latest" ] && [ -f "$WEB/index.html" ]; then
-  echo "ocproxy ${current} is already installed at $DEST/ocproxy."
-  echo "Dashboard files are already in ${WEB}."
-  exit 0
-fi
-if [ -n "$current" ] && newer_than "$current" "$latest"; then
-  echo "ocproxy ${current} is installed at $DEST/ocproxy, which is newer than release ${latest}."
-  exit 0
-fi
+report_installs
+confirm_reinstall
+
+current="$(installed_version "$DEST/ocproxy")"
 if [ -n "$current" ] && [ "$current" = "$latest" ]; then
-  echo "ocproxy ${current} is installed. Refreshing the dashboard files."
+  echo "ocproxy ${current} is installed at $DEST/ocproxy. Reinstalling ${latest}."
+elif [ -n "$current" ] && newer_than "$current" "$latest"; then
+  echo "ocproxy ${current} is installed at $DEST/ocproxy, which is newer than release ${latest}. Reinstalling ${latest}."
 elif [ -n "$current" ]; then
   echo "Updating ocproxy ${current} to ${latest}."
 else
