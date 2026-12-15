@@ -73,9 +73,18 @@ const CAP_LABELS: Record<string, string> = {
   web_search: 'Web search',
 };
 
+type MeshRow = {
+  model: ModelInfo;
+  upstream: string;
+  providerType: string;
+  via: string;
+};
+
 export function ModelsView() {
   const cached = recallPage<RichUpstream[]>('models');
   const [upstreams, setUpstreams] = useState<RichUpstream[]>(cached ?? []);
+  const [meshRows, setMeshRows] = useState<MeshRow[]>([]);
+  const [meshStale, setMeshStale] = useState(false);
   const [loading, setLoading] = useState(!cached);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
@@ -88,14 +97,57 @@ export function ModelsView() {
     try {
       if (refresh) setRefreshing(true);
       else if (!soft) setLoading(true);
-      const res = await api.getModelsRich(refresh);
-      const next = res?.upstreams ?? [];
-      const failed = refresh && next.every((up: RichUpstream) => up.error && up.source !== 'network');
-      if (failed && upstreams.length > 0) {
-        showToast('Refresh failed; keeping the last model list', 'error');
-      } else {
+      try {
+        const mesh = await api.getModelsMesh(refresh);
+        const rows: MeshRow[] = (mesh.entries ?? []).map((entry) => {
+          const via = entry.backends
+            .map((b) =>
+              b.kind === 'local' ? `via local:${b.upstream}` : `via node:${b.node}/${b.upstream}`,
+            )
+            .join(' · ');
+          const first = entry.backends[0];
+          const upstream =
+            first?.kind === 'local'
+              ? first.upstream
+              : first?.kind === 'node'
+                ? `${first.node}/${first.upstream}`
+                : entry.providerType;
+          const info = (entry.info ?? {}) as unknown as ModelInfo;
+          return {
+            providerType: entry.providerType,
+            via,
+            upstream,
+            model: {
+              id: entry.modelId,
+              name: info.name,
+              description: info.description,
+              context_length: info.context_length,
+              max_output: info.max_output,
+              pricing_in: info.pricing_in,
+              pricing_out: info.pricing_out,
+              capabilities: info.capabilities,
+              quantization: info.quantization,
+              created: info.created,
+              owned_by: info.owned_by ?? entry.providerType,
+            },
+          };
+        });
+        setMeshRows(rows);
+        setMeshStale(Boolean(mesh.stale));
+        const next = (mesh.upstreams as RichUpstream[]) ?? [];
         setUpstreams(next);
         rememberPage('models', next);
+      } catch {
+        const res = await api.getModelsRich(refresh);
+        const next = res?.upstreams ?? [];
+        const failed = refresh && next.every((up: RichUpstream) => up.error && up.source !== 'network');
+        if (failed && upstreams.length > 0) {
+          showToast('Refresh failed; keeping the last model list', 'error');
+        } else {
+          setUpstreams(next);
+          setMeshRows([]);
+          rememberPage('models', next);
+        }
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load model catalog', 'error');
@@ -128,10 +180,27 @@ export function ModelsView() {
   }, [rules, selected]);
 
   const flat = useMemo(() => {
-    const rows: Array<{ model: ModelInfo; upstream: string }> = [];
+    if (meshRows.length > 0) {
+      const rows = meshRows.filter((row) => {
+        if (filter === 'all') return true;
+        return row.via.includes(filter) || row.upstream === filter || row.providerType === filter;
+      });
+      const q = query.trim().toLowerCase();
+      if (!q) return rows.map(({ model, upstream, via }) => ({ model, upstream, via }));
+      return rows
+        .filter(
+          ({ model, via }) =>
+            model.id.toLowerCase().includes(q) ||
+            (model.name ?? '').toLowerCase().includes(q) ||
+            (model.description ?? '').toLowerCase().includes(q) ||
+            via.toLowerCase().includes(q),
+        )
+        .map(({ model, upstream, via }) => ({ model, upstream, via }));
+    }
+    const rows: Array<{ model: ModelInfo; upstream: string; via?: string }> = [];
     for (const up of upstreams) {
       if (filter !== 'all' && filter !== up.name) continue;
-      for (const model of up.models) rows.push({ model, upstream: up.name });
+      for (const model of up.models) rows.push({ model, upstream: up.name, via: `via local:${up.name}` });
     }
     const q = query.trim().toLowerCase();
     if (!q) return rows;
@@ -141,9 +210,9 @@ export function ModelsView() {
         (model.name ?? '').toLowerCase().includes(q) ||
         (model.description ?? '').toLowerCase().includes(q),
     );
-  }, [upstreams, filter, query]);
+  }, [upstreams, meshRows, filter, query]);
 
-  const total = upstreams.reduce((sum, up) => sum + up.models.length, 0);
+  const total = meshRows.length > 0 ? meshRows.length : upstreams.reduce((sum, up) => sum + up.models.length, 0);
   const chips = upstreams.filter((up) => up.models.length > 0);
 
   const copy = (text: string) => {
@@ -164,7 +233,8 @@ export function ModelsView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Models</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Catalog across all configured upstreams{total > 0 ? ` · ${total} models` : ''}
+            Merged catalog (local + nodes){total > 0 ? ` · ${total} models` : ''}
+            {meshStale ? ' · stale node data kept' : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -233,14 +303,14 @@ export function ModelsView() {
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {flat.map(({ model, upstream }) => {
+          {flat.map(({ model, upstream, via }) => {
             const provider = providerOf(model, upstream);
             const label = model.name ?? model.id;
             const colors = PROVIDER_COLORS[provider] ?? 'bg-[var(--surface-2)] text-[var(--muted)]';
             const caps = model.capabilities ?? [];
             return (
               <div
-                key={`${upstream}:${model.id}`}
+                key={`${upstream}:${model.id}:${via ?? ''}`}
                 className="text-left bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 hover:border-[var(--rule-strong)] hover:shadow-sm transition-all flex gap-3"
               >
                 <button type="button" onClick={() => setSelected({ model, upstream })} className="contents text-left">
@@ -259,6 +329,11 @@ export function ModelsView() {
                     <div className="flex items-center gap-2 mt-0.5">
                       <div className="font-mono-data text-[11px] text-[var(--muted)] truncate">{model.id}</div>
                     </div>
+                    {via ? (
+                      <div className="font-mono-data text-[10px] text-[var(--muted)] mt-0.5 truncate" title={via}>
+                        {via}
+                      </div>
+                    ) : null}
                     <p className="text-xs text-[var(--muted)] mt-1.5 line-clamp-2">
                       {model.description ?? <span className="italic opacity-60">No description provided</span>}
                     </p>
