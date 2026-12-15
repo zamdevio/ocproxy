@@ -65,9 +65,10 @@ package-manager lines. Rebuild from the repo and restart the service instead
 of using apply.
 
 On Windows, a running executable cannot be replaced in place. Apply stages the
-new binary, then a hidden PowerShell finish helper (no visible console) waits
-for the CLI to exit, retries moving the file into place (with a short `.old`
+new binary, then launches a quiet `.cmd` finish helper through
+`cmd /c start "" /b` (so it outlives the Bun-compiled CLI), waits for this
+process to exit, retries moving the file into place (with a short `.old`
 backup dance), logs to `upgrade.log` next to the binary, and restarts the
 proxy when it was running. `ocproxy version` may still show the previous
-build until that swap finishes — open a new shell if it looks stuck, and check
-`upgrade.log` if it never moves.
+build for a moment until that swap finishes — check `upgrade.log` if it
+never moves.

@@ -444,14 +444,16 @@ function installWeb(ctx: CliContext, webSrc: string, destDir: string): void {
   fs.cpSync(webSrc, webDest, { recursive: true });
 }
 
-function psSingleQuote(value: string): string {
-  return `'${value.replace(/'/g, "''")}'`;
+/** Quote a path for cmd.exe (`"..."`; embedded quotes doubled). */
+export function cmdQuote(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
 }
 
 /**
- * PowerShell finish helper for Win32 self-replace.
- * Avoids cmd.exe + `find`/`timeout` (those flash visible console tabs titled
- * like `find "PID"` even when the parent asked for CREATE_NO_WINDOW).
+ * Quiet .cmd finish helper for Win32 self-replace.
+ * No interactive prompts; all noise goes to upgrade.log. Launched via the
+ * `cmd /c start "" /b` trampoline so it outlives the Bun-compiled CLI
+ * (plain `detached: true` + PowerShell dies immediately on Windows).
  */
 export function buildWindowsUpgradeFinishScript(opts: {
   waitPid: number;
@@ -462,67 +464,67 @@ export function buildWindowsUpgradeFinishScript(opts: {
   /** Optional log path (defaults next to the target as upgrade.log). */
   logPath?: string;
 }): string {
-  const staged = psSingleQuote(opts.stagedPath);
-  const target = psSingleQuote(opts.targetPath);
-  const logPath = psSingleQuote(opts.logPath ?? `${opts.targetPath}.upgrade.log`);
+  const staged = cmdQuote(opts.stagedPath);
+  const target = cmdQuote(opts.targetPath);
+  const targetOld = cmdQuote(`${opts.targetPath}.old`);
+  const log = cmdQuote(opts.logPath ?? `${opts.targetPath}.upgrade.log`);
   const lines = [
-    // Do not swallow move failures — previous SilentlyContinue left installs on the old binary.
-    `$log = ${logPath}`,
-    'function Write-UpgradeLog([string]$Message) {',
-    '  try { Add-Content -LiteralPath $log -Value ("{0} {1}" -f (Get-Date -Format o), $Message) } catch {}',
-    '}',
-    `Write-UpgradeLog ('waiting for pid {0}' -f ${opts.waitPid})`,
-    `while (Get-Process -Id ${opts.waitPid} -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 }`,
-    `Write-UpgradeLog ('replacing {0} <- {1}' -f ${target}, ${staged})`,
-    '$moved = $false',
-    'for ($i = 0; $i -lt 40; $i++) {',
-    '  try {',
-    `    if (Test-Path -LiteralPath ${target}) {`,
-    `      Move-Item -LiteralPath ${target} -Destination (${target} + '.old') -Force -ErrorAction Stop`,
-    '    }',
-    `    Move-Item -LiteralPath ${staged} -Destination ${target} -Force -ErrorAction Stop`,
-    `    Remove-Item -LiteralPath (${target} + '.old') -Force -ErrorAction SilentlyContinue`,
-    '    $moved = $true',
-    `    Write-UpgradeLog ('move ok on attempt {0}' -f ($i + 1))`,
-    '    break',
-    '  } catch {',
-    `    Write-UpgradeLog ('move attempt {0}: {1}' -f ($i + 1), $_.Exception.Message)`,
-    '    Start-Sleep -Milliseconds 500',
-    '  }',
-    '}',
-    `if (-not $moved -or -not (Test-Path -LiteralPath ${target}) -or (Test-Path -LiteralPath ${staged})) {`,
-    "  Write-UpgradeLog 'FAILED: could not replace the installed binary'",
-    '  exit 1',
-    '}',
+    '@echo off',
+    'setlocal EnableExtensions',
+    `set "WAITPID=${opts.waitPid}"`,
+    `set "STAGED=${opts.stagedPath}"`,
+    `set "TARGET=${opts.targetPath}"`,
+    `set "LOG=${opts.logPath ?? `${opts.targetPath}.upgrade.log`}"`,
+    'call :log waiting for pid %WAITPID%',
+    ':wait',
+    // tasklist|find under start /b + windowsHide — no visible console tabs.
+    'tasklist /FI "PID eq %WAITPID%" 2>nul | find "%WAITPID%" >nul',
+    'if not errorlevel 1 (',
+    '  ping -n 2 127.0.0.1 >nul',
+    '  goto wait',
+    ')',
+    'call :log replacing %TARGET% <- %STAGED%',
+    'set /a ATTEMPT=0',
+    ':retry',
+    'set /a ATTEMPT+=1',
+    `if exist ${target} move /Y ${target} ${targetOld} >>${log} 2>&1`,
+    `move /Y ${staged} ${target} >>${log} 2>&1`,
+    `if exist ${target} if not exist ${staged} goto moved`,
+    'call :log move attempt %ATTEMPT% failed',
+    'if %ATTEMPT% geq 40 goto fail',
+    'ping -n 2 127.0.0.1 >nul',
+    'goto retry',
+    ':moved',
+    `if exist ${targetOld} del /F /Q ${targetOld} >>${log} 2>&1`,
+    'call :log move ok on attempt %ATTEMPT%',
   ];
   if (opts.startProxyAfter) {
-    lines.push(`Write-UpgradeLog 'starting service'`);
-    lines.push(`Start-Process -FilePath ${target} -ArgumentList @('service','start','-q') -WindowStyle Hidden`);
+    lines.push('call :log starting service');
+    // /b = same hidden console; do not open a new window.
+    lines.push(`start "" /b ${target} service start -q >>${log} 2>&1`);
   }
-  lines.push('Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue');
-  lines.push('exit 0');
+  lines.push('del /F /Q "%~f0" >nul 2>&1');
+  lines.push('exit /b 0');
+  lines.push(':fail');
+  lines.push('call :log FAILED could not replace the installed binary');
+  lines.push('exit /b 1');
+  lines.push(':log');
+  lines.push(`echo %DATE% %TIME% %* >>${log}`);
+  lines.push('exit /b 0');
   return `${lines.join('\r\n')}\r\n`;
 }
 
 /**
- * How to launch the Win32 finish helper with no visible console.
- * Outer powershell only starts an independent Hidden child via Start-Process,
- * then exits — so the finish script is not tied to this CLI process tree.
+ * Bootstrap that breaks out of Bun's Windows job object so the finish helper
+ * outlives this process. Caller must **await** this command (via `run`), then
+ * exit — do not use bare `spawnDetached`+unref for PowerShell on Win32.
+ *
+ * Equivalent to: `cmd /c start "" /b cmd /d /c <helper.cmd>`
  */
 export function windowsUpgradeFinishLaunch(helperPath: string): { command: string; args: string[] } {
-  const fileArg = helperPath.replace(/'/g, "''");
   return {
-    command: 'powershell.exe',
-    args: [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-WindowStyle',
-      'Hidden',
-      '-Command',
-      `Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','${fileArg}')`,
-    ],
+    command: 'cmd.exe',
+    args: ['/d', '/c', 'start', '', '/b', 'cmd.exe', '/d', '/c', helperPath],
   };
 }
 
@@ -571,7 +573,7 @@ async function applyBinary(
   if (platform !== 'win32') fs.chmodSync(staged, 0o755);
   if (platform === 'win32') {
     installWeb(ctx, path.join(dir, 'web'), destDir);
-    const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.ps1`);
+    const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.cmd`);
     const startProxyAfter = Boolean(servicePlan?.proxy);
     const logFile = path.join(destDir, 'upgrade.log');
     fs.writeFileSync(
@@ -583,12 +585,12 @@ async function applyBinary(
         startProxyAfter,
         logPath: logFile,
       }),
+      'utf8',
     );
-    // Start-Process detaches from this process tree so the finish helper survives exit.
+    // Trampoline must be awaited so `start` has launched the helper before we exit.
+    // Bare Bun.spawn({ detached: true }) does not outlive the parent on Windows.
     const launch = windowsUpgradeFinishLaunch(helper);
-    ctx.runtime.process.spawnDetached(launch.command, launch.args, {
-      ...windowsHiddenDetachedSpawnOptions(logFile),
-    });
+    await ctx.runtime.process.run(launch.command, launch.args, { timeoutMs: 15_000 });
     return 'win32-deferred';
   }
   try {

@@ -169,7 +169,7 @@ describe('windows upgrade apply (hidden consoles)', () => {
     });
   });
 
-  test('finish helper is PowerShell — no cmd find/timeout that flash console tabs', () => {
+  test('finish helper is a quiet .cmd with retries — launched via start /b trampoline', () => {
     const script = buildWindowsUpgradeFinishScript({
       waitPid: 4242,
       stagedPath: 'C:\\ocproxy\\ocproxy.exe.new',
@@ -177,36 +177,31 @@ describe('windows upgrade apply (hidden consoles)', () => {
       startProxyAfter: true,
       logPath: 'C:\\ocproxy\\upgrade.log',
     });
-    expect(script).toContain('Get-Process -Id 4242');
-    expect(script).toContain("Move-Item -LiteralPath 'C:\\ocproxy\\ocproxy.exe.new'");
+    expect(script.startsWith('@echo off')).toBe(true);
+    expect(script).toContain('set "WAITPID=4242"');
+    expect(script).toContain('tasklist /FI "PID eq %WAITPID%"');
+    expect(script).toContain('move /Y "C:\\ocproxy\\ocproxy.exe.new" "C:\\ocproxy\\ocproxy.exe"');
     expect(script).toContain('.old');
-    expect(script).toContain('Write-UpgradeLog');
-    expect(script).toContain('for ($i = 0; $i -lt 40; $i++)');
-    expect(script).not.toContain('$ErrorActionPreference = "SilentlyContinue"');
-    expect(script).toContain('-ErrorAction Stop');
-    expect(script).toContain('Start-Process -FilePath');
-    expect(script).toContain('-WindowStyle Hidden');
-    expect(script.toLowerCase()).not.toContain('tasklist');
-    expect(script.toLowerCase()).not.toContain('find ');
+    expect(script).toContain('set /a ATTEMPT+=1');
+    expect(script).toContain('if %ATTEMPT% geq 40 goto fail');
+    expect(script).toContain('start "" /b "C:\\ocproxy\\ocproxy.exe" service start -q');
+    expect(script.toLowerCase()).not.toContain('powershell');
+    // No interactive pause / Terminate batch job prompts.
+    expect(script.toLowerCase()).not.toContain('pause');
     expect(script.toLowerCase()).not.toContain('timeout');
-    expect(script.toLowerCase()).not.toContain('cmd.exe');
 
-    const launch = windowsUpgradeFinishLaunch('C:\\Temp\\ocproxy-finish.ps1');
-    expect(launch.command).toBe('powershell.exe');
-    expect(launch.args).toContain('-WindowStyle');
-    expect(launch.args).toContain('Hidden');
-    expect(launch.args).toContain('-Command');
-    expect(launch.args.some((arg) => arg.includes('Start-Process'))).toBe(true);
-    expect(launch.args.some((arg) => arg.includes('C:\\Temp\\ocproxy-finish.ps1'))).toBe(true);
+    const launch = windowsUpgradeFinishLaunch('C:\\Temp\\ocproxy-finish.cmd');
+    expect(launch.command).toBe('cmd.exe');
+    expect(launch.args).toEqual(['/d', '/c', 'start', '', '/b', 'cmd.exe', '/d', '/c', 'C:\\Temp\\ocproxy-finish.cmd']);
   });
 
-  test('finish script without restart still closes itself after the move', () => {
+  test('finish script without restart still deletes itself after the move', () => {
     const script = buildWindowsUpgradeFinishScript({
       waitPid: 7,
       stagedPath: 'a.exe.new',
       targetPath: 'a.exe',
     });
-    expect(script).not.toContain('service');
-    expect(script).toContain('Remove-Item -LiteralPath $MyInvocation.MyCommand.Path');
+    expect(script).not.toContain('service start');
+    expect(script).toContain('del /F /Q "%~f0"');
   });
 });
