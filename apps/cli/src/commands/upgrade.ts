@@ -516,8 +516,9 @@ export function buildWindowsUpgradeFinishScript(opts: {
 
 /**
  * Bootstrap that breaks out of Bun's Windows job object so the finish helper
- * outlives this process. Caller must **await** this command (via `run`), then
- * exit — do not use bare `spawnDetached`+unref for PowerShell on Win32.
+ * outlives this process. Caller must **await** this command (via `run` with
+ * {@link WINDOWS_UPGRADE_TRAMPOLINE_RUN}), then exit — do not use bare
+ * `spawnDetached`+unref for PowerShell on Win32.
  *
  * Equivalent to: `cmd /c start "" /b cmd /d /c <helper.cmd>`
  */
@@ -527,6 +528,9 @@ export function windowsUpgradeFinishLaunch(helperPath: string): { command: strin
     args: ['/d', '/c', 'start', '', '/b', 'cmd.exe', '/d', '/c', helperPath],
   };
 }
+
+/** `run` options for {@link windowsUpgradeFinishLaunch} — pipes deadlock with `start /b`. */
+export const WINDOWS_UPGRADE_TRAMPOLINE_RUN = { timeoutMs: 15_000, stdio: 'ignore' as const };
 
 /** Spawn options so Win32 upgrade/service helpers never flash a visible console. */
 export function windowsHiddenDetachedSpawnOptions(logFile?: string): {
@@ -588,9 +592,8 @@ async function applyBinary(
       'utf8',
     );
     // Trampoline must be awaited so `start` has launched the helper before we exit.
-    // Bare Bun.spawn({ detached: true }) does not outlive the parent on Windows.
     const launch = windowsUpgradeFinishLaunch(helper);
-    await ctx.runtime.process.run(launch.command, launch.args, { timeoutMs: 15_000 });
+    await ctx.runtime.process.run(launch.command, launch.args, WINDOWS_UPGRADE_TRAMPOLINE_RUN);
     return 'win32-deferred';
   }
   try {

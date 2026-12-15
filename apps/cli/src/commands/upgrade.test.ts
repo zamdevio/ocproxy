@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   SOURCE_APPLY_REFUSAL,
   SOURCE_BUILD_HINT,
+  WINDOWS_UPGRADE_TRAMPOLINE_RUN,
   buildUpgradeDownloadProgressWrite,
   buildWindowsUpgradeFinishScript,
   formatUpdateAvailableHeader,
@@ -193,6 +194,8 @@ describe('windows upgrade apply (hidden consoles)', () => {
     const launch = windowsUpgradeFinishLaunch('C:\\Temp\\ocproxy-finish.cmd');
     expect(launch.command).toBe('cmd.exe');
     expect(launch.args).toEqual(['/d', '/c', 'start', '', '/b', 'cmd.exe', '/d', '/c', 'C:\\Temp\\ocproxy-finish.cmd']);
+    // Pipes + start /b = deadlock (helper waits for CLI; CLI waits for run). Must ignore stdio.
+    expect(WINDOWS_UPGRADE_TRAMPOLINE_RUN.stdio).toBe('ignore');
   });
 
   test('finish script without restart still deletes itself after the move', () => {

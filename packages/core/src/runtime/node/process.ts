@@ -5,15 +5,21 @@ import type { RuntimeProcessPort } from '../contracts';
 export const nodeProcessRuntime: RuntimeProcessPort = {
   run(command, args, options) {
     return new Promise((resolve) => {
-      const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const ignore = options?.stdio === 'ignore';
+      const child = spawn(command, args, {
+        stdio: ignore ? ['ignore', 'ignore', 'ignore'] : ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
       let stdout = '';
       let stderr = '';
-      child.stdout.on('data', (chunk: Buffer) => {
-        stdout += chunk.toString();
-      });
-      child.stderr.on('data', (chunk: Buffer) => {
-        stderr += chunk.toString();
-      });
+      if (!ignore) {
+        child.stdout?.on('data', (chunk: Buffer) => {
+          stdout += chunk.toString();
+        });
+        child.stderr?.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString();
+        });
+      }
       const timer = options?.timeoutMs
         ? setTimeout(() => {
             child.kill('SIGKILL');

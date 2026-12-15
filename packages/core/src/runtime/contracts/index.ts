@@ -54,7 +54,19 @@ export interface RuntimeProcessResult {
 }
 
 export interface RuntimeProcessPort {
-  run(command: string, args: string[], options?: { timeoutMs?: number }): Promise<RuntimeProcessResult>;
+  run(
+    command: string,
+    args: string[],
+    options?: {
+      timeoutMs?: number;
+      /**
+       * Windows: `start /b` helpers deadlock if the parent pipes stdout/stderr —
+       * the background job inherits the pipes and `run` waits forever. Use
+       * `ignore` for trampolines that must return while a grandchild keeps running.
+       */
+      stdio?: 'pipe' | 'ignore';
+    },
+  ): Promise<RuntimeProcessResult>;
   /** Run interactively with inherited stdio (login flows); resolves the exit code. */
   runInherit(command: string, args: string[]): Promise<number>;
   spawnDetached(

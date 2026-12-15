@@ -66,9 +66,10 @@ of using apply.
 
 On Windows, a running executable cannot be replaced in place. Apply stages the
 new binary, then launches a quiet `.cmd` finish helper through
-`cmd /c start "" /b` (so it outlives the Bun-compiled CLI), waits for this
-process to exit, retries moving the file into place (with a short `.old`
-backup dance), logs to `upgrade.log` next to the binary, and restarts the
-proxy when it was running. `ocproxy version` may still show the previous
+`cmd /c start "" /b` (so it outlives the Bun-compiled CLI; the trampoline is
+awaited with ignored stdio so `start /b` cannot deadlock on inherited pipes),
+retries moving the file into place after this process exits (with a short
+`.old` backup dance), logs to `upgrade.log` next to the binary, and restarts
+the proxy when it was running. `ocproxy version` may still show the previous
 build for a moment until that swap finishes — check `upgrade.log` if it
 never moves.

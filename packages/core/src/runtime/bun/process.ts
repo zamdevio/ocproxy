@@ -4,12 +4,18 @@ import type { RuntimeProcessPort } from '../contracts';
 export const bunProcessRuntime: RuntimeProcessPort = {
   async run(command, args, options) {
     try {
+      const ignore = options?.stdio === 'ignore';
       const proc = Bun.spawn([command, ...args], {
-        stdout: 'pipe',
-        stderr: 'pipe',
+        stdin: 'ignore',
+        stdout: ignore ? 'ignore' : 'pipe',
+        stderr: ignore ? 'ignore' : 'pipe',
         timeout: options?.timeoutMs,
         windowsHide: true,
       });
+      if (ignore) {
+        const exitCode = await proc.exited;
+        return { exitCode, stdout: '', stderr: '' };
+      }
       const [stdout, stderr, exitCode] = await Promise.all([
         new Response(proc.stdout).text(),
         new Response(proc.stderr).text(),
