@@ -16,8 +16,9 @@ Options:
 
 Examples:
   ocproxy policy rule list
-  ocproxy policy client
-  ocproxy policy rule add --action deny
+  ocproxy policy client set cursor --rpm 60
+  ocproxy policy upstream set openai --concurrency 4
+  ocproxy policy rule add --action deny --model demo
 
 Related:
-  token  ·  upstream  ·  usage
+  token  ·  upstream  ·  nodes  ·  usage

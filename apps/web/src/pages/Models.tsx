@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
+import { PolicyChip } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../page-cache';
 import { usePageRefresh } from '../usePageRefresh';
@@ -80,6 +81,7 @@ export function ModelsView() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<{ model: ModelInfo; upstream: string } | null>(null);
+  const [rules, setRules] = useState<Array<{ id: string; match?: { model?: string } }>>([]);
   const { showToast } = useToast();
 
   const load = async (refresh = false, soft = false) => {
@@ -105,9 +107,25 @@ export function ModelsView() {
 
   useEffect(() => {
     void load(false, false);
+    api
+      .getPolicies()
+      .then((res) => setRules(Array.isArray(res?.rules) ? res.rules : []))
+      .catch(() => {});
   }, []);
 
   usePageRefresh(() => load(false, true), 'models');
+
+  const matchingRules = useMemo(() => {
+    if (!selected) return [];
+    const id = selected.model.id;
+    return rules.filter((rule) => {
+      const match = rule.match?.model ?? '*';
+      if (!match || match === '*') return true;
+      if (match === id) return true;
+      if (match.endsWith('*') && id.startsWith(match.slice(0, -1))) return true;
+      return false;
+    });
+  }, [rules, selected]);
 
   const flat = useMemo(() => {
     const rows: Array<{ model: ModelInfo; upstream: string }> = [];
@@ -352,14 +370,23 @@ export function ModelsView() {
                 </div>
               )}
 
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3 items-center">
                 <button type="button" onClick={() => tryInPlayground(selected.model)} className="btn-primary text-xs">
                   ▶ Try in Playground
                 </button>
-                <span className="text-xs font-mono-data text-[var(--muted)] self-center">
+                <span className="text-xs font-mono-data text-[var(--muted)]">
                   via {selected.upstream}
                   {selected.model.quantization ? ` · ${selected.model.quantization}` : ''}
                 </span>
+                <PolicyChip
+                  type="rules"
+                  name={selected.model.id}
+                  summary={
+                    matchingRules.length === 0
+                      ? 'no ordered rules match'
+                      : `${matchingRules.length} ordered rule${matchingRules.length === 1 ? '' : 's'} match`
+                  }
+                />
               </div>
 
               {(selected.model.pricing_in !== undefined || selected.model.pricing_out !== undefined) && (

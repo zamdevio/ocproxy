@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PolicyChip } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -284,7 +285,7 @@ export function NodesView() {
                     </td>
                     <td className="py-3 px-3 text-[var(--muted)]">{n.has_token ? 'set' : '—'}</td>
                     <td className="py-3 px-3">
-                      <div className="space-y-1 w-48">
+                      <div className="space-y-1.5 w-48">
                         <div className="flex justify-between text-[11px] tabular-nums">
                           <span>{used.toLocaleString()}</span>
                           <span className="text-[var(--muted)]">
@@ -297,6 +298,7 @@ export function NodesView() {
                             style={{ width: `${pct}%` }}
                           />
                         </div>
+                        <PolicyChip type="nodes" name={n.name} summary={`cap ${softCap}`} />
                       </div>
                     </td>
                     <td className="py-3 px-3 text-right">

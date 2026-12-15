@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy policy upstream
-  ocproxy policy upstream --json
+  ocproxy policy upstream openai
+  ocproxy policy upstream set openai --weight 2
 
 Related:
-  policy
+  policy client  ·  upstream  ·  policy rule

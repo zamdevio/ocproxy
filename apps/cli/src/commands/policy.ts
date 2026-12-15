@@ -20,10 +20,17 @@ function num(value: string | boolean | undefined): number | undefined {
 
 export async function policyCommand(ctx: CliContext, args: string[]): Promise<void> {
   const store = createConfigStore(ctx.configFile, ctx.runtime);
-  const [scope, name, ...rest] = args;
+  let [scope, name, ...rest] = args;
+
+  // `set` is the explicit edit verb next to add/rm (same as `nodes set`).
+  // `policy client set NAME …` and legacy `policy client NAME …` both update in place.
+  if ((scope === 'client' || scope === 'upstream') && name === 'set') {
+    name = rest[0] ?? '';
+    rest = rest.slice(1);
+  }
 
   if (scope === 'client') {
-    if (!name) fail('usage: ocproxy policy client NAME [flags]', ctx.opts);
+    if (!name) fail('usage: ocproxy policy client [set] NAME [flags]', ctx.opts);
     const cfg = store.read();
     const client = cfg.clients[name];
     if (!client) fail(`client '${name}' not found`, ctx.opts);
@@ -102,7 +109,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (scope === 'upstream') {
-    if (!name) fail('usage: ocproxy policy upstream NAME [flags]', ctx.opts);
+    if (!name) fail('usage: ocproxy policy upstream [set] NAME [flags]', ctx.opts);
     const cfg = store.read();
     const upstream = cfg.upstreams[name];
     if (!upstream) fail(`upstream '${name}' not found`, ctx.opts);
@@ -261,5 +268,5 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     fail(`policy rule ${action}: unknown action`, ctx.opts);
   }
 
-  fail('usage: ocproxy policy client|upstream|rule ...', ctx.opts);
+  fail('usage: ocproxy policy client|upstream|rule …  (client/upstream support set)', ctx.opts);
 }

@@ -11,8 +11,8 @@ Options:
   -h, --help          Show help
 
 Examples:
-  ocproxy policy client
-  ocproxy policy client --json
+  ocproxy policy client cursor
+  ocproxy policy client set cursor --rpm 60 --allow gpt-4o
 
 Related:
-  policy
+  policy upstream  ·  policy rule  ·  token

@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PolicyChip, clientPolicySummary } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { type UpstreamChoice, UpstreamPicker } from '../components/UpstreamPicker';
 import { usePageRefresh } from '../usePageRefresh';
@@ -154,47 +155,56 @@ export function ClientsView() {
                 <th className="py-3 px-3 font-semibold">Prefix</th>
                 <th className="py-3 px-3 font-semibold">Upstreams</th>
                 <th className="py-3 px-3 font-semibold">Scopes</th>
-                <th className="py-3 px-3 font-semibold text-right">Rate Limit</th>
+                <th className="py-3 px-3 font-semibold">Policy</th>
                 <th className="py-3 px-3 font-semibold">Expires</th>
                 <th className="py-3 px-3 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {clientEntries.map(([name, data]: [string, any]) => (
-                <tr key={name} className="hover:bg-[var(--surface-2)] transition-colors">
-                  <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
-                  <td className="py-3 px-3 text-[var(--muted)]">{data.token_prefix}…</td>
-                  <td
-                    className="py-3 px-3 text-[var(--muted)] truncate max-w-xs"
-                    title={data.upstreams?.join(', ') || data.upstream}
-                  >
-                    {data.upstreams?.join(', ') || data.upstream || 'all'}
-                  </td>
-                  <td className="py-3 px-3 text-[var(--muted)]">{data.scopes?.join(', ') || 'chat'}</td>
-                  <td className="py-3 px-3 text-right tabular-nums">
-                    {data.rate_limit ? `${data.rate_limit} rpm` : 'Unlimited'}
-                  </td>
-                  <td className="py-3 px-3 text-[var(--muted)]">
-                    {data.expires_at ? new Date(data.expires_at).toLocaleDateString() : 'Never'}
-                  </td>
-                  <td className="py-3 px-3 text-right space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => setRotateTarget(name)}
-                      className="btn-secondary text-[11px] py-1 px-2"
+              {clientEntries.map(([name, data]: [string, any]) => {
+                const rpm =
+                  typeof data.rate_limit === 'number' ? data.rate_limit : data.rate_limit?.requests_per_minute;
+                return (
+                  <tr key={name} className="hover:bg-[var(--surface-2)] transition-colors">
+                    <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
+                    <td className="py-3 px-3 text-[var(--muted)]">{data.token_prefix}…</td>
+                    <td
+                      className="py-3 px-3 text-[var(--muted)] truncate max-w-xs"
+                      title={data.upstreams?.join(', ') || data.upstream}
                     >
-                      Rotate
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(name)}
-                      className="btn-danger text-[11px] py-1 px-2"
-                    >
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                      {data.upstreams?.join(', ') || data.upstream || 'all'}
+                    </td>
+                    <td className="py-3 px-3 text-[var(--muted)]">{data.scopes?.join(', ') || 'chat'}</td>
+                    <td className="py-3 px-3">
+                      <PolicyChip type="clients" name={name} summary={clientPolicySummary(data)} />
+                      <div className="text-[10px] text-[var(--muted)] mt-1 tabular-nums">
+                        {rpm != null ? `${rpm} rpm` : 'Unlimited'}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-[var(--muted)]">
+                      {data.expires_at && data.expires_at !== 'never'
+                        ? new Date(data.expires_at).toLocaleDateString()
+                        : 'Never'}
+                    </td>
+                    <td className="py-3 px-3 text-right space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => setRotateTarget(name)}
+                        className="btn-secondary text-[11px] py-1 px-2"
+                      >
+                        Rotate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(name)}
+                        className="btn-danger text-[11px] py-1 px-2"
+                      >
+                        Revoke
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

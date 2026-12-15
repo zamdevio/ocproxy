@@ -61,8 +61,25 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     related: ['token', 'models', 'policy'],
   },
   policy: {
-    examples: ['ocproxy policy rule list', 'ocproxy policy client', 'ocproxy policy rule add --action deny'],
-    related: ['token', 'upstream', 'usage'],
+    examples: [
+      'ocproxy policy rule list',
+      'ocproxy policy client set cursor --rpm 60',
+      'ocproxy policy upstream set openai --concurrency 4',
+      'ocproxy policy rule add --action deny --model demo',
+    ],
+    related: ['token', 'upstream', 'nodes', 'usage'],
+  },
+  'policy client': {
+    examples: ['ocproxy policy client cursor', 'ocproxy policy client set cursor --rpm 60 --allow gpt-4o'],
+    related: ['policy upstream', 'policy rule', 'token'],
+  },
+  'policy upstream': {
+    examples: ['ocproxy policy upstream openai', 'ocproxy policy upstream set openai --weight 2'],
+    related: ['policy client', 'upstream', 'policy rule'],
+  },
+  'policy rule': {
+    examples: ['ocproxy policy rule list', 'ocproxy policy rule add --action deny', 'ocproxy policy rule rm ID'],
+    related: ['policy client', 'policy upstream'],
   },
   pair: {
     examples: ['ocproxy pair start --remote local', 'ocproxy pair start --tunnel', 'ocproxy pair rotate --serve'],

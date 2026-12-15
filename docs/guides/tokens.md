@@ -28,7 +28,7 @@ Policies can set rate limits, body caps, model allow/deny lists, and ordered
 rules:
 
 ```bash
-ocproxy policy client cursor --rpm 60
+ocproxy policy client set cursor --rpm 60
 ocproxy policy rule add --id deny-demo --action deny --model demo
 ```
 

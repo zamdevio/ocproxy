@@ -46,7 +46,7 @@ A newly minted token is shown once, including in `data.token`.
 | `token add\|list\|rotate\|remove` | Client tokens, optionally limited with `--upstreams` |
 | `upstream add\|set\|list\|enable\|disable` | Providers. `--header "Name: value"` can be repeated |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
-| `policy client\|upstream\|rule` | Limits and rules |
+| `policy client\|upstream\|rule` | Limits and rules. `policy client set` / `policy upstream set` edit in place (same as legacy flags-on-name) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate` | Quota-pool nodes. Field changes via `set` (same model as dashboard) |
 | `gateway on\|off\|status` | Attach/detach the `/gateway` node pool for quota routing (`start`/`stop` deprecated → on/off) |

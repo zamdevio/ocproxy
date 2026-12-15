@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -123,6 +124,7 @@ export function UpstreamsView() {
                 <th className="py-3 px-3 font-semibold">Type</th>
                 <th className="py-3 px-3 font-semibold">Base URL</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
+                <th className="py-3 px-3 font-semibold">Policy</th>
                 <th className="py-3 px-3 font-semibold">Kind</th>
                 <th className="py-3 px-3 font-semibold text-right">Actions</th>
               </tr>
@@ -156,9 +158,12 @@ export function UpstreamsView() {
                         </span>
                       </span>
                     </td>
+                    <td className="py-3 px-3">
+                      <PolicyChip type="upstreams" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />
+                    </td>
                     <td className="py-3 px-3 text-[var(--muted)]">{u.builtin ? 'Built-in' : 'Custom'}</td>
                     <td className="py-3 px-3 text-right space-x-2">
-                      {!u.default && (
+                      {!u.default && u.name !== 'opencode-free' && (
                         <button
                           type="button"
                           onClick={() => handleSetDefault(u.name)}
@@ -167,6 +172,14 @@ export function UpstreamsView() {
                           Set Default
                         </button>
                       )}
+                      {u.name === 'opencode-free' && !u.default ? (
+                        <span
+                          className="text-[10px] font-mono-data text-[var(--muted)]"
+                          title="Free lane is second-class: never a default; point clients at it explicitly"
+                        >
+                          never default
+                        </span>
+                      ) : null}
                       {!u.builtin && (
                         <button
                           type="button"

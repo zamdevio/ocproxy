@@ -171,7 +171,43 @@ export async function handleApi(
   if (url.pathname === '/api/policies' || url.pathname.startsWith('/api/policies/')) {
     const store = createConfigStore(ctx.configFile, ctx.runtime);
     if (url.pathname === '/api/policies' && req.method === 'GET') {
-      return json(200, { rules: store.read().rules });
+      const cfg = store.read();
+      const accessor = createUpstreamAccessor(store, ctx.runtime, 'dashboard');
+      const nodes = readNodeStore(ctx).nodes.map((node) => ({
+        name: node.name,
+        softCap: node.softCap,
+        enabled: node.enabled !== false,
+        usedToday: node.usedToday,
+        label: node.label ?? null,
+        url: node.url,
+      }));
+      return json(200, {
+        rules: cfg.rules,
+        clients: Object.entries(cfg.clients).map(([name, client]) => ({
+          name,
+          rpm: client.rate_limit?.requests_per_minute ?? null,
+          allowed_models: client.allowed_models ?? [],
+          denied_models: client.denied_models ?? [],
+          max_body_bytes: client.max_body_bytes ?? null,
+          expires_at: client.expires_at ?? 'never',
+          upstreams: client.upstreams ?? (client.upstream ? [client.upstream] : []),
+          scopes: client.scopes ?? ['proxy'],
+          protocol: client.protocol ?? 'openai',
+        })),
+        // Accessor list includes builtins (e.g. opencode-free) with type + base URL for pickers.
+        upstreams: accessor.list().map((view) => ({
+          name: view.name,
+          type: view.type,
+          base_url: view.baseUrl ?? view.cfg.base_url ?? null,
+          rpm: view.cfg.rate_limit?.requests_per_minute ?? null,
+          concurrency: view.cfg.concurrency ?? null,
+          weight: view.cfg.weight ?? null,
+          enabled: view.enabled,
+          builtin: view.builtin,
+          default: cfg.defaults?.upstream === view.name,
+        })),
+        nodes,
+      });
     }
     if (url.pathname === '/api/policies' && req.method === 'POST') {
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -180,7 +216,7 @@ export async function handleApi(
       if (!['allow', 'deny', 'limit'].includes(action)) {
         return json(400, { error: 'action must be allow, deny, or limit' });
       }
-      const id = typeof body.id === 'string' && body.id ? body.id : `rule-${ctx.runtime.crypto.randomToken(4)}`;
+      const id = typeof body.id === 'string' && body.id ? body.id : `rule_${ctx.runtime.crypto.randomToken(4)}`;
       const rule: RuleConfig = {
         id,
         match: {
@@ -207,8 +243,139 @@ export async function handleApi(
       });
       return json(200, { ok: true, rule });
     }
+
+    const clientMatch = url.pathname.match(/^\/api\/policies\/clients\/([^/]+)$/);
+    if (clientMatch && req.method === 'PATCH') {
+      const name = decodeURIComponent(clientMatch[1] as string);
+      const cfg = store.read();
+      if (!cfg.clients[name]) return json(404, { error: 'client not found' });
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      store.update((draft) => {
+        const target = draft.clients[name];
+        if (!target) return;
+        if (body.rpm !== undefined) {
+          const rpm = Number(body.rpm);
+          if (Number.isFinite(rpm) && rpm > 0) {
+            target.rate_limit = { ...target.rate_limit, requests_per_minute: rpm };
+          } else if (body.rpm === null || body.rpm === '') {
+            target.rate_limit = undefined;
+          }
+        }
+        if (Array.isArray(body.allowed_models)) {
+          target.allowed_models = body.allowed_models.map(String).filter(Boolean);
+        }
+        if (Array.isArray(body.denied_models)) {
+          target.denied_models = body.denied_models.map(String).filter(Boolean);
+        }
+        if (body.max_body_bytes !== undefined) {
+          const maxBody = Number(body.max_body_bytes);
+          if (Number.isFinite(maxBody) && maxBody > 0) target.max_body_bytes = maxBody;
+          else if (body.max_body_bytes === null || body.max_body_bytes === '') target.max_body_bytes = undefined;
+        }
+        if (typeof body.expires_at === 'string') {
+          target.expires_at = body.expires_at.trim() || 'never';
+        }
+        if (Array.isArray(body.upstreams)) {
+          const upstreams = body.upstreams.map(String).filter(Boolean);
+          draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };
+        }
+      });
+      const after = store.read().clients[name];
+      return json(200, {
+        ok: true,
+        client: {
+          name,
+          rpm: after?.rate_limit?.requests_per_minute ?? null,
+          allowed_models: after?.allowed_models ?? [],
+          denied_models: after?.denied_models ?? [],
+          max_body_bytes: after?.max_body_bytes ?? null,
+          expires_at: after?.expires_at ?? 'never',
+          upstreams: after?.upstreams ?? (after?.upstream ? [after.upstream] : []),
+        },
+      });
+    }
+
+    const upstreamMatch = url.pathname.match(/^\/api\/policies\/upstreams\/([^/]+)$/);
+    if (upstreamMatch && req.method === 'PATCH') {
+      const name = decodeURIComponent(upstreamMatch[1] as string);
+      const accessor = createUpstreamAccessor(store, ctx.runtime, 'dashboard');
+      if (!accessor.get(name)) return json(404, { error: 'upstream not found' });
+      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      try {
+        if (typeof body.enabled === 'boolean') accessor.setEnabled(name, body.enabled);
+      } catch (e) {
+        if (e instanceof UpstreamError) return json(400, { error: e.message });
+        throw e;
+      }
+      const known = accessor.get(name);
+      store.update((draft) => {
+        if (!draft.upstreams[name] && known) {
+          draft.upstreams[name] = { type: known.type };
+        }
+        const target = draft.upstreams[name];
+        if (!target) return;
+        if (body.rpm !== undefined) {
+          const rpm = Number(body.rpm);
+          if (Number.isFinite(rpm) && rpm > 0) {
+            target.rate_limit = { ...target.rate_limit, requests_per_minute: rpm };
+          } else if (body.rpm === null || body.rpm === '') {
+            target.rate_limit = undefined;
+          }
+        }
+        if (body.concurrency !== undefined) {
+          const concurrency = Number(body.concurrency);
+          if (Number.isFinite(concurrency) && concurrency > 0) target.concurrency = concurrency;
+          else if (body.concurrency === null || body.concurrency === '') target.concurrency = undefined;
+        }
+        if (body.weight !== undefined) {
+          const weight = Number(body.weight);
+          if (Number.isFinite(weight) && weight > 0) target.weight = weight;
+          else if (body.weight === null || body.weight === '') target.weight = undefined;
+        }
+      });
+      const after = accessor.get(name);
+      return json(200, {
+        ok: true,
+        upstream: {
+          name,
+          type: after?.type,
+          base_url: after?.baseUrl ?? after?.cfg.base_url ?? null,
+          rpm: after?.cfg.rate_limit?.requests_per_minute ?? null,
+          concurrency: after?.cfg.concurrency ?? null,
+          weight: after?.cfg.weight ?? null,
+          enabled: after?.enabled !== false,
+          builtin: after?.builtin,
+        },
+      });
+    }
+
+    const nodeMatch = url.pathname.match(/^\/api\/policies\/nodes\/([^/]+)$/);
+    if (nodeMatch && req.method === 'PATCH') {
+      const name = decodeURIComponent(nodeMatch[1] as string);
+      const nodeStore = readNodeStore(ctx);
+      const node = nodeStore.nodes.find((item) => item.name === name);
+      if (!node) return json(404, { error: 'node not found' });
+      const body = (await req.json().catch(() => ({}))) as { softCap?: number; enabled?: boolean };
+      if (typeof body.softCap === 'number' && Number.isFinite(body.softCap) && body.softCap > 0) {
+        node.softCap = body.softCap;
+      }
+      if (typeof body.enabled === 'boolean') node.enabled = body.enabled;
+      writeNodeStore(ctx, nodeStore);
+      return json(200, {
+        ok: true,
+        node: {
+          name: node.name,
+          softCap: node.softCap,
+          enabled: node.enabled !== false,
+          usedToday: node.usedToday,
+          label: node.label ?? null,
+        },
+      });
+    }
+
     if (url.pathname.startsWith('/api/policies/') && req.method === 'DELETE') {
       const id = decodeURIComponent(url.pathname.slice('/api/policies/'.length));
+      if (id.includes('/')) return json(404, { error: 'not found' });
       store.update((draft) => {
         draft.rules = draft.rules.filter((rule) => rule.id !== id);
       });
