@@ -1,6 +1,7 @@
 import { createSocket } from 'node:dgram';
 import { loadConfig, rotateIfNeeded, serviceLogFile, serviceStateFile, tailscaleIp } from '@ocproxy/core';
 import { autostartEnabled } from './autostart';
+import { launchArgs } from './launch';
 import { fail, print, show, warn } from './output';
 import { findPortOwners, stopInstructions } from './port-owner';
 import { formatUptime, report, stateLabel, style } from './style';
@@ -454,8 +455,7 @@ export async function startService(
   rotateIfNeeded(ctx.runtime, logFile(ctx, name), { maxBytes: 10 * 1024 * 1024, keep: 2 });
   const exec = options.command?.exec ?? ctx.runtime.system.execPath;
   const commandArgs = options.command?.args ?? [
-    entry,
-    ...options.entryArgs,
+    ...launchArgs(entry, options.entryArgs),
     '--port',
     String(port),
     '--host',

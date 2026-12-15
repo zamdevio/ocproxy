@@ -16,6 +16,7 @@ import {
 } from '@ocproxy/core';
 import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp, tailscaleStatus } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
+import { launchArgs } from '../launch';
 import { fetchRichCatalog } from '../models-rich';
 import {
   type ServiceName,
@@ -719,12 +720,14 @@ export async function handleApi(
     const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
     const exec = ctx.runtime.system.execPath;
     if (action === 'restart' && name === 'gateway') {
-      await ctx.runtime.process.run(exec, [entry, 'gateway', 'stop'], { timeoutMs: 30_000 });
-      const result = await ctx.runtime.process.run(exec, [entry, 'gateway', 'start'], { timeoutMs: 30_000 });
+      await ctx.runtime.process.run(exec, launchArgs(entry, ['gateway', 'stop']), { timeoutMs: 30_000 });
+      const result = await ctx.runtime.process.run(exec, launchArgs(entry, ['gateway', 'start']), {
+        timeoutMs: 30_000,
+      });
       return json(200, result);
     }
     const args = name === 'proxy' ? ['service', action] : ['gateway', action];
-    const result = await ctx.runtime.process.run(exec, [entry, ...args], { timeoutMs: 30_000 });
+    const result = await ctx.runtime.process.run(exec, launchArgs(entry, args), { timeoutMs: 30_000 });
     return json(200, result);
   }
 
