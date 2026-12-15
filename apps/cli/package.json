@@ -1,6 +1,6 @@
 {
   "name": "@zamdevio/ocproxy",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "bin": {
     "ocproxy": "dist/cli.js"
@@ -24,7 +24,11 @@
   "publishConfig": {
     "access": "public"
   },
-  "files": ["dist", "LICENSE", "README.md"],
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
   "engines": {
     "bun": ">=1.1.0"
   },

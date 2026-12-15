@@ -1,9 +1,7 @@
-version: 0.3.0
+version: 0.3.1
 
-Provider-first mesh: node backends on the normal `/v1` path with cooldown and failover (no more `/gateway` pool). Catalog merges by provider + model; the playground auto-picks mesh with an optional pin.
+Upgrade apply: stops and restarts a running service with quiet status lines only; shows a TTY download progress bar; refuses source/workspace checkouts with a git-pull-and-build hint; hides Windows console popups for the staged binary swap (minimize fallback). Update checks mark `--apply` as recommended for package and binary installs.
 
-Multi-token node sessions: rotate mints a new coexisting token; enroll merges by host fingerprint (`host_id`). Sessions is a single page with a Node tokens tab (list / mint / revoke).
+Completions: bare `ocproxy completions` prints a short per-shell guide (bash/zsh/fish/PowerShell — Tab vs fish’s richer arrow UX, one eval/source example each). `completions auto` ends with a tip to press Tab in a new shell.
 
-`@ocproxy/core` barrels are explicit named + namespace exports so expgov can see the surface (~149 root flats) with publish-gate config and Exports CI.
-
-Docs and maintainer maps refreshed for mesh, rotate/enroll vocabulary, and the shipped provider-mesh receipt.
+Multi-token node sessions with host_id dedup on enroll (from the 0.3.0 line), and the `/gateway` pool remains fully removed — mesh stays on normal `/v1`.
