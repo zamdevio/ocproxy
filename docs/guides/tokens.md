@@ -7,8 +7,12 @@ Stored credentials are hashes.
 ocproxy token add cursor --upstream go --protocol openai
 ocproxy token add ci --upstreams go,console
 ocproxy token list
+ocproxy token list --json
 ocproxy token rotate cursor --grace 24
 ```
+
+`token list` prints name, prefix, scopes, expiry, status, and upstreams.
+`--json` returns those same fields in `data.tokens`.
 
 `--upstreams` limits a token to those providers. An unknown name is dropped
 when at least one requested name exists, and a close typo gets a suggestion.

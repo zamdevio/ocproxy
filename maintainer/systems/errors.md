@@ -24,6 +24,13 @@ Details never carry secrets; credentials appear as prefixes only.
 | 503 | Unavailable | dashboard not configured yet (no admin token, no pairing), gateway has no nodes |
 | 508 | Loop detected | upstream or `x-ocproxy-hop` chain points back at this proxy |
 
+## CLI JSON errors
+
+Under `--json`, a CLI failure writes the core envelope to stderr:
+`ok` is false, `kind` is `error`, `data` is null, and `issues` holds the
+code, message, and hint when one exists. Runtime failures exit 1. Usage
+failures exit 2. Human mode prints `[ocproxy] [error]` and the message.
+
 ## Config errors (CLI, not HTTP)
 
 - `Invalid config: ... not valid JSON` — the file does not parse; the running

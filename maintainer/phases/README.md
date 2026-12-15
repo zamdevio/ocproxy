@@ -22,3 +22,4 @@
 | [install](./install.md) | Install, doctor, service, upgrade |
 | [ci](./ci.md) | CI, architecture checks, releases |
 | [publish](./publish.md) | npm packaging for `@zamdevio/ocproxy` |
+| [cli-polish](./cli-polish.md) | Completions, status output, JSON parity, and help |

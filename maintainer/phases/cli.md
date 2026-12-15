@@ -5,13 +5,21 @@ only: parse, call packages, format. No business logic here.
 
 ## Output contract
 
-- Human mode: one line per fact, `✓` success, `✗` failure, no decoration.
-- `-j`, `--json`: machine output on stdout, errors as JSON on stderr.
+- Human mode: labeled rows and tables from `apps/cli/src/style.ts`. Short
+  success, warning, and error lines keep the `[ocproxy]` prefix.
+- `-j`, `--json`: the core envelope on stdout. Failures write the same
+  envelope to stderr. Fields: `ok`, `kind`, `data`, `issues`, `meta`.
+- `version`, `upgrade`, and `help` stay plain text on success. Their
+  failures under `--json` still use the envelope.
+- Completion scripts stay raw text.
+- `config export` writes the config document unless `--json` is passed.
 - `-v`, `--verbose`: extra context on stderr only.
 - `--quiet`: suppress success lines.
 - Exit codes: `0` ok, `1` runtime error, `2` usage error.
 - Minimal, steady report style: short headings, aligned tables, no spinners,
   no colour when stdout is not a TTY.
+- The envelope lives in `packages/core/src/output-contract.ts`. The CLI
+  formats and prints it; it does not invent a second shape.
 
 ## Command tree
 

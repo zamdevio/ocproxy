@@ -11,6 +11,9 @@ ocproxy pair logout
 ```
 
 `pair logout` revokes dashboard sessions and leaves the proxy running.
+`pair url` prints the local, tailnet, and tunnel addresses. `pair start`
+and `pair rotate` print those links plus the expiry. `--json` returns the
+same fields.
 
 `pair start --tunnel`, `pair rotate --tunnel`, and `pair url --tunnel` rotate
 the quick tunnel before printing. Named tunnels keep their hostname, so

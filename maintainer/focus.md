@@ -6,8 +6,9 @@
 
 Ordered; the queue lives in [`phases/queue.md`](./phases/queue.md).
 
-1. Public docs site: finish content, deploy to Pages (needs credentials).
-2. npm publish (parked: owner credentials).
+1. CLI polish: richer status and list output, and JSON parity on the commands that advertise `--json`. Plan: [`phases/cli-polish.md`](./phases/cli-polish.md).
+2. Public docs site: finish content, deploy to Pages (needs credentials).
+3. npm publish (parked: owner credentials).
 
 Everything else in the phase table below is shipped; receipts are in
 [`shipped/README.md`](./shipped/README.md).
@@ -47,6 +48,7 @@ immutability. It exposes only genuinely free models.
 | 16 | CI + releases | [`phases/ci.md`](./phases/ci.md) | **shipped** (ci on 3 OSes, architecture, release archives) |
 | 17 | npm publish | [`phases/publish.md`](./phases/publish.md) | **ready** (pack check passes; not published) |
 | 18 | Public docs site (VitePress, Pages) | [`phases/docs.md`](./phases/docs.md) | **partial**: `apps/docs` scaffolded and building; deploy needs Cloudflare credentials |
+| 19 | CLI polish (completions, status output, help) | [`phases/cli-polish.md`](./phases/cli-polish.md) | **partial**: shared output and the JSON envelope are in; nested help examples can still be thinner than the main groups |
 
 ## Working mode
 
@@ -85,12 +87,10 @@ ones are slices in [`phases/queue.md`](./phases/queue.md).
 - npm publish (needs the owner's npm credentials; the package is prepared).
 - npm publish stays parked until credentials are available. Tag `v0.1.0` after this production pass, when a release is wanted.
 
-## Reference snapshots (disposable)
+## Scratch
 
-Legacy snapshots may exist under [`./temp/legacy/opencode-free`](./temp/legacy/opencode-free)
-and [`./temp/legacy/ocproxy`](./temp/legacy/ocproxy). They are gitignored and disposable;
-delete them once the corresponding phase ships. If they are missing, rely on the behavior
-specs in [`./systems/`](./systems/) instead.
+Scratch files under [`./temp/`](./temp/) are gitignored and disposable.
+Behavior specs live in [`./systems/`](./systems/).
 
 ## Rules
 

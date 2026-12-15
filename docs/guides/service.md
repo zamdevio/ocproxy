@@ -4,6 +4,10 @@
 and the data plane share that process. A pid record lives in the runtime
 directory.
 
+`service status` prints state, pid, host, port, URL, health, uptime, the
+configured address, autostart, tailscale, tunnel state, dashboard exposure,
+and the log path. `service status --json` returns those fields in `data`.
+
 ## Reboot
 
 A reboot or logout stops the process. It does not come back by itself.

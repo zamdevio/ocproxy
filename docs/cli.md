@@ -1,10 +1,10 @@
 # CLI
 
 `ocproxy help` lists every command. `ocproxy help <command>` shows one group.
-`--json` prints machine-readable output. `--quiet` hides success lines.
-`NO_COLOR=1` disables colour.
+`--quiet` hides success lines. `NO_COLOR=1` disables colour.
 
-Human output uses a short prefix:
+Human output uses labeled rows and tables. Success and warning lines that
+are not a report still use a short prefix:
 
 ```text
 [ocproxy] [ok] proxy started
@@ -12,11 +12,36 @@ Human output uses a short prefix:
 [ocproxy] [error] config is invalid
 ```
 
+`--json` prints the same facts as the human output, wrapped in one envelope:
+
+```json
+{
+  "ok": true,
+  "kind": "service.status",
+  "data": {},
+  "issues": [],
+  "meta": { "command": "service status", "version": "0.1.0" }
+}
+```
+
+`kind` is the command path with dots. `data` holds the result. A failure
+sets `ok` to false, leaves `data` null, and writes the envelope to stderr.
+Runtime failures exit 1. Usage failures exit 2.
+
+`version`, `upgrade`, and `help` stay plain text on success. A failure from
+those commands under `--json` still uses the envelope. Completion scripts
+for bash, zsh, fish, and PowerShell stay raw text. `config export` writes
+the config document, so it can be saved and imported again. Pass `--json`
+when the envelope is wanted instead.
+
+Secrets stay redacted in both modes. A newly minted token is shown once,
+including in `data.token`.
+
 ## Common commands
 
 | Command | Purpose |
 |---------|---------|
-| `service start\|stop\|restart\|status\|logs` | Background service |
+| `service start\|stop\|restart\|status\|logs` | Background service. Status shows host, port, uptime, and exposure |
 | `service enable\|disable` | Start the service at login, or stop doing that |
 | `token add\|list\|rotate\|remove` | Client tokens |
 | `upstream add\|list\|enable\|disable` | Providers |

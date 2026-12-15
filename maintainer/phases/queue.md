@@ -9,6 +9,11 @@ and the phase docs keep the durable notes. Only what is still open lives here.
 
 ## Remaining
 
+- [x] **CLI polish**: remaining status and list commands use the shared
+  formatter, and `--json` returns the same fields as the human output
+  inside the core envelope. Phase doc: [`cli-polish.md`](./cli-polish.md).
+  Nested help examples can still be filled in later.
+
 - [x] **Config permission check**: refuse to read a group/world-readable
   `config.json` / `secrets.json` with a chmod hint (promised in
   `phases/auth.md`; needs a mode read on the fs port).
@@ -32,4 +37,5 @@ and the phase docs keep the durable notes. Only what is still open lives here.
 
 ## Exact next step
 
-Public docs site (VitePress), then publish when credentials are available.
+CLI polish for the remaining status and list commands, then the public docs
+site when Cloudflare credentials are available.

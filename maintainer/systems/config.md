@@ -32,7 +32,9 @@ Overrides: `OCPROXY_HOME` (all), then per-dir env vars
 - Writes are atomic (`tmp` + rename) under a pid lock; stale locks are recovered.
 - The CLI and dashboard go through `createConfigStore`, so they never race.
 - `ocproxy config get|set|unset|list|path|paths|validate|export` covers the
-  file; `--json` on every command.
+  file. `--json` returns the same facts as the human rows, inside the core
+  envelope. `config export` writes the config document unless `--json` is
+  passed.
 - Hot reload: one shared `ConfigLoader` per server re-reads the file on
   every request and falls back to the last good config on a bad edit;
   `/api/config` reports the error as `_reload_error`. Only a never-valid
