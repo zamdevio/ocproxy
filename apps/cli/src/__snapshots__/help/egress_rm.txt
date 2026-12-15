@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy egress rm
-  ocproxy egress rm --json
+  ocproxy egress remove socks5://127.0.0.1:1080
+  ocproxy egress rm URL
 
 Related:
-  egress
+  egress add  ·  egress list

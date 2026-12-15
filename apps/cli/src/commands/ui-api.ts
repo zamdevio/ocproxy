@@ -31,11 +31,55 @@ import {
 } from '../services';
 import type { CliContext } from '../types';
 import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
-import { readNodeStore, writeNodeStore } from './nodes';
+import { nodeCounts, probeNode, readNodeStore, redactNode, writeNodeStore } from './nodes';
 import { ensureTailscaleServe, tailscaleServeUrl } from './tailscale';
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+}
+
+function gatewayAttached(ctx: CliContext): boolean {
+  try {
+    return loadConfig(ctx.configFile, ctx.runtime).gateway?.enabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+function setGatewayAttached(ctx: CliContext, enabled: boolean): void {
+  createConfigStore(ctx.configFile, ctx.runtime).update((cfg) => {
+    cfg.gateway = { ...(cfg.gateway ?? {}), enabled };
+  });
+}
+
+function gatewayStatusPayload(ctx: CliContext) {
+  const proxy = readService(ctx, 'proxy');
+  const serviceRunning = isRunning(ctx, proxy);
+  const enabled = gatewayAttached(ctx);
+  let host = '127.0.0.1';
+  let port = 7410;
+  try {
+    const cfg = loadConfig(ctx.configFile, ctx.runtime);
+    host = serviceRunning ? proxy.host : cfg.host;
+    port = serviceRunning ? proxy.port : cfg.port;
+  } catch {
+    if (serviceRunning) {
+      host = proxy.host;
+      port = proxy.port;
+    }
+  }
+  const counts = nodeCounts(readNodeStore(ctx), ctx.runtime.system.now());
+  return {
+    enabled,
+    mode: 'in-process' as const,
+    prefix: '/gateway',
+    url: `http://${host}:${port}/gateway`,
+    service_url: `http://${host}:${port}`,
+    service_running: serviceRunning,
+    host,
+    port,
+    nodes: counts,
+  };
 }
 
 export async function handleApi(
@@ -45,17 +89,61 @@ export async function handleApi(
   extra: { reloadError?: string | null; lastGood?: Config | null } = {},
 ): Promise<Response> {
   if (url.pathname === '/api/status') {
-    const services = (['proxy', 'gateway', 'cloudflared'] as ServiceName[]).map((name) => {
-      const record = readService(ctx, name);
-      const running = isRunning(ctx, record);
-      return { name, running, pid: running ? record.pid : null, port: running ? record.port : null };
-    });
+    const proxy = readService(ctx, 'proxy');
+    const proxyRunning = isRunning(ctx, proxy);
+    const tunnel = readService(ctx, 'cloudflared');
+    const tunnelRunning = isRunning(ctx, tunnel);
+    const enabled = gatewayAttached(ctx);
+    const services = [
+      {
+        name: 'proxy' as const,
+        running: proxyRunning,
+        pid: proxyRunning ? proxy.pid : null,
+        port: proxyRunning ? proxy.port : null,
+      },
+      {
+        name: 'gateway' as const,
+        running: proxyRunning && enabled,
+        enabled,
+        mode: 'in-process' as const,
+        path: '/gateway',
+        pid: proxyRunning ? proxy.pid : null,
+        port: proxyRunning ? proxy.port : null,
+      },
+      {
+        name: 'cloudflared' as const,
+        running: tunnelRunning,
+        pid: tunnelRunning ? tunnel.pid : null,
+        port: tunnelRunning ? tunnel.port : null,
+      },
+    ];
     return json(200, {
       version: VERSION,
       platform: ctx.runtime.system.platform,
       paths: ctx.paths,
       services,
+      gateway: gatewayStatusPayload(ctx),
     });
+  }
+
+  if (url.pathname === '/api/gateway') {
+    if (req.method === 'GET') return json(200, gatewayStatusPayload(ctx));
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as {
+        enabled?: boolean;
+        action?: string;
+      };
+      let enabled = body.enabled;
+      if (typeof enabled !== 'boolean') {
+        const action = body.action;
+        if (action === 'on' || action === 'up' || action === 'start' || action === 'restart') enabled = true;
+        else if (action === 'off' || action === 'down' || action === 'stop') enabled = false;
+        else return json(400, { error: 'enabled boolean or action on|off required' });
+      }
+      setGatewayAttached(ctx, enabled);
+      return json(200, { ok: true, ...gatewayStatusPayload(ctx) });
+    }
+    return json(405, { error: 'method not allowed' });
   }
 
   if (url.pathname === '/api/config') {
@@ -186,44 +274,129 @@ export async function handleApi(
     return json(405, { error: 'method not allowed' });
   }
 
-  if (url.pathname === '/api/nodes' && req.method === 'GET') {
+  if (url.pathname === '/api/nodes' || url.pathname.startsWith('/api/nodes/')) {
     const store = readNodeStore(ctx);
-    return json(200, {
-      nodes: store.nodes.map((node) => ({
-        ...node,
-        token: undefined,
-        has_token: Boolean(node.token),
-      })),
-    });
-  }
+    const publicNodes = () => store.nodes.map(redactNode);
+    const findByName = (name: string) => store.nodes.find((node) => node.name === name);
 
-  if (url.pathname === '/api/nodes' && req.method === 'POST') {
-    const body = (await req.json().catch(() => ({}))) as { name?: string; url?: string; token?: string; cap?: number };
-    if (!body.name || !body.url) return json(400, { error: 'name and url are required' });
-    const store = readNodeStore(ctx);
-    if (store.nodes.some((node) => node.name === body.name)) return json(409, { error: 'node exists' });
-    store.nodes.push({
-      name: body.name,
-      url: body.url,
-      token: body.token,
-      enabled: true,
-      softCap: body.cap ?? 150,
-      usedToday: 0,
-      cooldownUntil: 0,
-    });
-    writeNodeStore(ctx, store);
-    return json(200, {
-      nodes: store.nodes.map((node) => ({ ...node, token: undefined, has_token: Boolean(node.token) })),
-    });
-  }
+    if (url.pathname === '/api/nodes' && req.method === 'GET') {
+      return json(200, { nodes: publicNodes() });
+    }
 
-  if (url.pathname.startsWith('/api/nodes/') && req.method === 'DELETE') {
-    const name = decodeURIComponent(url.pathname.slice('/api/nodes/'.length));
-    const store = readNodeStore(ctx);
-    const next = store.nodes.filter((node) => node.name !== name);
-    if (next.length === store.nodes.length) return json(404, { error: 'node not found' });
-    writeNodeStore(ctx, { nodes: next });
-    return json(200, { nodes: next });
+    if (url.pathname === '/api/nodes' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as {
+        name?: string;
+        url?: string;
+        token?: string;
+        label?: string;
+        cap?: number;
+      };
+      if (!body.name || !body.url) return json(400, { error: 'name and url are required' });
+      if (store.nodes.some((node) => node.name === body.name)) return json(409, { error: 'node exists' });
+      store.nodes.push({
+        name: body.name,
+        url: body.url,
+        token: typeof body.token === 'string' && body.token ? body.token : undefined,
+        label: typeof body.label === 'string' && body.label ? body.label : undefined,
+        enabled: true,
+        softCap: typeof body.cap === 'number' && Number.isFinite(body.cap) ? body.cap : 150,
+        usedToday: 0,
+        cooldownUntil: 0,
+      });
+      writeNodeStore(ctx, store);
+      return json(200, { nodes: publicNodes() });
+    }
+
+    const nodeActionMatch = url.pathname.match(/^\/api\/nodes\/([^/]+)\/(probe|wake|rotate|enable|disable)$/);
+    if (nodeActionMatch && req.method === 'POST') {
+      const name = decodeURIComponent(nodeActionMatch[1] as string);
+      const action = nodeActionMatch[2] as 'probe' | 'wake' | 'rotate' | 'enable' | 'disable';
+      const node = findByName(name);
+      if (!node) return json(404, { error: 'node not found' });
+      if (action === 'enable' || action === 'disable') {
+        node.enabled = action === 'enable';
+        writeNodeStore(ctx, store);
+        return json(200, { ok: true, node: redactNode(node) });
+      }
+      if (action === 'rotate') {
+        node.usedToday = 0;
+        node.cooldownUntil = 0;
+        node.lastError = undefined;
+        writeNodeStore(ctx, store);
+        return json(200, { ok: true, node: redactNode(node), counters: 'reset', cooldown: 'cleared' });
+      }
+      // probe and wake share the same health check
+      await probeNode(ctx, node);
+      writeNodeStore(ctx, store);
+      return json(200, {
+        ok: true,
+        action,
+        node: redactNode(node),
+        reachable: Boolean(node.lastProbe?.ok),
+        detail: node.lastProbe?.detail ?? 'failed',
+        latency_ms: node.lastProbe ? Math.max(0, ctx.runtime.system.now() - node.lastProbe.at) : null,
+      });
+    }
+
+    const bulkActionMatch = url.pathname.match(/^\/api\/nodes\/(probe|wake|rotate)$/);
+    if (bulkActionMatch && req.method === 'POST') {
+      const action = bulkActionMatch[1] as 'probe' | 'wake' | 'rotate';
+      if (store.nodes.length === 0) return json(404, { error: 'no nodes registered' });
+      if (action === 'rotate') {
+        for (const node of store.nodes) {
+          node.usedToday = 0;
+          node.cooldownUntil = 0;
+          node.lastError = undefined;
+        }
+        writeNodeStore(ctx, store);
+        return json(200, { ok: true, rotated: store.nodes.length, counters: 'reset', cooldown: 'cleared' });
+      }
+      for (const node of store.nodes) {
+        await probeNode(ctx, node);
+      }
+      writeNodeStore(ctx, store);
+      const probed = store.nodes.map((node) => ({
+        name: node.name,
+        reachable: Boolean(node.lastProbe?.ok),
+        detail: node.lastProbe?.detail ?? 'failed',
+        latency_ms: node.lastProbe ? Math.max(0, ctx.runtime.system.now() - node.lastProbe.at) : null,
+      }));
+      return json(200, { ok: true, action, nodes: probed });
+    }
+
+    if (url.pathname.startsWith('/api/nodes/') && req.method === 'PATCH') {
+      const name = decodeURIComponent(url.pathname.slice('/api/nodes/'.length));
+      if (name.includes('/')) return json(404, { error: 'not found' });
+      const node = findByName(name);
+      if (!node) return json(404, { error: 'node not found' });
+      const body = (await req.json().catch(() => ({}))) as {
+        url?: string;
+        label?: string | null;
+        cap?: number;
+        token?: string | null;
+        enabled?: boolean;
+      };
+      if (typeof body.url === 'string' && body.url.trim()) node.url = body.url.trim();
+      if (body.label === null || body.label === '') node.label = undefined;
+      else if (typeof body.label === 'string') node.label = body.label;
+      if (typeof body.cap === 'number' && Number.isFinite(body.cap) && body.cap > 0) node.softCap = body.cap;
+      if (body.token === null || body.token === '') node.token = undefined;
+      else if (typeof body.token === 'string') node.token = body.token;
+      if (typeof body.enabled === 'boolean') node.enabled = body.enabled;
+      writeNodeStore(ctx, store);
+      return json(200, { ok: true, node: redactNode(node) });
+    }
+
+    if (url.pathname.startsWith('/api/nodes/') && req.method === 'DELETE') {
+      const name = decodeURIComponent(url.pathname.slice('/api/nodes/'.length));
+      if (name.includes('/')) return json(404, { error: 'not found' });
+      const next = store.nodes.filter((node) => node.name !== name);
+      if (next.length === store.nodes.length) return json(404, { error: 'node not found' });
+      writeNodeStore(ctx, { nodes: next });
+      return json(200, { nodes: next.map(redactNode) });
+    }
+
+    return json(405, { error: 'method not allowed' });
   }
 
   if (url.pathname === '/api/models' && url.searchParams.has('rich')) {
@@ -717,17 +890,22 @@ export async function handleApi(
     if (action !== 'start' && action !== 'stop' && action !== 'restart') {
       return json(400, { error: 'action must be start, stop, or restart' });
     }
+    // Gateway is in-process: map start/stop/restart → on/off (no 7412 daemon).
+    if (name === 'gateway') {
+      const enabled = action !== 'stop';
+      setGatewayAttached(ctx, enabled);
+      return json(200, {
+        exitCode: 0,
+        stdout: enabled ? 'gateway on' : 'gateway off',
+        stderr: '',
+        ...gatewayStatusPayload(ctx),
+      });
+    }
     const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
     const exec = ctx.runtime.system.execPath;
-    if (action === 'restart' && name === 'gateway') {
-      await ctx.runtime.process.run(exec, launchArgs(entry, ['gateway', 'stop']), { timeoutMs: 30_000 });
-      const result = await ctx.runtime.process.run(exec, launchArgs(entry, ['gateway', 'start']), {
-        timeoutMs: 30_000,
-      });
-      return json(200, result);
-    }
-    const args = name === 'proxy' ? ['service', action] : ['gateway', action];
-    const result = await ctx.runtime.process.run(exec, launchArgs(entry, args), { timeoutMs: 30_000 });
+    const result = await ctx.runtime.process.run(exec, launchArgs(entry, ['service', action]), {
+      timeoutMs: 30_000,
+    });
     return json(200, result);
   }
 
@@ -835,40 +1013,108 @@ export async function handleApi(
   }
 
   // Egress allowlist: same store the `ocproxy egress` CLI writes.
-  if (url.pathname === '/api/egress') {
+  // Empty allowlist = direct (config value "direct"); bare "direct" presents as [].
+  if (url.pathname === '/api/egress' || url.pathname === '/api/egress/probe') {
     const store = createConfigStore(ctx.configFile, ctx.runtime);
-    const current = (): string[] =>
+    const PROBE_URL = 'https://opencode.ai/zen/v1/models';
+    const rawList = (): string[] =>
       (store.read().egress ?? 'direct')
         .split(',')
         .map((value) => value.trim())
         .filter(Boolean);
+    const current = (): string[] => {
+      const list = rawList();
+      if (list.length === 0 || (list.length === 1 && list[0] === 'direct')) return [];
+      return list;
+    };
     const save = (list: string[]): void => {
       store.update((draft) => {
+        // Align with CLI reset: empty allowlist stores "direct".
         draft.egress = list.length ? list.join(',') : 'direct';
       });
     };
-    if (req.method === 'GET') {
-      return json(200, { egress: current(), mode: current().length ? 'allowlist' : 'direct' });
-    }
-    if (req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as { url?: string; reset?: boolean };
-      if (body.reset) {
-        save([]);
-        return json(200, { ok: true, egress: [] });
+
+    if (url.pathname === '/api/egress/probe' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { url?: string };
+      const allowlist = current();
+      const targets = body.url?.trim() ? [body.url.trim()] : allowlist.length > 0 ? allowlist : ['direct'];
+      const probed: Array<{
+        name: string;
+        reachable: boolean;
+        status: number | null;
+        latency_ms: number;
+        error?: string;
+      }> = [];
+      for (const target of targets) {
+        const started = ctx.runtime.system.now();
+        try {
+          const res =
+            target !== 'direct' && ctx.runtime.network.fetchViaProxy
+              ? await ctx.runtime.network.fetchViaProxy(PROBE_URL, { signal: AbortSignal.timeout(10_000) }, target)
+              : await ctx.runtime.network.fetch(PROBE_URL, { signal: AbortSignal.timeout(10_000) });
+          probed.push({
+            name: target,
+            reachable: res.ok,
+            status: res.status,
+            latency_ms: ctx.runtime.system.now() - started,
+          });
+        } catch (e) {
+          probed.push({
+            name: target,
+            reachable: false,
+            status: null,
+            latency_ms: ctx.runtime.system.now() - started,
+            error: String((e as Error).message),
+          });
+        }
       }
-      const added = (body.url ?? '').trim();
-      if (!added) return json(400, { error: 'url required' });
-      const list = current();
-      if (list.includes(added)) return json(409, { error: 'already present' });
-      save([...list, added]);
-      return json(200, { ok: true, egress: current() });
+      return json(200, { ok: true, probes: probed });
     }
-    if (req.method === 'DELETE') {
-      const removed = url.searchParams.get('url') ?? '';
-      if (!removed) return json(400, { error: 'url query param required' });
-      save(current().filter((value) => value !== removed));
-      return json(200, { ok: true, egress: current() });
+
+    if (url.pathname === '/api/egress') {
+      if (req.method === 'GET') {
+        const list = current();
+        return json(200, { egress: list, mode: list.length ? 'allowlist' : 'direct' });
+      }
+      if (req.method === 'POST') {
+        const body = (await req.json().catch(() => ({}))) as {
+          url?: string;
+          reset?: boolean;
+          replace?: { from: string; to: string };
+        };
+        if (body.reset) {
+          save([]);
+          return json(200, { ok: true, egress: [], mode: 'direct' });
+        }
+        if (body.replace?.from && body.replace?.to) {
+          const from = body.replace.from.trim();
+          const to = body.replace.to.trim();
+          if (!from || !to) return json(400, { error: 'replace.from and replace.to required' });
+          const list = current();
+          const idx = list.indexOf(from);
+          if (idx < 0) return json(404, { error: 'url not found' });
+          if (to !== from && list.includes(to)) return json(409, { error: 'already present' });
+          list[idx] = to;
+          save(list);
+          return json(200, { ok: true, egress: current(), mode: current().length ? 'allowlist' : 'direct' });
+        }
+        const added = (body.url ?? '').trim();
+        if (!added) return json(400, { error: 'url required' });
+        const list = current();
+        if (list.includes(added)) return json(409, { error: 'already present' });
+        save([...list, added]);
+        return json(200, { ok: true, egress: current(), mode: 'allowlist' });
+      }
+      if (req.method === 'DELETE') {
+        const removed = url.searchParams.get('url') ?? '';
+        if (!removed) return json(400, { error: 'url query param required' });
+        save(current().filter((value) => value !== removed));
+        const list = current();
+        return json(200, { ok: true, egress: list, mode: list.length ? 'allowlist' : 'direct' });
+      }
+      return json(405, { error: 'method not allowed' });
     }
+
     return json(405, { error: 'method not allowed' });
   }
 

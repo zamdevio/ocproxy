@@ -20,19 +20,28 @@ export function OverviewView() {
   const [status, setStatus] = useState<any>(null);
   const [config, setConfig] = useState<any>(null);
   const [usage, setUsage] = useState<any>(null);
+  const [nodes, setNodes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [pathsOpen, setPathsOpen] = useState(false);
   const [pendingService, setPendingService] = useState<string | null>(null);
+  const [pendingGateway, setPendingGateway] = useState(false);
   const [confirmStop, setConfirmStop] = useState<{ name: string; action: 'stop' | 'restart' } | null>(null);
   const { showToast } = useToast();
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const [s, c, u, up] = await Promise.all([api.getStatus(), api.getConfig(), api.getUsage(), api.getUpstreams()]);
+      const [s, c, u, up, n] = await Promise.all([
+        api.getStatus(),
+        api.getConfig(),
+        api.getUsage(),
+        api.getUpstreams(),
+        api.getNodes().catch(() => ({ nodes: [] })),
+      ]);
       setStatus(s);
       setConfig({ ...c, upstreams: up?.upstreams || up || [] });
       setUsage(u);
+      setNodes(Array.isArray(n?.nodes) ? n.nodes : []);
     } catch (err: any) {
       showToast(err.message || 'Failed to load status', 'error');
     } finally {
@@ -102,6 +111,44 @@ export function OverviewView() {
   const upstreamTotal = upstreamShares.reduce((sum, item) => sum + item.requests, 0);
 
   const errorRate = totals.requests > 0 ? ((totals.errors / totals.requests) * 100).toFixed(2) : '0.00';
+
+  const proxy = status?.services?.find((srv: { name?: string }) => srv.name === 'proxy');
+  const gateway = status?.services?.find((srv: { name?: string }) => srv.name === 'gateway');
+  const gatewayMeta = status?.gateway;
+  const gatewayEnabled = gatewayMeta?.enabled ?? gateway?.enabled ?? config?.gateway?.enabled !== false;
+  const gatewayPort = gatewayMeta?.port || gateway?.port || proxy?.port || config?.port || 7410;
+  const gatewayHost = gatewayMeta?.host || config?.host || '127.0.0.1';
+  const gatewayUrl = gatewayMeta?.url || `http://${gatewayHost}:${gatewayPort}/gateway`;
+  const now = Date.now();
+  const nodeCounts = {
+    total: nodes.length,
+    ready: nodes.filter(
+      (node: any) =>
+        node.enabled !== false &&
+        !(typeof node.cooldownUntil === 'number' && node.cooldownUntil > now) &&
+        (Number(node.usedToday) || 0) < Math.max(1, Number(node.softCap) || 150),
+    ).length,
+    cooling: nodes.filter((node: any) => typeof node.cooldownUntil === 'number' && node.cooldownUntil > now).length,
+    capped: nodes.filter(
+      (node: any) =>
+        node.enabled !== false && (Number(node.usedToday) || 0) >= Math.max(1, Number(node.softCap) || 150),
+    ).length,
+    disabled: nodes.filter((node: any) => node.enabled === false).length,
+  };
+
+  const handleGatewayToggle = async (enabled: boolean) => {
+    if (pendingGateway) return;
+    setPendingGateway(true);
+    try {
+      await api.setGateway({ enabled });
+      showToast(enabled ? 'Gateway attached' : 'Gateway detached', 'success');
+      await loadData();
+    } catch (err: any) {
+      showToast(err.message || 'Gateway toggle failed', 'error');
+    } finally {
+      setPendingGateway(false);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -372,6 +419,77 @@ export function OverviewView() {
         </div>
       </div>
 
+      {/* Gateway panel — in-process pool at /gateway on the main service */}
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Node gateway</h2>
+            <p className="text-xs text-[var(--muted)] max-w-xl">
+              Quota-pool path on the main service (<span className="font-mono-data text-[var(--ink)]">/gateway</span>
+              ). On/off attaches or detaches the pool; it does not start a second process. Nodes registry stays
+              available either way.
+            </p>
+          </div>
+          <span
+            className={`text-[10px] font-mono-data px-2 py-0.5 rounded self-start ${
+              gatewayEnabled ? 'text-[var(--live)] bg-[var(--live)]/10' : 'text-[var(--muted)] bg-[var(--surface-2)]'
+            }`}
+          >
+            {gatewayEnabled ? (proxy?.running ? 'On' : 'On (service down)') : 'Off'}
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md">
+            <div className="text-[10px] font-mono-data uppercase text-[var(--muted)]">Pool URL</div>
+            <div className="text-xs font-mono-data text-[var(--ink)] mt-1 break-all">{gatewayUrl}</div>
+          </div>
+          <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md">
+            <div className="text-[10px] font-mono-data uppercase text-[var(--muted)]">Nodes ready</div>
+            <div className="text-lg font-mono-data font-semibold tabular-nums mt-1">
+              {nodeCounts.ready}
+              <span className="text-[var(--muted)] text-xs font-normal"> / {nodeCounts.total}</span>
+            </div>
+          </div>
+          <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md">
+            <div className="text-[10px] font-mono-data uppercase text-[var(--muted)]">Cooling / capped</div>
+            <div className="text-lg font-mono-data font-semibold tabular-nums mt-1">
+              {nodeCounts.cooling}
+              <span className="text-[var(--muted)] text-xs font-normal"> / {nodeCounts.capped}</span>
+            </div>
+          </div>
+          <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md">
+            <div className="text-[10px] font-mono-data uppercase text-[var(--muted)]">Disabled</div>
+            <div className="text-lg font-mono-data font-semibold tabular-nums mt-1">{nodeCounts.disabled}</div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {gatewayEnabled ? (
+            <button
+              type="button"
+              disabled={pendingGateway}
+              onClick={() => void handleGatewayToggle(false)}
+              className="btn-secondary text-[11px] py-1 px-2 font-mono-data disabled:opacity-50"
+            >
+              {pendingGateway ? 'Waiting…' : 'Turn off'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={pendingGateway}
+              onClick={() => void handleGatewayToggle(true)}
+              className="btn-secondary text-[11px] py-1 px-2 font-mono-data disabled:opacity-50"
+            >
+              {pendingGateway ? 'Waiting…' : 'Turn on'}
+            </button>
+          )}
+          <span className="text-[11px] text-[var(--muted)] self-center font-mono-data">
+            {gatewayEnabled ? 'attached' : 'detached'} · same port as service
+          </span>
+        </div>
+      </div>
+
       {/* Row 3: By Client Table & Managed Services */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* By Client Table (2/3) */}
@@ -429,12 +547,14 @@ export function OverviewView() {
 
           <div className="space-y-3">
             {status?.services?.map((srv: any) => {
+              const isGateway = srv.name === 'gateway';
               const isRunning = srv.running;
+              const gatewayOn = isGateway ? (srv.enabled ?? gatewayEnabled) : false;
               const detail =
                 srv.name === 'proxy'
                   ? 'Dashboard and data plane'
-                  : srv.name === 'gateway'
-                    ? 'Node gateway'
+                  : isGateway
+                    ? 'In-process /gateway pool'
                     : 'Public tunnel';
               return (
                 <div
@@ -448,18 +568,29 @@ export function OverviewView() {
                     </div>
                     <span
                       className={`text-[10px] font-mono-data px-2 py-0.5 rounded ${
-                        isRunning ? 'text-[var(--live)] bg-[var(--live)]/10' : 'text-[var(--muted)] bg-[var(--surface)]'
+                        (isGateway ? gatewayOn : isRunning)
+                          ? 'text-[var(--live)] bg-[var(--live)]/10'
+                          : 'text-[var(--muted)] bg-[var(--surface)]'
                       }`}
                     >
-                      {isRunning ? 'Running' : 'Stopped'}
+                      {isGateway ? (gatewayOn ? 'On' : 'Off') : isRunning ? 'Running' : 'Stopped'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[10px] font-mono-data text-[var(--muted)]">
-                    <span>Port {srv.port || '—'}</span>
-                    <span>PID {srv.pid || '—'}</span>
+                    <span>{isGateway ? '/gateway' : `Port ${srv.port || '—'}`}</span>
+                    <span>{isGateway ? 'same service' : `PID ${srv.pid || '—'}`}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {isRunning ? (
+                    {isGateway ? (
+                      <button
+                        type="button"
+                        disabled={pendingGateway}
+                        onClick={() => void handleGatewayToggle(!gatewayOn)}
+                        className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                      >
+                        {pendingGateway ? 'Waiting…' : gatewayOn ? 'Turn off' : 'Turn on'}
+                      </button>
+                    ) : isRunning ? (
                       <button
                         type="button"
                         disabled={pendingService !== null}
@@ -478,7 +609,7 @@ export function OverviewView() {
                         {pendingService === srv.name ? 'Waiting…' : 'Start'}
                       </button>
                     )}
-                    {isRunning ? (
+                    {!isGateway && isRunning ? (
                       <button
                         type="button"
                         disabled={pendingService !== null}

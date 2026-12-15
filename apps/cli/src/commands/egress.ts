@@ -48,12 +48,12 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
     return;
   }
 
-  if (sub === 'rm') {
+  if (sub === 'remove' || sub === 'rm') {
     const url = args[1];
-    if (!url) fail('usage: ocproxy egress rm URL', ctx.opts);
+    if (!url) fail('usage: ocproxy egress remove URL', ctx.opts);
     save(current().filter((value) => value !== url));
     show(
-      'egress rm',
+      'egress remove',
       [
         ['target', url],
         ['remaining', String(current().length)],

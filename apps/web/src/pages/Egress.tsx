@@ -1,16 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { ConfirmDialog } from '../components/Dialog';
+import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 
 export function EgressView() {
   const [list, setList] = useState<string[]>([]);
+  const [mode, setMode] = useState<'allowlist' | 'direct'>('direct');
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
+  const [editFrom, setEditFrom] = useState<string | null>(null);
+  const [editTo, setEditTo] = useState('');
+  const [lastProbe, setLastProbe] = useState<Array<{
+    name: string;
+    reachable: boolean;
+    status: number | null;
+    latency_ms: number;
+    error?: string;
+  }> | null>(null);
   const { showToast } = useToast();
 
   const load = async () => {
@@ -18,6 +28,7 @@ export function EgressView() {
       setLoading(true);
       const res = await api.getEgress();
       setList(res?.egress ?? []);
+      setMode(res?.mode === 'allowlist' ? 'allowlist' : 'direct');
     } catch (err: any) {
       showToast(err.message || 'Failed to load egress allowlist', 'error');
     } finally {
@@ -49,13 +60,53 @@ export function EgressView() {
     return mutate(() => api.addEgress(url), `Added ${url}`);
   };
 
+  const runProbe = async (url?: string) => {
+    try {
+      setBusy(true);
+      const res = await api.probeEgress(url);
+      setLastProbe(res?.probes ?? []);
+      const failed = (res?.probes ?? []).filter((p: { reachable?: boolean }) => !p.reachable);
+      if (failed.length) {
+        showToast(`${failed.length} egress target(s) unreachable`, 'error');
+      } else {
+        showToast(url ? `Probed ${url}` : 'Probed egress targets', 'success');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Probe failed', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveEdit = async () => {
+    if (!editFrom || !editTo.trim()) return;
+    const to = editTo.trim();
+    try {
+      setBusy(true);
+      await api.replaceEgress(editFrom, to);
+      showToast(`Updated ${editFrom}`, 'success');
+      setEditFrom(null);
+      setEditTo('');
+      await load();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update egress URL', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-2xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Egress Allowlist</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Outbound destinations upstream requests may leave through. Empty list = direct egress.
-        </p>
+      <div className="pb-6 border-b border-[var(--rule)] flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Egress Allowlist</h1>
+          <p className="text-xs text-[var(--muted)] mt-0.5">
+            Outbound destinations upstream requests may leave through. Empty list = direct egress.
+          </p>
+        </div>
+        <button type="button" disabled={busy} onClick={() => void runProbe()} className="btn-secondary text-xs">
+          Probe {mode === 'direct' ? 'direct' : 'all'}
+        </button>
       </div>
 
       <form
@@ -69,7 +120,7 @@ export function EgressView() {
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="https://api.example.com"
+          placeholder="https://api.example.com or socks5://127.0.0.1:1080"
           className="flex-1 font-mono-data"
         />
         <button type="submit" className="btn-primary" disabled={busy || !draft.trim()}>
@@ -87,7 +138,7 @@ export function EgressView() {
         </div>
       ) : (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md overflow-hidden">
-          <div className="p-3 border-b border-[var(--rule)] bg-[var(--surface-2)] font-mono-data text-xs font-semibold text-[var(--muted)] flex items-center justify-between">
+          <div className="p-3 border-b border-[var(--rule)] bg-[var(--surface-2)] font-mono-data text-xs font-semibold text-[var(--muted)] flex items-center justify-between gap-2 flex-wrap">
             <span>Allowed outbound destinations ({list.length})</span>
             <button
               type="button"
@@ -100,26 +151,113 @@ export function EgressView() {
           </div>
           <div className="divide-y divide-[var(--rule)] font-mono-data text-xs">
             {list.map((eurl) => (
-              <div key={eurl} className="p-3 text-[var(--ink)] flex items-center justify-between">
+              <div key={eurl} className="p-3 text-[var(--ink)] flex items-center justify-between gap-2">
                 <span className="truncate">{eurl}</span>
-                <button
-                  type="button"
-                  onClick={() => setRemoveTarget(eurl)}
-                  className="btn-ghost text-[11px] py-1 px-2 text-[var(--danger)]"
-                  disabled={busy}
-                >
-                  Remove
-                </button>
+                <div className="flex gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void runProbe(eurl)}
+                    className="btn-ghost text-[11px] py-1 px-2"
+                    disabled={busy}
+                  >
+                    Probe
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditFrom(eurl);
+                      setEditTo(eurl);
+                    }}
+                    className="btn-ghost text-[11px] py-1 px-2"
+                    disabled={busy}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRemoveTarget(eurl)}
+                    className="btn-ghost text-[11px] py-1 px-2 text-[var(--danger)]"
+                    disabled={busy}
+                  >
+                    Remove
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         </div>
       )}
 
+      {lastProbe ? (
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md overflow-hidden">
+          <div className="p-3 border-b border-[var(--rule)] bg-[var(--surface-2)] font-mono-data text-xs font-semibold text-[var(--muted)]">
+            Last probe
+          </div>
+          <div className="divide-y divide-[var(--rule)] font-mono-data text-xs">
+            {lastProbe.map((row) => (
+              <div key={row.name} className="p-3 flex items-center justify-between gap-3">
+                <span className="truncate text-[var(--ink)]">{row.name}</span>
+                <span className={row.reachable ? 'text-[var(--live)]' : 'text-[var(--danger)]'}>
+                  {row.reachable ? 'reachable' : 'failed'} ·{' '}
+                  {row.status === null ? (row.error ?? '-') : `HTTP ${row.status}`} · {row.latency_ms}ms
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)] leading-relaxed">
         Changes apply to new upstream requests immediately — no restart needed. The same list is editable from the CLI:
-        <span className="font-mono-data text-[var(--ink)]"> ocproxy egress add|rm|reset</span>.
+        <span className="font-mono-data text-[var(--ink)]"> ocproxy egress add|rm|reset|probe</span>.
       </div>
+
+      <Dialog
+        isOpen={Boolean(editFrom)}
+        onClose={() => {
+          setEditFrom(null);
+          setEditTo('');
+        }}
+        title="Edit egress destination"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveEdit();
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label htmlFor="Egress-edit-url" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Destination URL
+            </label>
+            <input
+              id="Egress-edit-url"
+              type="text"
+              required
+              value={editTo}
+              onChange={(e) => setEditTo(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditFrom(null);
+                setEditTo('');
+              }}
+              className="btn-secondary"
+            >
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary" disabled={busy || !editTo.trim()}>
+              Save
+            </button>
+          </div>
+        </form>
+      </Dialog>
+
       <ConfirmDialog
         isOpen={Boolean(removeTarget)}
         onClose={() => setRemoveTarget(null)}

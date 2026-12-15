@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy nodes rm
-  ocproxy nodes rm --json
+  ocproxy nodes remove azvps
+  ocproxy nodes rm azvps
 
 Related:
-  nodes
+  nodes add  ·  nodes set  ·  nodes list

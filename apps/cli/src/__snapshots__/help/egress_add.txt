@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy egress add
-  ocproxy egress add --json
+  ocproxy egress add socks5://127.0.0.1:1080
+  ocproxy egress add direct
 
 Related:
-  egress
+  egress remove  ·  egress probe

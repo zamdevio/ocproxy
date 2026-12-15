@@ -4,14 +4,17 @@ Usage:
 Add a node
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --token <token>  Bearer token for this node
+  --label <text>   Optional display label
+  --cap <n>        Soft daily request cap (default: 150)
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
 
 Examples:
-  ocproxy nodes add
-  ocproxy nodes add --json
+  ocproxy nodes add azvps http://100.x.x.x:7410 --token SECRET
+  ocproxy nodes add azvps https://worker.example.com --token SECRET --label vps --cap 150
 
 Related:
-  nodes
+  nodes set  ·  nodes remove  ·  nodes probe  ·  gateway on

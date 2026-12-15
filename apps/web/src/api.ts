@@ -69,6 +69,9 @@ interface MockDb {
       running: boolean;
       pid: number | null;
       port: number | null;
+      enabled?: boolean;
+      mode?: string;
+      path?: string;
     }>;
   };
   config: {
@@ -142,7 +145,7 @@ const mockDb: MockDb = {
     },
     services: [
       { name: 'proxy', running: true, pid: 48912, port: 7410 },
-      { name: 'gateway', running: true, pid: 48914, port: 7411 },
+      { name: 'gateway', running: true, pid: 48914, port: 7410, enabled: true, mode: 'in-process', path: '/gateway' },
       { name: 'cloudflared', running: false, pid: null, port: null },
     ],
   },
@@ -216,17 +219,20 @@ const mockDb: MockDb = {
       {
         name: 'node-us-west-1',
         url: 'https://proxy-us1.ocproxy.dev',
+        label: 'us-west',
         enabled: true,
-        usedToday: 42150,
-        softCap: 100000,
+        usedToday: 42,
+        softCap: 150,
+        has_token: true,
       },
       {
         name: 'node-eu-central',
         url: 'https://proxy-eu1.ocproxy.dev',
         enabled: true,
-        usedToday: 18900,
-        softCap: 100000,
-        cooldownUntil: '2026-12-10T08:00:00Z',
+        usedToday: 18,
+        softCap: 150,
+        has_token: false,
+        cooldownUntil: 0,
       },
     ],
     models: {
@@ -510,17 +516,150 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
   }
 
   if (path === '/api/nodes' && method === 'GET') {
-    return { nodes: mockDb.config.nodes } as unknown as T;
+    return {
+      nodes: mockDb.config.nodes.map((n: any) => ({
+        ...n,
+        token: undefined,
+        has_token: Boolean(n.has_token ?? n.token),
+      })),
+    } as unknown as T;
   }
   if (path === '/api/nodes' && method === 'POST') {
-    const { name, url, cap } = body;
-    mockDb.config.nodes.push({ name, url, enabled: true, usedToday: 0, softCap: cap || 100000 });
-    return { nodes: mockDb.config.nodes } as unknown as T;
+    const { name, url, cap, label, token } = body;
+    mockDb.config.nodes.push({
+      name,
+      url,
+      label: label || undefined,
+      enabled: true,
+      usedToday: 0,
+      softCap: cap ?? 150,
+      has_token: Boolean(token),
+      cooldownUntil: 0,
+    });
+    return {
+      nodes: mockDb.config.nodes.map((n: any) => ({
+        ...n,
+        token: undefined,
+        has_token: Boolean(n.has_token ?? n.token),
+      })),
+    } as unknown as T;
+  }
+  if (path.match(/^\/api\/nodes\/[^/]+\/(probe|wake|rotate|enable|disable)$/) && method === 'POST') {
+    const parts = path.split('/');
+    const name = parts[3];
+    const action = parts[4];
+    const node = mockDb.config.nodes.find((n: any) => n.name === name);
+    if (!node) throw new Error('node not found');
+    if (action === 'enable' || action === 'disable') {
+      node.enabled = action === 'enable';
+      return { ok: true, node: { ...node, token: undefined, has_token: Boolean(node.has_token) } } as unknown as T;
+    }
+    if (action === 'rotate') {
+      node.usedToday = 0;
+      node.cooldownUntil = 0;
+      node.lastError = undefined;
+      return {
+        ok: true,
+        node: { ...node, token: undefined, has_token: Boolean(node.has_token) },
+        counters: 'reset',
+        cooldown: 'cleared',
+      } as unknown as T;
+    }
+    node.lastProbe = { at: Date.now(), ok: true, detail: 'HTTP 200' };
+    node.cooldownUntil = 0;
+    return {
+      ok: true,
+      action,
+      node: { ...node, token: undefined, has_token: Boolean(node.has_token) },
+      reachable: true,
+      detail: 'HTTP 200',
+      latency_ms: 12,
+    } as unknown as T;
+  }
+  if (path.match(/^\/api\/nodes\/(probe|wake|rotate)$/) && method === 'POST') {
+    const action = path.split('/')[3];
+    if (action === 'rotate') {
+      for (const node of mockDb.config.nodes) {
+        node.usedToday = 0;
+        node.cooldownUntil = 0;
+      }
+      return { ok: true, rotated: mockDb.config.nodes.length, counters: 'reset', cooldown: 'cleared' } as unknown as T;
+    }
+    return {
+      ok: true,
+      action,
+      nodes: mockDb.config.nodes.map((n: any) => ({
+        name: n.name,
+        reachable: true,
+        detail: 'HTTP 200',
+        latency_ms: 12,
+      })),
+    } as unknown as T;
+  }
+  if (path.startsWith('/api/nodes/') && method === 'PATCH') {
+    const name = path.split('/')[3];
+    const node = mockDb.config.nodes.find((n: any) => n.name === name);
+    if (!node) throw new Error('node not found');
+    if (typeof body.url === 'string' && body.url.trim()) node.url = body.url.trim();
+    if (body.label === null || body.label === '') node.label = undefined;
+    else if (typeof body.label === 'string') node.label = body.label;
+    if (typeof body.cap === 'number' && body.cap > 0) node.softCap = body.cap;
+    if (body.token === null || body.token === '') node.has_token = false;
+    else if (typeof body.token === 'string' && body.token) node.has_token = true;
+    if (typeof body.enabled === 'boolean') node.enabled = body.enabled;
+    return { ok: true, node: { ...node, token: undefined, has_token: Boolean(node.has_token) } } as unknown as T;
   }
   if (path.startsWith('/api/nodes/') && method === 'DELETE') {
     const name = path.split('/')[3];
     mockDb.config.nodes = mockDb.config.nodes.filter((n: any) => n.name !== name);
-    return { nodes: mockDb.config.nodes } as unknown as T;
+    return {
+      nodes: mockDb.config.nodes.map((n: any) => ({
+        ...n,
+        token: undefined,
+        has_token: Boolean(n.has_token ?? n.token),
+      })),
+    } as unknown as T;
+  }
+
+  if (path === '/api/egress' && method === 'GET') {
+    const list = mockDb.config.egress.filter((u: string) => u !== 'direct');
+    return { egress: list, mode: list.length ? 'allowlist' : 'direct' } as unknown as T;
+  }
+  if (path === '/api/egress' && method === 'POST') {
+    if (body.reset) {
+      mockDb.config.egress = [];
+      return { ok: true, egress: [], mode: 'direct' } as unknown as T;
+    }
+    if (body.replace?.from && body.replace?.to) {
+      const idx = mockDb.config.egress.indexOf(body.replace.from);
+      if (idx < 0) throw new Error('url not found');
+      mockDb.config.egress[idx] = body.replace.to;
+      return { ok: true, egress: mockDb.config.egress, mode: 'allowlist' } as unknown as T;
+    }
+    const added = (body.url ?? '').trim();
+    if (!added) throw new Error('url required');
+    if (mockDb.config.egress.includes(added)) throw new Error('already present');
+    mockDb.config.egress.push(added);
+    return { ok: true, egress: mockDb.config.egress, mode: 'allowlist' } as unknown as T;
+  }
+  if (path.startsWith('/api/egress?') && method === 'DELETE') {
+    const urlObj = new URL(`http://localhost${path}`);
+    const removed = urlObj.searchParams.get('url') ?? '';
+    mockDb.config.egress = mockDb.config.egress.filter((u: string) => u !== removed);
+    const list = mockDb.config.egress;
+    return { ok: true, egress: list, mode: list.length ? 'allowlist' : 'direct' } as unknown as T;
+  }
+  if (path === '/api/egress/probe' && method === 'POST') {
+    const targets = body.url ? [body.url] : mockDb.config.egress.length ? mockDb.config.egress : ['direct'];
+    return {
+      ok: true,
+      probes: targets.map((name: string) => ({
+        name,
+        reachable: true,
+        status: 200,
+        latency_ms: 45,
+      })),
+    } as unknown as T;
   }
 
   if (path === '/api/models' && method === 'GET') {
@@ -574,13 +713,56 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     return { name, lines } as unknown as T;
   }
 
+  if (path === '/api/gateway' && method === 'GET') {
+    const proxy = mockDb.status.services.find((s) => s.name === 'proxy');
+    const gw = mockDb.status.services.find((s) => s.name === 'gateway') as
+      | { enabled?: boolean; running?: boolean }
+      | undefined;
+    const enabled = gw?.enabled !== false;
+    return {
+      enabled,
+      mode: 'in-process',
+      prefix: '/gateway',
+      url: `http://127.0.0.1:${proxy?.port || 7410}/gateway`,
+      service_running: Boolean(proxy?.running),
+      host: '127.0.0.1',
+      port: proxy?.port || 7410,
+      nodes: { total: mockDb.config.nodes.length, ready: 0, cooling: 0, capped: 0, disabled: 0 },
+    } as unknown as T;
+  }
+  if (path === '/api/gateway' && method === 'POST') {
+    const enabled =
+      typeof body.enabled === 'boolean'
+        ? body.enabled
+        : body.action === 'on' || body.action === 'up' || body.action === 'start' || body.action === 'restart';
+    const gw = mockDb.status.services.find((s) => s.name === 'gateway') as
+      | { enabled?: boolean; running?: boolean; port?: number | null; pid?: number | null }
+      | undefined;
+    const proxy = mockDb.status.services.find((s) => s.name === 'proxy');
+    if (gw) {
+      gw.enabled = enabled;
+      gw.running = Boolean(proxy?.running) && enabled;
+      gw.port = proxy?.port ?? 7410;
+      gw.pid = proxy?.pid ?? null;
+    }
+    return { ok: true, enabled, mode: 'in-process', prefix: '/gateway' } as unknown as T;
+  }
+
   if (path === '/api/service' && method === 'POST') {
     const { name, action } = body;
     const srv = mockDb.status.services.find((s) => s.name === name);
     if (srv) {
-      srv.running = action === 'start' || action === 'restart';
-      srv.pid = srv.running ? Math.floor(10000 + Math.random() * 50000) : null;
-      srv.port = srv.running ? (name === 'proxy' ? 7410 : 7411) : null;
+      if (name === 'gateway') {
+        const enabled = action !== 'stop';
+        (srv as { enabled?: boolean }).enabled = enabled;
+        srv.running = enabled;
+        srv.port = 7410;
+        srv.pid = mockDb.status.services.find((s) => s.name === 'proxy')?.pid ?? srv.pid;
+      } else {
+        srv.running = action === 'start' || action === 'restart';
+        srv.pid = srv.running ? Math.floor(10000 + Math.random() * 50000) : null;
+        srv.port = srv.running ? (name === 'proxy' ? 7410 : 7411) : null;
+      }
     }
     return { exitCode: 0, stdout: `service ${name} ${action}ed successfully`, stderr: '' } as unknown as T;
   }
@@ -721,8 +903,34 @@ export const api = {
   deleteUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${name}`, { method: 'DELETE' }),
   setDefaultUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${name}/default`, { method: 'POST' }),
   getNodes: () => apiFetch<any>('/api/nodes'),
-  createNode: (data: any) => apiFetch<any>('/api/nodes', { method: 'POST', body: JSON.stringify(data) }),
-  deleteNode: (name: string) => apiFetch<any>(`/api/nodes/${name}`, { method: 'DELETE' }),
+  createNode: (data: {
+    name: string;
+    url: string;
+    cap?: number;
+    label?: string;
+    token?: string;
+  }) => apiFetch<any>('/api/nodes', { method: 'POST', body: JSON.stringify(data) }),
+  updateNode: (
+    name: string,
+    data: {
+      url?: string;
+      label?: string | null;
+      cap?: number;
+      token?: string | null;
+      enabled?: boolean;
+    },
+  ) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  enableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/enable`, { method: 'POST' }),
+  disableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/disable`, { method: 'POST' }),
+  probeNode: (name?: string) =>
+    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/probe` : '/api/nodes/probe', { method: 'POST' }),
+  wakeNode: (name?: string) =>
+    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/wake` : '/api/nodes/wake', { method: 'POST' }),
+  rotateNode: (name?: string) =>
+    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/rotate` : '/api/nodes/rotate', {
+      method: 'POST',
+    }),
   getModels: () => apiFetch<any>('/api/models'),
   listModelsForToken: async (token: string) => {
     const res = await fetch('/openai/v1/models', {
@@ -737,8 +945,15 @@ export const api = {
   getModelsRich: (refresh = false) => apiFetch<any>(`/api/models?rich=1${refresh ? '&refresh=1' : ''}`),
   getEgress: () => apiFetch<any>('/api/egress'),
   addEgress: (eurl: string) => apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ url: eurl }) }),
+  replaceEgress: (from: string, to: string) =>
+    apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ replace: { from, to } }) }),
   removeEgress: (eurl: string) => apiFetch<any>(`/api/egress?url=${encodeURIComponent(eurl)}`, { method: 'DELETE' }),
   resetEgress: () => apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ reset: true }) }),
+  probeEgress: (eurl?: string) =>
+    apiFetch<any>('/api/egress/probe', {
+      method: 'POST',
+      body: JSON.stringify(eurl ? { url: eurl } : {}),
+    }),
   getUsage: () => apiFetch<any>('/api/usage'),
   getFailover: () => apiFetch<any>('/api/failover'),
   saveFailover: (data: any) => apiFetch<any>('/api/failover', { method: 'POST', body: JSON.stringify(data) }),
@@ -750,6 +965,9 @@ export const api = {
   getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
   controlService: (name: string, action: 'start' | 'stop' | 'restart') =>
     apiFetch<any>('/api/service', { method: 'POST', body: JSON.stringify({ name, action }) }),
+  getGateway: () => apiFetch<any>('/api/gateway'),
+  setGateway: (body: { enabled?: boolean; action?: string }) =>
+    apiFetch<any>('/api/gateway', { method: 'POST', body: JSON.stringify(body) }),
   getContextBudget: () => apiFetch<any>('/api/context'),
   saveContextBudget: (data: any) => apiFetch<any>('/api/context', { method: 'POST', body: JSON.stringify(data) }),
   resetContextBudget: () => apiFetch<any>('/api/context', { method: 'DELETE' }),

@@ -23,6 +23,9 @@ Options:
 
 Examples:
   ocproxy nodes list
+  ocproxy nodes add azvps https://example.ts.net --token SECRET --label vps
+  ocproxy nodes set azvps --url https://new-host:7410 --cap 150
+  ocproxy nodes remove azvps
 
 Related:
-  help
+  gateway on  ·  token add  ·  service start

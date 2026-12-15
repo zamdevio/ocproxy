@@ -14,4 +14,4 @@ Examples:
   ocproxy nodes list --json
 
 Related:
-  nodes
+  nodes status  ·  nodes probe

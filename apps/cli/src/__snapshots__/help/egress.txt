@@ -18,6 +18,8 @@ Options:
 
 Examples:
   ocproxy egress list
+  ocproxy egress add socks5://127.0.0.1:1080
+  ocproxy egress remove URL
 
 Related:
-  help
+  egress probe  ·  service status

@@ -14,4 +14,4 @@ Examples:
   ocproxy nodes status --json
 
 Related:
-  nodes
+  nodes list  ·  nodes probe  ·  gateway status

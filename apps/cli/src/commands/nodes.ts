@@ -1,4 +1,6 @@
+import { type NodeFingerprint, parseNodeFingerprint } from '../node-info';
 import { fail, show, showTable } from '../output';
+import { progress } from '../services';
 import type { CliContext } from '../types';
 
 export interface NodeRecord {
@@ -12,6 +14,11 @@ export interface NodeRecord {
   cooldownUntil: number;
   lastProbe?: { at: number; ok: boolean; detail: string };
   lastError?: string;
+  /** Compact host fingerprint from worker `GET /api/node-info`. */
+  fingerprint?: NodeFingerprint;
+  /** Optional provenance when a worker's children are imported later. */
+  parent?: string;
+  via?: string;
 }
 
 export interface NodeStore {
@@ -44,7 +51,7 @@ function findNode(store: NodeStore, name: string): NodeRecord | undefined {
   return store.nodes.find((node) => node.name === name);
 }
 
-async function probe(ctx: CliContext, node: NodeRecord): Promise<void> {
+export async function probeNode(ctx: CliContext, node: NodeRecord): Promise<void> {
   const started = ctx.runtime.system.now();
   try {
     const res = await ctx.runtime.network.fetch(new URL('/health', node.url), {
@@ -54,6 +61,17 @@ async function probe(ctx: CliContext, node: NodeRecord): Promise<void> {
     if (res.ok) {
       node.cooldownUntil = 0;
       node.lastError = undefined;
+      try {
+        const infoRes = await ctx.runtime.network.fetch(new URL('/api/node-info', node.url), {
+          signal: AbortSignal.timeout(5000),
+        });
+        if (infoRes.ok) {
+          const parsed = parseNodeFingerprint(await infoRes.json().catch(() => null));
+          if (parsed) node.fingerprint = parsed;
+        }
+      } catch {
+        /* fingerprint is best-effort; health already succeeded */
+      }
     } else {
       node.cooldownUntil = started + 60_000;
       node.lastError = `HTTP ${res.status}`;
@@ -63,6 +81,52 @@ async function probe(ctx: CliContext, node: NodeRecord): Promise<void> {
     node.cooldownUntil = started + 60_000;
     node.lastError = String((e as Error).message);
   }
+}
+
+function fingerprintLabel(node: NodeRecord): string {
+  const fp = node.fingerprint;
+  if (!fp) return '-';
+  const host = fp.hostname || '-';
+  const machine = [fp.os, fp.arch].filter(Boolean).join('/') || '-';
+  const user = fp.user || '-';
+  return `${host} ${machine} ${user}`;
+}
+
+export function nodeCounts(
+  store: NodeStore,
+  now: number = Date.now(),
+): {
+  total: number;
+  ready: number;
+  cooling: number;
+  capped: number;
+  disabled: number;
+} {
+  let ready = 0;
+  let cooling = 0;
+  let capped = 0;
+  let disabled = 0;
+  for (const node of store.nodes) {
+    if (!node.enabled) {
+      disabled++;
+      continue;
+    }
+    if (node.cooldownUntil > now) {
+      cooling++;
+      continue;
+    }
+    if (node.usedToday >= node.softCap) {
+      capped++;
+      continue;
+    }
+    ready++;
+  }
+  return { total: store.nodes.length, ready, cooling, capped, disabled };
+}
+
+export function redactNode(node: NodeRecord): Omit<NodeRecord, 'token'> & { has_token: boolean } {
+  const { token, ...rest } = node;
+  return { ...rest, has_token: Boolean(token) };
 }
 
 export async function nodesCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -87,6 +151,8 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
               : 'ready',
         used: `${node.usedToday}/${node.softCap}`,
         last: node.lastProbe?.detail,
+        fingerprint: node.fingerprint,
+        host: fingerprintLabel(node),
       }));
       const ready = rows.filter((row) => row.state === 'ready').length;
       const cooling = rows.filter((row) => row.state === 'cooling').length;
@@ -105,8 +171,8 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       }
       showTable(
         sub === 'status' ? 'nodes' : 'nodes list',
-        ['name', 'enabled', 'state', 'used', 'address'],
-        rows.map((row) => [row.name, row.enabled ? 'yes' : 'no', row.state, row.used, row.url]),
+        ['name', 'enabled', 'state', 'used', 'host', 'address'],
+        rows.map((row) => [row.name, row.enabled ? 'yes' : 'no', row.state, row.used, row.host, row.url]),
         ctx.opts,
         sub === 'status' ? { ready, cooling, capped, nodes: rows } : { nodes: rows },
         'no nodes registered. add one with: ocproxy nodes add NAME URL',
@@ -141,14 +207,15 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       );
       return;
     }
+    case 'remove':
     case 'rm': {
       const name = args[1];
-      if (!name) fail('usage: ocproxy nodes rm NAME', ctx.opts);
+      if (!name) fail('usage: ocproxy nodes remove NAME', ctx.opts);
       const next = store.nodes.filter((node) => node.name !== name);
       if (next.length === store.nodes.length) fail(`node '${name}' not found`, ctx.opts);
       writeNodeStore(ctx, { nodes: next });
       show(
-        'nodes rm',
+        'nodes remove',
         [
           ['name', name],
           ['remaining', String(next.length)],
@@ -180,20 +247,28 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
     case 'wake': {
       const targets = args[1] ? store.nodes.filter((node) => node.name === args[1]) : store.nodes;
       if (targets.length === 0) fail('no nodes to probe', ctx.opts);
-      for (const node of targets) await probe(ctx, node);
+      const verb = sub === 'wake' ? 'waking' : 'probing';
+      if (targets.length > 1) progress(ctx, `${verb} ${targets.length} nodes`);
+      for (const node of targets) {
+        if (targets.length > 1) progress(ctx, `${verb} ${node.name}`);
+        await probeNode(ctx, node);
+      }
       writeNodeStore(ctx, store);
       const probed = targets.map((node) => ({
         name: node.name,
         reachable: Boolean(node.lastProbe?.ok),
         detail: node.lastProbe?.detail ?? 'failed',
         latency_ms: node.lastProbe ? Math.max(0, ctx.runtime.system.now() - node.lastProbe.at) : null,
+        fingerprint: node.fingerprint,
+        host: fingerprintLabel(node),
       }));
       showTable(
         sub === 'wake' ? 'nodes wake' : 'nodes probe',
-        ['name', 'reachable', 'detail', 'latency'],
+        ['name', 'reachable', 'host', 'detail', 'latency'],
         probed.map((row) => [
           row.name,
           row.reachable ? 'yes' : 'no',
+          row.host,
           row.detail,
           row.latency_ms === null ? '-' : `${row.latency_ms}ms`,
         ]),

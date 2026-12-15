@@ -4,14 +4,18 @@ Usage:
 Update node fields
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --url <url>      Replace node URL
+  --token <token>  Replace bearer token
+  --label <text>   Replace display label
+  --cap <n>        Soft daily request cap
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
 
 Examples:
-  ocproxy nodes set
-  ocproxy nodes set --json
+  ocproxy nodes set azvps --url https://new-host:7410
+  ocproxy nodes set azvps --token SECRET --label vps --cap 150
 
 Related:
-  nodes
+  nodes add  ·  nodes probe  ·  nodes enable

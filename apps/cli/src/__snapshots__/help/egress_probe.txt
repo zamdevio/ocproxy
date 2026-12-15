@@ -11,7 +11,7 @@ Options:
 
 Examples:
   ocproxy egress probe
-  ocproxy egress probe --json
+  ocproxy egress probe socks5://127.0.0.1:1080
 
 Related:
-  egress
+  egress list  ·  egress reset
