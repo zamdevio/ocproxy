@@ -189,40 +189,62 @@ async function installShell(ctx: CliContext, root: CommandSpec, target: Shell): 
   ok(`zsh completions installed: ${file} (start a new shell)`, ctx.opts);
 }
 
-/** Post-install tip after `completions auto` / `install`. */
+/** Post-install tip after `completions auto`. */
 export const COMPLETIONS_TAB_TIP = 'in a new shell, type ocproxy and press Tab to complete commands';
 
 /**
- * Per-shell guide printed by bare `ocproxy completions` (no subcommand).
+ * Load / UX notes for `ocproxy completions guide` (table is printed separately).
  * Tab everywhere; fish also has richer right-arrow accept; others are Tab-first.
  */
 export function formatCompletionsGuide(): string {
   return [
-    'ocproxy completions — shell guide',
+    'Supported shells: bash, zsh, fish, PowerShell — same command tree from the registry.',
+    'Fish is the richest UI; bash / zsh / PowerShell are Tab-functional, not fish-parity.',
     '',
-    'bash        Tab completion',
-    '            eval "$(ocproxy completions bash)"',
-    'zsh         Tab completion',
-    '            eval "$(ocproxy completions zsh)"',
-    'fish        Tab + richer arrow UX (right arrow accepts a unique match / shared prefix)',
-    '            ocproxy completions fish | source',
-    'powershell  Tab completion',
-    '            ocproxy completions powershell | Out-String | Invoke-Expression',
+    'Load examples (print script only):',
+    '  bash        eval "$(ocproxy completions bash)"',
+    '  zsh         eval "$(ocproxy completions zsh)"',
+    '  fish        ocproxy completions fish | source',
+    '  powershell  ocproxy completions powershell | Out-String | Invoke-Expression',
     '',
-    'Install for this shell:  ocproxy completions auto',
-    'Print a script only:     ocproxy completions bash|zsh|fish|powershell',
-    'Status / man:            ocproxy completions status|man',
+    'Wire this shell permanently:  ocproxy completions auto',
   ].join('\n');
+}
+
+/** Capability matrix rows for `completions guide` (CLI table). */
+export function completionsGuideCapabilityRows(): string[][] {
+  return [
+    ['commands / flags / values', 'yes', 'yes', 'yes', 'yes'],
+    ['descriptions in UI', 'no', 'no', 'yes', 'no'],
+    ['right-arrow accept', 'no', 'no', 'yes', 'no'],
+    ['completions auto', 'yes', 'yes', 'yes', 'yes (pwsh)'],
+    ['man via auto', 'unix', 'unix', 'unix', 'no'],
+  ];
 }
 
 function printCompletionsGuide(ctx: CliContext): void {
   print(formatCompletionsGuide(), ctx.opts);
+  showTable(
+    'shell capabilities',
+    ['', 'bash', 'zsh', 'fish', 'powershell'],
+    completionsGuideCapabilityRows(),
+    ctx.opts,
+    {
+      shells: ['bash', 'zsh', 'fish', 'powershell'],
+      capabilities: Object.fromEntries(
+        completionsGuideCapabilityRows().map(([feature, bash, zsh, fish, powershell]) => [
+          feature,
+          { bash, zsh, fish, powershell },
+        ]),
+      ),
+    },
+  );
 }
 
 export async function completionsCommand(ctx: CliContext, args: string[], root: CommandSpec): Promise<void> {
   const sub = args[0] ?? '';
 
-  if (sub === '' || sub === 'help') {
+  if (sub === 'guide') {
     printCompletionsGuide(ctx);
     return;
   }
@@ -266,7 +288,7 @@ export async function completionsCommand(ctx: CliContext, args: string[], root: 
     return;
   }
 
-  if (sub === 'auto' || sub === 'install') {
+  if (sub === 'auto') {
     const requested = args[1];
     if (requested && !['bash', 'zsh', 'fish', 'powershell'].includes(requested)) {
       fail(`unknown shell: ${requested} (supported: bash, zsh, fish, powershell)`, ctx.opts);
@@ -276,7 +298,6 @@ export async function completionsCommand(ctx: CliContext, args: string[], root: 
     const silent = ctx.opts.silent;
     if (ctx.opts.json) ctx.opts.silent = true;
     ok(`detected shell: ${target}`, ctx.opts);
-    if (sub === 'install') print('  completions install is the same as completions auto', ctx.opts);
     await installShell(ctx, root, target);
     await installManPage(ctx, root);
     ok(COMPLETIONS_TAB_TIP, ctx.opts);
@@ -285,7 +306,6 @@ export async function completionsCommand(ctx: CliContext, args: string[], root: 
       show('completions auto', [], ctx.opts, {
         shell: target,
         available,
-        alias: sub === 'install',
         man: ctx.runtime.system.platform === 'win32' ? 'unavailable' : 'installed',
         tip: COMPLETIONS_TAB_TIP,
       });

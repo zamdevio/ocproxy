@@ -50,9 +50,7 @@ if (!target) usageError(`unknown command '${first}'`, opts.json, first);
 
 // A group invoked bare shows its own help: `ocproxy service` never runs
 // `service status`, `ocproxy policy rule` never runs `rule list`, and so on.
-// Exception: `ocproxy completions` prints the per-shell guide via the group run.
-const bareCompletionsGuide = target.path.length === 1 && target.path[0] === 'completions' && Boolean(target.spec.run);
-if (target.spec.commands?.length && target.rest.length === 0 && !bareCompletionsGuide) {
+if (target.spec.commands?.length && target.rest.length === 0) {
   process.stdout.write(`${renderHelp(root, target)}\n`);
   runtime.system.exit(0);
 }

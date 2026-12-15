@@ -4,8 +4,8 @@ Usage:
 Shell completions and man page
 
 Commands:
+  guide       Per-shell Tab notes, load examples, and capability table
   auto        Detect the shell, check it, and install completions
-  install     Alias for auto
   status      Show what is installed and where
   bash        Bash
   zsh         Zsh
@@ -20,7 +20,7 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy completions
+  ocproxy completions guide
   ocproxy completions auto
   ocproxy completions zsh
   ocproxy completions man

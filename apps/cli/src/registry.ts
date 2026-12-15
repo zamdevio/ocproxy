@@ -369,8 +369,8 @@ export function buildRegistry(): CommandSpec {
         doctorCommand,
       ),
       group('completions', 'Shell completions and man page', [
+        leaf('guide', 'Per-shell Tab notes, load examples, and capability table'),
         leaf('auto', 'Detect the shell, check it, and install completions'),
-        leaf('install', 'Alias for auto'),
         leaf('status', 'Show what is installed and where'),
         leaf('bash', 'Bash'),
         leaf('zsh', 'Zsh'),
