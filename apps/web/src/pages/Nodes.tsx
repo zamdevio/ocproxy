@@ -5,7 +5,7 @@ import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PolicyChip } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
-import { parseNodeLinkEnrollment } from '../nodeLink';
+import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '../nodeToken';
 import { QrSvg } from '../qrSvg';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -19,10 +19,12 @@ type NodeRow = {
   usedToday: number;
   softCap: number;
   has_token?: boolean;
+  token_count?: number;
+  host_id?: string;
   cooldownUntil?: number;
   lastProbe?: { at: number; ok: boolean; detail: string };
   lastError?: string;
-  fingerprint?: { os?: string; arch?: string; hostname?: string; user?: string };
+  fingerprint?: { os?: string; arch?: string; hostname?: string; user?: string; host_id?: string };
 };
 
 type EditDraft = {
@@ -51,12 +53,19 @@ export function NodesView() {
   const [cap, setCap] = useState(DEFAULT_SOFT_CAP);
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [rotateTarget, setRotateTarget] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<string | null>(null);
 
   const [mintedLinks, setMintedLinks] = useState<
-    Array<{ name: string; prefix: string; upstreams: string[]; scopes: string[] }>
+    Array<{
+      name: string;
+      prefix: string;
+      upstreams: string[];
+      scopes: string[];
+      expires_at?: string | null;
+      last_used_at?: number | null;
+    }>
   >([]);
-  const [mintName, setMintName] = useState('node-link');
+  const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState('opencode-free');
   const [mintBusy, setMintBusy] = useState(false);
@@ -70,12 +79,12 @@ export function NodesView() {
   const { showToast } = useToast();
 
   const applyEnrollmentToForm = (raw: string): boolean => {
-    const parsed = parseNodeLinkEnrollment(raw);
+    const parsed = parseNodeTokenEnrollment(raw);
     if (!parsed) {
       showToast('Not a valid nodes-rotate enrollment JSON', 'error');
       return false;
     }
-    setName(parsed.name);
+    setName(nodeNameFromEnrollmentUrl(parsed.url));
     setUrl(parsed.url);
     setToken(parsed.token);
     if (parsed.label) setLabel(parsed.label);
@@ -84,7 +93,7 @@ export function NodesView() {
 
   const loadMinted = async () => {
     try {
-      const res = await api.getNodeLinks();
+      const res = await api.getNodeTokens();
       setMintedLinks(res.links ?? []);
     } catch {
       /* optional when API missing on older builds */
@@ -120,8 +129,8 @@ export function NodesView() {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const res = await api.createNodeLink({
-        name: mintName.trim() || 'node-link',
+      const res = await api.createNodeToken({
+        name: mintName.trim() || undefined,
         url: mintUrl.trim() || undefined,
         upstreams: upstreams.length ? upstreams : undefined,
       });
@@ -137,9 +146,9 @@ export function NodesView() {
 
   const rotateMinted = async (clientName: string) => {
     try {
-      const res = await api.rotateNodeLink(clientName, { url: mintUrl.trim() || undefined });
+      const res = await api.rotateNodeToken(clientName, { url: mintUrl.trim() || undefined });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
-      showToast(`Rotated ${clientName} — re-scan on the primary`, 'success');
+      showToast(`Minted new token (kept ${clientName}) — primary can enroll`, 'success');
       await loadMinted();
     } catch (err: any) {
       showToast(err.message || 'Failed to rotate', 'error');
@@ -202,7 +211,7 @@ export function NodesView() {
       setScanOpen(false);
       setEnrollmentPaste('');
       await loadNodes(true);
-      showToast('Node enrolled from link credential', 'success');
+      showToast('Node enrolled from rotated credential', 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to enroll node', 'error');
     } finally {
@@ -275,8 +284,8 @@ export function NodesView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Proxy Nodes</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Remote inventory (Scan / paste) and, when this machine is a worker, mint/rotate enrollment credentials
-            (`nodes rotate` family — show once + QR). Soft caps default 150.
+            Primary inventory: Scan / paste enroll, probe/wake, soft caps (default 150). Worker mint lives here too;
+            ongoing token list is under Sessions → Node tokens.
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -313,8 +322,8 @@ export function NodesView() {
         <div>
           <div className="text-sm font-semibold">This machine as worker</div>
           <p className="text-xs text-[var(--muted)] mt-1">
-            Mint a dedicated proxy token for a primary to Scan. Plaintext is shown once (QR + copy). After that only
-            this list (prefix / allowlist) remains — never the secret.
+            Mint a node-session token (`nodes rotate`) for a primary to Scan. Plaintext is show-once (QR + copy). Prefer
+            Sessions → Node tokens for the full list (expiry, last used, mint new / revoke).
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -327,7 +336,7 @@ export function NodesView() {
               className="w-full font-mono-data"
               value={mintName}
               onChange={(e) => setMintName(e.target.value)}
-              placeholder="node-link"
+              placeholder="auto"
             />
           </div>
           <div>
@@ -355,9 +364,20 @@ export function NodesView() {
             />
           </div>
         </div>
-        <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintCredential()}>
-          {mintBusy ? 'Minting…' : 'Mint / rotate enrollment (show once)'}
-        </button>
+        <div className="flex flex-wrap gap-2 items-center">
+          <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintCredential()}>
+            {mintBusy ? 'Minting…' : 'Mint token (show once)'}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => {
+              window.location.hash = '#/sessions?tab=nodes';
+            }}
+          >
+            Open Sessions → Node tokens
+          </button>
+        </div>
         {mintedLinks.length > 0 ? (
           <div className="overflow-x-auto border border-[var(--rule)] rounded-md">
             <table className="w-full text-left text-xs">
@@ -365,7 +385,8 @@ export function NodesView() {
                 <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
                   <th className="py-2 px-3">Name</th>
                   <th className="py-2 px-3">Prefix</th>
-                  <th className="py-2 px-3">Upstreams</th>
+                  <th className="py-2 px-3">Allowlist</th>
+                  <th className="py-2 px-3">Expires</th>
                   <th className="py-2 px-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -377,13 +398,18 @@ export function NodesView() {
                     <td className="py-2 px-3 text-[var(--muted)] truncate max-w-xs">
                       {row.upstreams.length ? row.upstreams.join(', ') : 'all'}
                     </td>
+                    <td className="py-2 px-3 font-mono-data text-[var(--muted)]">
+                      {row.expires_at === 'never' || !row.expires_at
+                        ? row.expires_at || '—'
+                        : new Date(row.expires_at).toLocaleDateString()}
+                    </td>
                     <td className="py-2 px-3 text-right space-x-2">
                       <button
                         type="button"
                         className="btn-secondary text-[11px] py-1 px-2"
                         onClick={() => setRotateMintTarget(row.name)}
                       >
-                        Rotate
+                        Mint new
                       </button>
                       <button
                         type="button"
@@ -476,7 +502,13 @@ export function NodesView() {
                         </div>
                       ) : null}
                     </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{n.has_token ? 'set' : '—'}</td>
+                    <td className="py-3 px-3 text-[var(--muted)]">
+                      {n.token_count && n.token_count > 0
+                        ? `${n.token_count} token${n.token_count === 1 ? '' : 's'}`
+                        : n.has_token
+                          ? 'set'
+                          : '—'}
+                    </td>
                     <td className="py-3 px-3">
                       <div className="space-y-1.5 w-48">
                         <div className="flex justify-between text-[11px] tabular-nums">
@@ -536,10 +568,10 @@ export function NodesView() {
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => setRotateTarget(n.name)}
+                          onClick={() => setResetTarget(n.name)}
                           className="btn-ghost text-[11px] py-1 px-2"
                         >
-                          Rotate
+                          Reset
                         </button>
                         <button
                           type="button"
@@ -565,12 +597,12 @@ export function NodesView() {
           setScanOpen(false);
           setEnrollmentPaste('');
         }}
-        title="Scan / paste node-link enrollment"
+        title="Scan / paste enrollment"
       >
         <div className="space-y-4">
           <p className="text-xs text-[var(--muted)]">
-            Paste the enrollment JSON from the worker (Sessions → Gateway mint, or{' '}
-            <code className="font-mono-data">ocproxy nodes link</code>). Camera decode is not required — paste works.
+            Paste the enrollment JSON from the worker (Sessions → Nodes mint, or{' '}
+            <code className="font-mono-data">ocproxy nodes rotate</code>). Camera decode is not required — paste works.
             Adds a new node or refreshes token/URL when the name already exists.
           </p>
           <textarea
@@ -578,7 +610,7 @@ export function NodesView() {
             placeholder='{"v":1,"kind":"ocproxy-node-link",...}'
             value={enrollmentPaste}
             onChange={(e) => setEnrollmentPaste(e.target.value)}
-            aria-label="Node-link enrollment JSON"
+            aria-label="Node enrollment JSON"
           />
           <div className="flex flex-wrap justify-end gap-2">
             <button
@@ -785,16 +817,16 @@ export function NodesView() {
         isDanger
       />
       <ConfirmDialog
-        isOpen={Boolean(rotateTarget)}
-        onClose={() => setRotateTarget(null)}
+        isOpen={Boolean(resetTarget)}
+        onClose={() => setResetTarget(null)}
         onConfirm={() => {
-          if (rotateTarget) {
-            void mutate(() => api.rotateNode(rotateTarget), `Rotated counters for ${rotateTarget}`);
+          if (resetTarget) {
+            void mutate(() => api.resetNode(resetTarget), `Reset counters for ${resetTarget}`);
           }
         }}
-        title="Rotate node counters"
-        message={`Reset today's usage and clear cooldown for "${rotateTarget}"?`}
-        confirmText="Rotate"
+        title="Reset usage counters"
+        message={`Clear today's soft-cap usage and cooldown for "${resetTarget}"? Soft cap itself is unchanged.`}
+        confirmText="Reset"
       />
       <ConfirmDialog
         isOpen={Boolean(rotateMintTarget)}
@@ -804,9 +836,9 @@ export function NodesView() {
           if (!n) return;
           void rotateMinted(n);
         }}
-        title="Rotate enrollment credential"
-        message={`Rotate "${rotateMintTarget}"? Primary must re-scan. Old secret dies on this worker after grace.`}
-        confirmText="Rotate"
+        title="Mint new node session"
+        message={`Mint a new token from "${rotateMintTarget}"? The old token stays valid until revoked. Show-once secret for the primary to enroll.`}
+        confirmText="Mint new"
         isDanger
       />
       <ConfirmDialog
@@ -816,7 +848,7 @@ export function NodesView() {
           const n = revokeMintTarget;
           if (!n) return;
           void api
-            .deleteNodeLink(n)
+            .deleteNodeToken(n)
             .then(() => {
               showToast(`Revoked ${n}`, 'success');
               return loadMinted();

@@ -11,7 +11,8 @@ import {
   loadConfig,
   mintToken,
   nodesFile,
-  parseNodeLinkEnrollment,
+  nodeNameFromEnrollmentUrl,
+  parseNodeTokenEnrollment,
   readUsage,
   redactConfig,
 } from '@ocproxy/core';
@@ -20,7 +21,7 @@ import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@oc
 import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
-import { listNodeLinkClients, mintNodeLinkCredential, revokeNodeLinkClient } from '../node-link-mint';
+import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../node-rotate';
 import {
   type ServiceName,
   isRunning,
@@ -34,7 +35,15 @@ import {
 } from '../services';
 import type { CliContext } from '../types';
 import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
-import { nodeCounts, probeNode, readNodeStore, redactNode, writeNodeStore } from './nodes';
+import {
+  addEnrolledToken,
+  nodeBearerTokens,
+  nodeCounts,
+  probeNode,
+  readNodeStore,
+  redactNode,
+  writeNodeStore,
+} from './nodes';
 import { ensureTailscaleServe, tailscaleServeUrl } from './tailscale';
 
 function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): string {
@@ -402,16 +411,23 @@ export async function handleApi(
       };
       if (!body.name || !body.url) return json(400, { error: 'name and url are required' });
       if (store.nodes.some((node) => node.name === body.name)) return json(409, { error: 'node exists' });
-      store.nodes.push({
+      const created = {
         name: body.name,
         url: body.url,
-        token: typeof body.token === 'string' && body.token ? body.token : undefined,
         label: typeof body.label === 'string' && body.label ? body.label : undefined,
         enabled: true,
         softCap: typeof body.cap === 'number' && Number.isFinite(body.cap) ? body.cap : 150,
         usedToday: 0,
         cooldownUntil: 0,
-      });
+      };
+      if (typeof body.token === 'string' && body.token) {
+        addEnrolledToken(created, {
+          token: body.token,
+          prefix: body.token.slice(0, 12),
+          enrolled_at: new Date().toISOString(),
+        });
+      }
+      store.nodes.push(created);
       writeNodeStore(ctx, store);
       return json(200, { nodes: publicNodes() });
     }
@@ -428,37 +444,83 @@ export async function handleApi(
           : typeof (body as { payload?: unknown }).payload === 'object'
             ? JSON.stringify((body as { payload: unknown }).payload)
             : '';
-      const parsed = parseNodeLinkEnrollment(raw || JSON.stringify(body));
-      if (!parsed) return json(400, { error: 'invalid node-link enrollment' });
-      const name = (typeof body.name === 'string' && body.name.trim() ? body.name.trim() : parsed.name) as string;
+      const parsed = parseNodeTokenEnrollment(raw || JSON.stringify(body));
+      if (!parsed) return json(400, { error: 'invalid enrollment JSON' });
+      const host_id = parsed.host_id;
+      const byHost = host_id ? store.nodes.find((n) => n.host_id === host_id) : undefined;
+      const name = (
+        typeof body.name === 'string' && body.name.trim()
+          ? body.name.trim()
+          : nodeNameFromEnrollmentUrl(parsed.url)
+      ) as string;
+      const entry = {
+        token: parsed.token,
+        prefix: parsed.token.slice(0, 12),
+        enrolled_at: new Date().toISOString(),
+        expires_at: parsed.expires_at,
+      };
+      if (byHost) {
+        byHost.url = parsed.url;
+        if (parsed.label) byHost.label = parsed.label;
+        if (typeof body.cap === 'number' && Number.isFinite(body.cap) && body.cap > 0) byHost.softCap = body.cap;
+        addEnrolledToken(byHost, entry);
+        writeNodeStore(ctx, store);
+        return json(200, {
+          ok: true,
+          updated: true,
+          already_exists: true,
+          message: `node already exists as '${byHost.name}'`,
+          node: redactNode(byHost),
+          token_count: nodeBearerTokens(byHost).length,
+        });
+      }
       const existing = findByName(name);
       if (existing) {
+        if (host_id && existing.host_id && existing.host_id !== host_id) {
+          return json(409, {
+            error: `node '${name}' already exists (different host_id); pick another name`,
+          });
+        }
         existing.url = parsed.url;
-        existing.token = parsed.token;
+        if (host_id) existing.host_id = host_id;
         if (parsed.label) existing.label = parsed.label;
         if (typeof body.cap === 'number' && Number.isFinite(body.cap) && body.cap > 0) existing.softCap = body.cap;
+        addEnrolledToken(existing, entry);
         writeNodeStore(ctx, store);
-        return json(200, { ok: true, updated: true, node: redactNode(existing) });
+        return json(200, {
+          ok: true,
+          updated: true,
+          already_exists: true,
+          message: `node already exists as '${existing.name}'`,
+          node: redactNode(existing),
+          token_count: nodeBearerTokens(existing).length,
+        });
       }
-      store.nodes.push({
+      const created = {
         name,
         url: parsed.url,
-        token: parsed.token,
+        host_id,
         label: parsed.label,
         enabled: true,
         softCap: typeof body.cap === 'number' && Number.isFinite(body.cap) ? body.cap : 150,
         usedToday: 0,
         cooldownUntil: 0,
-      });
+      };
+      addEnrolledToken(created, entry);
+      store.nodes.push(created);
       writeNodeStore(ctx, store);
-      const created = findByName(name);
-      return json(200, { ok: true, created: true, node: created ? redactNode(created) : null });
+      return json(200, {
+        ok: true,
+        created: true,
+        node: redactNode(created),
+        token_count: 1,
+      });
     }
 
-    const nodeActionMatch = url.pathname.match(/^\/api\/nodes\/([^/]+)\/(probe|wake|rotate|enable|disable)$/);
+    const nodeActionMatch = url.pathname.match(/^\/api\/nodes\/([^/]+)\/(probe|wake|reset|enable|disable)$/);
     if (nodeActionMatch && req.method === 'POST') {
       const name = decodeURIComponent(nodeActionMatch[1] as string);
-      const action = nodeActionMatch[2] as 'probe' | 'wake' | 'rotate' | 'enable' | 'disable';
+      const action = nodeActionMatch[2] as 'probe' | 'wake' | 'reset' | 'enable' | 'disable';
       const node = findByName(name);
       if (!node) return json(404, { error: 'node not found' });
       if (action === 'enable' || action === 'disable') {
@@ -466,7 +528,7 @@ export async function handleApi(
         writeNodeStore(ctx, store);
         return json(200, { ok: true, node: redactNode(node) });
       }
-      if (action === 'rotate') {
+      if (action === 'reset') {
         node.usedToday = 0;
         node.cooldownUntil = 0;
         node.lastError = undefined;
@@ -486,18 +548,18 @@ export async function handleApi(
       });
     }
 
-    const bulkActionMatch = url.pathname.match(/^\/api\/nodes\/(probe|wake|rotate)$/);
+    const bulkActionMatch = url.pathname.match(/^\/api\/nodes\/(probe|wake|reset)$/);
     if (bulkActionMatch && req.method === 'POST') {
-      const action = bulkActionMatch[1] as 'probe' | 'wake' | 'rotate';
+      const action = bulkActionMatch[1] as 'probe' | 'wake' | 'reset';
       if (store.nodes.length === 0) return json(404, { error: 'no nodes registered' });
-      if (action === 'rotate') {
+      if (action === 'reset') {
         for (const node of store.nodes) {
           node.usedToday = 0;
           node.cooldownUntil = 0;
           node.lastError = undefined;
         }
         writeNodeStore(ctx, store);
-        return json(200, { ok: true, rotated: store.nodes.length, counters: 'reset', cooldown: 'cleared' });
+        return json(200, { ok: true, reset: store.nodes.length, counters: 'reset', cooldown: 'cleared' });
       }
       for (const node of store.nodes) {
         await probeNode(ctx, node);
@@ -668,7 +730,7 @@ export async function handleApi(
   }
 
   if (url.pathname === '/api/node-links' && req.method === 'GET') {
-    return json(200, { links: listNodeLinkClients(ctx) });
+    return json(200, { links: listNodeTokenClients(ctx) });
   }
 
   if (url.pathname === '/api/node-links' && req.method === 'POST') {
@@ -677,14 +739,16 @@ export async function handleApi(
       url?: string;
       upstreams?: string[];
       label?: string;
+      expires?: string;
     };
-    const name = (body.name?.trim() || 'node-link') as string;
+    const name = body.name?.trim() || undefined;
     try {
-      const result = mintNodeLinkCredential(ctx, {
+      const result = mintNodeToken(ctx, {
         name,
         url: advertiseWorkerUrl(ctx, req, body.url),
         upstreams: Array.isArray(body.upstreams) ? body.upstreams.filter((u) => typeof u === 'string') : undefined,
         label: typeof body.label === 'string' ? body.label : undefined,
+        expires: typeof body.expires === 'string' ? body.expires : undefined,
         actor: 'dashboard',
       });
       return json(200, {
@@ -693,6 +757,9 @@ export async function handleApi(
         enrollment: result.enrollment,
         url: result.payload.url,
         prefix: result.prefix,
+        issued_at: result.issued_at,
+        expires_at: result.expires_at,
+        host_id: result.host_id,
       });
     } catch (e) {
       const message = String((e as Error).message);
@@ -703,14 +770,20 @@ export async function handleApi(
 
   if (url.pathname.startsWith('/api/node-links/') && url.pathname.endsWith('/rotate') && req.method === 'POST') {
     const name = decodeURIComponent(url.pathname.slice('/api/node-links/'.length, -'/rotate'.length));
-    const body = (await req.json().catch(() => ({}))) as { url?: string; upstreams?: string[]; label?: string };
+    const body = (await req.json().catch(() => ({}))) as {
+      url?: string;
+      upstreams?: string[];
+      label?: string;
+      expires?: string;
+    };
     try {
-      const result = mintNodeLinkCredential(ctx, {
-        name,
+      // Mint a NEW coexisting token; copy allowlist from `name` (does not replace).
+      const result = mintNodeToken(ctx, {
         url: advertiseWorkerUrl(ctx, req, body.url),
         upstreams: Array.isArray(body.upstreams) ? body.upstreams.filter((u) => typeof u === 'string') : undefined,
         label: typeof body.label === 'string' ? body.label : undefined,
-        rotate: true,
+        expires: typeof body.expires === 'string' ? body.expires : undefined,
+        from: name,
         actor: 'dashboard',
       });
       return json(200, {
@@ -719,6 +792,10 @@ export async function handleApi(
         enrollment: result.enrollment,
         url: result.payload.url,
         prefix: result.prefix,
+        issued_at: result.issued_at,
+        expires_at: result.expires_at,
+        host_id: result.host_id,
+        from: name,
       });
     } catch (e) {
       const message = String((e as Error).message);
@@ -731,7 +808,7 @@ export async function handleApi(
     const name = decodeURIComponent(url.pathname.slice('/api/node-links/'.length));
     if (name.includes('/')) return json(404, { error: 'not found' });
     try {
-      return json(200, revokeNodeLinkClient(ctx, name));
+      return json(200, revokeNodeTokenClient(ctx, name));
     } catch (e) {
       return json(400, { error: String((e as Error).message) });
     }

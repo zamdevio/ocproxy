@@ -542,7 +542,7 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       })),
     } as unknown as T;
   }
-  if (path.match(/^\/api\/nodes\/[^/]+\/(probe|wake|rotate|enable|disable)$/) && method === 'POST') {
+  if (path.match(/^\/api\/nodes\/[^/]+\/(probe|wake|reset|enable|disable)$/) && method === 'POST') {
     const parts = path.split('/');
     const name = parts[3];
     const action = parts[4];
@@ -552,7 +552,7 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       node.enabled = action === 'enable';
       return { ok: true, node: { ...node, token: undefined, has_token: Boolean(node.has_token) } } as unknown as T;
     }
-    if (action === 'rotate') {
+    if (action === 'reset') {
       node.usedToday = 0;
       node.cooldownUntil = 0;
       node.lastError = undefined;
@@ -574,14 +574,14 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       latency_ms: 12,
     } as unknown as T;
   }
-  if (path.match(/^\/api\/nodes\/(probe|wake|rotate)$/) && method === 'POST') {
+  if (path.match(/^\/api\/nodes\/(probe|wake|reset)$/) && method === 'POST') {
     const action = path.split('/')[3];
-    if (action === 'rotate') {
+    if (action === 'reset') {
       for (const node of mockDb.config.nodes) {
         node.usedToday = 0;
         node.cooldownUntil = 0;
       }
-      return { ok: true, rotated: mockDb.config.nodes.length, counters: 'reset', cooldown: 'cleared' } as unknown as T;
+      return { ok: true, reset: mockDb.config.nodes.length, counters: 'reset', cooldown: 'cleared' } as unknown as T;
     }
     return {
       ok: true,
@@ -946,8 +946,8 @@ export const api = {
     apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/probe` : '/api/nodes/probe', { method: 'POST' }),
   wakeNode: (name?: string) =>
     apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/wake` : '/api/nodes/wake', { method: 'POST' }),
-  rotateNode: (name?: string) =>
-    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/rotate` : '/api/nodes/rotate', {
+  resetNode: (name?: string) =>
+    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/reset` : '/api/nodes/reset', {
       method: 'POST',
     }),
   enrollNode: (data: { enrollment: string; name?: string; cap?: number }) =>
@@ -955,7 +955,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  getNodeLinks: () =>
+  getNodeTokens: () =>
     apiFetch<{
       links: Array<{
         name: string;
@@ -966,19 +966,49 @@ export const api = {
         denied_models?: string[];
         rate_limit_rpm?: number;
         last_used_at: number | null;
+        issued_at: string | null;
+        expires_at: string | null;
       }>;
     }>('/api/node-links'),
-  createNodeLink: (data: { name?: string; url?: string; upstreams?: string[]; label?: string }) =>
-    apiFetch<{ name: string; token: string; enrollment: string; url: string; prefix: string }>('/api/node-links', {
+  createNodeToken: (data: {
+    name?: string;
+    url?: string;
+    upstreams?: string[];
+    label?: string;
+    expires?: string;
+  }) =>
+    apiFetch<{
+      name: string;
+      token: string;
+      enrollment: string;
+      url: string;
+      prefix: string;
+      issued_at: string;
+      expires_at: string;
+      host_id: string;
+    }>('/api/node-links', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  rotateNodeLink: (name: string, data?: { url?: string; upstreams?: string[]; label?: string }) =>
-    apiFetch<{ name: string; token: string; enrollment: string; url: string; prefix: string }>(
-      `/api/node-links/${encodeURIComponent(name)}/rotate`,
-      { method: 'POST', body: JSON.stringify(data ?? {}) },
-    ),
-  deleteNodeLink: (name: string) =>
+  rotateNodeToken: (
+    name: string,
+    data?: { url?: string; upstreams?: string[]; label?: string; expires?: string },
+  ) =>
+    apiFetch<{
+      name: string;
+      token: string;
+      enrollment: string;
+      url: string;
+      prefix: string;
+      issued_at: string;
+      expires_at: string;
+      host_id: string;
+      from: string;
+    }>(`/api/node-links/${encodeURIComponent(name)}/rotate`, {
+      method: 'POST',
+      body: JSON.stringify(data ?? {}),
+    }),
+  deleteNodeToken: (name: string) =>
     apiFetch<{ ok: boolean }>(`/api/node-links/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   getModels: () => apiFetch<any>('/api/models'),
   listModelsForToken: async (token: string) => {
@@ -1064,16 +1094,18 @@ export const api = {
   getClients: () => apiFetch<any>('/api/clients'),
   getSettings: () => apiFetch<any>('/api/settings'),
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
-  chatCompletion: (token: string, data: any) => {
+  chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {
     if (USE_MOCK) {
       return handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
     }
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+    if (opts?.pinNode) headers['x-ocproxy-pin-node'] = opts.pinNode;
     return fetch('/openai/v1/chat/completions', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers,
       body: JSON.stringify(data),
     }).then(async (res) => {
       if (!res.ok) {
@@ -1093,6 +1125,7 @@ export const api = {
     token: string,
     data: any,
     onToken?: (delta: string, full: string) => void,
+    opts?: { pinNode?: string },
   ): Promise<string> => {
     if (USE_MOCK) {
       const res = handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
@@ -1100,13 +1133,15 @@ export const api = {
       onToken?.(text, text);
       return text;
     }
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      Accept: 'text/event-stream',
+    };
+    if (opts?.pinNode) headers['x-ocproxy-pin-node'] = opts.pinNode;
     const res = await fetch('/openai/v1/chat/completions', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        Accept: 'text/event-stream',
-      },
+      headers,
       body: JSON.stringify(data),
     });
     if (!res.ok) {
