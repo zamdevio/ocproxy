@@ -35,6 +35,9 @@ Overrides: `OCPROXY_HOME` (all), then per-dir env vars
   file. `--json` returns the same facts as the human rows, inside the core
   envelope. `config export` writes the config document unless `--json` is
   passed.
+- `ui.session_max` defaults to 5 active dashboard sessions and accepts 1 to 50.
+- `cors_origins` is the browser origin list. An empty list allows any origin.
+- `upstreams.<name>.headers` stores custom request headers.
 - Hot reload: one shared `ConfigLoader` per server re-reads the file on
   every request and falls back to the last good config on a bad edit;
   `/api/config` reports the error as `_reload_error`. Only a never-valid

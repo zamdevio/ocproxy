@@ -33,6 +33,20 @@ Rules:
   sites.
 - The HTTP server is a port too: `Bun.serve` now, `node:http` later.
 
+## Layout
+
+| Path | Role |
+|------|------|
+| `apps/cli` | User commands and the unified server |
+| `apps/docs` | Public docs site |
+| `apps/web` | Dashboard |
+| `packages/core` | Config, paths, runtime ports, CORS, and exposure adapters |
+| `packages/proxy` | Data plane and upstream adapters |
+| `docs` | User documentation mirrored into the docs site |
+| `maintainer` | Contributor notes |
+| `scripts` | Installers |
+| `assets` | Branding |
+
 ## Packages
 
 | Package | Name | Role |
@@ -56,8 +70,10 @@ and formats output. Business logic lives in packages.
 
 - `pnpm dev` runs the CLI from source (main product).
 - `pnpm build` builds every workspace project, CLI included.
-- `pnpm core:build`, `proxy:build`, `expose:build` build one package so other
-  clients can build on it. `@expgov/cli` keeps `packages/core` exports stable.
+- `pnpm core:build`, `proxy:build`, and `cli:build` build one package.
+  [expgov](https://github.com/zamdevio/expgov) checks the public surface of
+  `packages/core`.
+- `pnpm docs:dev` and `pnpm docs:build` run the documentation site.
 
 ## Product rules
 

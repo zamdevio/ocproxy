@@ -3,10 +3,10 @@
 A public documentation site at `https://theocproxy.pages.dev` (Cloudflare
 Pages), built with VitePress from an `apps/docs/` workspace app. The repo stays
 the source of truth: `docs/*` is mirrored into the site, never hand-copied.
-Model: `~/Tools/expgov` and `~/Tools/nodehunter` (`apps/docs` + sync script +
-`.vitepress` config + `wrangler pages deploy`).
+Model: [expgov](https://github.com/zamdevio/expgov) docs site shape
+(`apps/docs` + sync script + `.vitepress` config + `wrangler pages deploy`).
 
-## Shape (mirrors expgov)
+## Shape
 
 ```
 apps/docs/
@@ -21,7 +21,7 @@ apps/docs/
 - `pnpm docs:build` = sync + `vitepress build`; output `.vitepress/dist`.
 - `pnpm docs:deploy` = build + `wrangler pages deploy --project-name=theocproxy`.
 - Cloudflare Pages project `theocproxy` already exists; deploys are wrangler
-  direct (no git integration), same as expgov.
+  direct (no git integration).
 - VitePress is the only new dependency, isolated to `apps/docs`; it must not
   leak into packages. knip ignores the sync scripts.
 
@@ -35,8 +35,8 @@ apps/docs/
   maintainer/systems + shipped receipts).
 - `docs/configuration.md` — config reference generated from the zod schema
   (single source: schema -> table -> also used by `config list` docs).
-- `docs/cli.md` — command tree + output contract (moved from
-  `maintainer/phases/cli.md`, which is contributor-only).
+- `docs/cli.md` — command tree and output contract. The durable CLI map is
+  `maintainer/systems/cli.md`.
 - `docs/endpoints.md` — keep, extend with dashboard API + SSE.
 - `docs/guides/*.md` — pairing a client, tokens and policies, exposing
   (tailscale/cloudflared), the free-lane disclaimer, nodes/egress.
@@ -47,7 +47,7 @@ apps/docs/
 1. `docs/*` is markdown source with relative links only; no repo-absolute
    paths, no `maintainer/` links from mirrored files.
 2. The sync script rewrites `README.md` targets and escapes `{{...}}` /
-   `${...}` for Vue template safety (same as expgov `sync.js`).
+   `${...}` for Vue template safety.
 3. Sidebar is one hand-maintained list in `sidebar.ts`; dead-link check runs
    in `vitepress build` (no `ignoreDeadLinks` once the mirror is complete).
 4. Deploy is manual for now (`pnpm docs:deploy`); CI gate comes with P10.
