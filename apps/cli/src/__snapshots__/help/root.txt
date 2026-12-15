@@ -1,4 +1,5 @@
-ocproxy <command> [options]
+Usage:
+  ocproxy <command> [options]
 
 Local proxy with client tokens, upstreams, policies, tunnels, and a dashboard.
 
@@ -28,9 +29,22 @@ Commands:
   help         Show help
 
 Options:
-  -j, --json     Machine-readable output
+  -j, --json     Machine-readable output, on commands that support it
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy service start
+  ocproxy pair start --remote auto
+  ocproxy doctor check
+
+Related:
+  service  ·  pair  ·  doctor
+
+Workflows:
+  First start          service start → token add → upstream list
+  Pair a phone         service start → pair start --remote auto
+  Broken install       doctor check → service status → service logs
 
 Help: ocproxy help

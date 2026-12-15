@@ -7,8 +7,7 @@ import {
   parseValue,
   redactConfig as redact,
 } from '@ocproxy/core';
-import { fail, ok, print } from '../output';
-import { kv, table } from '../style';
+import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
 function summarize(value: unknown): string {
@@ -16,6 +15,15 @@ function summarize(value: unknown): string {
   if (value && typeof value === 'object') return `{${Object.keys(value as Record<string, unknown>).length} keys}`;
   if (typeof value === 'string' && value.length > 60) return `${value.slice(0, 57)}...`;
   return String(value);
+}
+
+function readKey(source: unknown, key: string): unknown {
+  let current: unknown = source;
+  for (const part of key.split('.')) {
+    if (!current || typeof current !== 'object') return undefined;
+    current = (current as Record<string, unknown>)[part];
+  }
+  return current;
 }
 
 function merge(base: unknown, incoming: unknown): unknown {
@@ -41,30 +49,41 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
   const store = createConfigStore(ctx.configFile, ctx.runtime);
 
   switch (sub) {
-    case 'path':
-      print(ctx.configFile, ctx.opts);
+    case 'path': {
+      const secrets = ctx.runtime.path.join(ctx.runtime.path.dirname(ctx.configFile), 'secrets.json');
+      show(
+        'config path',
+        [
+          ['config', ctx.configFile],
+          ['secrets', secrets],
+        ],
+        ctx.opts,
+        { config: ctx.configFile, secrets },
+      );
       return;
+    }
     case 'paths': {
-      const rows = Object.entries(ctx.paths).map(([name, dir]) => [name, dir]);
-      if (ctx.opts.json) print(ctx.paths, ctx.opts);
-      else print(kv(rows as Array<[string, string]>), ctx.opts);
+      showTable(
+        'config paths',
+        ['name', 'path'],
+        Object.entries(ctx.paths).map(([name, dir]) => [name, String(dir)]),
+        ctx.opts,
+        ctx.paths,
+      );
       return;
     }
     case 'list': {
       try {
         const redacted = redact(store.read()) as Record<string, unknown>;
-        if (ctx.opts.json) {
-          print(redacted, ctx.opts);
-        } else {
-          print(
-            table(
-              ['key', 'value'],
-              Object.entries(redacted).map(([key, value]) => [key, summarize(value)]),
-            ),
-            ctx.opts,
-          );
-          print(`\n  file: ${ctx.configFile}`, ctx.opts);
-        }
+        showTable(
+          'config list',
+          ['key', 'value'],
+          Object.entries(redacted).map(([key, value]) => [key, summarize(value)]),
+          ctx.opts,
+          { file: ctx.configFile, config: redacted },
+          'config is empty',
+        );
+        if (!ctx.opts.json && !ctx.opts.quiet) print(`  file: ${ctx.configFile}`, ctx.opts);
       } catch (e) {
         fail(String((e as Error).message), ctx.opts);
       }
@@ -73,11 +92,18 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
     case 'get': {
       const key = args[1];
       if (!key) fail('usage: ocproxy config get <key>', ctx.opts);
-      const value = store.get(key);
-      if (value === undefined) fail(`no such key: ${key}`, ctx.opts);
-      print(
-        ctx.opts.json ? { key, value } : String(typeof value === 'object' ? JSON.stringify(value, null, 2) : value),
+      const raw = store.get(key);
+      if (raw === undefined) fail(`no such key: ${key}`, ctx.opts);
+      const redactedValue = readKey(redact(store.read()), key);
+      const value = redactedValue === undefined ? raw : redactedValue;
+      show(
+        'config get',
+        [
+          ['key', key],
+          ['value', typeof value === 'object' ? JSON.stringify(value) : String(value)],
+        ],
         ctx.opts,
+        { key, value },
       );
       return;
     }
@@ -87,7 +113,18 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       if (!key || raw === undefined) fail('usage: ocproxy config set <key> <value>', ctx.opts);
       try {
         store.set(key, parseValue(raw));
-        ok(`set ${key}`, ctx.opts);
+        const value = readKey(redact(store.read()), key);
+        const restart = ['port', 'host'].includes(key.split('.')[0] ?? '');
+        show(
+          'config set',
+          [
+            ['key', key],
+            ['value', typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')],
+            ['restart', restart ? 'yes: ocproxy service restart' : 'no'],
+          ],
+          ctx.opts,
+          { key, value, restart },
+        );
       } catch (e) {
         fail(String((e as Error).message), ctx.opts);
       }
@@ -96,9 +133,18 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
     case 'unset': {
       const key = args[1];
       if (!key) fail('usage: ocproxy config unset <key>', ctx.opts);
+      const present = store.get(key) !== undefined;
       try {
         store.unset(key);
-        ok(`unset ${key}`, ctx.opts);
+        show(
+          'config unset',
+          [
+            ['key', key],
+            ['present', present ? 'yes' : 'no'],
+          ],
+          ctx.opts,
+          { key, present },
+        );
       } catch (e) {
         fail(String((e as Error).message), ctx.opts);
       }
@@ -107,7 +153,15 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
     case 'validate': {
       try {
         loadConfig(ctx.configFile, ctx.runtime);
-        ok(`valid: ${ctx.configFile}`, ctx.opts);
+        show(
+          'config validate',
+          [
+            ['file', ctx.configFile],
+            ['valid', 'yes'],
+          ],
+          ctx.opts,
+          { valid: true, file: ctx.configFile, issues: [] },
+        );
       } catch (e) {
         fail(String((e as Error).message), ctx.opts);
       }
@@ -131,19 +185,30 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
         const before = redact(current) as Record<string, unknown>;
         const after = redact(parsed.data) as Record<string, unknown>;
         const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
-        print(
-          table(
-            ['key', 'before', 'after'],
-            keys
-              .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))
-              .map((key) => [key, summarize(before[key]), summarize(after[key])]),
-          ),
+        const changed = keys.filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+        showTable(
+          'config import dry-run',
+          ['key', 'before', 'after'],
+          changed.map((key) => [key, summarize(before[key]), summarize(after[key])]),
           ctx.opts,
+          { dry_run: true, keys: changed },
+          'no differences',
         );
         return;
       }
       store.write(parsed.data);
-      ok(`imported ${file}${ctx.flags.merge ? ' (merged)' : ''}`, ctx.opts);
+      const kept = JSON.stringify(incoming).includes('***');
+      show(
+        'config import',
+        [
+          ['file', file],
+          ['merged', ctx.flags.merge ? 'yes' : 'no'],
+          ['keys', Object.keys(parsed.data as object).join(', ')],
+          ['secrets', kept ? 'kept redacted values' : 'replaced from file'],
+        ],
+        ctx.opts,
+        { file, merge: Boolean(ctx.flags.merge), keys: Object.keys(parsed.data as object), secrets_kept: kept },
+      );
       return;
     }
     case 'edit': {
@@ -153,7 +218,16 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       if (result !== 0) fail(`${editor} exited ${result}`, ctx.opts);
       try {
         loadConfig(ctx.configFile, ctx.runtime);
-        ok('config is valid', ctx.opts);
+        show(
+          'config edit',
+          [
+            ['editor', editor],
+            ['path', ctx.configFile],
+            ['valid', 'yes'],
+          ],
+          ctx.opts,
+          { editor, path: ctx.configFile, valid: true },
+        );
       } catch (e) {
         fail(String((e as Error).message), ctx.opts);
       }
@@ -161,12 +235,22 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
     }
     case 'export': {
       const cfg = store.read();
-      print(JSON.stringify(ctx.flags['include-secrets'] ? cfg : redact(cfg), null, 2), ctx.opts);
+      const exported = ctx.flags['include-secrets'] ? cfg : redact(cfg);
+      if (ctx.opts.json) print({ config: exported }, ctx.opts);
+      else print(JSON.stringify(exported, null, 2), ctx.opts);
       return;
     }
     case 'migrate': {
       if (ctx.runtime.fs.statKind(ctx.configFile) !== 'file') {
-        ok('no config file; nothing to migrate', ctx.opts);
+        show(
+          'config migrate',
+          [
+            ['file', ctx.configFile],
+            ['changed', 'none'],
+          ],
+          ctx.opts,
+          { migrated: false, reason: 'no config file' },
+        );
         return;
       }
       let raw: Record<string, unknown>;
@@ -182,13 +266,26 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
         fail(String((e as Error).message), ctx.opts);
       }
       if (result.applied.length === 0) {
-        ok(`already at schema_version ${result.config.schema_version}`, ctx.opts);
+        show(
+          'config migrate',
+          [
+            ['from', String(result.config.schema_version)],
+            ['to', String(result.config.schema_version)],
+            ['changed', 'none'],
+          ],
+          ctx.opts,
+          { from: result.config.schema_version, to: result.config.schema_version, applied: [] },
+        );
         return;
       }
       if (ctx.flags['dry-run']) {
-        print(`would migrate v${result.from} → v${result.config.schema_version}:`, ctx.opts);
-        for (const migration of result.applied)
-          print(`  v${migration.from}→v${migration.to}  ${migration.summary}`, ctx.opts);
+        showTable(
+          `config migrate v${result.from} → v${result.config.schema_version}`,
+          ['from', 'to', 'change'],
+          result.applied.map((migration) => [String(migration.from), String(migration.to), migration.summary]),
+          ctx.opts,
+          { dry_run: true, from: result.from, to: result.config.schema_version, applied: result.applied },
+        );
         return;
       }
       // Backup first: a migration is a rewrite, and the old file is cheap to keep.
@@ -198,9 +295,17 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       const parsed = ConfigSchema.safeParse(result.config);
       if (!parsed.success) fail(`migrated config is invalid: ${parsed.error.message}`, ctx.opts);
       store.write(parsed.data);
-      ok(`migrated v${result.from} → v${result.config.schema_version} (backup: ${backup})`, ctx.opts);
-      for (const migration of result.applied)
-        print(`  v${migration.from}→v${migration.to}  ${migration.summary}`, ctx.opts);
+      show(
+        'config migrate',
+        [
+          ['from', String(result.from)],
+          ['to', String(result.config.schema_version)],
+          ['backup', backup],
+          ['changed', result.applied.map((migration) => migration.summary).join('; ')],
+        ],
+        ctx.opts,
+        { from: result.from, to: result.config.schema_version, backup, applied: result.applied },
+      );
       return;
     }
     default:

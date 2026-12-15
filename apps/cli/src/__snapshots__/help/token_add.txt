@@ -1,4 +1,5 @@
-ocproxy token add [options]
+Usage:
+  ocproxy token add [options]
 
 Create a token
 
@@ -11,5 +12,11 @@ Options:
   -v, --verbose       Extra detail on stderr
   -q, --quiet         Suppress success lines
   -h, --help          Show help
+
+Examples:
+  ocproxy token add
+
+Related:
+  token
 
 Help: ocproxy help token add

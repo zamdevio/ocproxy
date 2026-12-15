@@ -1,11 +1,17 @@
-ocproxy completions fish [options]
+Usage:
+  ocproxy completions fish [options]
 
 Fish
 
 Options:
-  -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy completions fish
+
+Related:
+  completions
 
 Help: ocproxy help completions fish

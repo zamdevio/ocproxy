@@ -1,4 +1,5 @@
-ocproxy tailscale <command> [options]
+Usage:
+  ocproxy tailscale <command> [options]
 
 Tailnet access
 
@@ -16,5 +17,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy tailscale status
+  ocproxy tailscale serve
+  ocproxy tailscale ip
+
+Related:
+  pair start  ·  service status
 
 Help: ocproxy help tailscale

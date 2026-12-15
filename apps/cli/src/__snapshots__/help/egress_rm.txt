@@ -1,4 +1,5 @@
-ocproxy egress rm [options]
+Usage:
+  ocproxy egress rm [options]
 
 Remove an egress
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy egress rm
+
+Related:
+  egress
 
 Help: ocproxy help egress rm

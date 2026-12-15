@@ -1,4 +1,5 @@
-ocproxy config get [options]
+Usage:
+  ocproxy config get [options]
 
 Read a value
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy config get
+
+Related:
+  config
 
 Help: ocproxy help config get

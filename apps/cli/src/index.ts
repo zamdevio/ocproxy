@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { failureEnvelope } from '@ocproxy/core';
 import { assertRuntimeAdapters } from '@ocproxy/core/runtime';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { parseArgs, unknownFlagHints } from './args';
@@ -11,21 +12,25 @@ function styleHint(hint: string): string {
 }
 import { resolvePaths } from './paths';
 import { buildRegistry } from './registry';
-import type { CliContext } from './types';
+import type { CliContext, OutputOpts } from './types';
 
 const runtime = createBunRuntimeAdapters();
 assertRuntimeAdapters(runtime);
 
 const argv = runtime.system.argv.slice(2);
 const { flags, positional } = parseArgs(argv);
-const opts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
+const opts: OutputOpts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
 const root = buildRegistry();
 for (const hint of unknownFlagHints(flags, root)) {
   process.stderr.write(`${styleHint(hint)}\n`);
 }
 
 if (positional[0] === 'help') {
-  const target = resolveCommand(root, positional.slice(1));
+  const rest = positional.slice(1);
+  const target = resolveCommand(root, rest);
+  if (rest.length > 0 && (!target || target.path.join(' ') !== rest.join(' ') || target.rest.length > 0)) {
+    usageError(`unknown help target '${rest.join(' ')}'`, !!flags.json, 'help');
+  }
   process.stdout.write(`${renderHelp(root, target?.path.length ? target : undefined)}\n`);
   runtime.system.exit(0);
 }
@@ -39,9 +44,9 @@ if (flags.help || flags.h || positional.length === 0) {
   runtime.system.exit(0);
 }
 
-if (!known || !first) usageError(`unknown command '${first ?? ''}'. Run: ocproxy --help`);
+if (!known || !first) usageError(`unknown command '${first ?? ''}'. Run: ocproxy --help`, opts.json, first ?? '');
 const target = resolveCommand(root, positional);
-if (!target) usageError(`unknown command '${first}'`);
+if (!target) usageError(`unknown command '${first}'`, opts.json, first);
 
 // A group invoked bare shows its own help: `ocproxy service` never runs
 // `service status`, `ocproxy policy rule` never runs `rule list`, and so on.
@@ -51,6 +56,7 @@ if (target.spec.commands?.length && target.rest.length === 0) {
 }
 
 const resolved = resolvePaths(runtime);
+opts.command = target.path.join(' ');
 const ctx: CliContext = {
   runtime,
   paths: resolved.paths,
@@ -72,16 +78,28 @@ try {
     }
   }
   if (!run) {
-    process.stderr.write(
-      `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')} '${target.path.join(' ')}' is planned but not implemented yet\n`,
-    );
+    const message = `'${target.path.join(' ')}' is planned but not implemented yet`;
+    if (opts.json) {
+      process.stderr.write(
+        `${JSON.stringify(failureEnvelope(opts.command ?? '', 'unimplemented', message), null, 2)}\n`,
+      );
+    } else {
+      process.stderr.write(
+        `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')} ${message}\n`,
+      );
+    }
     runtime.system.exit(1);
   } else {
     await run(ctx, runArgs);
   }
 } catch (e) {
-  process.stderr.write(
-    `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')} ${(e as Error).message}\n`,
-  );
+  const message = (e as Error).message;
+  if (opts.json) {
+    process.stderr.write(`${JSON.stringify(failureEnvelope(opts.command ?? '', 'error', message), null, 2)}\n`);
+  } else {
+    process.stderr.write(
+      `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')} ${message}\n`,
+    );
+  }
   runtime.system.exit(1);
 }

@@ -1,4 +1,5 @@
-ocproxy config unset [options]
+Usage:
+  ocproxy config unset [options]
 
 Remove a value
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy config unset
+
+Related:
+  config
 
 Help: ocproxy help config unset

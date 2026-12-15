@@ -1,5 +1,6 @@
-import { appendAudit, createConfigStore, loadConfig } from '@ocproxy/core';
-import { ok, print } from '../output';
+import { Database } from 'bun:sqlite';
+import { appendAudit, createConfigStore, failureEnvelope } from '@ocproxy/core';
+import { show, warn } from '../output';
 import type { CliContext } from '../types';
 
 /**
@@ -18,6 +19,17 @@ interface OpencodeCredential {
   metadata?: { orgID?: string; orgName?: string; email?: string };
 }
 
+function captureFail(ctx: CliContext, message: string): void {
+  if (ctx.opts.json) {
+    process.stderr.write(
+      `${JSON.stringify(failureEnvelope(ctx.opts.command ?? 'capture', 'error', message), null, 2)}\n`,
+    );
+  } else {
+    process.stderr.write(`[ocproxy] [error] ${message}\n`);
+  }
+  process.exitCode = 1;
+}
+
 function openCodeDbPath(ctx: CliContext): string | null {
   const home = ctx.runtime.system.homedir();
   const xdgData = ctx.runtime.system.env('XDG_DATA_HOME') ?? `${home}/.local/share`;
@@ -27,19 +39,16 @@ function openCodeDbPath(ctx: CliContext): string | null {
 export async function captureCommand(ctx: CliContext): Promise<void> {
   const dbPath = openCodeDbPath(ctx);
   if (!dbPath || ctx.runtime.fs.statKind(dbPath) === 'missing') {
-    process.exitCode = 1;
-    process.stderr.write('✗ OpenCode CLI not found (no opencode.db); sign in with `opencode` first\n');
+    captureFail(ctx, 'OpenCode CLI not found (no opencode.db); sign in with `opencode` first');
     return;
   }
 
   // bun:sqlite is allowed here: the CLI is the Bun-only composition root.
-  const { Database } = await import('bun:sqlite');
-  let db: import('bun:sqlite').Database;
+  let db: Database;
   try {
     db = new Database(dbPath, { readonly: true });
   } catch (e) {
-    process.exitCode = 1;
-    process.stderr.write(`✗ could not read ${dbPath}: ${String((e as Error).message)}\n`);
+    captureFail(ctx, `could not read ${dbPath}: ${String((e as Error).message)}`);
     return;
   }
 
@@ -68,20 +77,18 @@ export async function captureCommand(ctx: CliContext): Promise<void> {
       )
       .sort((a, b) => b.updated - a.updated);
     if (credentials.length === 0) {
-      process.exitCode = 1;
-      process.stderr.write('✗ no OpenCode oauth credential found; sign in with `opencode` first\n');
+      captureFail(ctx, 'no OpenCode oauth credential found; sign in with `opencode` first');
       return;
     }
     const now = ctx.runtime.system.now();
     const valid = credentials.find((entry) => !entry.credential.expires || entry.credential.expires > now);
     const chosen = valid ?? credentials[0];
     if (!chosen) {
-      process.exitCode = 1;
-      process.stderr.write('✗ no usable OpenCode credential\n');
+      captureFail(ctx, 'no usable OpenCode credential');
       return;
     }
     if (!valid) {
-      process.stderr.write('⚠ the stored credential is past its expiry; importing anyway (the CLI refreshes it)\n');
+      warn('the stored credential is past its expiry; importing anyway (the CLI refreshes it)', ctx.opts);
     }
 
     // Project id for the current working directory, from OpenCode's own registry.
@@ -125,9 +132,27 @@ export async function captureCommand(ctx: CliContext): Promise<void> {
     });
 
     const masked = `${identity.authorization.slice(0, 6)}…${identity.authorization.slice(-4)}`;
-    ok(`imported OpenCode identity (${chosen.label ?? 'default'}) — credential ${masked}`, ctx.opts);
-    print(`  org ${identity.org ?? '-'} · project ${identity.project ?? '-'} · cli ${version ?? '-'}`, ctx.opts);
-    print('  restart the server to pick it up: ocproxy pair rotate (or ocproxy restart)', ctx.opts);
+    show(
+      'capture',
+      [
+        ['identity', chosen.label ?? 'default'],
+        ['credential', masked],
+        ['prefix', `${identity.authorization.slice(0, 6)}…`],
+        ['org', identity.org ?? '-'],
+        ['project', identity.project ?? '-'],
+        ['cli', version ?? '-'],
+        ['next', 'ocproxy service restart'],
+      ],
+      ctx.opts,
+      {
+        identity: chosen.label ?? 'default',
+        credential: masked,
+        prefix: identity.authorization.slice(0, 6),
+        org: identity.org ?? null,
+        project: identity.project ?? null,
+        cli: version ?? null,
+      },
+    );
   } finally {
     db.close();
   }

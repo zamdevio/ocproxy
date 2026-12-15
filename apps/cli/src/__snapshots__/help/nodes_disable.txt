@@ -1,4 +1,5 @@
-ocproxy nodes disable [options]
+Usage:
+  ocproxy nodes disable [options]
 
 Disable a node
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy nodes disable
+
+Related:
+  nodes
 
 Help: ocproxy help nodes disable

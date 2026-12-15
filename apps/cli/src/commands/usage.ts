@@ -1,6 +1,5 @@
 import { type UsageTotals, parseSince, readUsage } from '@ocproxy/core';
-import { print } from '../output';
-import { header, table } from '../style';
+import { print, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
 function mib(bytes: number): string {
@@ -21,23 +20,28 @@ function rows(label: string, map: Record<string, UsageTotals>): string[][] {
 export async function usageCommand(ctx: CliContext): Promise<void> {
   const sinceMs = parseSince(typeof ctx.flags.since === 'string' ? ctx.flags.since : undefined);
   const summary = readUsage(ctx.runtime, ctx.paths, sinceMs);
+  const window = `last ${Math.round(sinceMs / 86_400_000)}d`;
   if (ctx.opts.json) {
-    print(summary, ctx.opts);
+    print({ window, ...summary }, ctx.opts);
     return;
   }
-  print(header('ocproxy usage', `last ${Math.round(sinceMs / 86_400_000)}d`), ctx.opts);
-  print(
-    `  requests ${summary.totals.requests}  errors ${summary.totals.errors}  in ${mib(summary.totals.bytesIn)}  out ${mib(summary.totals.bytesOut)}`,
+  show(
+    'usage',
+    [
+      ['window', window],
+      ['requests', String(summary.totals.requests)],
+      ['errors', String(summary.totals.errors)],
+      ['in', mib(summary.totals.bytesIn)],
+      ['out', mib(summary.totals.bytesOut)],
+    ],
     ctx.opts,
   );
   const headerRow = ['name', 'reqs', 'errs', 'avg', 'in', 'out'];
   if (Object.keys(summary.byClient).length) {
-    print('\nclients', ctx.opts);
-    print(table(headerRow, rows('client', summary.byClient)), ctx.opts);
+    showTable('clients', headerRow, rows('client', summary.byClient), ctx.opts);
   }
   if (Object.keys(summary.byUpstream).length) {
-    print('\nupstreams', ctx.opts);
-    print(table(headerRow, rows('upstream', summary.byUpstream)), ctx.opts);
+    showTable('upstreams', headerRow, rows('upstream', summary.byUpstream), ctx.opts);
   }
   if (summary.totals.requests === 0) print('  no recorded traffic yet', ctx.opts);
 }

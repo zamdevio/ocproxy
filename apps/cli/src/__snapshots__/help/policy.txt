@@ -1,4 +1,5 @@
-ocproxy policy <command> [options]
+Usage:
+  ocproxy policy <command> [options]
 
 Limits, allowlists, and rules
 
@@ -12,5 +13,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy policy rule list
+  ocproxy policy client
+  ocproxy policy rule add --action deny
+
+Related:
+  token  ·  upstream  ·  usage
 
 Help: ocproxy help policy

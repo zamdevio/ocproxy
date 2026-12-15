@@ -1,4 +1,5 @@
-ocproxy tailscale on [options]
+Usage:
+  ocproxy tailscale on [options]
 
 Enable tailscale
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy tailscale on
+
+Related:
+  tailscale
 
 Help: ocproxy help tailscale on

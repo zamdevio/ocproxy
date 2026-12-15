@@ -1,4 +1,5 @@
-ocproxy token rotate [options]
+Usage:
+  ocproxy token rotate [options]
 
 Rotate a token (old one keeps a grace window)
 
@@ -9,5 +10,11 @@ Options:
   -v, --verbose    Extra detail on stderr
   -q, --quiet      Suppress success lines
   -h, --help       Show help
+
+Examples:
+  ocproxy token rotate
+
+Related:
+  token
 
 Help: ocproxy help token rotate

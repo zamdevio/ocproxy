@@ -39,9 +39,21 @@ export function header(title: string, subtitle?: string): string {
   ].join('\n');
 }
 
+export function stateLabel(value: string): string {
+  if (value === 'running' || value === 'active' || value === 'on' || value === 'ok') return style.green(value);
+  if (value === 'stopped' || value === 'off' || value === 'none') return style.dim(value);
+  if (value === 'unreachable' || value === 'error') return style.red(value);
+  return value;
+}
+
 export function kv(rows: Array<[string, string]>): string {
+  if (rows.length === 0) return '';
   const width = Math.max(...rows.map(([key]) => key.length));
   return rows.map(([key, value]) => `  ${style.dim(key.padEnd(width))}  ${value}`).join('\n');
+}
+
+export function report(title: string, rows: Array<[string, string]>): string {
+  return `${style.bold(title)}\n${kv(rows)}`;
 }
 
 export function table(headers: string[], rows: string[][]): string {
@@ -49,5 +61,15 @@ export function table(headers: string[], rows: string[][]): string {
   const widths = headers.map((_, i) => Math.max(...all.map((row) => visibleLength(row[i] ?? ''))));
   const line = (row: string[]) =>
     row.map((cell, i) => `${cell}${' '.repeat(Math.max(0, (widths[i] ?? 0) - visibleLength(cell)))}`).join('  ');
-  return [style.dim(line(headers)), ...rows.map((row) => line(row))].join('\n');
+  const rule = widths.map((width) => '─'.repeat(width)).join('  ');
+  return [style.dim(line(headers)), style.dim(rule), ...rows.map((row) => line(row))].join('\n');
+}
+
+export function formatUptime(startedAt: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.floor((now - startedAt) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours}h ${minutes}m`;
 }

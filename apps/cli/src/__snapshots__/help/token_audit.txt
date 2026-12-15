@@ -1,4 +1,5 @@
-ocproxy token audit [options]
+Usage:
+  ocproxy token audit [options]
 
 Show the token/upstream audit trail
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy token audit
+
+Related:
+  token
 
 Help: ocproxy help token audit

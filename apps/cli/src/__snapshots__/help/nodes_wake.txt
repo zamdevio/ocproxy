@@ -1,4 +1,5 @@
-ocproxy nodes wake [options]
+Usage:
+  ocproxy nodes wake [options]
 
 Probe and warm a node
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy nodes wake
+
+Related:
+  nodes
 
 Help: ocproxy help nodes wake

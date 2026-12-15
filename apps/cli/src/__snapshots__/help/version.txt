@@ -1,11 +1,17 @@
-ocproxy version [options]
+Usage:
+  ocproxy version [options]
 
 Print the version
 
 Options:
-  -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy version
+
+Related:
+  upgrade  ·  doctor check
 
 Help: ocproxy help version

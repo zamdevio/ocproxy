@@ -1,4 +1,5 @@
-ocproxy config <command> [options]
+Usage:
+  ocproxy config <command> [options]
 
 Read and validate configuration
 
@@ -19,5 +20,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy config list
+  ocproxy config get port
+  ocproxy config set port 7420
+
+Related:
+  service start  ·  doctor check
 
 Help: ocproxy help config

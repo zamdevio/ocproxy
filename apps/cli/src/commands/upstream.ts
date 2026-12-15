@@ -6,8 +6,7 @@ import {
   createUpstreamAccessor,
 } from '@ocproxy/core';
 import { getUpstreamAdapter } from '@ocproxy/proxy';
-import { fail, ok, print } from '../output';
-import { table } from '../style';
+import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
 const TYPES: UpstreamType[] = [
@@ -65,51 +64,105 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
         builtin: view.builtin ? 'yes' : '',
         default: cfg.defaults?.upstream === view.name ? 'yes' : '',
       }));
-      if (ctx.opts.json) print({ upstreams: rows }, ctx.opts);
-      else
-        print(
-          table(
-            ['name', 'type', 'base', 'enabled', 'builtin', 'default'],
-            rows.map((r) => [r.name, r.type, r.base, r.enabled, r.builtin, r.default]),
-          ),
-          ctx.opts,
-        );
+      showTable(
+        'upstreams',
+        ['name', 'type', 'enabled', 'default', 'base'],
+        rows.map((r) => [r.name, r.type, r.enabled, r.default || '-', r.base]),
+        ctx.opts,
+        { upstreams: rows },
+        'no upstreams. add one with: ocproxy upstream add NAME --type TYPE',
+      );
     });
     return;
   }
 
   if (sub === 'add') {
     if (!name) fail('usage: ocproxy upstream add NAME --type TYPE [--base-url URL] [--api-key KEY]', ctx.opts);
-    await run(ctx, (accessor) => accessor.create(name, parseFlags(ctx)));
-    ok(`added upstream ${name}`, ctx.opts);
+    const flags = parseFlags(ctx);
+    await run(ctx, (accessor) => accessor.create(name, flags));
+    const view = createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime).get(name);
+    show(
+      'upstream add',
+      [
+        ['name', name],
+        ['type', view?.type ?? String(flags.type ?? '-')],
+        ['base', view?.baseUrl ?? '(adapter default)'],
+        ['enabled', view?.enabled === false ? 'no' : 'yes'],
+      ],
+      ctx.opts,
+      {
+        name,
+        type: view?.type ?? flags.type ?? null,
+        base_url: view?.baseUrl ?? null,
+        enabled: view?.enabled !== false,
+      },
+    );
     return;
   }
 
   if (sub === 'set') {
     if (!name) fail('usage: ocproxy upstream set NAME [flags]', ctx.opts);
-    await run(ctx, (accessor) => accessor.update(name, parseFlags(ctx)));
-    ok(`updated upstream ${name}`, ctx.opts);
+    const flags = parseFlags(ctx);
+    await run(ctx, (accessor) => accessor.update(name, flags));
+    const changed = Object.entries(flags)
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key);
+    show(
+      'upstream set',
+      [
+        ['name', name],
+        ['changed', changed.join(', ') || '-'],
+      ],
+      ctx.opts,
+      { name, changed },
+    );
     return;
   }
 
   if (sub === 'remove') {
     if (!name) fail('usage: ocproxy upstream remove NAME', ctx.opts);
     await run(ctx, (accessor) => accessor.remove(name));
-    ok(`removed upstream ${name}`, ctx.opts);
+    show(
+      'upstream remove',
+      [
+        ['name', name],
+        ['next', 'ocproxy upstream list'],
+      ],
+      ctx.opts,
+      { name, removed: true },
+    );
     return;
   }
 
   if (sub === 'enable' || sub === 'disable') {
     if (!name) fail(`usage: ocproxy upstream ${sub} NAME`, ctx.opts);
     await run(ctx, (accessor) => accessor.setEnabled(name, sub === 'enable'));
-    ok(`${sub === 'enable' ? 'enabled' : 'disabled'} upstream ${name}`, ctx.opts);
+    show(
+      `upstream ${sub}`,
+      [
+        ['name', name],
+        ['enabled', sub === 'enable' ? 'yes' : 'no'],
+        ...(sub === 'disable' ? ([['requests', '403 while disabled']] as Array<[string, string]>) : []),
+      ],
+      ctx.opts,
+      { name, enabled: sub === 'enable', ...(sub === 'disable' ? { requests: 403 } : {}) },
+    );
     return;
   }
 
   if (sub === 'default') {
     if (!name) fail('usage: ocproxy upstream default NAME', ctx.opts);
+    const previous = createConfigStore(ctx.configFile, ctx.runtime).read().defaults?.upstream ?? null;
     await run(ctx, (accessor) => accessor.setDefault(name));
-    ok(`default upstream is ${name}`, ctx.opts);
+    show(
+      'upstream default',
+      [
+        ['previous', previous ?? '-'],
+        ['default', name],
+      ],
+      ctx.opts,
+      { previous, default: name },
+    );
     return;
   }
 
@@ -143,7 +196,18 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
         }
       });
       if (!health.ok) fail(`${name}: ${health.error ?? 'unhealthy'} in ${health.ms}ms`, ctx.opts);
-      ok(`${name}: HTTP ${health.status} in ${health.ms}ms (cached for 60s)`, ctx.opts);
+      show(
+        'upstream test',
+        [
+          ['name', name],
+          ['reachable', 'yes'],
+          ['status', `HTTP ${health.status}`],
+          ['latency', `${health.ms}ms`],
+          ['cache', '60s'],
+        ],
+        ctx.opts,
+        { name, reachable: true, status: health.status, latency_ms: health.ms },
+      );
     });
     return;
   }

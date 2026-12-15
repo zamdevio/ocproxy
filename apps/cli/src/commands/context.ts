@@ -1,6 +1,5 @@
 import { createConfigStore } from '@ocproxy/core';
-import { fail, ok, print } from '../output';
-import { kv } from '../style';
+import { fail, show } from '../output';
 import type { CliContext } from '../types';
 
 export async function contextCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -10,11 +9,21 @@ export async function contextCommand(ctx: CliContext, args: string[]): Promise<v
   if (sub === 'show') {
     const cfg = store.read().context;
     if (!cfg) {
-      print('context: disabled (no settings)', ctx.opts);
+      show(
+        'context show',
+        [
+          ['enabled', 'no'],
+          ['strategy', 'passthrough'],
+          ['next', 'ocproxy context set --on'],
+        ],
+        ctx.opts,
+        { enabled: false, strategy: 'passthrough' },
+      );
       return;
     }
-    print(
-      kv([
+    show(
+      'context show',
+      [
         ['enabled', String(cfg.enabled)],
         ['strategy', cfg.strategy],
         ['max tokens', cfg.max_tokens?.toString() ?? '(from upstream window)'],
@@ -22,8 +31,9 @@ export async function contextCommand(ctx: CliContext, args: string[]): Promise<v
         ['safety margin', String(cfg.safety_margin)],
         ['keep turns', String(cfg.keep_turns)],
         ['keep tail', String(cfg.keep_tail)],
-      ]),
+      ],
       ctx.opts,
+      cfg,
     );
     return;
   }
@@ -32,7 +42,16 @@ export async function contextCommand(ctx: CliContext, args: string[]): Promise<v
     store.update((draft) => {
       draft.context = undefined;
     });
-    ok('context settings reset', ctx.opts);
+    show(
+      'context reset',
+      [
+        ['enabled', 'no'],
+        ['strategy', 'passthrough'],
+        ['settings', 'restored defaults'],
+      ],
+      ctx.opts,
+      { enabled: false, strategy: 'passthrough', reset: true },
+    );
     return;
   }
 
@@ -69,7 +88,30 @@ export async function contextCommand(ctx: CliContext, args: string[]): Promise<v
       }
       draft.context = cfg;
     });
-    ok('context settings updated', ctx.opts);
+    const cfg = store.read().context;
+    const changed = [
+      'on',
+      'off',
+      'strategy',
+      'max-tokens',
+      'reserve-output',
+      'safety-margin',
+      'keep-turns',
+      'keep-tail',
+    ].filter((flag) => ctx.flags[flag] !== undefined);
+    show(
+      'context set',
+      [
+        ['changed', changed.join(', ') || '-'],
+        ['enabled', String(cfg?.enabled ?? false)],
+        ['strategy', cfg?.strategy ?? 'passthrough'],
+        ['max tokens', cfg?.max_tokens?.toString() ?? '(from upstream window)'],
+        ['keep turns', String(cfg?.keep_turns ?? '-')],
+        ['keep tail', String(cfg?.keep_tail ?? '-')],
+      ],
+      ctx.opts,
+      { changed, context: cfg ?? null },
+    );
     return;
   }
 

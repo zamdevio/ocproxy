@@ -4,7 +4,7 @@
  */
 import path from 'node:path';
 import { generateCompletions, generateManPage } from '../completions';
-import { fail, ok, print, warn } from '../output';
+import { fail, ok, print, show, showTable, warn } from '../output';
 import type { CliContext } from '../types';
 import type { CommandSpec } from '../types';
 
@@ -206,26 +206,34 @@ export async function completionsCommand(ctx: CliContext, args: string[], root: 
     const zsh = ctx.runtime.fs.statKind(ZFUNC(home));
     const man = ctx.runtime.fs.statKind(MAN_PAGE(home));
     const pwsh = ctx.runtime.fs.statKind(path.join(ctx.runtime.path.dirname(powershellProfile(ctx)), 'ocproxy.ps1'));
-    if (ctx.opts.json) {
-      print(
-        {
-          shell,
-          fish: fish === 'file',
-          bash: bash === 'file',
-          zsh: zsh === 'file',
-          powershell: pwsh === 'file',
-          man: man === 'file',
-        },
-        ctx.opts,
-      );
-      return;
-    }
-    print(`shell          ${shell}`, ctx.opts);
-    print(`fish  ${fish === 'file' ? `installed  ${SH_DIR(home)}` : 'not installed'}`, ctx.opts);
-    print(`bash  ${bash === 'file' ? `installed  ${BASH_COMPLETIONS(home)}` : 'not installed'}`, ctx.opts);
-    print(`zsh   ${zsh === 'file' ? `installed  ${ZFUNC(home)}` : 'not installed'}`, ctx.opts);
-    print(`powershell  ${pwsh === 'file' ? 'installed' : 'not installed'}`, ctx.opts);
-    print(`man   ${man === 'file' ? `installed  ${MAN_PAGE(home)}` : 'not installed'}`, ctx.opts);
+    const status = {
+      shell,
+      fish: fish === 'file',
+      bash: bash === 'file',
+      zsh: zsh === 'file',
+      powershell: pwsh === 'file',
+      man: man === 'file',
+      paths: {
+        fish: SH_DIR(home),
+        bash: BASH_COMPLETIONS(home),
+        zsh: ZFUNC(home),
+        powershell: path.join(ctx.runtime.path.dirname(powershellProfile(ctx)), 'ocproxy.ps1'),
+        man: MAN_PAGE(home),
+      },
+    };
+    showTable(
+      `completions status  ${shell}`,
+      ['shell', 'installed', 'path'],
+      [
+        ['fish', status.fish ? 'yes' : 'no', status.paths.fish],
+        ['bash', status.bash ? 'yes' : 'no', status.paths.bash],
+        ['zsh', status.zsh ? 'yes' : 'no', status.paths.zsh],
+        ['powershell', status.powershell ? 'yes' : 'no', status.paths.powershell],
+        ['man', status.man ? 'yes' : 'no', status.paths.man],
+      ],
+      ctx.opts,
+      status,
+    );
     return;
   }
 
@@ -235,10 +243,22 @@ export async function completionsCommand(ctx: CliContext, args: string[], root: 
       fail(`unknown shell: ${requested} (supported: bash, zsh, fish, powershell)`, ctx.opts);
     }
     const target = (requested as Shell | undefined) ?? shellName(ctx);
+    const available = await shellAvailable(ctx, target);
+    const silent = ctx.opts.silent;
+    if (ctx.opts.json) ctx.opts.silent = true;
     ok(`detected shell: ${target}`, ctx.opts);
     if (sub === 'install') print('  completions install is the same as completions auto', ctx.opts);
     await installShell(ctx, root, target);
     await installManPage(ctx, root);
+    ctx.opts.silent = silent;
+    if (ctx.opts.json) {
+      show('completions auto', [], ctx.opts, {
+        shell: target,
+        available,
+        alias: sub === 'install',
+        man: ctx.runtime.system.platform === 'win32' ? 'unavailable' : 'installed',
+      });
+    }
     return;
   }
 

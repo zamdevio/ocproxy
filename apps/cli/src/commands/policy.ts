@@ -1,5 +1,5 @@
 import { createConfigStore } from '@ocproxy/core';
-import { fail, ok, print } from '../output';
+import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 import { acceptUpstreamNames } from '../upstream-names';
 
@@ -31,7 +31,28 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       (key) => ctx.flags[key] !== undefined,
     );
     if (!hasFlags) {
-      print({ ...client, token: '***' }, ctx.opts);
+      show(
+        'policy client',
+        [
+          ['client', name],
+          ['upstreams', (client.upstreams ?? []).join(', ') || '-'],
+          ['rpm', String(client.rate_limit?.requests_per_minute ?? '-')],
+          ['allow', (client.allowed_models ?? []).join(', ') || '-'],
+          ['deny', (client.denied_models ?? []).join(', ') || '-'],
+          ['max body', String(client.max_body_bytes ?? '-')],
+          ['expires', client.expires_at ?? 'never'],
+        ],
+        ctx.opts,
+        {
+          client: name,
+          upstreams: client.upstreams ?? [],
+          rpm: client.rate_limit?.requests_per_minute ?? null,
+          allowed_models: client.allowed_models ?? [],
+          denied_models: client.denied_models ?? [],
+          max_body_bytes: client.max_body_bytes ?? null,
+          expires_at: client.expires_at ?? 'never',
+        },
+      );
       return;
     }
     const upstreams = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams));
@@ -48,17 +69,61 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       if (ctx.flags.expires !== undefined) target.expires_at = String(ctx.flags.expires);
       if (upstreams) draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };
     });
-    ok(`updated client ${name}`, ctx.opts);
+    const after = store.read().clients[name];
+    show(
+      'policy client',
+      [
+        ['client', name],
+        ['before rpm', String(client.rate_limit?.requests_per_minute ?? '-')],
+        ['after rpm', String(after?.rate_limit?.requests_per_minute ?? '-')],
+        ['before upstreams', (client.upstreams ?? []).join(', ') || '-'],
+        ['after upstreams', (after?.upstreams ?? []).join(', ') || '-'],
+        ['expires', after?.expires_at ?? 'never'],
+      ],
+      ctx.opts,
+      {
+        client: name,
+        before: {
+          rpm: client.rate_limit?.requests_per_minute ?? null,
+          upstreams: client.upstreams ?? [],
+          allowed_models: client.allowed_models ?? [],
+          denied_models: client.denied_models ?? [],
+        },
+        after: {
+          rpm: after?.rate_limit?.requests_per_minute ?? null,
+          upstreams: after?.upstreams ?? [],
+          allowed_models: after?.allowed_models ?? [],
+          denied_models: after?.denied_models ?? [],
+          expires_at: after?.expires_at ?? 'never',
+        },
+      },
+    );
     return;
   }
 
   if (scope === 'upstream') {
     if (!name) fail('usage: ocproxy policy upstream NAME [flags]', ctx.opts);
     const cfg = store.read();
-    if (!cfg.upstreams[name]) fail(`upstream '${name}' not found`, ctx.opts);
+    const upstream = cfg.upstreams[name];
+    if (!upstream) fail(`upstream '${name}' not found`, ctx.opts);
     const hasFlags = ['rpm', 'concurrency', 'weight'].some((key) => ctx.flags[key] !== undefined);
     if (!hasFlags) {
-      print({ ...cfg.upstreams[name], api_key: '***', session: '***' }, ctx.opts);
+      show(
+        'policy upstream',
+        [
+          ['upstream', name],
+          ['rpm', String(upstream.rate_limit?.requests_per_minute ?? '-')],
+          ['concurrency', String(upstream.concurrency ?? '-')],
+          ['weight', String(upstream.weight ?? '-')],
+        ],
+        ctx.opts,
+        {
+          upstream: name,
+          rpm: upstream.rate_limit?.requests_per_minute ?? null,
+          concurrency: upstream.concurrency ?? null,
+          weight: upstream.weight ?? null,
+        },
+      );
       return;
     }
     store.update((draft) => {
@@ -69,7 +134,33 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       if (ctx.flags.concurrency !== undefined) target.concurrency = num(ctx.flags.concurrency);
       if (ctx.flags.weight !== undefined) target.weight = num(ctx.flags.weight);
     });
-    ok(`updated upstream ${name}`, ctx.opts);
+    const after = store.read().upstreams[name];
+    show(
+      'policy upstream',
+      [
+        ['upstream', name],
+        ['before rpm', String(upstream.rate_limit?.requests_per_minute ?? '-')],
+        ['after rpm', String(after?.rate_limit?.requests_per_minute ?? '-')],
+        ['before concurrency', String(upstream.concurrency ?? '-')],
+        ['after concurrency', String(after?.concurrency ?? '-')],
+        ['before weight', String(upstream.weight ?? '-')],
+        ['after weight', String(after?.weight ?? '-')],
+      ],
+      ctx.opts,
+      {
+        upstream: name,
+        before: {
+          rpm: upstream.rate_limit?.requests_per_minute ?? null,
+          concurrency: upstream.concurrency ?? null,
+          weight: upstream.weight ?? null,
+        },
+        after: {
+          rpm: after?.rate_limit?.requests_per_minute ?? null,
+          concurrency: after?.concurrency ?? null,
+          weight: after?.weight ?? null,
+        },
+      },
+    );
     return;
   }
 
@@ -77,27 +168,27 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     const action = name ?? 'list';
     if (action === 'list') {
       const rules = store.read().rules;
-      if (ctx.opts.json) print(rules, ctx.opts);
-      else if (rules.length === 0) print('no rules (first match wins; empty means unrestricted)', ctx.opts);
-      else
-        print(
-          rules
-            .map(
-              (rule, index) =>
-                `${index}  ${rule.id}  ${rule.action}  client=${rule.match.client ?? '*'}  model=${rule.match.model ?? '*'}${
-                  rule.limit
-                    ? `  limit=${[
-                        rule.limit.rpm ? `${rule.limit.rpm}rpm` : '',
-                        rule.limit.max_output_tokens ? `${rule.limit.max_output_tokens}out` : '',
-                      ]
-                        .filter(Boolean)
-                        .join(',')}`
-                    : ''
-                }`,
-            )
-            .join('\n'),
-          ctx.opts,
-        );
+      showTable(
+        'policy rules',
+        ['#', 'id', 'action', 'match', 'limits'],
+        rules.map((rule, index) => [
+          String(index),
+          rule.id,
+          rule.action,
+          `client=${rule.match.client ?? '*'} model=${rule.match.model ?? '*'}`,
+          rule.limit
+            ? [
+                rule.limit.rpm ? `${rule.limit.rpm}rpm` : '',
+                rule.limit.max_output_tokens ? `${rule.limit.max_output_tokens}out` : '',
+              ]
+                .filter(Boolean)
+                .join(',')
+            : '-',
+        ]),
+        ctx.opts,
+        { rules },
+        'no rules. first match wins; empty means unrestricted. add one with: ocproxy policy rule add',
+      );
       return;
     }
     if (action === 'add') {
@@ -134,7 +225,18 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
             : {}),
         });
       });
-      ok(`added rule ${id}`, ctx.opts);
+      const position = store.read().rules.findIndex((rule) => rule.id === id);
+      show(
+        'policy rule add',
+        [
+          ['id', id],
+          ['action', ruleAction],
+          ['match', `client=${matchClient ?? '*'} model=${matchModel ?? '*'}`],
+          ['position', String(position)],
+        ],
+        ctx.opts,
+        { id, action: ruleAction, match: { client: matchClient ?? null, model: matchModel ?? null }, position },
+      );
       return;
     }
     if (action === 'rm') {
@@ -144,7 +246,16 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       store.update((draft) => {
         draft.rules = draft.rules.filter((rule) => rule.id !== id);
       });
-      ok(`removed rule ${id}`, ctx.opts);
+      const remaining = store.read().rules.length;
+      show(
+        'policy rule rm',
+        [
+          ['id', id],
+          ['remaining', String(remaining)],
+        ],
+        ctx.opts,
+        { id, remaining },
+      );
       return;
     }
     fail(`policy rule ${action}: unknown action`, ctx.opts);

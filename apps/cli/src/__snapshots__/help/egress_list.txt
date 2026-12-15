@@ -1,4 +1,5 @@
-ocproxy egress list [options]
+Usage:
+  ocproxy egress list [options]
 
 List egresses
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy egress list
+
+Related:
+  egress
 
 Help: ocproxy help egress list

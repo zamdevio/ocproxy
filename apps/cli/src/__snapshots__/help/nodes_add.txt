@@ -1,4 +1,5 @@
-ocproxy nodes add [options]
+Usage:
+  ocproxy nodes add [options]
 
 Add a node
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy nodes add
+
+Related:
+  nodes
 
 Help: ocproxy help nodes add

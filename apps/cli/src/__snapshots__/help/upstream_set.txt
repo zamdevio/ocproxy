@@ -1,4 +1,5 @@
-ocproxy upstream set [options]
+Usage:
+  ocproxy upstream set [options]
 
 Update an upstream
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy upstream set
+
+Related:
+  upstream
 
 Help: ocproxy help upstream set

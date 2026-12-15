@@ -1,4 +1,5 @@
-ocproxy pair stop [options]
+Usage:
+  ocproxy pair stop [options]
 
 Stop the dashboard
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy pair stop
+
+Related:
+  pair
 
 Help: ocproxy help pair stop

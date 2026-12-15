@@ -1,4 +1,5 @@
-ocproxy tunnel check [options]
+Usage:
+  ocproxy tunnel check [options]
 
 Check the login and tunnels
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy tunnel check
+
+Related:
+  tunnel
 
 Help: ocproxy help tunnel check

@@ -1,4 +1,5 @@
-ocproxy policy upstream [options]
+Usage:
+  ocproxy policy upstream [options]
 
 Upstream policy: show or update one upstream
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy policy upstream
+
+Related:
+  policy
 
 Help: ocproxy help policy upstream

@@ -1,4 +1,5 @@
-ocproxy config import [options]
+Usage:
+  ocproxy config import [options]
 
 Import a config
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy config import
+
+Related:
+  config
 
 Help: ocproxy help config import

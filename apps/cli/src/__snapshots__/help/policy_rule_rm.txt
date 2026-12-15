@@ -1,4 +1,5 @@
-ocproxy policy rule rm [options]
+Usage:
+  ocproxy policy rule rm [options]
 
 Remove a rule by id
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy policy rule rm
+
+Related:
+  policy
 
 Help: ocproxy help policy rule rm

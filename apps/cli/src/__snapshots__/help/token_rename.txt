@@ -1,4 +1,5 @@
-ocproxy token rename [options]
+Usage:
+  ocproxy token rename [options]
 
 Rename a token
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy token rename
+
+Related:
+  token
 
 Help: ocproxy help token rename

@@ -1,4 +1,5 @@
-ocproxy nodes rm [options]
+Usage:
+  ocproxy nodes rm [options]
 
 Remove a node
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy nodes rm
+
+Related:
+  nodes
 
 Help: ocproxy help nodes rm

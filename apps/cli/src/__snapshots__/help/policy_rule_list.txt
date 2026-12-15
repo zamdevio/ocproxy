@@ -1,4 +1,5 @@
-ocproxy policy rule list [options]
+Usage:
+  ocproxy policy rule list [options]
 
 Show the ordered rules
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy policy rule list
+
+Related:
+  policy
 
 Help: ocproxy help policy rule list

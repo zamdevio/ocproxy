@@ -1,4 +1,5 @@
-ocproxy selftest [options]
+Usage:
+  ocproxy selftest [options]
 
 Offline fingerprint check
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy selftest
+
+Related:
+  help
 
 Help: ocproxy help selftest

@@ -1,11 +1,17 @@
-ocproxy completions bash [options]
+Usage:
+  ocproxy completions bash [options]
 
 Bash
 
 Options:
-  -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy completions bash
+
+Related:
+  completions
 
 Help: ocproxy help completions bash

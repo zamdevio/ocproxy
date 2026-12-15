@@ -19,7 +19,7 @@ import {
   verifyPairingHash,
 } from '@ocproxy/core';
 import { EventHub, sseStream } from '../events';
-import { fail, ok, print } from '../output';
+import { fail, ok, print, show } from '../output';
 import { quickTunnelUrl } from '../services';
 import { isRunning, readService, serviceStatus, stopService } from '../services';
 import type { CliContext } from '../types';
@@ -583,7 +583,16 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
         draft.ui.token = undefined;
       }
     });
-    ok('dashboard token removed (pairing links still work)', ctx.opts);
+    show(
+      'pair token',
+      [
+        ['token', 'unset'],
+        ['pairing', 'links still work'],
+        ['next', 'ocproxy pair rotate'],
+      ],
+      ctx.opts,
+      { token: null, prefix: null, removed: true },
+    );
     return;
   }
 
@@ -599,26 +608,39 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
       };
       if (draft.ui) draft.ui.token = undefined;
     });
-    ok('dashboard token saved', ctx.opts);
-    if (!provided) {
-      print(token);
-      print('  store it now: it is shown once and only the hash is saved', ctx.opts);
+    if (ctx.opts.json) {
+      print({ prefix: token.slice(0, 12), token: provided ? undefined : token, shown_once: !provided }, ctx.opts);
+      return;
     }
-    print('  sign in with it on the dashboard, or re-run: ocproxy pair token --new');
+    show(
+      'pair token',
+      [
+        ['prefix', token.slice(0, 12)],
+        ['token', provided ? 'saved' : token],
+        ['note', provided ? 'stored hash only' : 'shown once; only the hash is saved'],
+        ['next', 'sign in on the dashboard, or ocproxy pair token --new'],
+      ],
+      ctx.opts,
+    );
+    if (!provided) print('  store it now: it is shown once and only the hash is saved', ctx.opts);
     await printTokenLinks(ctx, token);
     return;
   }
 
   // Bare `pair token`: help + what is currently configured.
   const ui = store.read().ui;
-  print('usage: ocproxy pair token [--new [TOKEN]] [--remove]', ctx.opts);
-  print('  --new            generate a fresh dashboard token (shown once)', ctx.opts);
-  print('  --new TOKEN      set a specific dashboard token', ctx.opts);
-  print('  --remove         clear the dashboard token (pairing links still work)', ctx.opts);
-  print('', ctx.opts);
-  print(`current   ${hasAdminToken(store.read()) ? (ui?.token_prefix ?? '-') : 'not set'}`, ctx.opts);
-  print('  the full token is never stored; grab a fresh one with --new', ctx.opts);
-  print('  or skip the token entirely with a single-use link: ocproxy pair rotate', ctx.opts);
+  const set = hasAdminToken(store.read());
+  show(
+    'pair token',
+    [
+      ['current', set ? (ui?.token_prefix ?? '-') : 'unset'],
+      ['stored', 'hash only'],
+      ['next', 'ocproxy pair token --new'],
+      ['or', 'ocproxy pair rotate'],
+    ],
+    ctx.opts,
+    { prefix: set ? (ui?.token_prefix ?? null) : null, set },
+  );
 }
 
 export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -628,7 +650,16 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
   if (sub === 'logout') {
     const record = readService(ctx, 'proxy');
     if (!isRunning(ctx, record)) {
-      ok('no dashboard sessions; the service is stopped', ctx.opts);
+      show(
+        'pair logout',
+        [
+          ['revoked', '0'],
+          ['service', 'stopped'],
+          ['next', 'ocproxy service start'],
+        ],
+        ctx.opts,
+        { revoked: 0, service: 'stopped', port: null },
+      );
       return;
     }
     const port = record.port;
@@ -639,7 +670,16 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
       });
       if (!res.ok) fail(`could not revoke dashboard sessions (HTTP ${res.status})`, ctx.opts);
       const body = (await res.json()) as { revoked?: number };
-      ok(`revoked ${body.revoked ?? 0} dashboard session(s)`, ctx.opts);
+      show(
+        'pair logout',
+        [
+          ['revoked', String(body.revoked ?? 0)],
+          ['service', 'still running'],
+          ['port', String(port)],
+        ],
+        ctx.opts,
+        { revoked: body.revoked ?? 0, service: 'running', port },
+      );
     } catch (e) {
       fail(`could not revoke dashboard sessions: ${String((e as Error).message)}`, ctx.opts);
     }

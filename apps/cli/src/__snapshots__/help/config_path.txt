@@ -1,4 +1,5 @@
-ocproxy config path [options]
+Usage:
+  ocproxy config path [options]
 
 Print the config path
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy config path
+
+Related:
+  config
 
 Help: ocproxy help config path

@@ -1,4 +1,5 @@
-ocproxy service <command> [options]
+Usage:
+  ocproxy service <command> [options]
 
 The unified background service (dashboard + data plane on one port)
 
@@ -16,5 +17,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy service start
+  ocproxy service start --port 7420
+  ocproxy service status
+
+Related:
+  pair  ·  doctor  ·  service logs
 
 Help: ocproxy help service

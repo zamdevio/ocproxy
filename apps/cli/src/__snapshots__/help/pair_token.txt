@@ -1,4 +1,5 @@
-ocproxy pair token [options]
+Usage:
+  ocproxy pair token [options]
 
 Get a dashboard token (bare shows help; --new mints one)
 
@@ -9,5 +10,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy pair token
+
+Related:
+  pair
 
 Help: ocproxy help pair token

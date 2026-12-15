@@ -1,4 +1,5 @@
-ocproxy gateway stop [options]
+Usage:
+  ocproxy gateway stop [options]
 
 Stop the gateway
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy gateway stop
+
+Related:
+  gateway
 
 Help: ocproxy help gateway stop

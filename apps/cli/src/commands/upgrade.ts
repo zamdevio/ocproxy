@@ -182,6 +182,8 @@ async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<voi
 }
 
 export async function upgradeCommand(ctx: CliContext): Promise<void> {
+  if (ctx.opts.json) ctx.opts.jsonErrors = true;
+  ctx.opts.json = false;
   let release: ReleaseInfo = {};
   try {
     const res = await ctx.runtime.network.fetch(RELEASES, {
@@ -203,10 +205,6 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
   const update = tag ? newer(tag, VERSION) : false;
   const apply = ctx.flags.apply === true || ctx.flags.apply === 'true';
 
-  if (ctx.opts.json && !apply) {
-    print({ current: VERSION, latest: tag || null, update, url }, ctx.opts);
-    return;
-  }
   if (!tag) {
     ok(`no releases found; running ${VERSION}`, ctx.opts);
     return;

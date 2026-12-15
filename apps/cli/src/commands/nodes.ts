@@ -1,4 +1,4 @@
-import { fail, ok, print } from '../output';
+import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
 export interface NodeRecord {
@@ -88,13 +88,29 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
         used: `${node.usedToday}/${node.softCap}`,
         last: node.lastProbe?.detail,
       }));
-      if (ctx.opts.json) {
-        print({ nodes: rows }, ctx.opts);
-      } else if (rows.length === 0) {
-        print('no nodes registered', ctx.opts);
-      } else {
-        for (const row of rows) print(`${row.name}\t${row.state}\t${row.used}\t${row.url}`, ctx.opts);
+      const ready = rows.filter((row) => row.state === 'ready').length;
+      const cooling = rows.filter((row) => row.state === 'cooling').length;
+      const capped = rows.filter((row) => row.state === 'capped').length;
+      if (sub === 'status' && !ctx.opts.json && !ctx.opts.quiet) {
+        show(
+          'nodes status',
+          [
+            ['ready', String(ready)],
+            ['cooling', String(cooling)],
+            ['capped', String(capped)],
+            ['total', String(rows.length)],
+          ],
+          ctx.opts,
+        );
       }
+      showTable(
+        sub === 'status' ? 'nodes' : 'nodes list',
+        ['name', 'enabled', 'state', 'used', 'address'],
+        rows.map((row) => [row.name, row.enabled ? 'yes' : 'no', row.state, row.used, row.url]),
+        ctx.opts,
+        sub === 'status' ? { ready, cooling, capped, nodes: rows } : { nodes: rows },
+        'no nodes registered. add one with: ocproxy nodes add NAME URL',
+      );
       return;
     }
     case 'add': {
@@ -113,7 +129,16 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
         cooldownUntil: 0,
       });
       writeNodeStore(ctx, store);
-      ok(`added node ${name}`, ctx.opts);
+      show(
+        'nodes add',
+        [
+          ['name', name],
+          ['address', url],
+          ['enabled', 'yes'],
+        ],
+        ctx.opts,
+        { name, url, enabled: true },
+      );
       return;
     }
     case 'rm': {
@@ -122,7 +147,15 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       const next = store.nodes.filter((node) => node.name !== name);
       if (next.length === store.nodes.length) fail(`node '${name}' not found`, ctx.opts);
       writeNodeStore(ctx, { nodes: next });
-      ok(`removed node ${name}`, ctx.opts);
+      show(
+        'nodes rm',
+        [
+          ['name', name],
+          ['remaining', String(next.length)],
+        ],
+        ctx.opts,
+        { name, remaining: next.length },
+      );
       return;
     }
     case 'enable':
@@ -132,7 +165,15 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       if (!node) fail(`node '${name ?? ''}' not found`, ctx.opts);
       node.enabled = sub === 'enable';
       writeNodeStore(ctx, store);
-      ok(`${sub}d node ${node.name}`, ctx.opts);
+      show(
+        `nodes ${sub}`,
+        [
+          ['name', node.name],
+          ['enabled', node.enabled ? 'yes' : 'no'],
+        ],
+        ctx.opts,
+        { name: node.name, enabled: node.enabled },
+      );
       return;
     }
     case 'probe':
@@ -141,9 +182,24 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       if (targets.length === 0) fail('no nodes to probe', ctx.opts);
       for (const node of targets) await probe(ctx, node);
       writeNodeStore(ctx, store);
-      for (const node of targets) {
-        ok(`${node.name}: ${node.lastProbe?.ok ? 'ready' : (node.lastProbe?.detail ?? 'failed')}`, ctx.opts);
-      }
+      const probed = targets.map((node) => ({
+        name: node.name,
+        reachable: Boolean(node.lastProbe?.ok),
+        detail: node.lastProbe?.detail ?? 'failed',
+        latency_ms: node.lastProbe ? Math.max(0, ctx.runtime.system.now() - node.lastProbe.at) : null,
+      }));
+      showTable(
+        sub === 'wake' ? 'nodes wake' : 'nodes probe',
+        ['name', 'reachable', 'detail', 'latency'],
+        probed.map((row) => [
+          row.name,
+          row.reachable ? 'yes' : 'no',
+          row.detail,
+          row.latency_ms === null ? '-' : `${row.latency_ms}ms`,
+        ]),
+        ctx.opts,
+        { nodes: probed },
+      );
       return;
     }
     case 'rotate': {
@@ -156,7 +212,16 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
         node.lastError = undefined;
       }
       writeNodeStore(ctx, store);
-      ok(`rotated ${targets.length} node(s)`, ctx.opts);
+      show(
+        'nodes rotate',
+        [
+          ['nodes', String(targets.length)],
+          ['counters', 'reset'],
+          ['cooldown', 'cleared'],
+        ],
+        ctx.opts,
+        { rotated: targets.length, counters: 'reset', cooldown: 'cleared' },
+      );
       return;
     }
     case 'set': {
@@ -168,7 +233,18 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
       if (ctx.flags.token !== undefined) node.token = String(ctx.flags.token);
       if (ctx.flags.label !== undefined) node.label = String(ctx.flags.label);
       writeNodeStore(ctx, store);
-      ok(`updated node ${node.name}`, ctx.opts);
+      const changed = ['cap', 'url', 'token', 'label'].filter((key) => ctx.flags[key] !== undefined);
+      show(
+        'nodes set',
+        [
+          ['name', node.name],
+          ['changed', changed.join(', ') || '-'],
+          ['address', node.url],
+          ['cap', String(node.softCap)],
+        ],
+        ctx.opts,
+        { name: node.name, changed, url: node.url, softCap: node.softCap, label: node.label ?? null },
+      );
       return;
     }
     default:

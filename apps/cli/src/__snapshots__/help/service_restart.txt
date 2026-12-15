@@ -1,4 +1,5 @@
-ocproxy service restart [options]
+Usage:
+  ocproxy service restart [options]
 
 Restart the service
 
@@ -10,5 +11,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy service restart
+
+Related:
+  service
 
 Help: ocproxy help service restart

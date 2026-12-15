@@ -1,4 +1,5 @@
-ocproxy gateway <command> [options]
+Usage:
+  ocproxy gateway <command> [options]
 
 Node-pooling gateway
 
@@ -12,5 +13,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy gateway start
+
+Related:
+  help
 
 Help: ocproxy help gateway

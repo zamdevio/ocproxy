@@ -1,4 +1,5 @@
-ocproxy nodes status [options]
+Usage:
+  ocproxy nodes status [options]
 
 Show ready/cooling/capped
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy nodes status
+
+Related:
+  nodes
 
 Help: ocproxy help nodes status

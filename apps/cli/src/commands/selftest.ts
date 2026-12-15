@@ -1,7 +1,6 @@
 import { loadConfig, mintToken, verifyToken } from '@ocproxy/core';
 import { applyContext, freeSessionId } from '@ocproxy/proxy';
-import { print } from '../output';
-import { table } from '../style';
+import { showTable } from '../output';
 import type { CliContext } from '../types';
 
 export async function selftestCommand(ctx: CliContext): Promise<void> {
@@ -42,15 +41,13 @@ export async function selftestCommand(ctx: CliContext): Promise<void> {
     checks.push({ name: `path:${name}`, ok: exists, detail: exists ? dir : `${dir} (missing)` });
   }
 
-  if (ctx.opts.json) print({ checks, ok: checks.every((check) => check.ok) }, ctx.opts);
-  else
-    print(
-      table(
-        ['', 'check', 'detail'],
-        checks.map((check) => [check.ok ? '✓' : '✗', check.name, check.detail]),
-      ),
-      ctx.opts,
-    );
+  showTable(
+    'selftest',
+    ['', 'check', 'result', 'detail'],
+    checks.map((check) => [check.ok ? 'ok' : 'fail', check.name, check.ok ? 'ok' : 'fail', check.detail]),
+    ctx.opts,
+    { checks, ok: checks.every((check) => check.ok) },
+  );
 
   if (checks.some((check) => !check.ok)) ctx.runtime.system.exit(1);
 }

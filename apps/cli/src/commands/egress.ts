@@ -1,6 +1,5 @@
 import { createConfigStore } from '@ocproxy/core';
-import { fail, ok, print } from '../output';
-import { table } from '../style';
+import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
 const PROBE_URL = 'https://opencode.ai/zen/v1/models';
@@ -20,17 +19,14 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
 
   if (sub === 'list') {
     const list = current();
-    if (ctx.opts.json) {
-      print({ egress: list }, ctx.opts);
-    } else {
-      print(
-        table(
-          ['#', 'egress'],
-          list.map((url, index) => [String(index), url]),
-        ),
-        ctx.opts,
-      );
-    }
+    showTable(
+      'egress',
+      ['#', 'target', 'cooldown'],
+      list.map((url, index) => [String(index), url, '-']),
+      ctx.opts,
+      { egress: list.map((target) => ({ target, cooldown: null })) },
+      'no egress targets. add one with: ocproxy egress add URL',
+    );
     return;
   }
 
@@ -40,7 +36,15 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
     const list = current();
     if (list.includes(url)) fail(`already present: ${url}`, ctx.opts);
     save([...list, url]);
-    ok(`added egress ${url}`, ctx.opts);
+    show(
+      'egress add',
+      [
+        ['target', url],
+        ['count', String(current().length)],
+      ],
+      ctx.opts,
+      { target: url, egress: current() },
+    );
     return;
   }
 
@@ -48,18 +52,41 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
     const url = args[1];
     if (!url) fail('usage: ocproxy egress rm URL', ctx.opts);
     save(current().filter((value) => value !== url));
-    ok(`removed egress ${url}`, ctx.opts);
+    show(
+      'egress rm',
+      [
+        ['target', url],
+        ['remaining', String(current().length)],
+      ],
+      ctx.opts,
+      { target: url, remaining: current().length },
+    );
     return;
   }
 
   if (sub === 'reset') {
     save(['direct']);
-    ok('egress reset to direct', ctx.opts);
+    show(
+      'egress reset',
+      [
+        ['egress', 'direct'],
+        ['cooldown', 'cleared'],
+      ],
+      ctx.opts,
+      { egress: ['direct'], cooldown: 'cleared' },
+    );
     return;
   }
 
   if (sub === 'probe') {
     const targets = args[1] ? [args[1]] : current();
+    const probed: Array<{
+      name: string;
+      reachable: boolean;
+      status: number | null;
+      latency_ms: number;
+      error?: string;
+    }> = [];
     for (const target of targets) {
       const started = ctx.runtime.system.now();
       try {
@@ -67,11 +94,35 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
           target !== 'direct' && ctx.runtime.network.fetchViaProxy
             ? await ctx.runtime.network.fetchViaProxy(PROBE_URL, { signal: AbortSignal.timeout(10000) }, target)
             : await ctx.runtime.network.fetch(PROBE_URL, { signal: AbortSignal.timeout(10000) });
-        ok(`${target}: HTTP ${res.status} in ${ctx.runtime.system.now() - started}ms`, ctx.opts);
+        probed.push({
+          name: target,
+          reachable: res.ok,
+          status: res.status,
+          latency_ms: ctx.runtime.system.now() - started,
+        });
       } catch (e) {
-        fail(`${target}: ${String((e as Error).message)}`, ctx.opts);
+        probed.push({
+          name: target,
+          reachable: false,
+          status: null,
+          latency_ms: ctx.runtime.system.now() - started,
+          error: String((e as Error).message),
+        });
       }
     }
+    showTable(
+      'egress probe',
+      ['target', 'reachable', 'status', 'latency'],
+      probed.map((row) => [
+        row.name,
+        row.reachable ? 'yes' : 'no',
+        row.status === null ? (row.error ?? '-') : `HTTP ${row.status}`,
+        `${row.latency_ms}ms`,
+      ]),
+      ctx.opts,
+      { probes: probed },
+    );
+    if (probed.some((row) => !row.reachable)) fail('one or more egress targets failed', ctx.opts);
     return;
   }
 

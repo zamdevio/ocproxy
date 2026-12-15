@@ -1,4 +1,5 @@
-ocproxy nodes probe [options]
+Usage:
+  ocproxy nodes probe [options]
 
 Probe reachability
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy nodes probe
+
+Related:
+  nodes
 
 Help: ocproxy help nodes probe

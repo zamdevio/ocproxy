@@ -1,4 +1,5 @@
-ocproxy tunnel rotate [options]
+Usage:
+  ocproxy tunnel rotate [options]
 
 Restart the quick tunnel and print the new URL
 
@@ -8,5 +9,11 @@ Options:
   -v, --verbose     Extra detail on stderr
   -q, --quiet       Suppress success lines
   -h, --help        Show help
+
+Examples:
+  ocproxy tunnel rotate
+
+Related:
+  tunnel
 
 Help: ocproxy help tunnel rotate

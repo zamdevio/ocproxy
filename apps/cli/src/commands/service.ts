@@ -1,10 +1,10 @@
 import { loadConfig } from '@ocproxy/core';
 import { bootHint, disableAutostart, enableAutostart } from '../autostart';
-import { fail, ok, print } from '../output';
+import { autostartPath } from '../autostart';
+import { fail, print, show } from '../output';
 import { listen } from '../server';
 import {
   type ServiceName,
-  isRunning,
   logFile,
   logsService,
   readService,
@@ -52,8 +52,34 @@ export async function serviceStop(ctx: CliContext): Promise<void> {
 }
 
 export async function serviceRestart(ctx: CliContext): Promise<void> {
+  const previous = readService(ctx, 'proxy');
+  const previousPid = previous?.pid ?? null;
+  const silent = ctx.opts.silent;
+  ctx.opts.silent = true;
   await stopService(ctx, 'proxy');
   await serviceStart(ctx);
+  ctx.opts.silent = silent;
+  const next = readService(ctx, 'proxy');
+  show(
+    'service restart',
+    [
+      ['previous pid', previousPid ? String(previousPid) : '-'],
+      ['pid', next ? String(next.pid) : '-'],
+      ['host', next?.host ?? '-'],
+      ['port', next ? String(next.port) : '-'],
+      ['url', next ? `http://${next.host}:${next.port}` : '-'],
+      ['log', next?.logFile ?? '-'],
+    ],
+    ctx.opts,
+    {
+      previous_pid: previousPid,
+      pid: next?.pid ?? null,
+      host: next?.host ?? null,
+      port: next?.port ?? null,
+      url: next ? `http://${next.host}:${next.port}` : null,
+      log: next?.logFile ?? null,
+    },
+  );
 }
 
 const LOG_NAMES: ServiceName[] = ['proxy', 'cloudflared', 'gateway'];
@@ -64,7 +90,15 @@ export async function serviceLogs(ctx: CliContext, args: string[]): Promise<void
       const file = logFile(ctx, name);
       if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.deleteFile(file);
     }
-    ok('logs cleared', ctx.opts);
+    show(
+      'service logs',
+      [
+        ['cleared', LOG_NAMES.join(', ')],
+        ['next', 'ocproxy service logs'],
+      ],
+      ctx.opts,
+      { cleared: LOG_NAMES },
+    );
     return;
   }
   const name = (args[0] ?? 'proxy') as ServiceName;
@@ -88,13 +122,36 @@ export async function serviceCommand(ctx: CliContext, args: string[]): Promise<v
       return serviceStatus(ctx, 'proxy');
     case 'enable': {
       const file = await enableAutostart(ctx);
-      ok(`service will start at login (${bootHint(ctx.runtime.system.platform)})`, ctx.opts);
-      if (!ctx.opts.quiet && !ctx.opts.json) print(`  ${file}`, ctx.opts);
+      show(
+        'service enable',
+        [
+          ['platform', ctx.runtime.system.platform],
+          ['hook', file],
+          ['boot', bootHint(ctx.runtime.system.platform)],
+        ],
+        ctx.opts,
+        {
+          enabled: true,
+          platform: ctx.runtime.system.platform,
+          hook: file,
+          boot: bootHint(ctx.runtime.system.platform),
+        },
+      );
       return;
     }
     case 'disable': {
+      const file = autostartPath(ctx);
       await disableAutostart(ctx);
-      ok('service will not start at login', ctx.opts);
+      show(
+        'service disable',
+        [
+          ['platform', ctx.runtime.system.platform],
+          ['hook', file],
+          ['autostart', 'off'],
+        ],
+        ctx.opts,
+        { enabled: false, platform: ctx.runtime.system.platform, hook: file },
+      );
       return;
     }
     case 'logs':

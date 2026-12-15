@@ -1,4 +1,5 @@
-ocproxy tunnel start [options]
+Usage:
+  ocproxy tunnel start [options]
 
 Start the tunnel
 
@@ -10,5 +11,11 @@ Options:
   -v, --verbose     Extra detail on stderr
   -q, --quiet       Suppress success lines
   -h, --help        Show help
+
+Examples:
+  ocproxy tunnel start
+
+Related:
+  tunnel
 
 Help: ocproxy help tunnel start

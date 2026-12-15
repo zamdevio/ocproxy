@@ -1,7 +1,6 @@
 import { loadConfig } from '@ocproxy/core';
 import { getUpstreamAdapter } from '@ocproxy/proxy';
-import { fail, print } from '../output';
-import { table } from '../style';
+import { fail, print, showTable } from '../output';
 import type { CliContext } from '../types';
 
 export async function modelsCommand(ctx: CliContext): Promise<void> {
@@ -58,22 +57,20 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
     rows.push({ upstream: name, count: ids.length, sample: ids.slice(0, 4).join(', '), enabled });
   }
 
-  if (ctx.opts.json) {
-    print({ models: rows }, ctx.opts);
-    return;
-  }
-  print(
-    table(
-      ['upstream', 'enabled', 'models', 'sample'],
-      rows.map((row) => [
-        row.upstream,
-        row.enabled ? 'yes' : 'no',
-        row.error ? 'error' : String(row.count),
-        row.error ?? row.sample,
-      ]),
-    ),
+  showTable(
+    'models',
+    ['upstream', 'enabled', 'models', 'sample'],
+    rows.map((row) => [
+      row.upstream,
+      row.enabled ? 'yes' : 'no',
+      row.error ? 'error' : String(row.count),
+      row.error ?? row.sample,
+    ]),
     ctx.opts,
+    { models: rows, count: rows.reduce((sum, row) => sum + row.count, 0) },
+    'no models. refresh with: ocproxy models --refresh',
   );
+  if (ctx.opts.json) return;
   const disabled = rows.filter((row) => !row.enabled);
   if (disabled.length > 0) {
     print(

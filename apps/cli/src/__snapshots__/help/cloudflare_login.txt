@@ -1,4 +1,5 @@
-ocproxy cloudflare login [options]
+Usage:
+  ocproxy cloudflare login [options]
 
 Interactive cloudflared login
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy cloudflare login
+
+Related:
+  cloudflare
 
 Help: ocproxy help cloudflare login

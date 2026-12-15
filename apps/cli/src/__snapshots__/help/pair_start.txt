@@ -1,4 +1,5 @@
-ocproxy pair start [options]
+Usage:
+  ocproxy pair start [options]
 
 Start the dashboard and print a pairing link
 
@@ -12,5 +13,11 @@ Options:
   -v, --verbose    Extra detail on stderr
   -q, --quiet      Suppress success lines
   -h, --help       Show help
+
+Examples:
+  ocproxy pair start
+
+Related:
+  pair
 
 Help: ocproxy help pair start

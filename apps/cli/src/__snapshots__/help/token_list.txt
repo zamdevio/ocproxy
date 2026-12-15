@@ -1,4 +1,5 @@
-ocproxy token list [options]
+Usage:
+  ocproxy token list [options]
 
 List tokens
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy token list
+
+Related:
+  token
 
 Help: ocproxy help token list

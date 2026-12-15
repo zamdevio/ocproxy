@@ -1,4 +1,5 @@
-ocproxy completions <command> [options]
+Usage:
+  ocproxy completions <command> [options]
 
 Shell completions and man page
 
@@ -17,5 +18,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy completions auto
+  ocproxy completions zsh
+  ocproxy completions man
+
+Related:
+  doctor check  ·  help
 
 Help: ocproxy help completions

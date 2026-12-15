@@ -1,4 +1,5 @@
-ocproxy service status [options]
+Usage:
+  ocproxy service status [options]
 
 Show service status
 
@@ -7,5 +8,12 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy service status
+  ocproxy service status --json
+
+Related:
+  service start  ·  service logs  ·  doctor check
 
 Help: ocproxy help service status

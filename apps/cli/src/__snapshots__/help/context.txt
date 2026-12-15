@@ -1,4 +1,5 @@
-ocproxy context <command> [options]
+Usage:
+  ocproxy context <command> [options]
 
 Context budgets and trimming
 
@@ -12,5 +13,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy context show
+
+Related:
+  help
 
 Help: ocproxy help context

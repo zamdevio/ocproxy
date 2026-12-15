@@ -1,4 +1,5 @@
-ocproxy upstream default [options]
+Usage:
+  ocproxy upstream default [options]
 
 Set the default upstream
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy upstream default
+
+Related:
+  upstream
 
 Help: ocproxy help upstream default

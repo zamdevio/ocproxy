@@ -1,4 +1,5 @@
-ocproxy tunnel <command> [options]
+Usage:
+  ocproxy tunnel <command> [options]
 
 Manage cloudflared tunnels
 
@@ -23,5 +24,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy tunnel start --quick
+  ocproxy tunnel url
+  ocproxy tunnel stop
+
+Related:
+  pair start  ·  cloudflare check  ·  service status
 
 Help: ocproxy help tunnel

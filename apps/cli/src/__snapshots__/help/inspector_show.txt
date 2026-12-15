@@ -1,4 +1,5 @@
-ocproxy inspector show [options]
+Usage:
+  ocproxy inspector show [options]
 
 Show one trace (prompt, status, latency)
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy inspector show
+
+Related:
+  inspector
 
 Help: ocproxy help inspector show

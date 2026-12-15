@@ -1,6 +1,5 @@
 import { readTraces } from '@ocproxy/proxy';
-import { fail, ok, print } from '../output';
-import { kv } from '../style';
+import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
 /**
@@ -14,27 +13,24 @@ export async function inspectorCommand(ctx: CliContext, args: string[]): Promise
   if (sub === 'list') {
     const limit = Number(args[1] ?? 20) || 20;
     const recent = traces.slice(0, limit);
-    if (recent.length === 0) {
-      fail('no inspector traces yet; route a completion through the proxy first', ctx.opts);
-      return;
-    }
-    if (ctx.opts.json) {
-      print(recent, ctx.opts);
-      return;
-    }
-    for (const t of recent) {
-      const status = t.status === 200 ? String(t.status) : `${t.status}`;
-      print(
-        kv([
-          ['id', t.id],
-          ['when', t.timestamp],
-          ['client', t.client],
-          ['model', `${t.model} → ${t.upstream}`],
-          ['status', `${status} in ${t.latency_ms}ms`],
-        ]),
-      );
-      print('');
-    }
+    showTable(
+      'inspector',
+      ['id', 'time', 'status', 'latency', 'upstream'],
+      recent.map((t) => [t.id, t.timestamp, String(t.status), `${t.latency_ms}ms`, t.upstream]),
+      ctx.opts,
+      {
+        traces: recent.map((t) => ({
+          id: t.id,
+          time: t.timestamp,
+          status: t.status,
+          latency_ms: t.latency_ms,
+          upstream: t.upstream,
+          client: t.client,
+          model: t.model,
+        })),
+      },
+      'no inspector traces yet. route a completion through the proxy first',
+    );
     return;
   }
 
@@ -43,7 +39,33 @@ export async function inspectorCommand(ctx: CliContext, args: string[]): Promise
     if (!id) fail('usage: ocproxy inspector show <id>', ctx.opts);
     const trace = traces.find((t) => t.id === id);
     if (!trace) fail(`no trace ${id}`, ctx.opts);
-    print(trace, ctx.opts);
+    const preview = JSON.stringify(trace)
+      .replace(/Bearer\s+\S+/gi, 'Bearer ***')
+      .slice(0, 240);
+    show(
+      'inspector show',
+      [
+        ['id', trace.id],
+        ['time', trace.timestamp],
+        ['status', String(trace.status)],
+        ['latency', `${trace.latency_ms}ms`],
+        ['upstream', trace.upstream],
+        ['client', trace.client],
+        ['model', trace.model],
+        ['preview', preview],
+      ],
+      ctx.opts,
+      {
+        id: trace.id,
+        time: trace.timestamp,
+        status: trace.status,
+        latency_ms: trace.latency_ms,
+        upstream: trace.upstream,
+        client: trace.client,
+        model: trace.model,
+        preview,
+      },
+    );
     return;
   }
 
@@ -61,7 +83,15 @@ export async function inspectorCommand(ctx: CliContext, args: string[]): Promise
         }
       }
     } catch {}
-    ok('inspector traces and media captures cleared');
+    show(
+      'inspector clear',
+      [
+        ['removed', String(traces.length)],
+        ['media', 'cleared'],
+      ],
+      ctx.opts,
+      { removed: traces.length },
+    );
     return;
   }
 

@@ -1,7 +1,9 @@
 import { createSocket } from 'node:dgram';
-import { rotateIfNeeded, serviceLogFile, serviceStateFile } from '@ocproxy/core';
-import { fail, ok, print, warn } from './output';
+import { loadConfig, rotateIfNeeded, serviceLogFile, serviceStateFile, tailscaleIp } from '@ocproxy/core';
+import { autostartEnabled } from './autostart';
+import { fail, print, show, warn } from './output';
 import { findPortOwners, stopInstructions } from './port-owner';
+import { formatUptime, report, stateLabel } from './style';
 import type { CliContext } from './types';
 
 export type ServiceName = 'proxy' | 'gateway' | 'cloudflared';
@@ -251,8 +253,29 @@ export async function startService(
 ): Promise<void> {
   const existing = readService(ctx, name);
   if (isRunning(ctx, existing)) {
-    ok(`${name} already running (pid ${existing.pid}) on http://${existing.host}:${existing.port}`, ctx.opts);
-    if (!ctx.opts.json && !ctx.opts.quiet) print('  logs: ocproxy service logs --follow', ctx.opts);
+    show(
+      name,
+      [
+        ['state', 'already running'],
+        ['pid', String(existing.pid)],
+        ['host', existing.host],
+        ['port', String(existing.port)],
+        ['url', `http://${existing.host}:${existing.port}`],
+        ['log', existing.logFile],
+        ['next', 'ocproxy service status'],
+      ],
+      ctx.opts,
+      {
+        name,
+        state: 'running',
+        already_running: true,
+        pid: existing.pid,
+        host: existing.host,
+        port: existing.port,
+        url: `http://${existing.host}:${existing.port}`,
+        log: existing.logFile,
+      },
+    );
     return;
   }
   clearService(ctx, name);
@@ -277,7 +300,27 @@ export async function startService(
     const shutdown = () => clearService(ctx, name);
     process.once('SIGINT', shutdown);
     process.once('SIGTERM', shutdown);
-    ok(`${name} in the foreground on http://${options.host}:${port}`, ctx.opts);
+    show(
+      name,
+      [
+        ['state', 'foreground'],
+        ['pid', String(ctx.runtime.system.pid)],
+        ['host', options.host],
+        ['port', String(port)],
+        ['url', `http://${options.host}:${port}`],
+        ['log', record.logFile],
+      ],
+      ctx.opts,
+      {
+        name,
+        state: 'foreground',
+        pid: ctx.runtime.system.pid,
+        host: options.host,
+        port,
+        url: `http://${options.host}:${port}`,
+        log: record.logFile,
+      },
+    );
     await options.foregroundRun?.();
     return;
   }
@@ -319,15 +362,47 @@ export async function startService(
     clearService(ctx, name);
     fail(`${name} exited during startup; see ${record.logFile}`, ctx.opts);
   }
-  ok(`${name} started (pid ${pid}) on http://${options.host}:${port}`, ctx.opts);
-  if (!ctx.opts.json && !ctx.opts.quiet) print('  logs: ocproxy service logs --follow', ctx.opts);
+  show(
+    name,
+    [
+      ['state', 'running'],
+      ['pid', String(pid)],
+      ['host', options.host],
+      ['port', String(port)],
+      ['url', `http://${options.host}:${port}`],
+      ['log', record.logFile],
+      ['next', 'ocproxy service logs --follow'],
+    ],
+    ctx.opts,
+    {
+      name,
+      state: 'running',
+      already_running: false,
+      pid,
+      host: options.host,
+      port,
+      url: `http://${options.host}:${port}`,
+      log: record.logFile,
+    },
+  );
 }
 
 export async function stopService(ctx: CliContext, name: ServiceName): Promise<void> {
   const record = readService(ctx, name);
+  const previousHost = record?.host ?? null;
+  const previousPort = record?.port ?? null;
   if (!isRunning(ctx, record)) {
     clearService(ctx, name);
-    ok(`${name} is not running`, ctx.opts);
+    show(
+      name,
+      [
+        ['state', 'stopped'],
+        ['pid', '-'],
+        ['next', 'ocproxy service start'],
+      ],
+      ctx.opts,
+      { name, state: 'stopped', pid: null, host: previousHost, port: previousPort },
+    );
     return;
   }
   ctx.runtime.process.kill(record.pid, 'SIGTERM');
@@ -340,7 +415,18 @@ export async function stopService(ctx: CliContext, name: ServiceName): Promise<v
     await sleep(100);
   }
   clearService(ctx, name);
-  ok(`${name} stopped (pid ${record.pid})`, ctx.opts);
+  show(
+    name,
+    [
+      ['state', 'stopped'],
+      ['pid', String(record.pid)],
+      ['host', record.host],
+      ['port', String(record.port)],
+      ['next', 'ocproxy service start'],
+    ],
+    ctx.opts,
+    { name, state: 'stopped', pid: record.pid, host: record.host, port: record.port },
+  );
 }
 
 export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise<void> {
@@ -360,18 +446,81 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
       health = 'unreachable';
     }
   }
+  let configuredHost = '127.0.0.1';
+  let configuredPort = name === 'gateway' ? 7412 : 7410;
+  let dashboardTailscale = true;
+  let dashboardCloudflared = true;
+  try {
+    const cfg = loadConfig(ctx.configFile, ctx.runtime);
+    configuredHost = cfg.host;
+    if (name !== 'gateway') configuredPort = cfg.port;
+    dashboardTailscale = cfg.ui?.expose_tailscale !== false && cfg.ui?.expose !== false;
+    dashboardCloudflared = cfg.ui?.expose_cloudflared !== false && cfg.ui?.expose !== false;
+  } catch {
+    /* status still reports the process even if config cannot be read */
+  }
+  const tunnel = readService(ctx, 'cloudflared');
+  const tunnelRunning = isRunning(ctx, tunnel);
+  const tunnelUrl = tunnelRunning ? liveTunnelUrl(ctx) : null;
+  let tailscale: string | null = null;
+  if (name === 'proxy') {
+    try {
+      tailscale = await tailscaleIp(ctx.runtime.process);
+    } catch {
+      tailscale = null;
+    }
+  }
+  const uptimeMs = running && record ? Math.max(0, ctx.runtime.system.now() - record.startedAt) : null;
+  const payload = {
+    name,
+    running,
+    state: running ? 'running' : 'stopped',
+    pid: running && record ? record.pid : null,
+    host: running && record ? record.host : configuredHost,
+    port: running && record ? record.port : configuredPort,
+    url: running && record ? `http://${record.host}:${record.port}` : null,
+    health,
+    uptime_ms: uptimeMs,
+    uptime: uptimeMs === null ? null : formatUptime(record?.startedAt ?? 0, ctx.runtime.system.now()),
+    configured_host: configuredHost,
+    configured_port: configuredPort,
+    autostart: name === 'proxy' ? autostartEnabled(ctx) : null,
+    tailscale,
+    tunnel: name === 'proxy' ? { running: tunnelRunning, url: tunnelUrl } : null,
+    dashboard:
+      name === 'proxy'
+        ? {
+            tailscale: dashboardTailscale ? 'available' : 'blocked',
+            cloudflared: dashboardCloudflared ? 'available' : 'blocked',
+          }
+        : null,
+    log: running && record ? record.logFile : logFile(ctx, name),
+  };
   if (ctx.opts.json) {
-    print({ name, running, pid: record?.pid ?? null, port: record?.port ?? null, health }, ctx.opts);
+    print(payload, ctx.opts);
     return;
   }
-  if (!running) {
-    print(`${name}: stopped`, ctx.opts);
-    return;
+  const rows: Array<[string, string]> = [
+    ['state', stateLabel(payload.state)],
+    ['pid', payload.pid === null ? '-' : String(payload.pid)],
+    ['host', payload.host],
+    ['port', String(payload.port)],
+    ['url', payload.url ?? '-'],
+    ['health', payload.health ?? '-'],
+    ['uptime', payload.uptime ?? '-'],
+    ['configured', `${payload.configured_host}:${payload.configured_port}`],
+  ];
+  if (name === 'proxy') {
+    rows.push(
+      ['autostart', payload.autostart ? 'on' : 'off'],
+      ['tailscale', payload.tailscale ?? 'unavailable'],
+      ['tunnel', tunnelRunning ? (tunnelUrl ?? 'running') : 'stopped'],
+      ['dashboard tailscale', payload.dashboard?.tailscale ?? '-'],
+      ['dashboard cloudflared', payload.dashboard?.cloudflared ?? '-'],
+    );
   }
-  print(`${name}: running`, ctx.opts);
-  print(`  pid     ${record.pid}`, ctx.opts);
-  print(`  url     http://${record.host}:${record.port}`, ctx.opts);
-  print(`  health  ${health ?? '-'}`, ctx.opts);
+  rows.push(['log', payload.log]);
+  print(report(name, rows), ctx.opts);
 }
 
 export async function logsService(
@@ -386,7 +535,13 @@ export async function logsService(
     .slice(-(options.lines ?? 50))
     .join('\n')
     .trim();
-  process.stdout.write(tail ? `${tail}\n` : '(log is empty)\n');
+  if (ctx.opts.json && !options.follow) {
+    const lines = tail ? tail.split('\n') : [];
+    print({ name, file, count: lines.length, lines }, ctx.opts);
+  } else if (options.follow || !ctx.opts.json) {
+    if (!ctx.opts.quiet) print(`${name}  ${file}`, ctx.opts);
+    process.stdout.write(tail ? `${tail}\n` : '(log is empty)\n');
+  }
   if (!options.follow) return;
 
   let offset = ctx.runtime.fs.readText(file).length;

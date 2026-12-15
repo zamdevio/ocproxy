@@ -1,4 +1,5 @@
-ocproxy token update [options]
+Usage:
+  ocproxy token update [options]
 
 Update token settings
 
@@ -9,5 +10,11 @@ Options:
   -v, --verbose       Extra detail on stderr
   -q, --quiet         Suppress success lines
   -h, --help          Show help
+
+Examples:
+  ocproxy token update
+
+Related:
+  token
 
 Help: ocproxy help token update

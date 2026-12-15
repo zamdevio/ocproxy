@@ -1,4 +1,5 @@
-ocproxy tunnel set [options]
+Usage:
+  ocproxy tunnel set [options]
 
 Set tunnel options
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy tunnel set
+
+Related:
+  tunnel
 
 Help: ocproxy help tunnel set

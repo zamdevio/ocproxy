@@ -1,4 +1,5 @@
-ocproxy models [options]
+Usage:
+  ocproxy models [options]
 
 List model catalogs
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy models
+
+Related:
+  help
 
 Help: ocproxy help models

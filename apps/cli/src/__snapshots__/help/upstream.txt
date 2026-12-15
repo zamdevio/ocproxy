@@ -1,4 +1,5 @@
-ocproxy upstream <command> [options]
+Usage:
+  ocproxy upstream <command> [options]
 
 Manage upstream providers
 
@@ -17,5 +18,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy upstream list
+  ocproxy upstream add
+  ocproxy upstream test
+
+Related:
+  token  ·  models  ·  policy
 
 Help: ocproxy help upstream

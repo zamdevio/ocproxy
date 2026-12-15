@@ -1,4 +1,5 @@
-ocproxy nodes list [options]
+Usage:
+  ocproxy nodes list [options]
 
 List nodes
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy nodes list
+
+Related:
+  nodes
 
 Help: ocproxy help nodes list

@@ -1,4 +1,5 @@
-ocproxy tailscale serve [options]
+Usage:
+  ocproxy tailscale serve [options]
 
 Serve the proxy on the tailnet
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy tailscale serve
+
+Related:
+  tailscale
 
 Help: ocproxy help tailscale serve

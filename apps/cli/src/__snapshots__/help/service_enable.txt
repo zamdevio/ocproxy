@@ -1,4 +1,5 @@
-ocproxy service enable [options]
+Usage:
+  ocproxy service enable [options]
 
 Start the service automatically at login
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy service enable
+
+Related:
+  service
 
 Help: ocproxy help service enable

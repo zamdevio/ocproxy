@@ -4,6 +4,9 @@ export interface OutputOpts {
   json?: boolean;
   verbose?: boolean;
   quiet?: boolean;
+  command?: string;
+  silent?: boolean;
+  jsonErrors?: boolean;
 }
 
 export interface CliContext {
@@ -28,5 +31,8 @@ export interface CommandSpec {
   hidden?: boolean;
   options?: OptionSpec[];
   commands?: CommandSpec[];
+  examples?: string[];
+  related?: string[];
+  json?: boolean;
   run?: (ctx: CliContext, args: string[]) => void | Promise<void>;
 }

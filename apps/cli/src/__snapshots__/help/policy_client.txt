@@ -1,4 +1,5 @@
-ocproxy policy client [options]
+Usage:
+  ocproxy policy client [options]
 
 Client policy: show or update one client
 
@@ -8,5 +9,11 @@ Options:
   -v, --verbose       Extra detail on stderr
   -q, --quiet         Suppress success lines
   -h, --help          Show help
+
+Examples:
+  ocproxy policy client
+
+Related:
+  policy
 
 Help: ocproxy help policy client

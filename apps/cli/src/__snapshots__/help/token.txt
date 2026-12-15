@@ -1,4 +1,5 @@
-ocproxy token <command> [options]
+Usage:
+  ocproxy token <command> [options]
 
 Manage client tokens
 
@@ -18,5 +19,13 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy token add cursor
+  ocproxy token list
+  ocproxy token rotate cursor
+
+Related:
+  upstream  ·  policy  ·  usage
 
 Help: ocproxy help token

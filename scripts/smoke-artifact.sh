@@ -18,7 +18,7 @@ step() { # step <name> <cmd...>
 echo "sandbox: $SANDBOX"
 step "version" $CLI version
 step "config path" $CLI config path
-TOKEN=$($CLI token add smoke --json 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])" 2>/dev/null)
+TOKEN=$($CLI token add smoke --json 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['token'])" 2>/dev/null)
 if [ -n "${TOKEN:-}" ]; then echo "✓ token add (${TOKEN:0:12}…)"; PASS=$((PASS+1)); else echo "✗ token add"; FAIL=$((FAIL+1)); fi
 step "token list --json" $CLI token list --json
 step "upstream list" $CLI upstream list

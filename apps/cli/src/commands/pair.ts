@@ -3,6 +3,7 @@ import { tailscaleIp } from '@ocproxy/core';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { isRunning, liveTunnelUrl, readService, rotateQuickTunnel, startService, stopService } from '../services';
+import { report } from '../style';
 import type { CliContext } from '../types';
 import { tailscaleServeUrl } from './tailscale';
 import { uiCommand } from './ui';
@@ -53,10 +54,6 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
   }
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
   const tunnelUrl = liveTunnelUrl(ctx);
-  const lines = [`local   http://127.0.0.1:${port}`];
-  if (tailnetIp) lines.push(`tailnet http://${tailnetIp}:${port}`);
-  if (tunnelUrl) lines.push(`tunnel  ${tunnelUrl}`);
-
   if (ctx.opts.json) {
     print(
       {
@@ -69,7 +66,16 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     );
     return;
   }
-  for (const line of lines) print(line);
+  print(
+    report('pair url', [
+      ['local', `http://127.0.0.1:${port}`],
+      ['tailnet', tailnetIp ? `http://${tailnetIp}:${port}` : '-'],
+      ['tunnel', tunnelUrl ?? '-'],
+      ['port', String(port)],
+      ['next', 'ocproxy pair rotate'],
+    ]),
+    ctx.opts,
+  );
   // QR only for a remote surface: a loopback URL is useless from a phone.
   const remoteLink = tunnelUrl ?? (tailnetIp ? `http://${tailnetIp}:${port}` : null);
   if (remoteLink && !ctx.opts.quiet) {
@@ -178,11 +184,17 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   print('');
   print(`open a link to pair. links work once and expire at ${minted.expires_at}.`);
   print('');
-  print(`local   ${local}`);
-  if (tailnet) print(`tailnet ${tailnet}`);
-  if (tailnetServe) print(`serve   ${tailnetServe}`);
-  if (tunnel) print(`tunnel  ${tunnel}`);
-  else if (remote === 'cloudflared') print('tunnel  starting; run `ocproxy tunnel url` in a moment');
+  print(
+    report(sub === 'rotate' ? 'pair rotate' : 'pair start', [
+      ['remote', remote],
+      ['port', String(port)],
+      ['local', local],
+      ['tailnet', tailnet ?? '-'],
+      ['serve', tailnetServe ?? '-'],
+      ['tunnel', tunnel ?? (remote === 'cloudflared' ? 'starting; run ocproxy tunnel url' : '-')],
+      ['expires', minted.expires_at],
+    ]),
+  );
 
   // Only a remote surface is scannable from a phone: a QR of a loopback URL
   // points another device at itself. Remote mode prints the QR of the best

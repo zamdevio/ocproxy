@@ -1,9 +1,9 @@
 import { loadConfig } from '@ocproxy/core';
 import { cloudflaredVersion, tailscaleIp } from '@ocproxy/core';
-import { print, warn } from '../output';
+import { print, showTable, warn } from '../output';
 import { ensurePathSet } from '../paths';
 import { type ServiceName, isRunning, readService } from '../services';
-import { header, style, symbols, table } from '../style';
+import { style, symbols } from '../style';
 import type { CliContext } from '../types';
 
 interface Check {
@@ -13,8 +13,25 @@ interface Check {
   detail: string;
 }
 
-export async function doctorCommand(ctx: CliContext): Promise<void> {
-  if (ctx.flags.fix) ensurePathSet(ctx.runtime, ctx.paths);
+export async function doctorCommand(ctx: CliContext, args: string[] = []): Promise<void> {
+  if (args[0] === 'install' || ctx.flags.fix) {
+    const before = Object.entries(ctx.paths).map(([name, dir]) => ({
+      name,
+      path: dir,
+      present: ctx.runtime.fs.statKind(dir) === 'directory',
+    }));
+    ensurePathSet(ctx.runtime, ctx.paths);
+    if (args[0] === 'install') {
+      showTable(
+        'doctor install',
+        ['path', 'result', 'location'],
+        before.map((row) => [row.name, row.present ? 'already present' : 'created', row.path]),
+        ctx.opts,
+        { paths: before.map((row) => ({ ...row, result: row.present ? 'already present' : 'created' })) },
+      );
+      return;
+    }
+  }
 
   const checks: Check[] = [];
   const { runtime } = ctx;
@@ -75,7 +92,20 @@ export async function doctorCommand(ctx: CliContext): Promise<void> {
   checks.push({ name: 'tailscale', ok: ts !== null, optional: true, detail: ts ?? 'not found' });
 
   if (ctx.opts.json) {
-    print({ checks }, ctx.opts);
+    print(
+      {
+        checks: checks.map((check) => ({
+          name: check.name,
+          result: check.ok ? 'ok' : check.optional ? 'warn' : 'fail',
+          detail: check.detail,
+        })),
+        warnings: checks.filter((check) => !check.ok && check.optional).map((check) => check.name),
+      },
+      ctx.opts,
+    );
+    if (checks.some((check) => check.name === 'cors' && !check.ok)) {
+      warn('CORS allows any origin on a reachable surface; set cors_origins', ctx.opts);
+    }
     return;
   }
 
@@ -85,10 +115,9 @@ export async function doctorCommand(ctx: CliContext): Promise<void> {
       : check.optional
         ? style.yellow(symbols.warn)
         : style.red(symbols.fail);
-    return [mark, check.name, check.detail];
+    return [mark, check.name, check.ok ? 'ok' : check.optional ? 'warn' : 'fail', check.detail];
   });
-  print(header('ocproxy doctor'), ctx.opts);
-  print(table(['', 'check', 'detail'], rows), ctx.opts);
+  showTable('ocproxy doctor', ['', 'check', 'result', 'detail'], rows, ctx.opts);
   if (checks.some((check) => check.name === 'cors' && !check.ok)) {
     warn('CORS allows any origin on a reachable surface; set cors_origins', ctx.opts);
   }

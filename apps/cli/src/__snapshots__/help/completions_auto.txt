@@ -1,4 +1,5 @@
-ocproxy completions auto [options]
+Usage:
+  ocproxy completions auto [options]
 
 Detect the shell, check it, and install completions
 
@@ -7,5 +8,11 @@ Options:
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
+
+Examples:
+  ocproxy completions auto
+
+Related:
+  completions
 
 Help: ocproxy help completions auto
