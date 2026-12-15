@@ -1,6 +1,6 @@
 {
   "name": "@zamdevio/ocproxy",
-  "version": "0.3.9",
+  "version": "0.3.10",
   "type": "module",
   "bin": {
     "ocproxy": "dist/cli.js"
