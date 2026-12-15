@@ -8,6 +8,7 @@ export const bunProcessRuntime: RuntimeProcessPort = {
         stdout: 'pipe',
         stderr: 'pipe',
         timeout: options?.timeoutMs,
+        windowsHide: true,
       });
       const [stdout, stderr, exitCode] = await Promise.all([
         new Response(proc.stdout).text(),
@@ -26,12 +27,14 @@ export const bunProcessRuntime: RuntimeProcessPort = {
   },
   spawnDetached(command, args, options = {}) {
     const logFd = options.logFile ? openSync(options.logFile, 'a') : 'ignore';
+    // windowsHide → CREATE_NO_WINDOW on Win32 so upgrade/service helpers never flash a console.
     const proc = Bun.spawn([command, ...args], {
       cwd: options.cwd,
       stdin: 'ignore',
       stdout: logFd,
       stderr: logFd,
       detached: true,
+      windowsHide: options.windowsHide !== false,
     });
     proc.unref();
     return proc.pid;

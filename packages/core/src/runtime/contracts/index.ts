@@ -57,7 +57,16 @@ export interface RuntimeProcessPort {
   run(command: string, args: string[], options?: { timeoutMs?: number }): Promise<RuntimeProcessResult>;
   /** Run interactively with inherited stdio (login flows); resolves the exit code. */
   runInherit(command: string, args: string[]): Promise<number>;
-  spawnDetached(command: string, args: string[], options?: { cwd?: string; logFile?: string }): number;
+  spawnDetached(
+    command: string,
+    args: string[],
+    options?: {
+      cwd?: string;
+      logFile?: string;
+      /** Windows: hide the console window (default true). */
+      windowsHide?: boolean;
+    },
+  ): number;
   kill(pid: number, signal?: 'SIGTERM' | 'SIGKILL' | 'SIGINT' | 0): boolean;
   isAlive(pid: number): boolean;
 }

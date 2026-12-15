@@ -5,7 +5,8 @@ import path from 'node:path';
 import { VERSION } from '@ocproxy/core';
 import { refreshAutostart } from '../autostart';
 import { fail, ok, print } from '../output';
-import { isRunning, readService, startService, stopService } from '../services';
+import { isRunning, readService, startService, stopServiceQuiet } from '../services';
+import { style } from '../style';
 import type { CliContext } from '../types';
 
 const RELEASES = 'https://api.github.com/repos/zamdevio/ocproxy/releases/latest';
@@ -33,13 +34,78 @@ function newer(latest: string, current: string): boolean {
   return false;
 }
 
-function installKind(): 'binary' | 'package' | 'source' {
-  const script = process.argv[1] ?? '';
-  if (script.includes(`${path.sep}apps${path.sep}cli${path.sep}src${path.sep}`) || script.endsWith('index.ts')) {
+export type InstallKind = 'binary' | 'package' | 'source';
+
+/** Shown when `upgrade --apply` is refused for a source / workspace checkout. */
+export const SOURCE_APPLY_REFUSAL =
+  'this binary was built from source; upgrade apply only works for installed binaries';
+
+/** One-line hint printed after the refusal, before package-manager options. */
+export const SOURCE_BUILD_HINT =
+  '  from source: git pull && pnpm install && pnpm cli:build  (then restart the shell / service)';
+
+/**
+ * Classify how this process was launched.
+ * Workspace `apps/cli` paths (src or dist) count as source so `--apply` cannot
+ * pretend to swap a release binary and leave PATH on an older install.
+ */
+export function installKindFromArgv(script: string): InstallKind {
+  // Normalize Windows and POSIX separators so detection works cross-platform.
+  const normalized = script.replace(/[/\\]/g, path.sep);
+  const cliMarker = `${path.sep}apps${path.sep}cli${path.sep}`;
+  const nmMarker = `${path.sep}node_modules${path.sep}`;
+  const inWorkspaceCli = normalized.includes(cliMarker) && !normalized.includes(nmMarker);
+  if (inWorkspaceCli || normalized.endsWith(`${path.sep}index.ts`) || normalized.endsWith('index.ts')) {
     return 'source';
   }
-  if (script.endsWith('.js')) return 'package';
+  if (normalized.endsWith('.js')) return 'package';
   return 'binary';
+}
+
+function installKind(): InstallKind {
+  return installKindFromArgv(process.argv[1] ?? '');
+}
+
+/** Which update line to mark recommended from the detected install kind (null = none). */
+export function recommendedUpgradeMethod(kind: InstallKind): 'apply' | null {
+  // Binary and package installs can use `--apply`. Source checkouts must rebuild locally.
+  if (kind === 'binary' || kind === 'package') return 'apply';
+  return null;
+}
+
+function printUpdateOptions(
+  ctx: CliContext,
+  latest: string,
+  releaseUrl?: string,
+  kind: InstallKind = installKind(),
+): void {
+  const recommended = recommendedUpgradeMethod(kind);
+  print(`update available: ${VERSION} -> ${latest}`, ctx.opts);
+  print(`  apply: ocproxy upgrade --apply${recommended === 'apply' ? '  (recommended)' : ''}`, ctx.opts);
+  print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
+  print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
+  print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
+  if (releaseUrl) print(`  release: ${releaseUrl}`, ctx.opts);
+}
+
+/** Refuse `--apply` for source builds: error, build hint, then package-manager lines. */
+export function printSourceApplyRefusal(ctx: CliContext, latest: string, releaseUrl?: string): never {
+  // JSON path: fold the hint into the error (fail exits immediately).
+  if (ctx.opts.json || ctx.opts.jsonErrors) {
+    fail(`${SOURCE_APPLY_REFUSAL} (${SOURCE_BUILD_HINT.trim()})`, ctx.opts);
+  }
+  print(`update available: ${VERSION} -> ${latest}`, ctx.opts);
+  // Mirror fail() chrome but continue so the hint + package lines can follow.
+  if (!ctx.opts.silent) {
+    const tag = `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.red('error')}${style.dim(']')}`;
+    process.stderr.write(`${tag} ${SOURCE_APPLY_REFUSAL}\n`);
+  }
+  print(SOURCE_BUILD_HINT, ctx.opts);
+  print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
+  print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
+  print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
+  if (releaseUrl) print(`  release: ${releaseUrl}`, ctx.opts);
+  process.exit(1);
 }
 
 function assetName(platform: string, arch: string): string {
@@ -56,13 +122,70 @@ function binaryName(platform: string, arch: string): string {
   return `ocproxy-linux-${cpu}`;
 }
 
+/** Human-facing download progress line (TTY apply path). */
+export function formatUpgradeDownloadProgress(received: number, total: number | null): string {
+  if (total != null && total > 0) {
+    const pct = Math.min(100, Math.floor((100 * received) / total));
+    const width = 24;
+    const filled = Math.max(0, Math.min(width, Math.round((pct / 100) * width)));
+    const bar = `${'#'.repeat(filled)}${'-'.repeat(width - filled)}`;
+    return `download [${bar}] ${pct}%`;
+  }
+  const kib = Math.max(0, Math.floor(received / 1024));
+  return `download ${kib} KiB`;
+}
+
+function downloadProgressEnabled(ctx: CliContext): boolean {
+  return !ctx.opts.quiet && !ctx.opts.silent && !ctx.opts.json && Boolean(process.stderr.isTTY);
+}
+
+function writeDownloadProgress(ctx: CliContext, received: number, total: number | null, final = false): void {
+  if (!downloadProgressEnabled(ctx)) return;
+  const line = formatUpgradeDownloadProgress(received, total);
+  const tag = `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.green('ok')}${style.dim(']')}`;
+  process.stderr.write(final ? `${tag} ${line}\n` : `\r${tag} ${line}`);
+}
+
 async function download(ctx: CliContext, url: string): Promise<Uint8Array> {
   const res = await ctx.runtime.network.fetch(url, {
     headers: { 'user-agent': `ocproxy/${VERSION}` },
     signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) fail(`download failed (HTTP ${res.status})`, ctx.opts);
-  return new Uint8Array(await res.arrayBuffer());
+
+  const totalHeader = res.headers.get('content-length');
+  const total = totalHeader ? Number(totalHeader) : Number.NaN;
+  const knownTotal = Number.isFinite(total) && total > 0 ? total : null;
+  const body = res.body;
+  if (!body || !downloadProgressEnabled(ctx)) {
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  let lastPaint = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      received += value.byteLength;
+      const now = Date.now();
+      if (now - lastPaint >= 80) {
+        writeDownloadProgress(ctx, received, knownTotal);
+        lastPaint = now;
+      }
+    }
+  }
+  writeDownloadProgress(ctx, received, knownTotal, true);
+  const out = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -76,35 +199,92 @@ async function extract(ctx: CliContext, archive: string, dest: string): Promise<
   if (unzip.exitCode !== 0) fail('could not extract the release archive (need tar or unzip)', ctx.opts);
 }
 
-async function restartIfRunning(ctx: CliContext): Promise<void> {
+export type UpgradeServicePlan = {
+  proxy: boolean;
+  tunnel: boolean;
+  host: string;
+  port: number;
+};
+
+/** One clean status line for upgrade service stop/start (no subcommand dump). */
+export function formatUpgradeServiceStep(phase: 'stopping' | 'starting', succeeded: boolean): string {
+  return succeeded ? `${phase} service: ok` : `${phase} service: failed`;
+}
+
+function snapshotServicePlan(ctx: CliContext): UpgradeServicePlan {
   const record = readService(ctx, 'proxy');
-  const running = isRunning(ctx, record);
-  const host = record?.host ?? '127.0.0.1';
-  const port = record?.port ?? 7410;
   const tunnel = readService(ctx, 'cloudflared');
-  const tunnelWasRunning = isRunning(ctx, tunnel);
-  const tunnelPort = port;
-  if (running) await stopService(ctx, 'proxy');
-  if (tunnelWasRunning) await stopService(ctx, 'cloudflared');
-  if (running) {
-    await startService(ctx, 'proxy', {
-      entryArgs: ['__serve'],
-      preferredPort: port,
-      host,
-      configFile: ctx.configFile,
-      exactPort: true,
-    });
+  return {
+    proxy: isRunning(ctx, record),
+    tunnel: isRunning(ctx, tunnel),
+    host: record?.host ?? '127.0.0.1',
+    port: record?.port ?? 7410,
+  };
+}
+
+async function withSilentCli<T>(ctx: CliContext, fn: () => Promise<T>): Promise<T> {
+  const silent = ctx.opts.silent;
+  const quiet = ctx.opts.quiet;
+  ctx.opts.silent = true;
+  ctx.opts.quiet = true;
+  try {
+    return await fn();
+  } finally {
+    ctx.opts.silent = silent;
+    ctx.opts.quiet = quiet;
   }
-  if (tunnelWasRunning) {
-    await startService(ctx, 'cloudflared', {
-      entryArgs: [],
-      preferredPort: tunnelPort,
-      host: '127.0.0.1',
-      command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${tunnelPort}`] },
+}
+
+/** Stop supervised services without leaking `service stop` tables. */
+export async function stopServicesForUpgrade(ctx: CliContext, plan: UpgradeServicePlan): Promise<void> {
+  if (!plan.proxy && !plan.tunnel) return;
+  try {
+    await withSilentCli(ctx, async () => {
+      if (plan.proxy) await stopServiceQuiet(ctx, 'proxy');
+      if (plan.tunnel) await stopServiceQuiet(ctx, 'cloudflared');
     });
+    ok(formatUpgradeServiceStep('stopping', true), ctx.opts);
+  } catch (e) {
+    ok(formatUpgradeServiceStep('stopping', false), ctx.opts);
+    fail(`could not stop the service: ${String((e as Error).message)}`, ctx.opts);
   }
-  await refreshAutostart(ctx);
-  if (running) ok('service restarted on the updated install', ctx.opts);
+}
+
+/** Start supervised services without leaking `service start` tables. */
+export async function startServicesForUpgrade(ctx: CliContext, plan: UpgradeServicePlan): Promise<void> {
+  if (!plan.proxy && !plan.tunnel) return;
+  try {
+    await withSilentCli(ctx, async () => {
+      if (plan.proxy) {
+        await startService(ctx, 'proxy', {
+          entryArgs: ['__serve'],
+          preferredPort: plan.port,
+          host: plan.host,
+          configFile: ctx.configFile,
+          exactPort: true,
+        });
+      }
+      if (plan.tunnel) {
+        await startService(ctx, 'cloudflared', {
+          entryArgs: [],
+          preferredPort: plan.port,
+          host: '127.0.0.1',
+          command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${plan.port}`] },
+        });
+      }
+      await refreshAutostart(ctx);
+    });
+    ok(formatUpgradeServiceStep('starting', true), ctx.opts);
+  } catch (e) {
+    ok(formatUpgradeServiceStep('starting', false), ctx.opts);
+    fail(`could not start the service: ${String((e as Error).message)}`, ctx.opts);
+  }
+}
+
+async function restartIfRunning(ctx: CliContext): Promise<void> {
+  const plan = snapshotServicePlan(ctx);
+  await stopServicesForUpgrade(ctx, plan);
+  await startServicesForUpgrade(ctx, plan);
 }
 
 async function applyPackage(ctx: CliContext): Promise<void> {
@@ -166,7 +346,52 @@ function installWeb(ctx: CliContext, webSrc: string, destDir: string): void {
   fs.cpSync(webSrc, webDest, { recursive: true });
 }
 
-async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<void> {
+/**
+ * Finish script for Win32 self-replace: wait for this PID, move staged → target,
+ * optionally restart the proxy, then exit (never leave a stuck console).
+ */
+export function buildWindowsUpgradeFinishScript(opts: {
+  waitPid: number;
+  stagedPath: string;
+  targetPath: string;
+  /** Restart supervised proxy after the swap (quiet; no interactive console). */
+  startProxyAfter?: boolean;
+}): string {
+  const lines = [
+    '@echo off',
+    'setlocal',
+    // If somehow launched without CREATE_NO_WINDOW, shrink immediately then continue.
+    'if /I not "%~1"=="__run" (',
+    '  start "ocproxy-upgrade" /min cmd.exe /d /c "%~f0" __run',
+    '  exit /b 0',
+    ')',
+    ':wait',
+    `tasklist /FI "PID eq ${opts.waitPid}" | find "${opts.waitPid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
+    `move /y "${opts.stagedPath}" "${opts.targetPath}" >nul 2>&1`,
+  ];
+  if (opts.startProxyAfter) {
+    // /b = same console (already hidden/minimized); -q keeps CLI quiet; redirects for safety.
+    lines.push(`start "" /b "${opts.targetPath}" service start -q >nul 2>&1`);
+  }
+  lines.push('del "%~f0" >nul 2>&1');
+  lines.push('exit /b 0');
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+/** Spawn options so Win32 upgrade/service helpers never flash a visible console. */
+export function windowsHiddenDetachedSpawnOptions(logFile?: string): {
+  windowsHide: true;
+  logFile?: string;
+} {
+  return logFile ? { windowsHide: true, logFile } : { windowsHide: true };
+}
+
+/** @returns `win32-deferred` when a hidden finish helper will complete the swap after exit. */
+async function applyBinary(
+  ctx: CliContext,
+  assets: ReleaseAsset[],
+  servicePlan?: UpgradeServicePlan,
+): Promise<'done' | 'win32-deferred'> {
   const platform = ctx.runtime.system.platform;
   const arch = process.arch;
   const name = assetName(platform, arch);
@@ -198,13 +423,22 @@ async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<voi
   if (platform === 'win32') {
     installWeb(ctx, path.join(dir, 'web'), destDir);
     const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.cmd`);
+    const startProxyAfter = Boolean(servicePlan?.proxy);
     fs.writeFileSync(
       helper,
-      `@echo off\r\n:wait\r\ntasklist /FI "PID eq ${process.pid}" | find "${process.pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\nmove /y "${staged}" "${target}"\r\n`,
+      buildWindowsUpgradeFinishScript({
+        waitPid: process.pid,
+        stagedPath: staged,
+        targetPath: target,
+        startProxyAfter,
+      }),
     );
-    ctx.runtime.process.spawnDetached('cmd.exe', ['/c', helper], { logFile: path.join(destDir, 'upgrade.log') });
-    ok('windows will replace the binary after this command exits; then run ocproxy service start', ctx.opts);
-    return;
+    const logFile = path.join(destDir, 'upgrade.log');
+    // Pass __run so the helper skips the minimize relaunch when already hidden.
+    ctx.runtime.process.spawnDetached('cmd.exe', ['/d', '/c', helper, '__run'], {
+      ...windowsHiddenDetachedSpawnOptions(logFile),
+    });
+    return 'win32-deferred';
   }
   try {
     fs.renameSync(staged, target);
@@ -220,6 +454,7 @@ async function applyBinary(ctx: CliContext, assets: ReleaseAsset[]): Promise<voi
   }
   installWeb(ctx, path.join(dir, 'web'), destDir);
   fs.rmSync(dir, { recursive: true, force: true });
+  return 'done';
 }
 
 export async function upgradeCommand(ctx: CliContext): Promise<void> {
@@ -240,11 +475,7 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
       return;
     }
     if (!apply) {
-      print(`update available: ${VERSION} -> ${latest}`, ctx.opts);
-      print('  apply: ocproxy upgrade --apply', ctx.opts);
-      print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
-      print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
-      print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
+      printUpdateOptions(ctx, latest);
       return;
     }
     await applyPackage(ctx);
@@ -294,19 +525,24 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
     return;
   }
   if (!apply) {
-    print(`update available: ${VERSION} -> ${tag}`, ctx.opts);
-    print('  apply: ocproxy upgrade --apply', ctx.opts);
-    print('  pnpm:  pnpm add -g @zamdevio/ocproxy@latest', ctx.opts);
-    print('  npm:   npm i -g @zamdevio/ocproxy@latest', ctx.opts);
-    print('  bun:   bun add -g @zamdevio/ocproxy@latest', ctx.opts);
-    if (url) print(`  release: ${url}`, ctx.opts);
+    printUpdateOptions(ctx, tag, url || undefined);
     return;
   }
 
+  // Source / workspace checkouts: refuse apply, hint how to build, then package-manager lines.
   if (kind === 'source') {
-    fail('this is a source checkout; pull, run pnpm cli:build, then ocproxy service restart', ctx.opts);
+    printSourceApplyRefusal(ctx, tag, url || undefined);
   }
-  await applyBinary(ctx, release.assets ?? []);
-  await restartIfRunning(ctx);
+  // Stop first so Win32 can unlock the binary; start after swap (or via hidden finish helper).
+  const plan = snapshotServicePlan(ctx);
+  await stopServicesForUpgrade(ctx, plan);
+  const applyResult = await applyBinary(ctx, release.assets ?? [], plan);
+  if (applyResult === 'win32-deferred') {
+    // Hidden finish helper restarts the proxy after the move; status line only (no console).
+    if (plan.proxy || plan.tunnel) ok(formatUpgradeServiceStep('starting', true), ctx.opts);
+    ok(`updated to ${tag}`, ctx.opts);
+    return;
+  }
+  await startServicesForUpgrade(ctx, plan);
   ok(`updated to ${tag}`, ctx.opts);
 }

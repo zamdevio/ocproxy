@@ -5,7 +5,7 @@ import type { RuntimeProcessPort } from '../contracts';
 export const nodeProcessRuntime: RuntimeProcessPort = {
   run(command, args, options) {
     return new Promise((resolve) => {
-      const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
       let stdout = '';
       let stderr = '';
       child.stdout.on('data', (chunk: Buffer) => {
@@ -38,10 +38,12 @@ export const nodeProcessRuntime: RuntimeProcessPort = {
   },
   spawnDetached(command, args, options = {}) {
     const logFd = options.logFile ? openSync(options.logFile, 'a') : 'ignore';
+    // windowsHide → CREATE_NO_WINDOW on Win32 so upgrade/service helpers never flash a console.
     const child = spawn(command, args, {
       cwd: options.cwd,
       stdio: ['ignore', logFd, logFd],
       detached: true,
+      windowsHide: options.windowsHide !== false,
     });
     child.unref();
     return child.pid ?? 0;
