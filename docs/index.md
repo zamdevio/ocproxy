@@ -16,7 +16,7 @@ lists only the free models.
 - [Dashboard](./dashboard.md)
 - [Pairing](./guides/pairing.md)
 - [Tokens and policies](./guides/tokens.md)
-- [Nodes and gateway](./guides/nodes.md)
+- [Nodes and mesh](./guides/nodes.md)
 - [Exposure](./guides/exposure.md)
 - [Service, reboot, and updates](./guides/service.md)
 

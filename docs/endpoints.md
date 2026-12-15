@@ -1,9 +1,8 @@
 # Endpoints
 
 One unified server (default `127.0.0.1:7410`, `ocproxy service start` or
-`ocproxy pair`). The node pool is the same process at `/gateway` when
-attached (`gateway.enabled`, default true). All JSON errors look like
-`{ "error": string }`.
+`ocproxy pair`). Registered nodes are backends behind `/v1` (provider-first
+mesh). All JSON errors look like `{ "error": string }`.
 
 ## Unified server (`ocproxy service start`, one port)
 
@@ -12,11 +11,10 @@ attached (`gateway.enabled`, default true). All JSON errors look like
 | GET | `/health` | `{"ok":true}` only |
 | GET | `/api/node-info` | Compact host fingerprint: `{ os, arch, hostname, user }` (no session; for `nodes probe`) |
 | POST | `/api/pair/mint` | loopback-only control route: mints a fresh single-use pairing nonce (opencode-style; no restart) |
-| * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane, forwarded to the resolved upstream |
+| * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane; may hop to a registered node under the stored node token |
 | * | `/anthropic/v1/*` | Anthropic data plane |
 | * | `/gemini/v1beta/*`, `/google/v1beta/*` | Google data plane |
 | * | `/<upstream>/v1/*`, `/<upstream>/<format>/*` | Force an upstream by path (e.g. `/opencode-free/v1/...`) |
-| * | `/gateway/*` | Node pool (when `gateway.enabled`); strips `/gateway` and forwards to a selected worker |
 | GET | `/?pair=<nonce>` | One-time pairing link: session cookie + redirect to `/`; second use redirects to `/login` |
 | GET | `?token=<dashboard token>` | Signs in on any path (including `/login`), sets the session cookie, redirects, and strips the token from the URL |
 | GET | `/`, SPA assets | Dashboard (session-protected; login page otherwise) |
@@ -90,10 +88,12 @@ Dashboard session routes (HttpOnly cookie; mutations need `x-ocproxy-csrf`):
 | GET/POST | `/api/settings` | Port, host, metrics, session TTL |
 | GET | `/api/usage` | 7-day rollups |
 | GET | `/api/logs?name=&lines=` | Log tail |
-| POST | `/api/service` | `{ name: "proxy"\|"gateway", action: "start"\|"stop"\|"restart" }` — gateway maps to pool on/off |
-| GET/POST | `/api/gateway` | Pool attach status; `POST { enabled }` or `{ action: "on"\|"off" }` |
+| POST | `/api/service` | `{ name: "proxy", action: "start"\|"stop"\|"restart" }` |
 | GET | `/api/events` | Server-Sent Events (`text/event-stream`): `{ type: "log"\|"request"\|"health" }` frames; recent snapshot first, 20s heartbeat |
 | GET | `/api/models?rich=1[&refresh=1]` | Normalized per-upstream model catalog (name, description, pricing, context, capabilities) with cache |
+| GET | `/api/models?mesh=1[&refresh=1]` | Provider-first merged catalog: `(providerType, modelId)` → local + node backends; probes workers with stored node tokens (TTL ~10m, stale keeps last-known) |
+| GET/POST/DELETE | `/api/node-links` | Worker-side enrollment credentials (`node_link`); POST mints show-once token + enrollment JSON; `…/:name/rotate` |
+| POST | `/api/nodes/enroll` | Primary: add/refresh a node from enrollment JSON (Scan/paste) |
 | GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`). Empty allowlist = direct. `POST { reset: true }` clears to direct; `POST { replace: { from, to } }` edits one URL |
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
 | GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) — the data plane reads this file live |
@@ -112,27 +112,6 @@ tunnel and return the new URL. Named tunnels keep their hostname.
 `ocproxy pair start`, `pair rotate`, `pair restart`, and `pair url` accept
 `--tunnel` to rotate before printing, and `--serve` to point Tailscale serve
 at the current port.
-
-## Gateway pool (`/gateway` on the main service)
-
-Attached when `gateway.enabled` is true (default). `ocproxy gateway off`
-detaches: `/gateway` and `/gateway/*` return `404` with
-`{ "error": "not found", "reason": "gateway off" }` without stopping the
-service. Nodes registry (`/api/nodes`, CLI) still works while detached.
-
-| Method | Path | Notes |
-|--------|------|-------|
-| GET | `/gateway/health` | `{"ok":true,"pool":true,"prefix":"/gateway"}` |
-| * | `/gateway/<path>` | Forwards `/<path>` to a selected node with that node's token |
-
-Examples:
-
-- `POST /gateway/openai/v1/chat/completions` → worker `POST /openai/v1/chat/completions`
-- `GET /gateway/v1/models` → worker `GET /v1/models`
-
-- Auth: `Bearer <client token>` with the `gateway` scope.
-- Sticky per client, least-used first, cools a node on `429`/error, retries another.
-- Exhausted attempts return `{ error, status, reason }` explaining why.
 
 ## Conventions
 

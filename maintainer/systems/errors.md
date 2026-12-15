@@ -3,7 +3,7 @@
 One shape everywhere: JSON bodies are `{ "error": "<message>", ...details }`.
 Details never carry secrets; credentials appear as prefixes only.
 
-## HTTP statuses (proxy, gateway, dashboard)
+## HTTP statuses (proxy and dashboard)
 
 | Status | Meaning | Typical causes |
 |--------|---------|----------------|
@@ -21,7 +21,7 @@ Details never carry secrets; credentials appear as prefixes only.
 | 431 | Headers too large | >100 headers or >32 KiB of header bytes |
 | 500 | Internal | invalid configuration on disk, unexpected handler error |
 | 502 | Bad gateway | upstream unreachable, all egresses failed |
-| 503 | Unavailable | dashboard not configured yet (no admin token, no pairing), gateway has no nodes |
+| 503 | Unavailable | dashboard not configured yet (no admin token, no pairing) |
 | 508 | Loop detected | upstream or `x-ocproxy-hop` chain points back at this proxy |
 
 ## CLI JSON errors

@@ -2,7 +2,7 @@ import { loadConfig } from '@ocproxy/core';
 import { cloudflaredVersion, tailscaleIp } from '@ocproxy/core';
 import { print, showTable, warn } from '../output';
 import { ensurePathSet } from '../paths';
-import { type ServiceName, isRunning, readService } from '../services';
+import { isRunning, readService } from '../services';
 import { style, symbols } from '../style';
 import type { CliContext } from '../types';
 
@@ -101,30 +101,6 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
       ok: true,
       detail: running ? `running pid ${record.pid} on ${record.host}:${record.port}` : 'stopped',
     });
-    let gatewayOn = true;
-    try {
-      gatewayOn = loadConfig(ctx.configFile, runtime).gateway?.enabled !== false;
-    } catch {
-      /* keep default */
-    }
-    checks.push({
-      name: 'gateway',
-      ok: true,
-      detail: gatewayOn
-        ? running
-          ? `attached at /gateway on ${record.host}:${record.port}`
-          : 'attached (service stopped)'
-        : 'detached (/gateway → 404)',
-    });
-    const legacy = readService(ctx, 'gateway' as ServiceName);
-    if (isRunning(ctx, legacy)) {
-      checks.push({
-        name: 'gateway:legacy-7412',
-        ok: false,
-        optional: true,
-        detail: `legacy daemon still running pid ${legacy.pid} on ${legacy.host}:${legacy.port}; run ocproxy gateway off`,
-      });
-    }
   }
 
   const configuredPort = loadConfig(ctx.configFile, runtime).port;

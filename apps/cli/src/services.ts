@@ -7,7 +7,7 @@ import { findPortOwners, stopInstructions } from './port-owner';
 import { formatUptime, report, stateLabel, style } from './style';
 import type { CliContext } from './types';
 
-export type ServiceName = 'proxy' | 'gateway' | 'cloudflared';
+export type ServiceName = 'proxy' | 'cloudflared';
 
 export interface ServiceRecord {
   name: ServiceName;
@@ -509,7 +509,7 @@ export async function startService(
   );
 }
 
-/** Stop a supervised process without printing status (used to tear down legacy 7412). */
+/** Stop a supervised process without printing status. */
 export async function stopServiceQuiet(ctx: CliContext, name: ServiceName): Promise<boolean> {
   const record = readService(ctx, name);
   if (!isRunning(ctx, record)) {
@@ -580,13 +580,13 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     }
   }
   let configuredHost = '127.0.0.1';
-  let configuredPort = name === 'gateway' ? 7412 : 7410;
+  let configuredPort = 7410;
   let dashboardTailscale = true;
   let dashboardCloudflared = true;
   try {
     const cfg = loadConfig(ctx.configFile, ctx.runtime);
     configuredHost = cfg.host;
-    if (name !== 'gateway') configuredPort = cfg.port;
+    configuredPort = cfg.port;
     dashboardTailscale = cfg.ui?.expose_tailscale !== false && cfg.ui?.expose !== false;
     dashboardCloudflared = cfg.ui?.expose_cloudflared !== false && cfg.ui?.expose !== false;
   } catch {

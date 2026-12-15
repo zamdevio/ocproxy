@@ -3,7 +3,7 @@ import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
 import { acceptUpstreamNames } from '../upstream-names';
 
-const SCOPES = ['proxy', 'gateway'] as const;
+const SCOPES = ['proxy'] as const;
 
 function csv(value: string | boolean | undefined): string[] | undefined {
   if (typeof value !== 'string') return undefined;
@@ -21,7 +21,7 @@ function expiryFlag(ctx: CliContext, now: number): string | 'never' | undefined 
   return parsed;
 }
 
-function scopesFlag(ctx: CliContext): Array<'proxy' | 'gateway'> | undefined {
+function scopesFlag(ctx: CliContext): Array<'proxy'> | undefined {
   const raw = csv(ctx.flags.scopes);
   if (!raw) return undefined;
   for (const scope of raw) {
@@ -29,7 +29,7 @@ function scopesFlag(ctx: CliContext): Array<'proxy' | 'gateway'> | undefined {
       fail(`--scopes must be one of ${SCOPES.join(',')}`, ctx.opts);
     }
   }
-  return raw as Array<'proxy' | 'gateway'>;
+  return raw as Array<'proxy'>;
 }
 
 export async function tokenCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -69,7 +69,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
     const name = args[1];
     if (!name)
       fail(
-        'usage: ocproxy token add NAME [VALUE] [--scopes proxy,gateway] [--upstreams a,b] [--expires never|30d]',
+        'usage: ocproxy token add NAME [VALUE] [--scopes proxy] [--upstreams a,b] [--expires never|30d]',
         ctx.opts,
       );
     const cfg = store.read();

@@ -55,7 +55,7 @@ function collect(spec: CommandSpec, trail: string[], out: CompleteNode[], valueF
 
 const FLAG_VALUES: Record<string, string[]> = {
   '--remote': ['auto', 'tailscale', 'cloudflared', 'local'],
-  '--scopes': ['proxy', 'gateway', 'proxy,gateway'],
+  '--scopes': ['proxy'],
   '--action': ['allow', 'deny', 'limit'],
   '--expires': ['never', '30d', '12h', '30m'],
 };
@@ -87,7 +87,7 @@ _ocproxy() {
   prev="\${COMP_WORDS[COMP_CWORD-1]}"
   case "$prev" in
     --remote) COMPREPLY=( $(compgen -W "auto tailscale cloudflared local" -- "$cur") ); return ;;
-    --scopes) COMPREPLY=( $(compgen -W "proxy gateway proxy,gateway" -- "$cur") ); return ;;
+    --scopes) COMPREPLY=( $(compgen -W "proxy" -- "$cur") ); return ;;
     --action) COMPREPLY=( $(compgen -W "allow deny limit" -- "$cur") ); return ;;
     --expires) COMPREPLY=( $(compgen -W "never 30d 12h 30m" -- "$cur") ); return ;;
   esac
@@ -129,7 +129,7 @@ _ocproxy() {
   prev="\${words[CURRENT-1]}"
   case "$prev" in
     --remote) _describe 'value' '(auto tailscale cloudflared local)'; return ;;
-    --scopes) _describe 'value' '(proxy gateway proxy,gateway)'; return ;;
+    --scopes) _describe 'value' '(proxy)'; return ;;
     --action) _describe 'value' '(allow deny limit)'; return ;;
     --expires) _describe 'value' '(never 30d 12h 30m)'; return ;;
   esac
@@ -176,7 +176,7 @@ Register-ArgumentCompleter -Native -CommandName ocproxy -ScriptBlock {
   if ($wordToComplete -eq '' -and $words.Length -ge 1) { $prev = $words[$words.Length - 1] }
   $values = @{
     '--remote' = @('auto', 'tailscale', 'cloudflared', 'local')
-    '--scopes' = @('proxy', 'gateway', 'proxy,gateway')
+    '--scopes' = @('proxy')
     '--action' = @('allow', 'deny', 'limit')
     '--expires' = @('never', '30d', '12h', '30m')
   }
@@ -236,7 +236,7 @@ ${flagTable}
     '      printf "%s\\n" auto tailscale cloudflared local',
     '      return',
     '    case --scopes',
-    '      printf "%s\\n" proxy gateway proxy,gateway',
+    '      printf "%s\\n" proxy',
     '      return',
     '    case --action',
     '      printf "%s\\n" allow deny limit',

@@ -16,7 +16,7 @@ export type OcproxyEvent =
 
 type Listener = (event: OcproxyEvent) => void;
 
-const SERVICES = ['proxy', 'gateway', 'cloudflared'] as const;
+const SERVICES = ['proxy', 'cloudflared'] as const;
 
 export class EventHub {
   private listeners = new Set<Listener>();

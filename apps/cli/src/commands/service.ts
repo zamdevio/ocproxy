@@ -25,7 +25,7 @@ import type { CliContext } from '../types';
 export async function serveCommand(ctx: CliContext): Promise<void> {
   const server = listen(ctx);
   process.stdout.write(
-    `[ocproxy] listening on http://${server.host}:${server.port} — dashboard at /, data plane at /openai/v1, pool at /gateway (pid ${ctx.runtime.system.pid})\n`,
+    `[ocproxy] listening on http://${server.host}:${server.port} — dashboard at /, data plane at /v1 (pid ${ctx.runtime.system.pid})\n`,
   );
   const shutdown = () => {
     Promise.resolve(server.stop()).finally(() => process.exit(0));
@@ -82,7 +82,7 @@ export async function serviceRestart(ctx: CliContext): Promise<void> {
   );
 }
 
-const LOG_NAMES: ServiceName[] = ['proxy', 'cloudflared', 'gateway'];
+const LOG_NAMES: ServiceName[] = ['proxy', 'cloudflared'];
 
 export async function serviceLogs(ctx: CliContext, args: string[]): Promise<void> {
   if (ctx.flags.clear) {

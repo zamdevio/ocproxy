@@ -10,7 +10,7 @@ Commands:
   status   Show service status
   enable   Start the service automatically at login
   disable  Stop starting the service at login
-  logs     Read service logs (proxy, cloudflared, gateway)
+  logs     Read service logs (proxy, cloudflared)
 
 Options:
   -j, --json     Machine-readable output

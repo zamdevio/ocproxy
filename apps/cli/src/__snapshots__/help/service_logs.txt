@@ -1,7 +1,7 @@
 Usage:
   ocproxy service logs [options]
 
-Read service logs (proxy, cloudflared, gateway)
+Read service logs (proxy, cloudflared)
 
 Options:
   --follow, -f   Keep streaming new lines

@@ -4,7 +4,7 @@ Usage:
 Create a token
 
 Options:
-  --scopes <list>     proxy and/or gateway (default: proxy)
+  --scopes <list>     proxy (default: proxy)
   --expires <when>    never, an ISO date, or 30d/12h/30m (default: never)
   --upstreams <list>  Comma-separated upstream names
   --upstream <name>   Single upstream name

@@ -46,10 +46,9 @@ A newly minted token is shown once, including in `data.token`.
 | `token add\|list\|rotate\|remove` | Client tokens, optionally limited with `--upstreams` |
 | `upstream add\|set\|list\|enable\|disable` | Providers. `--header "Name: value"` can be repeated |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
-| `policy client\|upstream\|rule` | Limits and rules. `policy client set` / `policy upstream set` edit in place (same as legacy flags-on-name) |
+| `policy client\|upstream\|rule` | Limits and rules. `policy client set` / `policy upstream set` edit in place |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
-| `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate` | Quota-pool nodes. Field changes via `set` (same model as dashboard) |
-| `gateway on\|off\|status` | Attach/detach the `/gateway` node pool for quota routing (`start`/`stop` deprecated → on/off) |
+| `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|link\|enroll` | Mesh nodes. Field changes via `set` (same model as dashboard) |
 | `egress add\|remove\|list\|probe\|reset` | Exit rotation targets |
 | `sessions list\|revoke` | Dashboard auth sessions (`revoke all` or `revoke <id>`). `pair logout` is revoke-all |
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
@@ -81,11 +80,8 @@ cloudflared connects to the loopback address of that port.
 `service start` and `service status` always print the local URL
 `http://{host}:{port}`.
 
-The node pool lives at `/gateway` on the main service. `gateway on` / `off`
-attach or detach that path (`gateway.enabled` in config, default on).
-`gateway status` prints the pool URL, enabled flag, and node counts.
-Legacy `gateway start` / `stop` map to on/off and never spawn port **7412**.
-See [Nodes and gateway](./guides/nodes.md).
+Registered nodes are backends behind `/v1` (provider-first mesh). See
+[Nodes and mesh](./guides/nodes.md).
 
 If the port is busy, start fails and names the process that holds it. It
 does not move to another port. `--yes` or `-y` stops the holder only when

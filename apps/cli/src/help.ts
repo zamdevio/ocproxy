@@ -160,14 +160,14 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
       'ocproxy nodes set worker --url https://worker.example.com:7410 --cap 150',
       'ocproxy nodes remove worker',
     ],
-    related: ['gateway on', 'token add', 'service start'],
+    related: ['nodes enroll', 'token add', 'service start'],
   },
   'nodes add': {
     examples: [
       'ocproxy nodes add worker http://WORKER_HOST:7410 --token TOKEN',
       'ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps --cap 150',
     ],
-    related: ['nodes set', 'nodes remove', 'nodes probe', 'gateway on'],
+    related: ['nodes set', 'nodes remove', 'nodes probe', 'nodes enroll'],
   },
   'nodes set': {
     examples: [
@@ -186,7 +186,7 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   },
   'nodes status': {
     examples: ['ocproxy nodes status', 'ocproxy nodes status --json'],
-    related: ['nodes list', 'nodes probe', 'gateway status'],
+    related: ['nodes list', 'nodes probe'],
   },
   'nodes probe': {
     examples: ['ocproxy nodes probe', 'ocproxy nodes probe worker'],
@@ -195,30 +195,6 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   'nodes wake': {
     examples: ['ocproxy nodes wake', 'ocproxy nodes wake worker'],
     related: ['nodes probe', 'nodes status'],
-  },
-  gateway: {
-    examples: ['ocproxy gateway on', 'ocproxy gateway off', 'ocproxy gateway status'],
-    related: ['nodes add', 'service start', 'token add'],
-  },
-  'gateway on': {
-    examples: ['ocproxy gateway on'],
-    related: ['gateway off', 'gateway status', 'service start'],
-  },
-  'gateway off': {
-    examples: ['ocproxy gateway off'],
-    related: ['gateway on', 'gateway status'],
-  },
-  'gateway status': {
-    examples: ['ocproxy gateway status', 'ocproxy gateway status --json'],
-    related: ['gateway on', 'nodes status'],
-  },
-  'gateway start': {
-    examples: ['ocproxy gateway on'],
-    related: ['gateway on', 'gateway status'],
-  },
-  'gateway stop': {
-    examples: ['ocproxy gateway off'],
-    related: ['gateway off', 'gateway status'],
   },
   egress: {
     examples: ['ocproxy egress list', 'ocproxy egress add socks5://127.0.0.1:1080', 'ocproxy egress remove URL'],

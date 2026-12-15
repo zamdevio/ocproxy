@@ -4,7 +4,7 @@ Usage:
 Update token settings
 
 Options:
-  --scopes <list>     proxy and/or gateway
+  --scopes <list>     proxy
   --upstreams <list>  Comma-separated upstream names
   -j, --json          Machine-readable output
   -v, --verbose       Extra detail on stderr

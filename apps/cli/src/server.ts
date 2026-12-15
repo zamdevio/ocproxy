@@ -1,36 +1,33 @@
 import { type Config, type ConfigLoader, createConfigLoader, loadConfig } from '@ocproxy/core';
-import { createGatewayHandler, createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
+import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
 import { nodeInfoPayload } from './node-info';
 import type { CliContext } from './types';
 
 /**
- * Unified server: one port, four surfaces.
+ * Unified server: one port, three surfaces.
  *
  * - `/` (and SPA assets) — the dashboard, paired via `ocproxy pair`.
  * - `/api/*`, `/login`, `/metrics` — dashboard admin routes (session-protected).
  * - `/openai/v1/*`, `/v1/*`, `/anthropic/v1/*`, `/gemini|google/v1beta/*`,
- *   and `/:upstream/<format>/*` — the provider data plane (client tokens).
- * - `/gateway/*` — node pool (gateway-scoped client tokens) → worker :7410 URLs.
+ *   and `/:upstream/<format>/*` — the provider data plane (client tokens),
+ *   including provider-first mesh hops to registered nodes.
  */
 export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise<Response> {
   // One shared loader: routing, the dashboard and the data plane all agree on
   // the same config, and a bad edit keeps every surface on the last good one.
   const configLoader = createConfigLoader(ctx.configFile, ctx.runtime);
-  const proxy = createProxyHandler({ configPath: ctx.configFile, runtime: ctx.runtime, configLoader });
-  const dashboard = createDashboardHandler(ctx, configLoader);
   const nodesPath = ctx.runtime.path.join(ctx.paths.data, 'nodes.json');
-  const gateway = createGatewayHandler({
-    runtime: ctx.runtime,
+  const proxy = createProxyHandler({
     configPath: ctx.configFile,
+    runtime: ctx.runtime,
+    configLoader,
     nodesPath,
-    prefix: '/gateway',
   });
+  const dashboard = createDashboardHandler(ctx, configLoader);
 
   const isDataPlane = (pathname: string, config: Config): boolean =>
     routeProtocol(pathname) !== null || routeUpstreamPath(pathname, config) !== null;
-
-  const isGateway = (pathname: string): boolean => pathname === '/gateway' || pathname.startsWith('/gateway/');
 
   const corsHeaders = (req: Request): Record<string, string> => {
     const origin = req.headers.get('origin');
@@ -96,25 +93,6 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
           headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
         }),
       );
-    }
-
-    if (isGateway(url.pathname)) {
-      let gatewayEnabled = true;
-      try {
-        gatewayEnabled = configLoader.load().gateway?.enabled !== false;
-      } catch {
-        /* never-valid config: treat as enabled so mount still answers */
-      }
-      if (!gatewayEnabled) {
-        return withCors(
-          req,
-          new Response(JSON.stringify({ error: 'not found', reason: 'gateway off' }), {
-            status: 404,
-            headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-          }),
-        );
-      }
-      return withCors(req, await gateway(req));
     }
 
     let dataPlane = routeProtocol(url.pathname) !== null;
