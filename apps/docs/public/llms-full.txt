@@ -1,0 +1,134 @@
+# ocproxy (full)
+
+> Local multi-upstream proxy for coding agents. One process serves the OpenAI/Anthropic/Gemini-style data plane, admin API, and dashboard (default `127.0.0.1:7410`). Optional node-pool gateway load-balances other machines' ocproxy services.
+
+Site: https://theocproxy.pages.dev/
+Repo: https://github.com/zamdevio/ocproxy
+
+This file is a longer digest for LLMs. Prefer the linked pages for authoritative detail.
+
+## What it is
+
+Coding agents send a client token to the local proxy. ocproxy checks the token, applies that client's upstream list and policies, then forwards the request. The built-in OpenCode free lane is optional; when enabled its catalog lists only free models. Tailscale serve and cloudflared tunnels expose pairing/dashboard URLs without a separate listen port for those tools.
+
+## Install
+
+Requires Bun 1.1+ for source/npm workflows. Release binaries do not need Bun.
+
+npm:
+
+```bash
+pnpm add -g @zamdevio/ocproxy
+ocproxy doctor
+```
+
+Source:
+
+```bash
+git clone https://github.com/zamdevio/ocproxy.git
+cd ocproxy && pnpm install && pnpm cli:build
+cd apps/cli && pnpm add -g .
+ocproxy doctor
+```
+
+Release (Linux/macOS):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
+```
+
+Windows PowerShell: `irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex`
+
+Docs: https://theocproxy.pages.dev/content/install
+
+## Pairing
+
+`ocproxy pair` starts the service if needed and prints a single-use link that expires after five minutes. A pairing link signs the browser in once (HttpOnly session cookie) and drops the nonce from the address bar.
+
+```bash
+ocproxy pair
+ocproxy pair rotate
+ocproxy pair url
+ocproxy pair logout
+```
+
+`--tunnel` rotates a quick-tunnel URL before printing. `--serve` points Tailscale serve at the current port. Named tunnels keep their hostname; clear with `ocproxy tunnel clear` before rotating identity. Missing dashboard assets: `ocproxy pair assets --install`.
+
+Docs: https://theocproxy.pages.dev/content/guides/pairing
+
+## Service, reboot, updates
+
+`ocproxy service start` runs one detached background process for dashboard + data plane. `service status` reports pid, URL, health, tunnel/tailscale, and log path.
+
+After reboot/logout the process does not auto-return unless login hooks are enabled:
+
+```bash
+ocproxy service enable   # Linux user unit / macOS LaunchAgent / Windows Startup
+ocproxy service disable
+ocproxy upgrade          # check
+ocproxy upgrade --apply  # apply npm or GitHub release
+```
+
+Docs: https://theocproxy.pages.dev/content/guides/service
+
+## Nodes and gateway
+
+A **node** is another machine's ocproxy on **7410**. The **gateway** load-balances those nodes. Capability is whatever that node's bearer token allows (upstreams/scopes), not a hard-coded free-only lane.
+
+| Role | Runs | Owns |
+|------|------|------|
+| Primary | service (+ optional gateway until Phase 5) | nodes.json |
+| Worker | service only | its own 7410 |
+
+Register a worker from the primary:
+
+```bash
+# On worker
+ocproxy token add pool-node --scopes proxy --upstreams opencode-free
+
+# On primary
+ocproxy nodes add azvps https://azvps.example.ts.net --token SECRET --label vps
+ocproxy nodes probe
+ocproxy nodes wake azvps
+```
+
+Node URL is anything that hits the worker's 7410 (Tailscale, Cloudflare tunnel, private host). cloudflared/Tailscale are ingress to 7410, not a third ocproxy port.
+
+Until Phase 5, `ocproxy gateway start` is a second process (default `127.0.0.1:7412`). Clients need a token with `gateway` scope for the pool; `proxy` alone hits that machine's own `/v1`. Phase 5 merges the pool onto the main service at `/gateway` on 7410.
+
+```bash
+ocproxy gateway start
+ocproxy gateway status
+ocproxy nodes set azvps --url https://new-host:7410 --token SECRET --label vps --cap 150
+```
+
+Docs: https://theocproxy.pages.dev/content/guides/nodes
+
+## Endpoints (summary)
+
+Unified server (`ocproxy service start`, default 7410):
+
+| Path | Role |
+|------|------|
+| `GET /health` | `{"ok":true}` |
+| `/v1/*`, `/openai/v1/*`, `/anthropic/v1/*`, `/gemini/v1beta/*`, … | Data plane (Bearer client token) |
+| `GET /?pair=<nonce>` | One-time pairing → session cookie |
+| `/`, SPA | Dashboard (session-protected) |
+| `/api/*` | Dashboard admin API (session + CSRF on mutations) |
+| `GET /metrics` | Prometheus when `ui.metrics` is true |
+
+Notable admin routes: `/api/status`, `/api/config`, `/api/upstreams`, `/api/clients`, `/api/nodes` (+ probe/wake/rotate), `/api/sessions`, `/api/tunnel`, `/api/tailscale`, `/api/egress`, `/api/failover`, `/api/inspector`, `/api/events` (SSE).
+
+Gateway (`ocproxy gateway start`, default 7412): `GET /health`; other paths forward to a selected node with that node's token. Auth requires Bearer token with `gateway` scope. Sticky per client, least-used first, cools on 429/error.
+
+Docs: https://theocproxy.pages.dev/content/endpoints
+
+## Other canonical pages
+
+- Overview: https://theocproxy.pages.dev/content/
+- CLI: https://theocproxy.pages.dev/content/cli
+- Configuration: https://theocproxy.pages.dev/content/configuration
+- Dashboard: https://theocproxy.pages.dev/content/dashboard
+- Tokens and policies: https://theocproxy.pages.dev/content/guides/tokens
+- Exposure: https://theocproxy.pages.dev/content/guides/exposure
+- Short map: https://theocproxy.pages.dev/llms.txt

@@ -8,7 +8,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/sync.js && vitepress build",
     "preview": "vitepress preview",
-    "deploy": "node scripts/sync.js && vitepress build && npx wrangler pages deploy .vitepress/dist --project-name ocproxy"
+    "deploy": "node scripts/sync.js && vitepress build && npx wrangler pages deploy .vitepress/dist --project-name theocproxy"
   },
   "devDependencies": {
     "vitepress": "^1.6.0",

@@ -39,16 +39,32 @@ function contentSidebar() {
   ];
 }
 
+const siteUrl = 'https://theocproxy.pages.dev';
+const siteDescription =
+  'Local multi-upstream proxy for coding agents, with tokens, policies, tunnels, and a dashboard.';
+
 export default defineConfig({
   title: 'ocproxy',
-  description: 'Local multi-upstream proxy for coding agents, with tokens, policies, tunnels, and a dashboard.',
+  description: siteDescription,
   cleanUrls: true,
   lastUpdated: false,
   appearance: true,
-  site: 'https://theocproxy.pages.dev',
+  sitemap: {
+    hostname: siteUrl,
+  },
   head: [
     ['link', { rel: 'icon', href: '/opencode.svg', type: 'image/svg+xml' }],
     ['meta', { name: 'theme-color', content: '#0E0F12' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:site_name', content: 'ocproxy' }],
+    ['meta', { property: 'og:title', content: 'ocproxy' }],
+    ['meta', { property: 'og:description', content: siteDescription }],
+    ['meta', { property: 'og:url', content: `${siteUrl}/` }],
+    ['meta', { property: 'og:image', content: `${siteUrl}/opencode.svg` }],
+    ['meta', { name: 'twitter:card', content: 'summary' }],
+    ['meta', { name: 'twitter:title', content: 'ocproxy' }],
+    ['meta', { name: 'twitter:description', content: siteDescription }],
+    ['meta', { name: 'twitter:image', content: `${siteUrl}/opencode.svg` }],
   ],
   themeConfig: {
     logo: '/opencode.svg',
