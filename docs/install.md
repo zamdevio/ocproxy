@@ -34,11 +34,14 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
 ```
 
-The installer downloads the matching GitHub release archive, checks
-`SHA256SUMS`, and installs the binary plus the `web/` dashboard assets beside
-it. Keep those two together. If that version is already installed, it stops
-and says so. A missing release, a checksum failure, or a network error prints
-the reason. Network failures are retried with backoff.
+The installer checks for the tools it needs, reports whether Bun, cloudflared,
+and Tailscale are present, downloads the matching GitHub release archive,
+checks `SHA256SUMS`, and installs the binary plus the `web/` dashboard assets
+beside it. Keep those two together. The release binary does not need Bun.
+If that version is already installed, it stops and says so. A missing release,
+a missing archive, a checksum failure, an unwritable destination, or a network
+error prints the reason. Network failures are retried with backoff. If the
+install directory is not on `PATH`, the installer says so.
 
 ## First run
 

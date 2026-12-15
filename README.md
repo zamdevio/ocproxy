@@ -73,9 +73,9 @@ cd apps/cli && pnpm add -g .
 ocproxy doctor
 ```
 
-Release binaries, once a GitHub release exists. The installer stops when that
-release is already installed, and it reports a missing release or a network
-failure instead of a raw download error:
+Release binaries. The installer checks the tools it needs, reports optional
+dependencies, stops when that release is already installed, and reports a
+missing release or a network failure:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
