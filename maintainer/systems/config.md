@@ -58,5 +58,7 @@ Overrides: `OCPROXY_HOME` (all), then per-dir env vars
   during migration.
 - Every store write splits secrets out again, so `config.json` on disk never
   holds them and stays exportable; `config export` redacts unless
-  `--include-secrets`. Unsetting a key removes it from the secrets file too.
+  Secrets are never included in `config export` (use a future `backup`
+  zip when secrets must travel). Unsetting a key removes it from the
+  secrets file too.
 - Legacy configs keep working untouched; the first write migrates them.

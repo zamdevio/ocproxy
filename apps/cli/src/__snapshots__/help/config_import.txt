@@ -1,7 +1,7 @@
 Usage:
   ocproxy config import [options]
 
-Import a config
+Import a redacted config
 
 Options:
   -j, --json     Machine-readable output

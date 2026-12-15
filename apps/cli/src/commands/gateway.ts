@@ -208,8 +208,6 @@ async function detach(ctx: CliContext, label: string): Promise<void> {
 
 export async function gatewayCommand(ctx: CliContext, args: string[]): Promise<void> {
   let sub = args[0] ?? 'status';
-  if (sub === 'up') sub = 'on';
-  if (sub === 'down') sub = 'off';
   // Deprecated daemon verbs → attach/detach aliases
   if (sub === 'start' || sub === 'restart') {
     if (!ctx.opts.quiet) {

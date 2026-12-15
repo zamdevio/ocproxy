@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 interface SessionRow {
   id: string;
@@ -45,6 +46,8 @@ export function SessionsView() {
   useEffect(() => {
     void load();
   }, []);
+
+  usePageRefresh(() => load(), 'sessions');
 
   const saveMax = async (value: number) => {
     try {

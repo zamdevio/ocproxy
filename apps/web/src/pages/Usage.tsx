@@ -2,15 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function UsageView() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
 
-  const loadUsage = async () => {
+  const loadUsage = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getUsage();
       setData(res);
     } catch (err: any) {
@@ -21,8 +22,10 @@ export function UsageView() {
   };
 
   useEffect(() => {
-    loadUsage();
+    void loadUsage(false);
   }, []);
+
+  usePageRefresh(() => loadUsage(true), 'usage');
 
   if (loading && !data) {
     return <LoadingBlock label="Loading usage analytics" />;

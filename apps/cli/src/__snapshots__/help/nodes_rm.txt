@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy nodes remove azvps
-  ocproxy nodes rm azvps
+  ocproxy nodes remove worker
+  ocproxy nodes rm worker
 
 Related:
   nodes add  ·  nodes set  ·  nodes list

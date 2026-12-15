@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function ContextView() {
   const [data, setData] = useState<any>(null);
@@ -19,9 +20,9 @@ export function ContextView() {
 
   const { showToast } = useToast();
 
-  const loadContext = async () => {
+  const loadContext = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getContextBudget();
       setData(res);
       if (res) {
@@ -41,8 +42,10 @@ export function ContextView() {
   };
 
   useEffect(() => {
-    loadContext();
+    void loadContext(false);
   }, []);
+
+  usePageRefresh(() => loadContext(true), 'context');
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();

@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function SettingsView() {
   const [settings, setSettings] = useState<any>(null);
@@ -25,9 +26,9 @@ export function SettingsView() {
 
   const { showToast } = useToast();
 
-  const loadSettings = async () => {
+  const loadSettings = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const [s, st, cors] = await Promise.all([api.getSettings(), api.getStatus(), api.getCors()]);
       setCorsOrigins(cors?.origins ?? []);
       setCorsPolicy(cors?.policy ?? 'any');
@@ -49,8 +50,10 @@ export function SettingsView() {
   };
 
   useEffect(() => {
-    loadSettings();
+    void loadSettings(false);
   }, []);
+
+  usePageRefresh(() => loadSettings(true), 'settings');
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -77,9 +80,9 @@ export function SettingsView() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ocproxy-config-backup-${Date.now()}.json`;
+      a.download = `ocproxy-config-${Date.now()}.json`;
       a.click();
-      showToast('Configuration bundle exported successfully', 'success');
+      showToast('Redacted config exported (secrets omitted)', 'success');
     } catch (err: any) {
       showToast(err.message || 'Export failed', 'error');
     }
@@ -105,9 +108,9 @@ export function SettingsView() {
   return (
     <div className="space-y-8 max-w-2xl">
       <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Proxy Daemon Settings & Backup</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
-          Core networking, metrics, session expiration, and configuration bundles.
+          Networking, metrics, sessions, CORS, and a redacted config export (no secrets).
         </p>
       </div>
 
@@ -279,15 +282,19 @@ export function SettingsView() {
         </form>
       </div>
 
-      {/* Config Export / Import Card */}
+      {/* Redacted config export / import — full migrate is a future backup command */}
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
-        <div className="flex items-center justify-between pb-4 border-b border-[var(--rule)]">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-[var(--rule)] flex-wrap">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--ink)]">Configuration Backup & Restore</h2>
-            <p className="text-xs text-[var(--muted)]">Export or import your ocproxy state bundle</p>
+            <h2 className="text-sm font-semibold text-[var(--ink)]">Config export</h2>
+            <p className="text-xs text-[var(--muted)] mt-0.5 max-w-md">
+              Downloads a redacted <span className="font-mono-data text-[var(--ink)]">config.json</span> twin of{' '}
+              <span className="font-mono-data text-[var(--ink)]">ocproxy config export</span>. Secrets, nodes,
+              usage, and logs are not included.
+            </p>
           </div>
-          <button type="button" onClick={handleExport} className="btn-secondary text-xs">
-            Export Config JSON
+          <button type="button" onClick={handleExport} className="btn-secondary text-xs shrink-0">
+            Export config
           </button>
         </div>
 
@@ -299,19 +306,19 @@ export function SettingsView() {
           className="space-y-3"
         >
           <label htmlFor="Settings-field-3" className="block text-[12px] font-medium text-[var(--muted)]">
-            Import Configuration Bundle
+            Import redacted config
           </label>
           <textarea
             id="Settings-field-3"
             rows={4}
-            placeholder="Paste exported JSON config bundle here..."
+            placeholder="Paste redacted config JSON from config export..."
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
             className="w-full font-mono-data text-xs resize-none"
           />
           <div className="flex justify-end">
             <button type="submit" className="btn-secondary text-xs">
-              Import & Validate
+              Import
             </button>
           </div>
         </form>

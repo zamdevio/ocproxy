@@ -4,6 +4,7 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function PoliciesView() {
   const [data, setData] = useState<any>(null);
@@ -19,9 +20,9 @@ export function PoliciesView() {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const { showToast } = useToast();
 
-  const loadPolicies = async () => {
+  const loadPolicies = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getPolicies();
       setData(res);
     } catch (err: any) {
@@ -32,8 +33,10 @@ export function PoliciesView() {
   };
 
   useEffect(() => {
-    loadPolicies();
+    void loadPolicies(false);
   }, []);
+
+  usePageRefresh(() => loadPolicies(true), 'policies');
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();

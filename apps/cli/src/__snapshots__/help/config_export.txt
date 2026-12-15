@@ -1,17 +1,19 @@
 Usage:
   ocproxy config export [options]
 
-Export the config
+Print a redacted config (no secrets)
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --save-to <path>  Write the JSON to a file instead of stdout
+  -j, --json        Machine-readable output
+  -v, --verbose     Extra detail on stderr
+  -q, --quiet       Suppress success lines
+  -h, --help        Show help
 
 Examples:
   ocproxy config export
   ocproxy config export --json
+  ocproxy config export --save-to ./ocproxy-config.json
 
 Related:
-  config
+  config import  ·  config path

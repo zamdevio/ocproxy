@@ -234,10 +234,28 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       return;
     }
     case 'export': {
-      const cfg = store.read();
-      const exported = ctx.flags['include-secrets'] ? cfg : redact(cfg);
-      if (ctx.opts.json) print({ config: exported }, ctx.opts);
-      else print(JSON.stringify(exported, null, 2), ctx.opts);
+      // Always redacted — secrets stay in secrets.json. Full migrate = future `backup`.
+      const exported = redact(store.read());
+      const body = JSON.stringify(exported, null, 2);
+      const saveTo = typeof ctx.flags['save-to'] === 'string' ? String(ctx.flags['save-to']).trim() : '';
+      if (saveTo) {
+        const dir = ctx.runtime.path.dirname(saveTo);
+        if (dir && dir !== '.' && dir !== saveTo) ctx.runtime.fs.mkdirp(dir);
+        ctx.runtime.fs.writeText(saveTo, `${body}\n`);
+        show(
+          'config export',
+          [
+            ['file', saveTo],
+            ['secrets', 'omitted'],
+            ['note', 'redacted config only; use backup later for secrets/nodes/state'],
+          ],
+          ctx.opts,
+          { file: saveTo, config: exported, secrets: false },
+        );
+        return;
+      }
+      if (ctx.opts.json) print({ config: exported, secrets: false }, ctx.opts);
+      else print(body, ctx.opts);
       return;
     }
     case 'migrate': {

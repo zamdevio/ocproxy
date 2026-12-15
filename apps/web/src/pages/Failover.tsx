@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function FailoverView() {
   const [data, setData] = useState<any>(null);
@@ -10,9 +11,9 @@ export function FailoverView() {
   const [maxRetries, setMaxRetries] = useState(3);
   const { showToast } = useToast();
 
-  const loadFailover = async () => {
+  const loadFailover = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getFailover();
       setData(res);
       if (res) {
@@ -27,8 +28,10 @@ export function FailoverView() {
   };
 
   useEffect(() => {
-    loadFailover();
+    void loadFailover(false);
   }, []);
+
+  usePageRefresh(() => loadFailover(true), 'failover');
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();

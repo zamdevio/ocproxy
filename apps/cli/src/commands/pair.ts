@@ -19,6 +19,31 @@ import { uiCommand } from './ui';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Human-readable local expiry: `Dec 15, 2026, 4:02 PM (12mins)`. */
+function formatExpiresLocal(iso: string, nowMs = Date.now()): string {
+  const at = new Date(iso);
+  const mins = Math.max(0, Math.round((at.getTime() - nowMs) / 60_000));
+  const local = at.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${local} (${mins}mins)`;
+}
+
+/**
+ * QR for phones: serve → tailscale → cloudflared. Never a loopback-only URL.
+ */
+function remoteQrUrl(opts: {
+  serve?: string | null;
+  tailscale?: string | null;
+  tunnel?: string | null;
+}): string | null {
+  return opts.serve || opts.tailscale || opts.tunnel || null;
+}
+
 /**
  * Mint a fresh pairing link on the running service over its loopback control
  * route. The nonce lives only in the service's memory; no handoff file, and
@@ -112,8 +137,12 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     ]),
     ctx.opts,
   );
-  // QR only for a remote surface: a loopback URL is useless from a phone.
-  const remoteLink = tunnelUrl ?? (tailnetIp ? `http://${tailnetIp}:${port}` : null);
+  // QR: serve → tailscale → cloudflared; never loopback-only.
+  const remoteLink = remoteQrUrl({
+    serve: serveUrl,
+    tailscale: tailnetIp ? `http://${tailnetIp}:${port}` : null,
+    tunnel: tunnelUrl,
+  });
   if (remoteLink && !ctx.opts.quiet) {
     print('');
     print(renderQrTerminal(remoteLink));
@@ -260,8 +289,9 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     return;
   }
 
+  const expiresHuman = formatExpiresLocal(minted.expires_at);
   print('');
-  print(`open a link to pair. links work once and expire at ${minted.expires_at}.`);
+  print(`open a link to pair. links work once and expire at ${expiresHuman}.`);
   print('');
   print(
     report(sub === 'rotate' ? 'pair rotate' : sub === 'restart' ? 'pair restart' : 'pair start', [
@@ -282,16 +312,20 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
       ...(serveWaitMs
         ? ([['serve ready', `${Math.max(1, Math.round(serveWaitMs / 1000))}s`]] as Array<[string, string]>)
         : []),
-      ['expires', minted.expires_at],
+      ['expires', expiresHuman],
     ]),
   );
 
-  // Only a remote surface is scannable from a phone: a QR of a loopback URL
-  // points another device at itself. Remote mode prints the QR of the best
-  // remote link; `--remote local` or plain `pair` skips it.
+  // QR: serve → tailscale → cloudflared. Never loopback; skip when --remote local.
   const remoteLink =
-    tunnel ?? tailnetServe ?? tailnet ?? (tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null);
-  if (remoteLink && remote !== 'local') {
+    remote === 'local'
+      ? null
+      : remoteQrUrl({
+          serve: tailnetServe,
+          tailscale: tailnet ?? (tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null),
+          tunnel,
+        });
+  if (remoteLink) {
     print('');
     print(renderQrTerminal(remoteLink));
   }

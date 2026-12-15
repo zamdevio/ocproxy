@@ -1,14 +1,12 @@
 Usage:
   ocproxy gateway <command> [options]
 
-Node pool on /gateway (same service)
+Attach or detach the /gateway node pool
 
 Commands:
-  on       Attach the pool (/gateway served)
-  off      Detach the pool (/gateway → 404)
-  up       Alias of gateway on
-  down     Alias of gateway off
-  status   Show enabled/disabled, URL, node counts
+  on       Attach the /gateway pool for quota routing
+  off      Detach the /gateway pool (path returns 404)
+  status   Show pool attach state, URL, and node counts
   start    Deprecated alias of gateway on
   stop     Deprecated alias of gateway off
   restart  Deprecated alias of gateway on

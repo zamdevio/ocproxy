@@ -20,7 +20,7 @@ Register a worker on the primary by URL to that worker’s **7410**:
 ocproxy token add pool-node --scopes proxy --upstreams opencode-free
 
 # On the primary: point at the worker’s reachable 7410
-ocproxy nodes add azvps https://azvps.example.ts.net --token SECRET --label vps
+ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps
 ```
 
 Free-only is a mint-time choice (`--upstreams opencode-free`), not a gateway
@@ -30,7 +30,7 @@ rule. Omit or widen upstreams when the node should use more providers.
 
 A node URL is anything that hits the worker’s proxy on **7410**:
 
-- Tailscale: `http://100.x.x.x:7410` or a MagicDNS / serve HTTPS URL
+- Tailscale: `http://WORKER_HOST:7410` or a MagicDNS / serve HTTPS URL
 - Cloudflare: quick or named tunnel aimed at that worker’s **7410**
 - Other private or public hosts that can reach the worker service
 
@@ -40,7 +40,7 @@ primary and `/health` OK.
 
 ```bash
 ocproxy nodes probe
-ocproxy nodes wake azvps
+ocproxy nodes wake worker
 ```
 
 After a successful probe the node record stores a compact **host fingerprint**
@@ -64,9 +64,8 @@ ocproxy gateway status      # enabled + http://127.0.0.1:7410/gateway + node cou
 ocproxy gateway off         # detach: /gateway* → 404; service keeps running
 ```
 
-`gateway up` / `down` are aliases of `on` / `off`. Legacy `start` / `stop` /
-`restart` map to on/off and never spawn port **7412**. Autostart is
-`service enable` only.
+Legacy `start` / `stop` / `restart` map to on/off and never spawn port **7412**.
+Autostart is `service enable` only.
 
 Clients that should use the pool need a token with `gateway` scope. A token
 with only `proxy` scope hits that machine’s own `/v1`.
@@ -77,9 +76,9 @@ API, CLI, and dashboard share one model. Field changes and ops
 (enable/disable, probe, wake, rotate) exist in all three.
 
 ```bash
-ocproxy nodes set azvps --url https://new-host:7410 --token SECRET --label vps --cap 150
-ocproxy nodes probe azvps
-ocproxy nodes enable azvps
+ocproxy nodes set worker --url https://worker.example.com:7410 --token TOKEN --label vps --cap 150
+ocproxy nodes probe worker
+ocproxy nodes enable worker
 ```
 
 `remove` / `rm` still deletes a node; use `set` to change fields in place.

@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../page-cache';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function TailscaleView() {
   const cached = recallPage<any>('tailscale');
@@ -28,6 +29,8 @@ export function TailscaleView() {
   useEffect(() => {
     void load();
   }, []);
+
+  usePageRefresh(() => load(), 'tailscale');
 
   const onServeOrigin = () => window.location.hostname.endsWith('.ts.net');
   const onTailnet = () => onServeOrigin() || /^100\./.test(window.location.hostname);

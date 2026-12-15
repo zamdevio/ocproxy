@@ -1,7 +1,7 @@
 Usage:
   ocproxy gateway status [options]
 
-Show enabled/disabled, URL, node counts
+Show pool attach state, URL, and node counts
 
 Options:
   -j, --json     Machine-readable output

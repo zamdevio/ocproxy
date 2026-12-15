@@ -11,7 +11,7 @@ Options:
 
 Examples:
   ocproxy nodes probe
-  ocproxy nodes probe azvps
+  ocproxy nodes probe worker
 
 Related:
   nodes wake  ·  nodes status

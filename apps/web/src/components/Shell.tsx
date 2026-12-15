@@ -55,7 +55,18 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
   const { theme, setTheme } = useTheme();
   const [isCmdOpen, setIsCmdOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    const cookie = document.cookie.match(/(?:^|; )sidebar=(collapsed|expanded)(?:;|$)/);
+    if (cookie?.[1] === 'collapsed') return true;
+    if (cookie?.[1] === 'expanded') return false;
+    return localStorage.getItem('ocp_sidebar') === 'collapsed';
+  });
+
+  useEffect(() => {
+    const value = sidebarCollapsed ? 'collapsed' : 'expanded';
+    localStorage.setItem('ocp_sidebar', value);
+    document.cookie = `sidebar=${value}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  }, [sidebarCollapsed]);
   const [version, setVersion] = useState('0.9.4');
   const [moreOpen, setMoreOpen] = useState(false);
   const { showToast } = useToast();
@@ -78,12 +89,19 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       .catch(() => {});
   }, []);
 
-  // Ctrl+B shortcut to toggle sidebar collapse
+  // Ctrl/Cmd+B sidebar · Ctrl/Cmd+K command menu
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'b') {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'b') {
         e.preventDefault();
         setSidebarCollapsed((prev) => !prev);
+        return;
+      }
+      if (key === 'k') {
+        e.preventDefault();
+        setIsCmdOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -116,12 +134,16 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       {/* Smoothly Collapsible Sidebar (<aside>) */}
       <aside
         className={`hidden md:flex md:sticky md:top-0 md:h-screen md:flex-col md:overflow-hidden bg-[var(--surface)] border-r border-[var(--rule)] shrink-0 transition-all duration-200 ease-out ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-[220px]'
+          sidebarCollapsed ? 'w-14' : 'w-[220px]'
         }`}
       >
         {/* Brand header */}
-        <div className="p-4 border-b border-[var(--rule)] flex items-center justify-between shrink-0 bg-[var(--surface)]">
-          <div className="flex items-center gap-2.5 overflow-hidden">
+        <div
+          className={`border-b border-[var(--rule)] flex items-center justify-between shrink-0 bg-[var(--surface)] ${
+            sidebarCollapsed ? 'p-2.5 justify-center' : 'p-4'
+          }`}
+        >
+          <div className={`flex items-center overflow-hidden ${sidebarCollapsed ? '' : 'gap-2.5'}`}>
             <div className="text-[var(--ink)] shrink-0">
               <BrandMark className="w-5 h-5" />
             </div>
@@ -135,7 +157,10 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
         </div>
 
         {/* Navigation list (independently scrollable) */}
-        <nav ref={navRef} className="flex-1 overflow-y-auto p-2 space-y-0.5">
+        <nav
+          ref={navRef}
+          className={`flex-1 overflow-y-auto space-y-0.5 ${sidebarCollapsed ? 'p-1.5' : 'p-2'}`}
+        >
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = currentView === item.id;
@@ -146,7 +171,9 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
                 onClick={() => onNavigate(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={item.label}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors relative group ${
+                className={`w-full flex items-center rounded-md text-xs font-medium transition-colors relative group ${
+                  sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-2'
+                } ${
                   isActive
                     ? 'text-[var(--ink)] bg-[var(--surface-2)] font-semibold'
                     : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]/50'
@@ -161,7 +188,11 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
         </nav>
 
         {/* Rail Footer (Fixed at bottom of rail) */}
-        <div className="p-3 border-t border-[var(--rule)] space-y-2.5 shrink-0 bg-[var(--surface)]">
+        <div
+          className={`border-t border-[var(--rule)] space-y-2 shrink-0 bg-[var(--surface)] ${
+            sidebarCollapsed ? 'p-1.5' : 'p-3 space-y-2.5'
+          }`}
+        >
           {/* Theme switcher when open */}
           {!sidebarCollapsed && (
             <div className="flex items-center bg-[var(--surface-2)] p-0.5 rounded-md border border-[var(--rule)]">
@@ -182,25 +213,44 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
             </div>
           )}
 
-          {/* Row 1: Command Menu & Logout half and half */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setIsCmdOpen(true)}
-              title="Command Menu (⌘K)"
-              className="flex items-center justify-center py-1.5 px-2 rounded-md bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors font-mono-data text-[11px]"
-            >
-              {sidebarCollapsed ? '⌘K' : 'Cmds'}
-            </button>
+          {/* Expanded: Cmds + Logout. Collapsed: logout only (Ctrl+K still opens the menu). */}
+          {sidebarCollapsed ? (
             <button
               type="button"
               onClick={() => setLogoutOpen(true)}
               title="Logout"
-              className="flex items-center justify-center py-1.5 px-2 text-[11px] font-medium text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-md transition-colors"
+              aria-label="Logout"
+              className="w-full flex items-center justify-center py-2 text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-md transition-colors"
             >
-              {sidebarCollapsed ? 'Out' : 'Logout'}
+              <svg aria-hidden="true" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.75}
+                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1"
+                />
+              </svg>
             </button>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCmdOpen(true)}
+                title="Command Menu (Ctrl+K)"
+                className="flex items-center justify-center py-1.5 px-2 rounded-md bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors font-mono-data text-[11px]"
+              >
+                Cmds
+              </button>
+              <button
+                type="button"
+                onClick={() => setLogoutOpen(true)}
+                title="Logout"
+                className="flex items-center justify-center py-1.5 px-2 text-[11px] font-medium text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-md transition-colors"
+              >
+                Logout
+              </button>
+            </div>
+          )}
 
           {/* Row 2: Collapse / Expand full row with Ctrl+B */}
           <button
@@ -335,7 +385,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
             >
               <span>Command Menu</span>
               <span className="text-[10px] px-1 py-0.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded">
-                ⌘K
+                Ctrl+K
               </span>
             </button>
           </div>

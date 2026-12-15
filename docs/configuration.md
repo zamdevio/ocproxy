@@ -34,6 +34,9 @@ ocproxy config set cors_origins '["https://app.example"]'
 ocproxy cors add https://app.example
 ocproxy config validate
 ocproxy config export
+ocproxy config export --save-to ./ocproxy-config.json
 ```
 
-`config export` redacts secrets. The dashboard backup does the same.
+`config export` always omits secrets (same as the Settings export on the
+dashboard). Use a future `backup` archive when you need secrets, nodes,
+or state.

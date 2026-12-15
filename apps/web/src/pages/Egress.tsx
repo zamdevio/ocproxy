@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function EgressView() {
   const [list, setList] = useState<string[]>([]);
@@ -23,9 +24,9 @@ export function EgressView() {
   }> | null>(null);
   const { showToast } = useToast();
 
-  const load = async () => {
+  const load = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getEgress();
       setList(res?.egress ?? []);
       setMode(res?.mode === 'allowlist' ? 'allowlist' : 'direct');
@@ -37,8 +38,10 @@ export function EgressView() {
   };
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, []);
+
+  usePageRefresh(() => load(true), 'egress');
 
   const mutate = async (action: () => Promise<unknown>, success: string) => {
     try {

@@ -17,7 +17,7 @@ Commands:
   cloudflare   cloudflared binary
   tunnel       Manage cloudflared tunnels
   nodes        Quota-pool nodes
-  gateway      Node pool on /gateway (same service)
+  gateway      Attach or detach the /gateway node pool
   egress       Exit rotation
   pair         Pair a client with the dashboard
   sessions     Dashboard auth sessions

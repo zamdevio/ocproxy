@@ -46,28 +46,29 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
+  // Open/close is owned by Shell (Ctrl/Cmd+K). Palette only handles nav while open.
   useEffect(() => {
+    if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        if (isOpen) onClose();
-      } else if (e.key === 'Escape' && isOpen) {
         onClose();
-      } else if (isOpen) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          setSelectedIndex((prev) => (prev + 1) % VIEWS.length);
-        } else if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          setSelectedIndex((prev) => (prev - 1 + VIEWS.length) % VIEWS.length);
-        } else if (e.key === 'Enter') {
-          e.preventDefault();
-          const filtered = VIEWS.filter((v) => v.label.toLowerCase().includes(query.toLowerCase()));
-          const target = filtered[selectedIndex] || filtered[0];
-          if (target) {
-            onNavigate(target.id);
-            onClose();
-          }
+        return;
+      }
+      const matches = VIEWS.filter((v) => v.label.toLowerCase().includes(query.toLowerCase()));
+      const count = Math.max(1, matches.length);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedIndex((prev) => (prev + 1) % count);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedIndex((prev) => (prev - 1 + count) % count);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const target = matches[selectedIndex] || matches[0];
+        if (target) {
+          onNavigate(target.id);
+          onClose();
         }
       }
     };
@@ -76,7 +77,12 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
   }, [isOpen, onClose, onNavigate, query, selectedIndex]);
 
   useEffect(() => {
-    if (isOpen) inputRef.current?.focus();
+    if (isOpen) {
+      setQuery('');
+      setSelectedIndex(0);
+      // Focus after paint so the input exists (palette mounts when open).
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
   }, [isOpen]);
 
   if (!isOpen) return null;

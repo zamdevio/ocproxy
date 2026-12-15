@@ -30,12 +30,12 @@ Runtime failures exit 1. Usage failures exit 2.
 
 `version`, `upgrade`, and `help` stay plain text on success. A failure from
 those commands under `--json` still uses the envelope. Completion scripts
-for bash, zsh, fish, and PowerShell stay raw text. `config export` writes
-the config document, so it can be saved and imported again. Pass `--json`
-when the envelope is wanted instead.
+for bash, zsh, fish, and PowerShell stay raw text. `config export` prints a **redacted** config (no secrets) to stdout, or
+writes it with `--save-to PATH`. Pass `--json` when the CLI envelope is
+wanted instead. Full migrate with secrets/nodes/state is a future
+`backup` command — see maintainer `phases/backup.md`.
 
-Secrets stay redacted in both modes. A newly minted token is shown once,
-including in `data.token`.
+A newly minted token is shown once, including in `data.token`.
 
 ## Common commands
 
@@ -49,7 +49,7 @@ including in `data.token`.
 | `policy client\|upstream\|rule` | Limits and rules |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate` | Quota-pool nodes. Field changes via `set` (same model as dashboard) |
-| `gateway on\|off\|status` | Attach/detach in-process pool at `/gateway` (`up`/`down` aliases; `start`/`stop` deprecated) |
+| `gateway on\|off\|status` | Attach/detach the `/gateway` node pool for quota routing (`start`/`stop` deprecated → on/off) |
 | `egress add\|remove\|list\|probe\|reset` | Exit rotation targets |
 | `sessions list\|revoke` | Dashboard auth sessions (`revoke all` or `revoke <id>`). `pair logout` is revoke-all |
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |

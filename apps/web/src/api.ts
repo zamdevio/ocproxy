@@ -72,7 +72,9 @@ interface MockDb {
       enabled?: boolean;
       mode?: string;
       path?: string;
+      url?: string | null;
     }>;
+    tunnel?: { running: boolean; url: string | null };
   };
   config: {
     port: number;
@@ -146,8 +148,9 @@ const mockDb: MockDb = {
     services: [
       { name: 'proxy', running: true, pid: 48912, port: 7410 },
       { name: 'gateway', running: true, pid: 48914, port: 7410, enabled: true, mode: 'in-process', path: '/gateway' },
-      { name: 'cloudflared', running: false, pid: null, port: null },
+      { name: 'cloudflared', running: false, pid: null, port: null, url: null },
     ],
+    tunnel: { running: false, url: null },
   },
   config: {
     port: 7410,

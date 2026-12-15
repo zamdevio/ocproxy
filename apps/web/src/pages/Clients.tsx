@@ -4,6 +4,7 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 import { type UpstreamChoice, UpstreamPicker } from '../components/UpstreamPicker';
 
 function upstreamChoices(payload: any): UpstreamChoice[] {
@@ -36,9 +37,9 @@ export function ClientsView() {
 
   const { showToast } = useToast();
 
-  const loadConfig = async () => {
+  const loadConfig = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const c = await api.getConfig();
       setConfig(c);
     } catch (err: any) {
@@ -49,8 +50,10 @@ export function ClientsView() {
   };
 
   useEffect(() => {
-    loadConfig();
+    void loadConfig(false);
   }, []);
+
+  usePageRefresh(() => loadConfig(true), 'clients');
 
   useEffect(() => {
     if (!createOpen) return;

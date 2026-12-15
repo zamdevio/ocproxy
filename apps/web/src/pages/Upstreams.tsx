@@ -4,6 +4,7 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function UpstreamsView() {
   const [data, setData] = useState<any>(null);
@@ -21,9 +22,9 @@ export function UpstreamsView() {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const { showToast } = useToast();
 
-  const loadUpstreams = async () => {
+  const loadUpstreams = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getUpstreams();
       setData(res);
     } catch (err: any) {
@@ -34,8 +35,10 @@ export function UpstreamsView() {
   };
 
   useEffect(() => {
-    loadUpstreams();
+    void loadUpstreams(false);
   }, []);
+
+  usePageRefresh(() => loadUpstreams(true), 'upstreams');
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();

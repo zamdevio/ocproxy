@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../page-cache';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function CloudflaredView() {
   const cached = recallPage<any>('cloudflared');
@@ -32,6 +33,8 @@ export function CloudflaredView() {
   useEffect(() => {
     void load();
   }, []);
+
+  usePageRefresh(() => load(), 'cloudflared');
 
   const onTunnelOrigin = () => {
     const host = window.location.hostname;

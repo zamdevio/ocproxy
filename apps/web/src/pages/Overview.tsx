@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 function sparkPath(series: Array<{ requests?: number }>, key: 'requests' | 'errors' | 'ms' = 'requests'): string {
   if (!series.length) return 'M 0 28 L 100 28';
@@ -28,9 +29,9 @@ export function OverviewView() {
   const [confirmStop, setConfirmStop] = useState<{ name: string; action: 'stop' | 'restart' } | null>(null);
   const { showToast } = useToast();
 
-  const loadData = async () => {
+  const loadData = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const [s, c, u, up, n] = await Promise.all([
         api.getStatus(),
         api.getConfig(),
@@ -50,8 +51,10 @@ export function OverviewView() {
   };
 
   useEffect(() => {
-    loadData();
+    void loadData(false);
   }, []);
+
+  usePageRefresh(() => loadData(true), 'overview');
 
   const requestServiceControl = (name: string, action: 'start' | 'stop' | 'restart') => {
     if (action === 'stop' || (name === 'proxy' && action === 'restart')) {
@@ -74,7 +77,7 @@ export function OverviewView() {
       } else {
         showToast(`Service ${name} ${action}ed successfully`, 'success');
       }
-      loadData();
+      void loadData(true);
     } catch (err: any) {
       showToast(err.message || 'Service control failed', 'error');
     } finally {
@@ -142,7 +145,7 @@ export function OverviewView() {
     try {
       await api.setGateway({ enabled });
       showToast(enabled ? 'Gateway attached' : 'Gateway detached', 'success');
-      await loadData();
+      await loadData(true);
     } catch (err: any) {
       showToast(err.message || 'Gateway toggle failed', 'error');
     } finally {
@@ -425,9 +428,8 @@ export function OverviewView() {
           <div>
             <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Node gateway</h2>
             <p className="text-xs text-[var(--muted)] max-w-xl">
-              Quota-pool path on the main service (<span className="font-mono-data text-[var(--ink)]">/gateway</span>
-              ). On/off attaches or detaches the pool; it does not start a second process. Nodes registry stays
-              available either way.
+              Attach or detach the <span className="font-mono-data text-[var(--ink)]">/gateway</span> node pool for
+              quota routing. Nodes inventory stays available either way; off only detaches the pool path.
             </p>
           </div>
           <span
@@ -485,7 +487,7 @@ export function OverviewView() {
             </button>
           )}
           <span className="text-[11px] text-[var(--muted)] self-center font-mono-data">
-            {gatewayEnabled ? 'attached' : 'detached'} · same port as service
+            {gatewayEnabled ? 'attached · quota routing' : 'detached · /gateway → 404'}
           </span>
         </div>
       </div>
@@ -548,13 +550,18 @@ export function OverviewView() {
           <div className="space-y-3">
             {status?.services?.map((srv: any) => {
               const isGateway = srv.name === 'gateway';
+              const isCloudflared = srv.name === 'cloudflared';
               const isRunning = srv.running;
               const gatewayOn = isGateway ? (srv.enabled ?? gatewayEnabled) : false;
+              const tunnelUrl =
+                (typeof srv.url === 'string' && srv.url) ||
+                (typeof status?.tunnel?.url === 'string' && status.tunnel.url) ||
+                null;
               const detail =
                 srv.name === 'proxy'
                   ? 'Dashboard and data plane'
                   : isGateway
-                    ? 'In-process /gateway pool'
+                    ? 'Quota routing at /gateway'
                     : 'Public tunnel';
               return (
                 <div
@@ -577,8 +584,12 @@ export function OverviewView() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[10px] font-mono-data text-[var(--muted)]">
-                    <span>{isGateway ? '/gateway' : `Port ${srv.port || '—'}`}</span>
-                    <span>{isGateway ? 'same service' : `PID ${srv.pid || '—'}`}</span>
+                    {isCloudflared ? (
+                      <span className="break-all text-left">{tunnelUrl || 'No tunnel URL yet'}</span>
+                    ) : (
+                      <span>{isGateway ? '/gateway' : `Port ${srv.port || '—'}`}</span>
+                    )}
+                    <span>{isGateway ? 'pool attach' : isCloudflared ? '' : `PID ${srv.pid || '—'}`}</span>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {isGateway ? (
@@ -590,35 +601,48 @@ export function OverviewView() {
                       >
                         {pendingGateway ? 'Waiting…' : gatewayOn ? 'Turn off' : 'Turn on'}
                       </button>
-                    ) : isRunning ? (
-                      <button
-                        type="button"
-                        disabled={pendingService !== null}
-                        onClick={() => requestServiceControl(srv.name, 'stop')}
-                        className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
-                      >
-                        {pendingService === srv.name ? 'Waiting…' : 'Stop'}
-                      </button>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={pendingService !== null}
-                        onClick={() => requestServiceControl(srv.name, 'start')}
-                        className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
-                      >
-                        {pendingService === srv.name ? 'Waiting…' : 'Start'}
-                      </button>
+                      <>
+                        {isCloudflared && tunnelUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => window.open(tunnelUrl, '_blank', 'noopener,noreferrer')}
+                            className="btn-primary text-[10px] py-1 px-2 font-mono-data"
+                          >
+                            View live
+                          </button>
+                        ) : null}
+                        {isRunning ? (
+                          <button
+                            type="button"
+                            disabled={pendingService !== null}
+                            onClick={() => requestServiceControl(srv.name, 'stop')}
+                            className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                          >
+                            {pendingService === srv.name ? 'Waiting…' : 'Stop'}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={pendingService !== null}
+                            onClick={() => requestServiceControl(srv.name, 'start')}
+                            className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                          >
+                            {pendingService === srv.name ? 'Waiting…' : 'Start'}
+                          </button>
+                        )}
+                        {isRunning ? (
+                          <button
+                            type="button"
+                            disabled={pendingService !== null}
+                            onClick={() => requestServiceControl(srv.name, 'restart')}
+                            className="btn-ghost text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                          >
+                            Restart
+                          </button>
+                        ) : null}
+                      </>
                     )}
-                    {!isGateway && isRunning ? (
-                      <button
-                        type="button"
-                        disabled={pendingService !== null}
-                        onClick={() => requestServiceControl(srv.name, 'restart')}
-                        className="btn-ghost text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
-                      >
-                        Restart
-                      </button>
-                    ) : null}
                   </div>
                 </div>
               );

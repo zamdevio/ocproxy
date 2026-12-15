@@ -93,6 +93,7 @@ export async function handleApi(
     const proxyRunning = isRunning(ctx, proxy);
     const tunnel = readService(ctx, 'cloudflared');
     const tunnelRunning = isRunning(ctx, tunnel);
+    const tunnelUrl = tunnelRunning ? (liveTunnelUrl(ctx) ?? quickTunnelUrl(ctx)) : null;
     const enabled = gatewayAttached(ctx);
     const services = [
       {
@@ -115,6 +116,7 @@ export async function handleApi(
         running: tunnelRunning,
         pid: tunnelRunning ? tunnel.pid : null,
         port: tunnelRunning ? tunnel.port : null,
+        url: tunnelUrl,
       },
     ];
     return json(200, {
@@ -123,6 +125,7 @@ export async function handleApi(
       paths: ctx.paths,
       services,
       gateway: gatewayStatusPayload(ctx),
+      tunnel: { running: tunnelRunning, url: tunnelUrl },
     });
   }
 

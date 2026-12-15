@@ -3,6 +3,7 @@ import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 interface TraceMedia {
   kind: 'image' | 'video' | 'audio' | 'file';
@@ -203,9 +204,9 @@ export function InspectorView() {
     showToast(`${label} copied`, 'success');
   };
 
-  const loadTraces = async () => {
+  const loadTraces = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getInspectorTraces();
       const list = res.traces || [];
       setTraces(list);
@@ -218,7 +219,7 @@ export function InspectorView() {
   };
 
   useEffect(() => {
-    void loadTraces();
+    void loadTraces(false);
     const close = api.subscribeEvents({
       onEvent: (event) => {
         if (event.type !== 'request' || !event.trace) return;
@@ -230,6 +231,8 @@ export function InspectorView() {
     });
     return close;
   }, []);
+
+  usePageRefresh(() => loadTraces(true), 'inspector');
 
   const selected = useMemo(() => traces.find((t) => t.id === selectedId) ?? null, [traces, selectedId]);
 

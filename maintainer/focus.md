@@ -4,20 +4,21 @@
 
 ## What is left
 
-1. **Open phases:** nodes / gateway / egress / sessions / SEO / one-port merge — start at [`phases/README.md`](./phases/README.md) and [`phases/nodes-gateway.md`](./phases/nodes-gateway.md). Execute Phase 1 → 5. Do not re-litigate locked decisions.
-2. A `v*` tag runs the release workflow: version check, GitHub archives, and npm publish of `@zamdevio/ocproxy`.
-3. Tag a release when a release is wanted. Version is `0.2.0`.
+1. **Open phase:** [`phases/backup.md`](./phases/backup.md) — zip backup/restore (later). Thin `config export` stays redacted-only.
+2. **Next chat:** shell icons / light-dark, typed Policies, hyphen-free tokens, TanStack page cache (plan `ui_icons_and_policies`).
+3. **Smoke-test before release** — nodes / gateway on-off / sessions / pair. See [`smoke/README.md`](./smoke/README.md) and [`systems/nodes.md`](./systems/nodes.md).
+4. A `v*` tag runs release (archives + npm). Version is `0.2.0`.
 
-Shipped receipts are in [`shipped/README.md`](./shipped/README.md). Durable maps are in [`systems/`](./systems/) (including [`systems/nodes.md`](./systems/nodes.md)).
+Shipped receipts: [`shipped/README.md`](./shipped/README.md). Systems: [`systems/`](./systems/).
 
-Service model: one persistent background service. `ocproxy service start` starts it once. `pair`, the dashboard, and the data plane use it while it runs. After a restart everything reconnects normally. The service is a detached process with a pid record, so the CLI stays cross-platform. `pair` mints links over the loopback control route `/api/pair/mint` without restarting the service. After Phase 5 the node pool lives on the same service at `/gateway` (today a separate process may still use 7412 until that phase ships).
+Service model: one persistent background service. `ocproxy service start` starts it once. `pair`, the dashboard, and the data plane use it while it runs. After a restart everything reconnects normally. The service is a detached process with a pid record, so the CLI stays cross-platform. `pair` mints links over the loopback control route `/api/pair/mint` without restarting the service. The node pool lives on the same service at `/gateway` (`gateway on|off`).
 
 `opencode-free` is built in: always present in the registry and never removable, but it can be disabled. Its base URL, credential, session, and context window can be overridden. It exposes only free models.
 
 ## Parked
 
 - npm trusted publishing is configured for `release.yml`. A direct `npm publish` still needs that action allowed on the trusted publisher. Until that is fixed, `@zamdevio/ocproxy@0.2.0` is on GitHub releases only; npm latest stays `0.1.0`.
-- Docs Pages deploy still uses project name `ocproxy` in `apps/docs/package.json`; the live project is `theocproxy`. Redeploy when install/docs text should match main (Phase 4 also fixes this).
+- Docs Pages deploy still uses project name `ocproxy` in `apps/docs/package.json`; the live project is `theocproxy`. Redeploy when install/docs text should match main.
 - The doctor path-dir fix lives in `apps/cli`. Release/tag when binary and npm installs should pick it up.
 
 ## Scratch

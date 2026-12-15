@@ -1,7 +1,7 @@
 Usage:
   ocproxy gateway off [options]
 
-Detach the pool (/gateway → 404)
+Detach the /gateway pool (path returns 404)
 
 Options:
   -j, --json     Machine-readable output
@@ -11,7 +11,6 @@ Options:
 
 Examples:
   ocproxy gateway off
-  ocproxy gateway down
 
 Related:
   gateway on  ·  gateway status

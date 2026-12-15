@@ -1,10 +1,10 @@
 # Nodes and gateway
 
-Durable map. Open execution: [`../phases/nodes-gateway.md`](../phases/nodes-gateway.md).
+Durable map for the nodes / gateway / one-port pool program.
 
 ## Roles
 
-- **Primary:** runs `service`; owns `nodes.json`; local data plane + (after merge) pool at `/gateway`.
+- **Primary:** runs `service`; owns `nodes.json`; local data plane + pool at `/gateway` when attached.
 - **Worker:** runs `service` only; registered on the primary by URL to its **7410**.
 
 ## Mental model
@@ -12,7 +12,14 @@ Durable map. Open execution: [`../phases/nodes-gateway.md`](../phases/nodes-gate
 - **Nodes** = inventory + evolving state (ready / probing / cooling / quota-capped / unreachable / disabled).
 - **Gateway** = policy that routes on that state (health, cooldown, quota, failover, LB) — not a second product.
 - **Local-first:** one machine remains first-class; workers enhance capacity.
-- **One port after merge:** `/v1`, `/api`, `/gateway` on the same service. Temporary 7412 tears out in Phase 5.
+- **One port:** `/v1`, `/api`, `/gateway` on the same service. Legacy 7412 daemon is gone.
+
+## Control
+
+- **`gateway on|off|status`** — attach / detach the pool path. Persist `gateway.enabled` (default **true**).
+- When off, `/gateway*` returns **404**; the service keeps running. Nodes inventory is unchanged.
+- Legacy `start` / `stop` / `restart` map to on/off and never spawn 7412.
+- Autostart is **`service enable`** only — no separate gateway supervisor.
 
 ## Reachability
 
@@ -28,8 +35,6 @@ Pool forwards with the node’s bearer token. Remote proxy enforces that token�
 |---------|----------|
 | Proxy/dashboard | **7410** |
 | Node pool | **`/gateway`** on 7410 (attach via `gateway on` / `gateway.enabled`) |
-
-Legacy **7412** daemon is removed; `gateway start|stop` alias on/off only.
 
 ## Surfaces (same model)
 

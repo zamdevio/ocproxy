@@ -110,7 +110,15 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   },
   config: {
     examples: ['ocproxy config list', 'ocproxy config get port', 'ocproxy config set port 7420'],
-    related: ['service start', 'doctor check'],
+    related: ['config export', 'service start', 'doctor check'],
+  },
+  'config export': {
+    examples: [
+      'ocproxy config export',
+      'ocproxy config export --json',
+      'ocproxy config export --save-to ./ocproxy-config.json',
+    ],
+    related: ['config import', 'config path'],
   },
   doctor: {
     examples: ['ocproxy doctor check', 'ocproxy doctor install'],
@@ -131,28 +139,28 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   nodes: {
     examples: [
       'ocproxy nodes list',
-      'ocproxy nodes add azvps https://example.ts.net --token SECRET --label vps',
-      'ocproxy nodes set azvps --url https://new-host:7410 --cap 150',
-      'ocproxy nodes remove azvps',
+      'ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps',
+      'ocproxy nodes set worker --url https://worker.example.com:7410 --cap 150',
+      'ocproxy nodes remove worker',
     ],
     related: ['gateway on', 'token add', 'service start'],
   },
   'nodes add': {
     examples: [
-      'ocproxy nodes add azvps http://100.x.x.x:7410 --token SECRET',
-      'ocproxy nodes add azvps https://worker.example.com --token SECRET --label vps --cap 150',
+      'ocproxy nodes add worker http://WORKER_HOST:7410 --token TOKEN',
+      'ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps --cap 150',
     ],
     related: ['nodes set', 'nodes remove', 'nodes probe', 'gateway on'],
   },
   'nodes set': {
     examples: [
-      'ocproxy nodes set azvps --url https://new-host:7410',
-      'ocproxy nodes set azvps --token SECRET --label vps --cap 150',
+      'ocproxy nodes set worker --url https://worker.example.com:7410',
+      'ocproxy nodes set worker --token TOKEN --label vps --cap 150',
     ],
     related: ['nodes add', 'nodes probe', 'nodes enable'],
   },
   'nodes rm': {
-    examples: ['ocproxy nodes remove azvps', 'ocproxy nodes rm azvps'],
+    examples: ['ocproxy nodes remove worker', 'ocproxy nodes rm worker'],
     related: ['nodes add', 'nodes set', 'nodes list'],
   },
   'nodes list': {
@@ -164,11 +172,11 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     related: ['nodes list', 'nodes probe', 'gateway status'],
   },
   'nodes probe': {
-    examples: ['ocproxy nodes probe', 'ocproxy nodes probe azvps'],
+    examples: ['ocproxy nodes probe', 'ocproxy nodes probe worker'],
     related: ['nodes wake', 'nodes status'],
   },
   'nodes wake': {
-    examples: ['ocproxy nodes wake', 'ocproxy nodes wake azvps'],
+    examples: ['ocproxy nodes wake', 'ocproxy nodes wake worker'],
     related: ['nodes probe', 'nodes status'],
   },
   gateway: {
@@ -176,11 +184,11 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     related: ['nodes add', 'service start', 'token add'],
   },
   'gateway on': {
-    examples: ['ocproxy gateway on', 'ocproxy gateway up'],
+    examples: ['ocproxy gateway on'],
     related: ['gateway off', 'gateway status', 'service start'],
   },
   'gateway off': {
-    examples: ['ocproxy gateway off', 'ocproxy gateway down'],
+    examples: ['ocproxy gateway off'],
     related: ['gateway on', 'gateway status'],
   },
   'gateway status': {

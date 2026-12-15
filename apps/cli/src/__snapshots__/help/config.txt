@@ -12,8 +12,8 @@ Commands:
   edit      Open the config
   validate  Validate the config
   migrate   Migrate an old config
-  export    Export the config
-  import    Import a config
+  export    Print a redacted config (no secrets)
+  import    Import a redacted config
 
 Options:
   -j, --json     Machine-readable output
@@ -27,4 +27,4 @@ Examples:
   ocproxy config set port 7420
 
 Related:
-  service start  ·  doctor check
+  config export  ·  service start  ·  doctor check

@@ -13,8 +13,8 @@ Options:
   -h, --help       Show help
 
 Examples:
-  ocproxy nodes add azvps http://100.x.x.x:7410 --token SECRET
-  ocproxy nodes add azvps https://worker.example.com --token SECRET --label vps --cap 150
+  ocproxy nodes add worker http://WORKER_HOST:7410 --token TOKEN
+  ocproxy nodes add worker https://worker.example.com:7410 --token TOKEN --label vps --cap 150
 
 Related:
   nodes set  ·  nodes remove  ·  nodes probe  ·  gateway on

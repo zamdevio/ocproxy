@@ -78,7 +78,6 @@ export default function App() {
   const [notImpl, setNotImpl] = useState<string | null>(null);
   const [currentView, setCurrentView] = useState<string>(viewFromHash);
   const [seen, setSeen] = useState<string[]>(() => [viewFromHash()]);
-  const [nonce, setNonce] = useState<Record<string, number>>({});
   const lastRefresh = useRef<Record<string, number>>({ [viewFromHash()]: Date.now() });
 
   useEffect(() => {
@@ -106,7 +105,7 @@ export default function App() {
 
   const refreshCurrent = () => {
     lastRefresh.current[currentView] = Date.now();
-    setNonce((prev) => ({ ...prev, [currentView]: (prev[currentView] ?? 0) + 1 }));
+    window.dispatchEvent(new CustomEvent('ocp:refresh', { detail: { view: currentView } }));
   };
 
   useEffect(() => {
@@ -128,7 +127,7 @@ export default function App() {
       <ToastProvider>
         <Shell currentView={currentView} onNavigate={handleNavigate} onRefresh={refreshCurrent}>
           {seen.map((view) => (
-            <div key={`${view}:${nonce[view] ?? 0}`} hidden={view !== currentView} className="page-enter">
+            <div key={view} hidden={view !== currentView} className="page-enter">
               {renderNamed(view)}
             </div>
           ))}

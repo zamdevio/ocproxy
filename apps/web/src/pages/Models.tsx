@@ -3,6 +3,7 @@ import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../page-cache';
+import { usePageRefresh } from '../usePageRefresh';
 
 interface ModelInfo {
   id: string;
@@ -81,9 +82,10 @@ export function ModelsView() {
   const [selected, setSelected] = useState<{ model: ModelInfo; upstream: string } | null>(null);
   const { showToast } = useToast();
 
-  const load = async (refresh = false) => {
+  const load = async (refresh = false, soft = false) => {
     try {
-      refresh ? setRefreshing(true) : setLoading(true);
+      if (refresh) setRefreshing(true);
+      else if (!soft) setLoading(true);
       const res = await api.getModelsRich(refresh);
       const next = res?.upstreams ?? [];
       const failed = refresh && next.every((up: RichUpstream) => up.error && up.source !== 'network');
@@ -102,8 +104,10 @@ export function ModelsView() {
   };
 
   useEffect(() => {
-    void load();
+    void load(false, false);
   }, []);
+
+  usePageRefresh(() => load(false, true), 'models');
 
   const flat = useMemo(() => {
     const rows: Array<{ model: ModelInfo; upstream: string }> = [];

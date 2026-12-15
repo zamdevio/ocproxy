@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 export function LogsView() {
   const [serviceName, setServiceName] = useState('proxy');
@@ -24,8 +25,10 @@ export function LogsView() {
   };
 
   useEffect(() => {
-    fetchLogs();
+    void fetchLogs();
   }, [serviceName, linesCount]);
+
+  usePageRefresh(() => fetchLogs(), 'logs');
 
   // Live follow over the push channel; fall back to 3s polling only if the
   // stream fails (e.g. proxy/edge buffering).

@@ -14,8 +14,8 @@ Options:
   -h, --help       Show help
 
 Examples:
-  ocproxy nodes set azvps --url https://new-host:7410
-  ocproxy nodes set azvps --token SECRET --label vps --cap 150
+  ocproxy nodes set worker --url https://worker.example.com:7410
+  ocproxy nodes set worker --token TOKEN --label vps --cap 150
 
 Related:
   nodes add  ·  nodes probe  ·  nodes enable

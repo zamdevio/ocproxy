@@ -4,6 +4,7 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { usePageRefresh } from '../usePageRefresh';
 
 const DEFAULT_SOFT_CAP = '150';
 
@@ -48,9 +49,9 @@ export function NodesView() {
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
   const { showToast } = useToast();
 
-  const loadNodes = async () => {
+  const loadNodes = async (soft = false) => {
     try {
-      setLoading(true);
+      if (!soft) setLoading(true);
       const res = await api.getNodes();
       setData(res);
     } catch (err: any) {
@@ -61,15 +62,17 @@ export function NodesView() {
   };
 
   useEffect(() => {
-    loadNodes();
+    void loadNodes(false);
   }, []);
+
+  usePageRefresh(() => loadNodes(true), 'nodes');
 
   const mutate = async (action: () => Promise<unknown>, success: string) => {
     try {
       setBusy(true);
       await action();
       showToast(success, 'success');
-      await loadNodes();
+      await loadNodes(true);
     } catch (err: any) {
       showToast(err.message || 'Request failed', 'error');
     } finally {
@@ -99,7 +102,7 @@ export function NodesView() {
       });
       setCreateOpen(false);
       resetCreateForm();
-      await loadNodes();
+      await loadNodes(true);
       showToast('Proxy node added', 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to add node', 'error');
@@ -141,7 +144,7 @@ export function NodesView() {
       setBusy(true);
       await api.updateNode(editDraft.name, patch);
       setEditDraft(null);
-      await loadNodes();
+      await loadNodes(true);
       showToast(`Node ${editDraft.name} updated`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to update node', 'error');
@@ -153,7 +156,7 @@ export function NodesView() {
   const handleDelete = async (nodeName: string) => {
     try {
       await api.deleteNode(nodeName);
-      await loadNodes();
+      await loadNodes(true);
       showToast(`Node ${nodeName} removed`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to remove node', 'error');
