@@ -5,14 +5,14 @@
 ## What is left
 
 1. **Open phase:** [`phases/backup.md`](./phases/backup.md) — zip backup/restore (later). Thin `config export` stays redacted-only.
-2. **Smoke-test before release** — nodes / gateway on-off / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
+2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
 3. A `v*` tag runs release (archives + npm). Version is `0.2.0`.
 
 Recently landed (UI/policies wrap): shell light/dark + mobile icons, typed Policies, hyphen-free hex tokens, TanStack `usePageQuery` on Policies, topology lines + traffic caps, always-fresh web on `cli:build`.
 
 Shipped receipts: [`shipped/README.md`](./shipped/README.md). Systems: [`systems/`](./systems/).
 
-Service model: one persistent background service. `ocproxy service start` starts it once. `pair`, the dashboard, and the data plane use it while it runs. After a restart everything reconnects normally. The service is a detached process with a pid record, so the CLI stays cross-platform. `pair` mints links over the loopback control route `/api/pair/mint` without restarting the service. The node pool lives on the same service at `/gateway` (`gateway on|off`).
+Service model: one persistent background service. `ocproxy service start` starts it once. `pair`, the dashboard, and the data plane use it while it runs. After a restart everything reconnects normally. The service is a detached process with a pid record, so the CLI stays cross-platform. `pair` mints links over the loopback control route `/api/pair/mint` without restarting the service. Registered nodes are backends behind `/v1` (provider-first mesh).
 
 `opencode-free` is built in: always present in the registry and never removable, but it can be disabled. Its base URL, credential, session, and context window can be overridden. It exposes only free models.
 

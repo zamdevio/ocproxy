@@ -1,25 +1,18 @@
-# Nodes and gateway
+# Nodes and mesh
 
-Durable map for the nodes / gateway / one-port pool program.
+Durable map for registered workers as backends behind the primary `/v1` catalog.
 
 ## Roles
 
-- **Primary:** runs `service`; owns `nodes.json`; local data plane + pool at `/gateway` when attached.
+- **Primary:** runs `service`; owns `nodes.json`; merged catalog + mesh hop on `/v1`.
 - **Worker:** runs `service` only; registered on the primary by URL to its **7410**.
 
 ## Mental model
 
 - **Nodes** = inventory + evolving state (ready / probing / cooling / quota-capped / unreachable / disabled).
-- **Gateway** = policy that routes on that state (health, cooldown, quota, failover, LB) — not a second product.
+- **Mesh** = provider-first pick of local or node backends for `(providerType, modelId)` — health, cooldown, quota, failover.
 - **Local-first:** one machine remains first-class; workers enhance capacity.
-- **One port:** `/v1`, `/api`, `/gateway` on the same service. Legacy 7412 daemon is gone.
-
-## Control
-
-- **`gateway on|off|status`** — attach / detach the pool path. Persist `gateway.enabled` (default **true**).
-- When off, `/gateway*` returns **404**; the service keeps running. Nodes inventory is unchanged.
-- Legacy `start` / `stop` / `restart` map to on/off and never spawn 7412.
-- Autostart is **`service enable`** only — no separate gateway supervisor.
+- **One port:** `/v1`, `/api`, SPA on the same service.
 
 ## Reachability
 
@@ -27,22 +20,23 @@ Worker URL = anything that hits that proxy: Tailscale IP, Cloudflare tunnel to 7
 
 ## Capability
 
-Pool forwards with the node’s bearer token. Remote proxy enforces that token’s upstreams/scopes. Free-only is a mint-time policy, not a gateway hard-code.
+Primary hops with the node’s bearer token. Remote proxy enforces that token’s upstreams/models. Free-only is a mint-time policy.
+
+**Enrollment credentials:** worker mints a dedicated client (`node_link: true`) via `nodes link` / Sessions → Nodes (show-once + QR). Primary stores it with `nodes enroll` or Nodes → Scan / paste. See `phases/provider-mesh.md`.
 
 ## Ports
 
 | Surface | Location |
 |---------|----------|
-| Proxy/dashboard | **7410** |
-| Node pool | **`/gateway`** on 7410 (attach via `gateway on` / `gateway.enabled`) |
+| Proxy / dashboard / mesh | **7410** |
 
 ## Surfaces (same model)
 
-Field mutation and ops (add / rm / set / enable / disable / probe / wake / rotate / status with **reasons**) live in **API + CLI + dashboard**. No surface-owned business logic.
+Field mutation and ops (add / rm / set / enable / disable / probe / wake / rotate / enroll / status with **reasons**) live in **API + CLI + dashboard**. No surface-owned business logic.
 
 ## Fingerprint
 
-Compact fields on probe: `os`, `arch`, `hostname`, `user` (+ optional `parent`/`via`).
+Compact fields on probe: `os`, `arch`, `hostname`, `user`.
 
 ## Failure visibility
 

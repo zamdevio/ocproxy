@@ -1,12 +1,20 @@
 # Provider-first mesh (design)
 
-**Status:** design locked. Implementation not started.  
+**Status:** design locked; implementation in progress.  
 **Cursor plan:** `provider_mesh_design_7f6847aa`  
-**Extends:** nodes inventory + softCap/probe/wake from phases 1–5. **Removes** the `/gateway` pool route.
+**Extends:** nodes inventory + softCap/probe/wake from phases 1–5.
 
 ## Goal
 
-Treat registered workers as **backends behind models**, not as a separate client product. Primary owns a merged catalog, picks a backend per request, fails over with cooldown. Workers enforce allowlists via dedicated **node-link** client tokens.
+Treat registered workers as **backends behind models** (providers in the catalog), not as a separate client product. Primary owns a merged catalog, picks a backend per request, fails over with cooldown. Workers enforce their own client-token policy. Enrollment secrets use **`nodes rotate`** — same show-once / QR family as **`pair rotate`**.
+
+## Vocabulary
+
+| Prefer | Avoid |
+|--------|--------|
+| **`nodes rotate`** (mint/rotate enrollment secret, show once + QR) | Inventing a second token product name |
+| **Stored node token** (primary `nodes.json` field next to URL) | Surfacing the secret in the primary UI |
+| **Node backend** / provider-via-node | A second client data-plane path |
 
 ## Locked architecture
 
@@ -15,32 +23,46 @@ Treat registered workers as **backends behind models**, not as a separate client
 - Primary **`/v1`** is the only client data-plane entry for mesh.
 - Catalog key: `(providerType, modelId) → [backends…]`.
 - Backend instances: `local:<upstreamName>` or `node:<nodeName>/<upstreamName>`.
+- **Nodes are providers** in that catalog — same merge key, same cooldown/failover rules as local upstreams; remote transport uses the stored node token as bearer to the worker’s **7410**.
 - Client tokens stay dumb. Primary picks backend, cools instances, fails over to another backend that still has the same model.
-- Nodes are capacity/quota behind the catalog, not a second API surface.
 
-### `/gateway` — removed
+### Worker allowlists — `nodes rotate` (A)
 
-The raw node-pool path is **redundant** once nodes are backends under `/v1`.
-
-- **Remove** `/gateway` (and attach/detach as a client-facing pool).
-- Do **not** keep a compatibility pool “until mesh is proven.”
-- `gateway on|off|status` as pool attach goes away with the path (CLI/docs cleanup in implementation).
-- Historical receipts (`shipped/gateway.md`, `shipped/nodes-gateway-merge.md`) stay as history; durable map in `systems/nodes.md` updates when this phase ships.
-
-### Worker allowlists — dedicated link token (A)
-
-- On the **worker**: mint a normal client token with narrow upstreams/models/rpm.
-- Primary stores that token on the node record (`nodes add` / Scan / QR).
+- **Worker is the source of truth.** It mints via **`nodes rotate`** (same show-once + QR pattern as `pair rotate`).
+- That reveal is the **only** full visibility of the plaintext secret.
+- Primary receives it via **Scan or paste**, stores it in **`nodes.json` next to the node’s URL**, and attaches it as **`Authorization: Bearer …` on every request to that worker’s 7410**.
+- Primary **never** displays the secret again and **never** sends it to the browser.
+- On rotate: **old token dies on the worker**; primary’s copy goes **stale** until re-scan / re-paste.
 - Worker enforces policy via existing client policy — no parallel “node accept” config.
-- **Reject** one global gateway secret shared by all control planes.
+- **Reject** one global shared secret across all control planes.
+
+CLI note: reconcile credential rotate vs softCap counter reset naming without inventing a second product vocabulary — prefer **`nodes rotate`** for enrollment like **`pair rotate`**.
+
+### Worker Sessions → Nodes tab (locked)
+
+Symmetric to the primary’s **Nodes** inventory, but for **outbound enrollment secrets this worker minted for primaries**:
+
+- On the **worker**, **Sessions** has a **Nodes** tab (not the primary’s remote inventory).
+- That tab lists **every token this worker minted for a primary**: allowlist (upstreams/models), **last-used** time, and per-token **rotate** / **revoke**.
+- The **primary never sees this list** — it only holds the **single secret it scanned** into `nodes.json`.
+- This is the **worker-side counterpart to `nodes rotate`**: mint/QR still show-once; ongoing management of those credentials lives here on the worker.
+
+**Implemented:** Sessions Dashboard|Nodes tabs; `GET /api/node-links` includes allowlist + `last_used_at` (touched on worker `/v1` auth for `node_link` clients via `node-link-seen.json`).
+
+### Policy split
+
+| Layer | Owner | Concerns |
+|-------|--------|----------|
+| **Worker token policy** | Worker | Which upstreams/models the stored token may touch; rpm; allow/deny lists |
+| **Mesh policy** | Primary | Catalog merge; backend pick; instance cooldown on 429/5xx; whole-node unreachable / auth fail; failover |
 
 ### Node-as-provider flow
 
 1. Primary owns the merged catalog.
-2. Primary **probes** the worker (e.g. models listing) under the stored **link token**.
-3. Primary merges results into the catalog (trust ∩ allowlist — see below).
-4. On `/v1` chat (etc.): primary picks a backend for `(providerType, modelId)`, applies cooldown/failover.
-5. Hop to worker: primary presents the link token to worker **`/v1`**; worker runs its own client policy, then upstream.
+2. Primary **probes** the worker (e.g. `/models`) under the **stored node token**.
+3. Primary merges into catalog by `(providerType, modelId)`; names are backend labels only; trust = advertised ∩ token allowlist.
+4. On `/v1`: primary picks a backend (local or node), applies cooldown/failover.
+5. Hop to worker: primary presents stored token to worker **`/v1`**; worker runs its client policy, then upstream.
 
 ```mermaid
 flowchart TB
@@ -49,7 +71,7 @@ flowchart TB
   primary[Primary_7410]
   catalog[MergedCatalog]
   local[LocalUpstream]
-  nodeTok[StoredNodeLinkToken]
+  nodeTok[StoredNodeToken]
   worker[Worker_7410_v1]
   workerPolicy[WorkerClientPolicy]
 
@@ -62,78 +84,65 @@ flowchart TB
 
 ## Two-token model
 
-Scopes are **path gates on the receiving machine**, not “this token may travel to another control plane.”
+Scopes are **path gates on the receiving machine**.
 
-| Token | Minted on | Used by | Scope needed |
-|-------|-----------|---------|--------------|
-| Primary client | Primary | Apps, playground, Models UI → primary `/v1` | `proxy` on primary |
-| Node-link | Worker | Primary → worker `/v1` (server-side only) | `proxy` on worker + narrow allowlist |
+| Token | Minted on | Used by | Scope |
+|-------|-----------|---------|--------|
+| Primary client | Primary | Apps, playground, Models → primary `/v1` | `proxy` on primary |
+| Node enrollment (`nodes rotate`) | Worker | Primary → worker `/v1` (server-side only; stored in `nodes.json`) | `proxy` on worker + narrow allowlist |
 
-- **Dual-scope** (`proxy,gateway`) remains allowed on a token for enum compatibility; after `/gateway` removal, **`gateway` unlocks no path** until a later cleanup redefines or drops it. First mesh slice does **not** add a `mesh` scope.
-- Node-link is **not** “gateway-scoped so the primary can use it.” Security is operational: dedicated mint, rotate+QR once, do not reuse a human’s daily proxy token.
-- Browser never holds or dials node-link credentials.
+- Scope enum is **`proxy` only**. Browser never holds or dials the stored node token.
 
 ## The 10 — locked defaults
 
-1. **Catalog freshness** — TTL ~**10 minutes**. Probe on node **add / wake**; **manual refresh** on Nodes/Models. When TTL expires, mark **stale** but **keep last-known** models (stale ≠ empty). No aggressive poll loop.
-
-2. **Same-provider identity** — Merge key = **`(providerType, modelId)`**. Upstream **name** is a backend label only. Two accounts of the same type exposing the same model id = two backends under one catalog entry.
-
-3. **Cooldown layers** — **Instance** cooldown on **429/5xx** for that backend. **Whole-node** cooldown only on **unreachable / transport / auth** failure to the worker. Do not cool the whole node for a single upstream 429.
-
-4. **Sticky sessions** — **Off** for first slice (free pick / failover every request). Affinity later optional.
-
-5. **Playground** — Local primary only; **default = auto mesh**. Optional **pin** = debug/override. No node-token-in-browser, no direct worker dial.
-
-6. **Fate of `/gateway`** — **Remove entirely.** Mesh is `/v1` + node-link tokens only.
-
-7. **Scopes** — Keep enum **`proxy` | `gateway` only**. No new `mesh` scope. Node-link = worker **`proxy`** dedicated token. Path that mattered for clients is **`proxy` → `/v1`**; `gateway` path removed with `/gateway`.
-
-8. **Sub-nodes** — **Deferred.** One hop primary → worker only.
-
-9. **Trust** — Effective catalog for a node = **advertised models ∩ worker token allowlist** (upstreams/models). Never surface a model the stored link token cannot call.
-
+1. **Catalog freshness** — TTL ~**10 minutes**. Probe on node **add / wake**; **manual refresh** on Nodes/Models. Stale keeps last-known (stale ≠ empty).
+2. **Same-provider identity** — Merge key **`(providerType, modelId)`**. Names = backend labels only.
+3. **Cooldown layers** — **Instance** on **429/5xx**. **Whole-node** only on **unreachable / transport / auth** fail.
+4. **Sticky sessions** — **Off** for first slice.
+5. **Playground** — Local primary only; **auto mesh**; optional **pin** = debug. No node token in browser.
+6. **Data plane** — Mesh on **`/v1` only** (no second pool path).
+7. **Scopes** — **`proxy` only**; enrollment token = worker **`proxy`**.
+8. **Sub-nodes** — **Deferred.** One hop only.
+9. **Trust** — advertised ∩ worker token allowlist.
 10. **UI map**
-    - **Nodes** — inventory, probe/wake, Scan/paste, rotate entry.
-    - **Policies** — softCap / enable / cooldown-related caps (existing Nodes policy type); not a second caps system.
+    - **Nodes (primary)** — remote inventory, probe/wake, **Scan/paste**, stored-token presence (never reveal again).
+    - **Sessions (worker)** — dashboard sessions + **Nodes** tab listing minted-for-primary tokens (allowlist, last-used, rotate/revoke).
+    - **Sessions (primary)** — dashboard sessions; empty Nodes tab if this box never minted enrollments.
+    - **Policies** — softCap / enable / cooldown caps (existing Nodes policy type).
     - **Models** — merged catalog with “via local | via node:…” provenance.
-    - **Sessions** — **Dashboard** | **Gateway** tabs: Dashboard = pair/dashboard credentials; Gateway tab = **node-link** credential lifecycle (mint/rotate/QR on worker; Scan/refresh visibility on primary). Tab name is product language for linking — **not** the removed `/gateway` HTTP path.
 
 ## Downstream surfaces
 
 | Surface | Behavior |
 |---------|----------|
-| **Playground** | Primary `/v1` only; auto mesh; optional pin; never uses link token in browser |
-| **Models** | Merged catalog from primary; probe/refresh server-side with link token |
-| **Capture / pair / dashboard auth** | Unchanged; not node-link tokens |
-| **CLI** | Local checks stay local; remote capacity still goes primary → worker |
+| **Playground** | Primary `/v1` only; auto mesh; optional pin |
+| **Models** | Merged catalog; probe server-side with stored node token |
+| **Nodes** | Inventory, Scan/paste; dual-role mint/QR when this box is a worker |
+| **Sessions** | Dashboard + worker Nodes tab for enrollment management |
+| **Capture / pair** | Unchanged |
+| **CLI** | `nodes link` / `nodes enroll` / rotate family; local checks stay local |
 
-Extra primary→worker latency for remote backends is intentional (central catalog, policy, failover). Skipping the hop would leak the link secret and bypass primary controls.
+## Creds UX
 
-## Credentials + Sessions UX (implementation slice 1)
-
-- Per registration / per control-plane **link token** on the worker; rotate like pair (show once + QR).
-- Primary **Nodes**: Scan (and paste) to add/refresh node credential.
-- Sessions tabbed like Policies: Dashboard | Gateway (link credentials).
-- CLI: link credential rotate aligned with pair rotate (QR where pair already has it). Exact command names in implementation (`nodes rotate` vs worker `token rotate` surfaced in Gateway tab).
+- Worker: **`nodes rotate`** / Sessions Nodes mint → show once + QR.
+- Primary Nodes: Scan/paste → write token next to URL in `nodes.json`; never show again.
+- On rotate: worker invalidates old secret; primary must re-scan.
 
 ## Non-goals (first slice)
 
 - Nested sub-nodes / multi-hop mesh.
-- New token scope (`mesh`).
 - Sticky conversation affinity.
-- Keeping `/gateway` as a compatibility client entry.
-- Shared global gateway secret across control planes.
+- Shared global enrollment secret across control planes.
 
 ## Phased delivery
 
-1. **This doc** — locked (done when filed).
-2. **Creds UX** — Sessions Gateway tab + worker link mint/rotate + QR/Scan on Nodes (no routing change yet).
-3. **Catalog merge + probe** — TTL, trust intersection, Models provenance.
-4. **Provider-first routing on `/v1`** — backend pick + instance/node cooldown/failover.
-5. **Remove `/gateway`** — path, pool attach CLI, docs; playground pin + docs for auto mesh.
-6. Fold durable notes into `systems/nodes.md` (and related) on ship; receipt under `shipped/`.
+1. Design doc — locked.
+2. Creds UX — Sessions Nodes tab + Scan/paste + CLI enrollment.
+3. Catalog merge + probe — TTL, trust intersection, Models provenance.
+4. Provider-first routing on `/v1` — backend pick + instance/node cooldown/failover.
+5. Playground docs for auto mesh.
+6. Fold into `systems/nodes.md` on ship; receipt under `shipped/`.
 
 ## Relationship to shipped work
 
-Phases 1–5 inventory (nodes.json, softCap, probe, wake, fingerprint, Sessions, one-port service) **remain**. Intelligence moves from “pick a node for all traffic via `/gateway`” to “pick a backend for this model on `/v1`.” Removing `/gateway` is an explicit product decision of this phase, not a silent renumber of old receipts.
+Phases 1–5 inventory (nodes.json, softCap, probe, wake, fingerprint, one-port service) **remain**. Intelligence is “pick a backend for this model on `/v1`.”
