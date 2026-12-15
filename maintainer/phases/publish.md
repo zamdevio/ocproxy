@@ -14,11 +14,11 @@ A tag `v*` starts `.github/workflows/release.yml`.
 
 The packed package includes `dist/cli.js` and `dist/web`. Workspace packages are development dependencies, so the tarball does not depend on private packages.
 
-Manual first publish, after npm login:
+Manual publish, after `pnpm login`:
 
 ```bash
 pnpm publish:check
-cd apps/cli && npm publish --access public
+cd apps/cli && pnpm publish --access public
 ```
 
 `pnpm publish:check` builds the package and checks the tarball. It does not publish.

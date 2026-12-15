@@ -11,7 +11,7 @@
     "test": "bun test --pass-with-no-tests",
     "dev": "bun run src/index.ts",
     "prepack": "bun run scripts/build.ts",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "pnpm pack --dry-run"
   },
   "description": "Local proxy for coding agents: many upstreams and client tokens, per-client control, OpenCode free models, tunnels, and a dashboard.",
   "license": "MIT",

@@ -21,11 +21,11 @@ run('pnpm', ['versions:verify']);
 run('pnpm', ['build']);
 
 const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-pack-'));
-run('npm', ['pack', '--ignore-scripts', '--pack-destination', dest], cliDir);
+run('pnpm', ['pack', '--pack-destination', dest], cliDir);
 
 const tarball = fs.readdirSync(dest).find((name) => name.endsWith('.tgz'));
 if (!tarball) {
-  console.error('npm pack did not write a tarball');
+  console.error('pnpm pack did not write a tarball');
   process.exit(1);
 }
 
@@ -75,4 +75,4 @@ if (!cli.stdout.startsWith('#!/usr/bin/env bun')) {
 
 fs.rmSync(dest, { recursive: true, force: true });
 console.log(`publish check passed for ${pkg.name}@${pkg.version}`);
-console.log('publish with: cd apps/cli && npm publish --access public');
+console.log('publish with: cd apps/cli && pnpm publish --access public');
