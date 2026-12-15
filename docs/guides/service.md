@@ -42,15 +42,25 @@ ocproxy upgrade --apply
 ```
 
 `upgrade` checks npm for a package install, and GitHub releases for a binary
-install. `--apply` updates a global package with pnpm, bun, or npm, or
-downloads the matching archive and verifies `SHA256SUMS`. If the service was
-running, it is stopped before the replacement and started again afterwards.
-Login hooks are rewritten so they still point at the installed command.
-A missing release or package, and a network failure, print the reason.
+install. Without `--apply`, the update lines mark `ocproxy upgrade --apply`
+as `(recommended)` when this process is a package or binary install (not a
+source checkout). `--apply` updates a global package with pnpm, bun, or npm,
+or downloads the matching archive (with a TTY progress bar), verifies
+`SHA256SUMS`, and swaps the install.
 
-A source checkout is updated with git and `pnpm cli:build`, then
-`ocproxy service restart`.
+If the service was running, apply stops it first and starts it again after the
+swap. Those steps print only clean status lines (`stopping service: ok`,
+`starting service: ok`) — not the full `service stop` / `service start`
+tables. Login hooks are rewritten so they still point at the installed
+command. A missing release or package, and a network failure, print the
+reason.
 
-On Windows, a running executable cannot be replaced in place. The update is
-staged and finished after the upgrade command exits; start the service again
-if it was running.
+Source / workspace checkouts refuse `--apply`. The CLI prints an error, a
+one-line `git pull && pnpm install && pnpm cli:build` hint, then the usual
+package-manager lines. Rebuild from the repo and restart the service instead
+of using apply.
+
+On Windows, a running executable cannot be replaced in place. Apply stages the
+new binary, then a hidden finish helper (no visible console window; minimized
+fallback) waits for the CLI to exit, moves the file into place, and restarts
+the proxy when it was running.

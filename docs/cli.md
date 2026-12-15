@@ -58,7 +58,7 @@ A newly minted token is shown once, including in `data.token`.
 | `doctor check` | Environment checks; creates missing directories on first run |
 | `doctor install` | Create the platform directories explicitly |
 | `upgrade` | Check for a newer release |
-| `upgrade --apply` | Install that release and restart a running service |
+| `upgrade --apply` | Install that release; silent service stop/start with status lines; TTY download progress; refused on source builds; Windows helper runs hidden |
 
 Reachability is chosen by `pair --remote auto|tailscale|cloudflared|local`,
 plus `--tunnel` and `--serve`.
@@ -93,10 +93,12 @@ stop command for this system. On Linux and macOS that is `kill <pid>`, then
 A missing Tailscale binary is treated as unavailable, so local pairing still
 works on a machine without Tailscale.
 
-`completions auto` checks that the detected shell exists before writing
-files. `completions bash`, `zsh`, `fish`, and `powershell` print a script
-for manual setup. Fish completions include command descriptions and flags.
-In fish, the right arrow accepts a unique completion or the shared prefix.
-`completions man` installs the man page on Linux and macOS so `man ocproxy`
-can find it. Redirect the command to print the page instead. Windows has no
-man reader, and the command says so.
+Bare `ocproxy completions` prints a short per-shell guide (Tab vs fish’s
+richer arrow UX, plus one eval/source example each). `completions auto`
+checks that the detected shell exists before writing files, then reminds you
+to press Tab in a new shell. `completions bash`, `zsh`, `fish`, and
+`powershell` print a script for manual setup. Fish completions include
+command descriptions and flags; the right arrow accepts a unique completion
+or the shared prefix. `completions man` installs the man page on Linux and
+macOS so `man ocproxy` can find it. Redirect the command to print the page
+instead. Windows has no man reader, and the command says so.

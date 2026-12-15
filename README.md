@@ -119,8 +119,10 @@ If the dashboard files are missing, `ocproxy pair assets` reports that, and
 
 `ocproxy service enable` starts the service at login. After a reboot the
 service otherwise stays stopped until `ocproxy service start`.
-`ocproxy upgrade --apply` installs a newer release and restarts a service
-that was already running.
+`ocproxy upgrade --apply` installs a newer release, shows download progress on
+a TTY, stops and restarts a running service with quiet status lines, refuses
+source checkouts (with a git-pull-and-build hint), and on Windows finishes the
+binary swap in a hidden helper so no console popups appear.
 
 For development, `pnpm dev` runs the CLI from source, `pnpm cli:build`
 rebuilds the dashboard and the CLI bundle, and `pnpm docs:dev` serves the
