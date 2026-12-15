@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   SOURCE_APPLY_REFUSAL,
   SOURCE_BUILD_HINT,
+  buildUpgradeDownloadProgressWrite,
   buildWindowsUpgradeFinishScript,
   formatUpgradeDownloadProgress,
   formatUpgradeServiceStep,
@@ -81,6 +82,19 @@ describe('upgrade download progress', () => {
 
   test('falls back to KiB when Content-Length is missing', () => {
     expect(formatUpgradeDownloadProgress(2048, null)).toBe('download 2 KiB');
+  });
+
+  test('end-of-download frame replaces in place once — no duplicated 100% on the same line', () => {
+    const mid = buildUpgradeDownloadProgressWrite(99, 100, { final: false, prefix: '[ocproxy] [ok]' });
+    const end = buildUpgradeDownloadProgressWrite(100, 100, { final: true, prefix: '[ocproxy] [ok]' });
+    expect(mid.startsWith('\r')).toBe(true);
+    expect(mid.includes('\n')).toBe(false);
+    expect(end.startsWith('\r')).toBe(true);
+    expect(end.endsWith('\n')).toBe(true);
+    // Exactly one progress body in the final frame (old bug appended a second copy without \\r).
+    expect(end.split('100%').length - 1).toBe(1);
+    expect(end.split('[ocproxy] [ok]').length - 1).toBe(1);
+    expect(end).toContain('\x1b[K');
   });
 });
 

@@ -135,15 +135,32 @@ export function formatUpgradeDownloadProgress(received: number, total: number | 
   return `download ${kib} KiB`;
 }
 
+/**
+ * One stderr frame for download progress.
+ * Always `\r` + text + clear-to-EOL so the final paint replaces the in-place
+ * line instead of appending a second copy (the old final path wrote without
+ * `\r`, which duplicated `100%` on the same line).
+ */
+export function buildUpgradeDownloadProgressWrite(
+  received: number,
+  total: number | null,
+  opts: { final?: boolean; prefix?: string } = {},
+): string {
+  const prefix = opts.prefix ?? '[ocproxy] [ok]';
+  const body = `${prefix} ${formatUpgradeDownloadProgress(received, total)}`;
+  // \x1b[K = erase to end of line (covers shorter→longer % flips on Win/Unix TTYs)
+  const frame = `\r${body}\x1b[K`;
+  return opts.final ? `${frame}\n` : frame;
+}
+
 function downloadProgressEnabled(ctx: CliContext): boolean {
   return !ctx.opts.quiet && !ctx.opts.silent && !ctx.opts.json && Boolean(process.stderr.isTTY);
 }
 
 function writeDownloadProgress(ctx: CliContext, received: number, total: number | null, final = false): void {
   if (!downloadProgressEnabled(ctx)) return;
-  const line = formatUpgradeDownloadProgress(received, total);
   const tag = `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.green('ok')}${style.dim(']')}`;
-  process.stderr.write(final ? `${tag} ${line}\n` : `\r${tag} ${line}`);
+  process.stderr.write(buildUpgradeDownloadProgressWrite(received, total, { final, prefix: tag }));
 }
 
 async function download(ctx: CliContext, url: string): Promise<Uint8Array> {
