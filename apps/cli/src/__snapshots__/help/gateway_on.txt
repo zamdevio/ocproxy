@@ -1,0 +1,17 @@
+Usage:
+  ocproxy gateway on [options]
+
+Attach the pool (/gateway served)
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy gateway on
+  ocproxy gateway up
+
+Related:
+  gateway off  ·  gateway status  ·  service start

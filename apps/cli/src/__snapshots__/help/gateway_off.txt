@@ -1,0 +1,17 @@
+Usage:
+  ocproxy gateway off [options]
+
+Detach the pool (/gateway → 404)
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy gateway off
+  ocproxy gateway down
+
+Related:
+  gateway on  ·  gateway status

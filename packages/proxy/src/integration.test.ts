@@ -64,7 +64,11 @@ function setup(config: Record<string, unknown>): Fixture {
     JSON.stringify({
       ...config,
       clients: {
-        test: { token_hash: runtime.crypto.sha256(token), upstreams: ['opencode-free'] },
+        test: {
+          token_hash: runtime.crypto.sha256(token),
+          upstreams: ['opencode-free'],
+          scopes: ['proxy', 'gateway'],
+        },
         ...(config.clients as Record<string, unknown> | undefined),
       },
     }),
@@ -314,9 +318,9 @@ describe('integration: fake upstream', () => {
         ],
       }),
     );
-    const gateway = createGatewayHandler({ runtime, configPath, nodesPath });
+    const gateway = createGatewayHandler({ runtime, configPath, nodesPath, prefix: '/gateway' });
     const res = await gateway(
-      new Request('http://127.0.0.1:7411/openai/v1/chat/completions', {
+      new Request('http://127.0.0.1:7410/gateway/openai/v1/chat/completions', {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify(CHAT),
@@ -325,10 +329,39 @@ describe('integration: fake upstream', () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('"served":"live"');
     expect(upstream.calls.length).toBe(1);
+    expect(upstream.calls[0]?.path).toBe('/openai/v1/chat/completions');
     // The pool record reflects the successful node.
     const saved = JSON.parse(fs.readFileSync(nodesPath, 'utf8')) as {
       nodes: Array<{ name: string; usedToday: number }>;
     };
     expect(saved.nodes.find((node) => node.name === 'live')?.usedToday).toBe(1);
+  });
+
+  test('gateway rejects tokens without gateway scope', async () => {
+    const { configPath, nodesPath } = setup({});
+    const proxyOnly = 'ocp_proxy_only';
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        clients: {
+          local: {
+            token_hash: runtime.crypto.sha256(proxyOnly),
+            upstreams: ['opencode-free'],
+            scopes: ['proxy'],
+          },
+        },
+      }),
+    );
+    fs.chmodSync(configPath, 0o600);
+    fs.writeFileSync(nodesPath, JSON.stringify({ nodes: [{ name: 'n1', url: 'http://127.0.0.1:9', enabled: true }] }));
+    const gateway = createGatewayHandler({ runtime, configPath, nodesPath, prefix: '/gateway' });
+    const res = await gateway(
+      new Request('http://127.0.0.1:7410/gateway/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${proxyOnly}`, 'content-type': 'application/json' },
+        body: JSON.stringify(CHAT),
+      }),
+    );
+    expect(res.status).toBe(403);
   });
 });

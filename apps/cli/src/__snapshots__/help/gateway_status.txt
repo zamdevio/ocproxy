@@ -1,7 +1,7 @@
 Usage:
   ocproxy gateway status [options]
 
-Show gateway status
+Show enabled/disabled, URL, node counts
 
 Options:
   -j, --json     Machine-readable output
@@ -14,4 +14,4 @@ Examples:
   ocproxy gateway status --json
 
 Related:
-  gateway
+  gateway on  ·  nodes status

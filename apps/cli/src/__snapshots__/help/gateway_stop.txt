@@ -1,7 +1,7 @@
 Usage:
   ocproxy gateway stop [options]
 
-Stop the gateway
+Deprecated alias of gateway off
 
 Options:
   -j, --json     Machine-readable output
@@ -10,8 +10,7 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy gateway stop
-  ocproxy gateway stop --json
+  ocproxy gateway off
 
 Related:
-  gateway
+  gateway off  ·  gateway status

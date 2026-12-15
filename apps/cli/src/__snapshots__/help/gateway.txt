@@ -1,12 +1,17 @@
 Usage:
   ocproxy gateway <command> [options]
 
-Node-pooling gateway
+Node pool on /gateway (same service)
 
 Commands:
-  start   Start the gateway
-  status  Show gateway status
-  stop    Stop the gateway
+  on       Attach the pool (/gateway served)
+  off      Detach the pool (/gateway → 404)
+  up       Alias of gateway on
+  down     Alias of gateway off
+  status   Show enabled/disabled, URL, node counts
+  start    Deprecated alias of gateway on
+  stop     Deprecated alias of gateway off
+  restart  Deprecated alias of gateway on
 
 Options:
   -j, --json     Machine-readable output
@@ -15,7 +20,9 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy gateway start
+  ocproxy gateway on
+  ocproxy gateway off
+  ocproxy gateway status
 
 Related:
-  help
+  nodes add  ·  service start  ·  token add

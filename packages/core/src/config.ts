@@ -124,6 +124,12 @@ export const ConfigSchema = z.object({
       retries: z.number().default(2),
     })
     .optional(),
+  /** In-process node pool attach (`/gateway` on the main service). Default on. */
+  gateway: z
+    .object({
+      enabled: z.boolean().default(true),
+    })
+    .optional(),
   cloudflared: z.record(z.any()).optional(),
   expose: z.object({ mode: z.enum(['local', 'tailscale', 'cloudflared']).default('local') }).optional(),
 });

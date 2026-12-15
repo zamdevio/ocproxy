@@ -132,7 +132,7 @@ function rememberTunnelMs(ctx: CliContext, elapsed: number): void {
   }
 }
 
-function progress(ctx: CliContext, message: string, level: 'ok' | 'warn' = 'ok'): void {
+export function progress(ctx: CliContext, message: string, level: 'ok' | 'warn' = 'ok'): void {
   if (ctx.opts.json || ctx.opts.quiet) return;
   const color = level === 'warn' ? style.yellow : style.green;
   const tag = `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${color(level)}${style.dim(']')}`;
@@ -509,6 +509,26 @@ export async function startService(
   );
 }
 
+/** Stop a supervised process without printing status (used to tear down legacy 7412). */
+export async function stopServiceQuiet(ctx: CliContext, name: ServiceName): Promise<boolean> {
+  const record = readService(ctx, name);
+  if (!isRunning(ctx, record)) {
+    clearService(ctx, name);
+    return false;
+  }
+  ctx.runtime.process.kill(record.pid, 'SIGTERM');
+  for (let i = 0; i < 20; i++) {
+    if (!ctx.runtime.process.isAlive(record.pid)) break;
+    await sleep(100);
+  }
+  if (ctx.runtime.process.isAlive(record.pid)) {
+    ctx.runtime.process.kill(record.pid, 'SIGKILL');
+    await sleep(100);
+  }
+  clearService(ctx, name);
+  return true;
+}
+
 export async function stopService(ctx: CliContext, name: ServiceName): Promise<void> {
   const record = readService(ctx, name);
   const previousHost = record?.host ?? null;
@@ -527,16 +547,7 @@ export async function stopService(ctx: CliContext, name: ServiceName): Promise<v
     );
     return;
   }
-  ctx.runtime.process.kill(record.pid, 'SIGTERM');
-  for (let i = 0; i < 20; i++) {
-    if (!ctx.runtime.process.isAlive(record.pid)) break;
-    await sleep(100);
-  }
-  if (ctx.runtime.process.isAlive(record.pid)) {
-    ctx.runtime.process.kill(record.pid, 'SIGKILL');
-    await sleep(100);
-  }
-  clearService(ctx, name);
+  await stopServiceQuiet(ctx, name);
   show(
     name,
     [
@@ -593,14 +604,17 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     }
   }
   const uptimeMs = running && record ? Math.max(0, ctx.runtime.system.now() - record.startedAt) : null;
+  const host = running && record ? record.host : configuredHost;
+  const port = running && record ? record.port : configuredPort;
+  const localUrl = `http://${host}:${port}`;
   const payload = {
     name,
     running,
     state: running ? 'running' : 'stopped',
     pid: running && record ? record.pid : null,
-    host: running && record ? record.host : configuredHost,
-    port: running && record ? record.port : configuredPort,
-    url: running && record ? `http://${record.host}:${record.port}` : null,
+    host,
+    port,
+    url: localUrl,
     health,
     uptime_ms: uptimeMs,
     uptime: uptimeMs === null ? null : formatUptime(record?.startedAt ?? 0, ctx.runtime.system.now()),
@@ -627,7 +641,7 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     ['pid', payload.pid === null ? '-' : String(payload.pid)],
     ['host', payload.host],
     ['port', String(payload.port)],
-    ['url', payload.url ?? '-'],
+    ['url', payload.url],
     ['health', payload.health ?? '-'],
     ['uptime', payload.uptime ?? '-'],
     ['configured', `${payload.configured_host}:${payload.configured_port}`],

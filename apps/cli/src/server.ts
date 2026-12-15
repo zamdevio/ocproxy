@@ -1,17 +1,17 @@
 import { type Config, type ConfigLoader, createConfigLoader, loadConfig } from '@ocproxy/core';
-import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
+import { createGatewayHandler, createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
+import { nodeInfoPayload } from './node-info';
 import type { CliContext } from './types';
 
 /**
- * Unified server: one port, three surfaces.
+ * Unified server: one port, four surfaces.
  *
  * - `/` (and SPA assets) — the dashboard, paired via `ocproxy pair`.
  * - `/api/*`, `/login`, `/metrics` — dashboard admin routes (session-protected).
  * - `/openai/v1/*`, `/v1/*`, `/anthropic/v1/*`, `/gemini|google/v1beta/*`,
  *   and `/:upstream/<format>/*` — the provider data plane (client tokens).
- *
- * The gateway keeps its own port; everything else lives here.
+ * - `/gateway/*` — node pool (gateway-scoped client tokens) → worker :7410 URLs.
  */
 export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise<Response> {
   // One shared loader: routing, the dashboard and the data plane all agree on
@@ -19,9 +19,18 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
   const configLoader = createConfigLoader(ctx.configFile, ctx.runtime);
   const proxy = createProxyHandler({ configPath: ctx.configFile, runtime: ctx.runtime, configLoader });
   const dashboard = createDashboardHandler(ctx, configLoader);
+  const nodesPath = ctx.runtime.path.join(ctx.paths.data, 'nodes.json');
+  const gateway = createGatewayHandler({
+    runtime: ctx.runtime,
+    configPath: ctx.configFile,
+    nodesPath,
+    prefix: '/gateway',
+  });
 
   const isDataPlane = (pathname: string, config: Config): boolean =>
     routeProtocol(pathname) !== null || routeUpstreamPath(pathname, config) !== null;
+
+  const isGateway = (pathname: string): boolean => pathname === '/gateway' || pathname.startsWith('/gateway/');
 
   const corsHeaders = (req: Request): Record<string, string> => {
     const origin = req.headers.get('origin');
@@ -59,6 +68,12 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
     return headers;
   };
 
+  const withCors = (req: Request, res: Response): Response => {
+    const headers = new Headers(res.headers);
+    for (const [k, v] of Object.entries(corsHeaders(req))) headers.set(k, v);
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  };
+
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
 
@@ -67,10 +82,39 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
     }
 
     if (url.pathname === '/health') {
-      const res = new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
-      const headers = new Headers(res.headers);
-      for (const [k, v] of Object.entries(corsHeaders(req))) headers.set(k, v);
-      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+      return withCors(
+        req,
+        new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } }),
+      );
+    }
+
+    // Compact host fingerprint for primary `nodes probe` (no session required).
+    if (req.method === 'GET' && url.pathname === '/api/node-info') {
+      return withCors(
+        req,
+        new Response(JSON.stringify(nodeInfoPayload(ctx.runtime)), {
+          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+        }),
+      );
+    }
+
+    if (isGateway(url.pathname)) {
+      let gatewayEnabled = true;
+      try {
+        gatewayEnabled = configLoader.load().gateway?.enabled !== false;
+      } catch {
+        /* never-valid config: treat as enabled so mount still answers */
+      }
+      if (!gatewayEnabled) {
+        return withCors(
+          req,
+          new Response(JSON.stringify({ error: 'not found', reason: 'gateway off' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+          }),
+        );
+      }
+      return withCors(req, await gateway(req));
     }
 
     let dataPlane = routeProtocol(url.pathname) !== null;
@@ -82,9 +126,7 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
       }
     }
     const res = await (dataPlane ? proxy(req) : dashboard(req));
-    const headers = new Headers(res.headers);
-    for (const [k, v] of Object.entries(corsHeaders(req))) headers.set(k, v);
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    return withCors(req, res);
   };
 }
 

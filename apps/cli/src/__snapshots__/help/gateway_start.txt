@@ -1,7 +1,7 @@
 Usage:
   ocproxy gateway start [options]
 
-Start the gateway
+Deprecated alias of gateway on
 
 Options:
   -j, --json     Machine-readable output
@@ -10,8 +10,7 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy gateway start
-  ocproxy gateway start --json
+  ocproxy gateway on
 
 Related:
-  gateway
+  gateway on  ·  gateway status

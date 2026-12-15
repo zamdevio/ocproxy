@@ -1,0 +1,17 @@
+Usage:
+  ocproxy gateway down [options]
+
+Alias of gateway off
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy gateway down
+  ocproxy gateway down --json
+
+Related:
+  gateway

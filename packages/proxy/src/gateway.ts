@@ -7,6 +7,11 @@ export interface GatewayOptions {
   runtime: RuntimeAdapters;
   configPath: string;
   nodesPath: string;
+  /**
+   * Mount prefix on the unified service (locked: `/gateway`).
+   * Empty/undefined = root (legacy standalone process).
+   */
+  prefix?: string;
 }
 
 interface NodeStore {
@@ -43,13 +48,39 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-export function createGatewayHandler({ runtime, configPath, nodesPath }: GatewayOptions) {
+function normalizePrefix(prefix: string | undefined): string {
+  if (!prefix) return '';
+  const trimmed = prefix.replace(/\/+$/, '');
+  return trimmed === '/' ? '' : trimmed;
+}
+
+/** Strip mount prefix so workers see `/openai/v1/...` not `/gateway/openai/v1/...`. */
+export function stripGatewayPrefix(pathname: string, prefix: string): string {
+  if (!prefix) return pathname;
+  if (pathname === prefix) return '/';
+  if (pathname.startsWith(`${prefix}/`)) {
+    const rest = pathname.slice(prefix.length);
+    return rest.length > 0 ? rest : '/';
+  }
+  return pathname;
+}
+
+function clientHasGatewayScope(client: { scopes?: string[] }): boolean {
+  const scopes = client.scopes ?? ['proxy'];
+  return scopes.includes('gateway');
+}
+
+export function createGatewayHandler({ runtime, configPath, nodesPath, prefix: rawPrefix }: GatewayOptions) {
   const states: NodeStateMap = new Map();
   const sticky = new Map<string, { name: string; at: number }>();
+  const prefix = normalizePrefix(rawPrefix);
+  const healthPath = prefix ? `${prefix}/health` : '/health';
 
   return async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    if (req.method === 'GET' && url.pathname === '/health') return json(200, { ok: true });
+    if (req.method === 'GET' && (url.pathname === healthPath || (!prefix && url.pathname === '/health'))) {
+      return json(200, { ok: true, pool: true, ...(prefix ? { prefix } : {}) });
+    }
 
     let config: Config;
     try {
@@ -60,6 +91,9 @@ export function createGatewayHandler({ runtime, configPath, nodesPath }: Gateway
 
     const client = bearerClient(req, config, runtime);
     if (!client) return json(401, { error: 'Invalid or missing token' });
+    if (!clientHasGatewayScope(client)) {
+      return json(403, { error: 'token lacks gateway scope', hint: 'mint with --scopes gateway' });
+    }
 
     const now = runtime.system.now();
     const options = {
@@ -73,21 +107,24 @@ export function createGatewayHandler({ runtime, configPath, nodesPath }: Gateway
     const stickyEntry = sticky.get(client.name);
     const stickyName = stickyEntry && now - stickyEntry.at < stickyTtl ? stickyEntry.name : null;
     const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer();
+    const forwardPath = stripGatewayPrefix(url.pathname, prefix);
 
     const attempts = Math.max(1, Math.min(config.nodes?.retries ?? 2, nodes.length));
     const tried = new Set<string>();
     let lastStatus = 502;
+    let lastReason = 'no node available';
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       const node = selectNode(nodes, states, stickyName, now, options);
       if (!node || tried.has(node.name)) break;
       tried.add(node.name);
 
-      const target = new URL(`${url.pathname}${url.search}`, node.url);
+      const target = new URL(`${forwardPath}${url.search}`, node.url);
       const nodeCheck = checkUpstreamUrl(target);
       if (!nodeCheck.ok) {
         markFailure(states, node, now, options);
         lastStatus = 502;
+        lastReason = `node ${node.name}: url rejected`;
         continue;
       }
       const headers = new Headers(req.headers);
@@ -105,6 +142,7 @@ export function createGatewayHandler({ runtime, configPath, nodesPath }: Gateway
         if (upstream.status === 429) {
           markFailure(states, node, now, options);
           lastStatus = 429;
+          lastReason = `node ${node.name}: rate limited (429)`;
           continue;
         }
         markSuccess(states, node, now);
@@ -117,9 +155,14 @@ export function createGatewayHandler({ runtime, configPath, nodesPath }: Gateway
       } catch {
         markFailure(states, node, now, options);
         lastStatus = 502;
+        lastReason = `node ${node.name}: unreachable`;
       }
     }
 
-    return json(lastStatus === 429 ? 429 : 502, { error: 'no node available', status: lastStatus });
+    return json(lastStatus === 429 ? 429 : 502, {
+      error: 'no node available',
+      status: lastStatus,
+      reason: lastReason,
+    });
   };
 }
