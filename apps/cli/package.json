@@ -13,15 +13,24 @@
     "prepack": "bun run scripts/build.ts",
     "pack:check": "npm pack --dry-run"
   },
-  "dependencies": {
-    "@ocproxy/core": "workspace:*",
-    "@ocproxy/proxy": "workspace:*"
+  "description": "Local proxy for coding agents: many upstreams and client tokens, per-client control, OpenCode free models, tunnels, and a dashboard.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zamdevio/ocproxy.git",
+    "directory": "apps/cli"
+  },
+  "homepage": "https://theocproxy.pages.dev/",
+  "publishConfig": {
+    "access": "public"
   },
   "files": ["dist", "LICENSE", "README.md"],
   "engines": {
     "bun": ">=1.1.0"
   },
   "devDependencies": {
+    "@ocproxy/core": "workspace:*",
+    "@ocproxy/proxy": "workspace:*",
     "@types/node": "^22.14.0"
   }
 }

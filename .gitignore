@@ -34,3 +34,4 @@ maintainer/temp/
 # Generated for npm packaging
 apps/cli/LICENSE
 apps/cli/README.md
+.release-artifacts/

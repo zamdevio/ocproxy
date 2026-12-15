@@ -1,34 +1,98 @@
+# Tag release for GitHub archives and the npm package.
+#
+# Triggers on tags matching v* (for example v0.1.0).
+# The tag version must match the workspace package versions.
+#
+# verify          — install, check versions, typecheck, test, build, pack
+# github-release  — compiled binaries, web assets, checksums, GitHub release
+# publish-npm     — publish @zamdevio/ocproxy with npm trusted publishing
+
 name: release
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: release
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm versions:verify
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Pack npm tarball
+        working-directory: apps/cli
+        run: |
+          set -euo pipefail
+          mkdir -p ../../.release-artifacts
+          npm pack --pack-destination ../../.release-artifacts
+          ls -la ../../.release-artifacts
+      - name: Check packed package
+        run: |
+          set -euo pipefail
+          TARBALL="$(find .release-artifacts -name '*.tgz' -type f | head -n 1)"
+          test -n "$TARBALL"
+          tar -tzf "$TARBALL" | grep -q 'package/dist/web/index.html'
+          tar -xOf "$TARBALL" package/package.json | node -e '
+            const pkg = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const deps = { ...(pkg.dependencies ?? {}), ...(pkg.optionalDependencies ?? {}) };
+            const bad = Object.entries(deps).filter(([, value]) => String(value).startsWith("workspace:"));
+            if (bad.length > 0) {
+              console.error("packed package still has workspace dependencies", bad);
+              process.exit(1);
+            }
+            if (pkg.name !== "@zamdevio/ocproxy") process.exit(1);
+            if (`v${pkg.version}` !== process.env.GITHUB_REF_NAME) {
+              console.error(`packed version ${pkg.version} does not match ${process.env.GITHUB_REF_NAME}`);
+              process.exit(1);
+            }
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocproxy-package
+          path: .release-artifacts/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  github-release:
+    name: github-release
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: oven-sh/setup-bun@v2
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-
       - name: Compile binaries
         run: |
+          mkdir -p dist
           bun build apps/cli/src/index.ts --compile --target bun-linux-x64 --outfile dist/ocproxy-linux-x64
           bun build apps/cli/src/index.ts --compile --target bun-linux-arm64 --outfile dist/ocproxy-linux-arm64
           bun build apps/cli/src/index.ts --compile --target bun-darwin-x64 --outfile dist/ocproxy-darwin-x64
           bun build apps/cli/src/index.ts --compile --target bun-darwin-arm64 --outfile dist/ocproxy-darwin-arm64
           bun build apps/cli/src/index.ts --compile --target bun-windows-x64 --outfile dist/ocproxy-windows-x64.exe
-
-      # The dashboard is served from disk, so the web assets ship next to the
-      # binary inside each archive (webDist also looks beside the executable).
       - name: Package archives
         run: |
           cp -r apps/cli/dist/web dist/web
@@ -37,13 +101,53 @@ jobs:
             tar -czf "$name.tar.gz" "$name" web
           done
           zip -r ocproxy-windows-x64.zip ocproxy-windows-x64.exe web
-
-      - name: Checksums
-        run: |
-          cd dist
           sha256sum ocproxy-*.tar.gz ocproxy-*.zip > SHA256SUMS
-
-      - name: Publish release
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes dist/ocproxy-*.tar.gz dist/ocproxy-*.zip dist/SHA256SUMS
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/ocproxy-*.tar.gz dist/ocproxy-*.zip dist/SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes dist/ocproxy-*.tar.gz dist/ocproxy-*.zip dist/SHA256SUMS
+          fi
+
+  publish-npm:
+    name: publish-npm
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Upgrade npm for trusted publishing
+        run: npm install --global npm@latest
+      - uses: actions/download-artifact@v4
+        with:
+          name: ocproxy-package
+          path: .release-artifacts
+      - name: Publish @zamdevio/ocproxy
+        run: |
+          set -euo pipefail
+          TARBALL="$(find .release-artifacts -name '*.tgz' -type f | head -n 1)"
+          if [ -z "${TARBALL}" ]; then
+            echo "::error::No package tarball found."
+            exit 1
+          fi
+          NAME="$(tar -xOf "${TARBALL}" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).name")"
+          VERSION="$(tar -xOf "${TARBALL}" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")"
+          if npm view "${NAME}@${VERSION}" version >/dev/null 2>&1; then
+            echo "${NAME}@${VERSION} is already published — skipping."
+            exit 0
+          fi
+          DIST_TAG=latest
+          if [[ "${VERSION}" == *-* ]]; then
+            DIST_TAG=beta
+          fi
+          npm publish "${TARBALL}" --access public --tag "${DIST_TAG}"
