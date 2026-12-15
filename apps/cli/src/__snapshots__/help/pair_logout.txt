@@ -1,7 +1,7 @@
 Usage:
   ocproxy pair logout [options]
 
-Revoke dashboard sessions
+Revoke dashboard sessions (alias of sessions revoke all)
 
 Options:
   -j, --json     Machine-readable output
@@ -14,4 +14,4 @@ Examples:
   ocproxy pair logout --json
 
 Related:
-  pair
+  sessions revoke  ·  sessions list  ·  pair start

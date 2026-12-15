@@ -7,7 +7,7 @@ Commands:
   start    Start the dashboard and print a pairing link
   status   Show dashboard status
   stop     Stop the dashboard
-  logout   Revoke dashboard sessions
+  logout   Revoke dashboard sessions (alias of sessions revoke all)
   rotate   Print a fresh pairing link (no restart)
   restart  Print a fresh pairing link and refresh tunnel or serve
   token    Get a dashboard token (bare shows help; --new mints one)

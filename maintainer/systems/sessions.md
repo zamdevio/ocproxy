@@ -14,5 +14,10 @@ a service restart.
 whether the row is the current session, plus the limit and presets 3, 5, 10,
 and 20. `POST /api/sessions/limit` saves the limit. `POST
 /api/sessions/revoke-others` keeps the current session. `DELETE
-/api/sessions/:id` revokes one public id. `pair logout` revokes every session
-and leaves the service running.
+/api/sessions/:id` revokes one public id. `POST /api/sessions/revoke-all`
+(and loopback `GET`/`DELETE` of the same routes) are local CLI control:
+loopback peer only, no `x-forwarded-for`. Remote surfaces still require a
+paired dashboard session.
+
+CLI: `ocproxy sessions list`, `sessions revoke all`, `sessions revoke <id>`.
+`pair logout` is revoke-all and leaves the service running.

@@ -1,0 +1,22 @@
+Usage:
+  ocproxy sessions <command> [options]
+
+Dashboard auth sessions
+
+Commands:
+  list    List dashboard sessions
+  revoke  Revoke all sessions or one public id
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy sessions list
+  ocproxy sessions revoke all
+  ocproxy sessions revoke <id>
+
+Related:
+  pair logout  ·  pair start  ·  service start

@@ -22,6 +22,7 @@ import { EventHub, sseStream } from '../events';
 import { fail, ok, print, show } from '../output';
 import { quickTunnelUrl } from '../services';
 import { isRunning, readService, serviceStatus, stopService } from '../services';
+import { revokeAllDashboardSessions } from '../session-control';
 import type { CliContext } from '../types';
 import { findWebDir } from '../web-assets';
 import { tailscaleServeUrl } from './tailscale';
@@ -66,6 +67,11 @@ function peerAddress(req: Request): string {
 function isLoopbackPeer(req: Request): boolean {
   const peer = peerAddress(req);
   return peer === 'local' || peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+}
+
+/** Local CLI control: loopback peer, not via a tunnel/proxy hop. */
+function isLocalControl(req: Request): boolean {
+  return isLoopbackPeer(req) && !req.headers.get('x-forwarded-for');
 }
 
 function isLocalHost(host: string): boolean {
@@ -427,7 +433,7 @@ export function createDashboardHandler(
     }
 
     if (url.pathname === '/api/sessions/revoke-all' && req.method === 'POST') {
-      if (!isLoopbackPeer(req) || req.headers.get('x-forwarded-for')) {
+      if (!isLocalControl(req)) {
         return new Response(JSON.stringify({ error: 'sessions can only be revoked from this machine' }), {
           status: 403,
           headers: { 'content-type': 'application/json' },
@@ -491,23 +497,31 @@ export function createDashboardHandler(
     }
 
     const active = currentSession(req);
+    // Local CLI may list/revoke dashboard sessions without a browser cookie.
+    // Remote surfaces still require a paired session (control plane).
+    const localSessionApi =
+      isLocalControl(req) &&
+      ((url.pathname === '/api/sessions' && req.method === 'GET') ||
+        (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE'));
     if (!active) {
-      if (url.pathname.startsWith('/api/')) {
-        if (!hasAdminToken(config) && !pairing) {
-          return new Response(
-            JSON.stringify({ error: 'dashboard not configured: run `ocproxy pair` to generate a link' }),
-            { status: 503, headers: { 'content-type': 'application/json' } },
-          );
+      if (!localSessionApi) {
+        if (url.pathname.startsWith('/api/')) {
+          if (!hasAdminToken(config) && !pairing) {
+            return new Response(
+              JSON.stringify({ error: 'dashboard not configured: run `ocproxy pair` to generate a link' }),
+              { status: 503, headers: { 'content-type': 'application/json' } },
+            );
+          }
+          return new Response(JSON.stringify({ error: 'unauthorized' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          });
         }
-        return new Response(JSON.stringify({ error: 'unauthorized' }), {
-          status: 401,
-          headers: { 'content-type': 'application/json' },
-        });
+        return new Response(null, { status: 302, headers: { location: '/login' } });
       }
-      return new Response(null, { status: 302, headers: { location: '/login' } });
     }
 
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
+    if (active && req.method !== 'GET' && req.method !== 'HEAD') {
       const header = req.headers.get('x-ocproxy-csrf') ?? '';
       let formCsrf = '';
       if (!header) {
@@ -523,6 +537,12 @@ export function createDashboardHandler(
     }
 
     if (url.pathname === '/logout' && req.method === 'POST') {
+      if (!active) {
+        return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       sessions.delete(active.id);
       persistSessions();
       return new Response(null, {
@@ -532,6 +552,12 @@ export function createDashboardHandler(
     }
 
     if (url.pathname === '/api/session') {
+      if (!active) {
+        return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       return new Response(JSON.stringify({ csrf: active.session.csrf }), {
         headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
       });
@@ -544,7 +570,7 @@ export function createDashboardHandler(
         seen: session.seen,
         requests: session.requests,
         label: session.label,
-        current: id === active.id,
+        current: active ? id === active.id : false,
       }));
       return new Response(JSON.stringify({ sessions: list, max: sessionMax(config), presets: [3, 5, 10, 20] }), {
         headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -552,6 +578,12 @@ export function createDashboardHandler(
     }
 
     if (url.pathname === '/api/sessions/limit' && req.method === 'POST') {
+      if (!active) {
+        return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       const body = (await req.json().catch(() => ({}))) as { max?: number };
       const max = Number(body.max);
       if (!Number.isInteger(max) || max < 1 || max > 50) {
@@ -577,6 +609,12 @@ export function createDashboardHandler(
     }
 
     if (url.pathname === '/api/sessions/revoke-others' && req.method === 'POST') {
+      if (!active) {
+        return new Response(JSON.stringify({ error: 'unauthorized' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
       for (const id of [...sessions.keys()]) {
         if (id !== active.id) sessions.delete(id);
       }
@@ -752,41 +790,7 @@ export async function uiCommand(ctx: CliContext, args: string[]): Promise<void> 
   if (sub === 'status') return serviceStatus(ctx, 'proxy');
   if (sub === 'stop') return stopService(ctx, 'proxy');
   if (sub === 'logout') {
-    const record = readService(ctx, 'proxy');
-    if (!isRunning(ctx, record)) {
-      show(
-        'pair logout',
-        [
-          ['revoked', '0'],
-          ['service', 'stopped'],
-          ['next', 'ocproxy service start'],
-        ],
-        ctx.opts,
-        { revoked: 0, service: 'stopped', port: null },
-      );
-      return;
-    }
-    const port = record.port;
-    try {
-      const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions/revoke-all`, {
-        method: 'POST',
-        signal: AbortSignal.timeout(3000),
-      });
-      if (!res.ok) fail(`could not revoke dashboard sessions (HTTP ${res.status})`, ctx.opts);
-      const body = (await res.json()) as { revoked?: number };
-      show(
-        'pair logout',
-        [
-          ['revoked', String(body.revoked ?? 0)],
-          ['service', 'still running'],
-          ['port', String(port)],
-        ],
-        ctx.opts,
-        { revoked: body.revoked ?? 0, service: 'running', port },
-      );
-    } catch (e) {
-      fail(`could not revoke dashboard sessions: ${String((e as Error).message)}`, ctx.opts);
-    }
+    await revokeAllDashboardSessions(ctx, 'pair logout');
     return;
   }
   if (sub === 'token') return uiTokenCommand(ctx, args.slice(1));
