@@ -8,6 +8,7 @@
  *   node scripts/release/sync.mjs --verify
  *   node scripts/release/sync.mjs --up 0.1.1
  */
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +34,20 @@ function writeJson(rel, value) {
   writeFileSync(path.join(root, rel), `${JSON.stringify(value, null, 2)}\n`);
 }
 
+/** JSON.stringify expands short arrays; biome wants them compact — format after bump. */
+function formatPackageJsonFiles() {
+  const result = spawnSync('pnpm', ['exec', 'biome', 'check', '--write', ...PACKAGE_PATHS], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (result.status !== 0) {
+    process.stderr.write(result.stdout ?? '');
+    process.stderr.write(result.stderr ?? '');
+    process.exit(result.status ?? 1);
+  }
+}
+
 function currentVersions() {
   return PACKAGE_PATHS.map((rel) => ({ rel, version: readJson(rel).version }));
 }
@@ -51,6 +66,7 @@ function setVersion(version) {
   const file = path.join(root, VERSION_FILE);
   const text = readFileSync(file, 'utf8').replace(/VERSION = '[^']+'/, `VERSION = '${version}'`);
   writeFileSync(file, text);
+  formatPackageJsonFiles();
 }
 
 function verify() {
