@@ -150,10 +150,6 @@ export interface TunnelWait {
   typical_ms: number;
 }
 
-export async function rotateQuickTunnel(ctx: CliContext, port: number): Promise<string> {
-  return (await rotateQuickTunnelWait(ctx, port)).url;
-}
-
 export async function rotateQuickTunnelWait(ctx: CliContext, port: number): Promise<TunnelWait> {
   const previous = quickTunnelUrl(ctx);
   const typical = typicalTunnelMs(ctx);

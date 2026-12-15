@@ -27,18 +27,6 @@ function visibleLength(value: string): number {
   return value.replace(/\x1b\[[0-9;]*m/g, '').length;
 }
 
-export function header(title: string, subtitle?: string): string {
-  const inner = ` ${style.bold(title)}${subtitle ? ` ${style.dim('—')} ${style.dim(subtitle)}` : ''} `;
-  const width = Math.max(48, visibleLength(inner) + 2);
-  const bar = '─'.repeat(width);
-  const pad = ' '.repeat(Math.max(0, width - visibleLength(inner) - 1));
-  return [
-    `${style.dim('╭')}${style.dim(bar)}${style.dim('╮')}`,
-    `${style.dim('│')}${inner}${pad}${style.dim('│')}`,
-    `${style.dim('╰')}${style.dim(bar)}${style.dim('╯')}`,
-  ].join('\n');
-}
-
 export function stateLabel(value: string): string {
   if (value === 'running' || value === 'active' || value === 'on' || value === 'ok') return style.green(value);
   if (value === 'stopped' || value === 'off' || value === 'none') return style.dim(value);
