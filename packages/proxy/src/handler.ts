@@ -8,6 +8,7 @@ import {
   isExpired,
   recordUsage,
   resolvePathSet,
+  touchNodeLinkSeen,
   verifyToken,
 } from '@ocproxy/core';
 import { audit } from './audit';
@@ -35,6 +36,13 @@ import {
   recordTrace,
   sanitizeHeaders,
 } from './inspector';
+import {
+  listNodeBackendsForModel,
+  markMeshInstanceCooldown,
+  markMeshNodeUnreachable,
+  meshBackendKey,
+  type MeshCooldownMap,
+} from './mesh-select';
 import { getUpstreamAdapter } from './upstreams';
 
 const authFailures = new Map<string, { count: number; since: number; blockedUntil: number }>();
@@ -72,6 +80,8 @@ export interface ProxyOptions {
   runtime: RuntimeAdapters;
   /** Share one hot-reloading loader with the rest of the server. */
   configLoader?: ConfigLoader;
+  /** Primary nodes.json for provider-first mesh hops (optional). */
+  nodesPath?: string;
 }
 
 type ResolvedUpstream = {
@@ -262,11 +272,14 @@ export function routeUpstreamPath(
   return null;
 }
 
-export function createProxyHandler({ configPath, runtime, configLoader: shared }: ProxyOptions) {
+export function createProxyHandler({ configPath, runtime, configLoader: shared, nodesPath }: ProxyOptions) {
   const { fs, path, system, network } = runtime;
   // Hot reload with a last-good fallback: a bad edit never breaks the proxy.
   const configLoader = shared ?? createConfigLoader(configPath, runtime);
   const instanceId = `ins_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const paths = resolvePathSet(runtime);
+  const meshNodesPath = nodesPath ?? path.join(paths.data, 'nodes.json');
+  const meshInstanceCooldown: MeshCooldownMap = new Map();
   const rateWindows = new Map<string, number[]>();
   const egressState = new Map<
     string,
@@ -340,28 +353,49 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         hint: disabled.map((name) => `ocproxy upstream enable ${name}`).join(' ; '),
       });
     }
-    const seen = new Map<string, string>();
+    // id → { upstream name, provider type } — type is ignored by OpenAI clients but
+    // lets a primary mesh-merge by (providerType, modelId) when probing this worker.
+    const seen = new Map<string, { upstream: string; provider: string }>();
     for (const name of active) {
       const cfg = config.upstreams[name] as UpstreamConfig;
+      const provider = String(cfg.type ?? 'openai-compatible');
       for (const id of await loadModelIds(name, cfg, config)) {
-        if (!seen.has(id)) seen.set(id, name);
+        if (!seen.has(id)) seen.set(id, { upstream: name, provider });
       }
     }
-    const entries = [...seen.entries()].map(([id, upstream]) => ({ id, upstream }));
+    const entries = [...seen.entries()].map(([id, meta]) => ({ id, upstream: meta.upstream, provider: meta.provider }));
     if (protocol === 'anthropic') {
       return sendJson(200, {
-        data: entries.map((entry) => ({ type: 'model', id: entry.id, display_name: entry.id })),
+        data: entries.map((entry) => ({
+          type: 'model',
+          id: entry.id,
+          display_name: entry.id,
+          provider: entry.provider,
+          owned_by: entry.upstream,
+        })),
         has_more: false,
         first_id: entries[0]?.id ?? null,
         last_id: entries[entries.length - 1]?.id ?? null,
       });
     }
     if (protocol === 'google') {
-      return sendJson(200, { models: entries.map((entry) => ({ name: `models/${entry.id}`, displayName: entry.id })) });
+      return sendJson(200, {
+        models: entries.map((entry) => ({
+          name: `models/${entry.id}`,
+          displayName: entry.id,
+          provider: entry.provider,
+          owned_by: entry.upstream,
+        })),
+      });
     }
     return sendJson(200, {
       object: 'list',
-      data: entries.map((entry) => ({ id: entry.id, object: 'model', owned_by: entry.upstream })),
+      data: entries.map((entry) => ({
+        id: entry.id,
+        object: 'model',
+        owned_by: entry.upstream,
+        provider: entry.provider,
+      })),
       ...(disabled.length > 0 ? { disabled_upstreams: disabled } : {}),
     });
   }
@@ -518,6 +552,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       return sendJson(401, { error: 'Invalid or missing token' });
     }
     authFailures.delete(peer);
+    if (client.node_link) touchNodeLinkSeen(runtime, client.name, now);
 
     const clientRate = rateAllowed(`client:${client.name}`, client.rate_limit?.requests_per_minute);
     if (!clientRate.ok) {
@@ -564,6 +599,59 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
       }
 
       const resolved = await resolveUpstream(client, config, requestedModel, forcedUpstream);
+      // Provider-first mesh: if no local upstream has the model, try node backends
+      // from the last probe cache before failing the request.
+      if (!resolved?.cfg && !forcedUpstream && bareModel) {
+        const nodeOnly = listNodeBackendsForModel(
+          runtime,
+          meshNodesPath,
+          paths.cache,
+          bareModel,
+          undefined,
+          system.now(),
+          meshInstanceCooldown,
+        );
+        for (const nb of nodeOnly) {
+          const target = new URL(`${url.pathname}${url.search}`, nb.url);
+          const check = checkUpstreamUrl(target.href, url.origin);
+          if (!check.ok) continue;
+          const headers = new Headers(req.headers);
+          headers.delete('host');
+          headers.delete('content-length');
+          headers.set('authorization', `Bearer ${nb.token}`);
+          headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
+          headers.set('x-ocproxy-peer', 'mesh');
+          try {
+            const hop = await network.fetch(target, {
+              method: req.method,
+              headers,
+              body: bodyBytes.length ? bodyBytes : undefined,
+              signal: AbortSignal.timeout(60_000),
+            });
+            const key = meshBackendKey('node', nb.node, nb.upstreamLabel);
+            if (hop.status === 429 || hop.status >= 500) {
+              markMeshInstanceCooldown(meshInstanceCooldown, key, system.now());
+              continue;
+            }
+            audit(runtime, {
+              id,
+              event: 'mesh',
+              client: client.name,
+              upstream: `node:${nb.node}`,
+              model: bareModel,
+              status: hop.status,
+              ms: system.now() - startedAt,
+              detail: `via ${nb.upstreamLabel}`,
+            });
+            const out = new Headers(hop.headers);
+            out.delete('content-length');
+            out.delete('content-encoding');
+            return new Response(hop.body, { status: hop.status, headers: out });
+          } catch {
+            markMeshNodeUnreachable(runtime, meshNodesPath, nb.node, system.now());
+          }
+        }
+      }
       if (!resolved?.cfg) {
         const disabledNames = (forcedUpstream ? [forcedUpstream] : (resolved?.names ?? [])).filter(
           (name) => config.upstreams[name]?.enabled === false,
@@ -864,6 +952,71 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared }
         usedEgress = lastFailed.usedEgress;
       }
       upstreamType = upstreamCfg.type ?? 'openai-compatible';
+
+      // After local upstreams are exhausted, try node backends that still
+      // advertise this model under the same provider type.
+      if (!upstreamRes && !forcedUpstream) {
+        const nodeBackends = listNodeBackendsForModel(
+          runtime,
+          meshNodesPath,
+          paths.cache,
+          resolvedModel || bareModel,
+          upstreamType,
+          system.now(),
+          meshInstanceCooldown,
+        );
+        for (const nb of nodeBackends) {
+          const target = new URL(`${url.pathname}${url.search}`, nb.url);
+          const check = checkUpstreamUrl(target.href, url.origin);
+          if (!check.ok) continue;
+          const headers = new Headers(req.headers);
+          headers.delete('host');
+          headers.delete('content-length');
+          headers.set('authorization', `Bearer ${nb.token}`);
+          headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
+          headers.set('x-ocproxy-peer', 'mesh');
+          try {
+            const hop = await network.fetch(target, {
+              method: req.method,
+              headers,
+              body: bodyBytes.length ? bodyBytes : undefined,
+              signal: AbortSignal.timeout(60_000),
+            });
+            const key = meshBackendKey('node', nb.node, nb.upstreamLabel);
+            if (hop.status === 429 || hop.status >= 500) {
+              markMeshInstanceCooldown(meshInstanceCooldown, key, system.now());
+              audit(runtime, {
+                id,
+                level: 'warn',
+                event: 'mesh',
+                status: hop.status,
+                client: client.name,
+                upstream: `node:${nb.node}`,
+                model: resolvedModel,
+                detail: `cooldown after ${hop.status}`,
+              });
+              continue;
+            }
+            if (lastFailed) release();
+            audit(runtime, {
+              id,
+              event: 'mesh',
+              client: client.name,
+              upstream: `node:${nb.node}`,
+              model: resolvedModel,
+              status: hop.status,
+              ms: system.now() - startedAt,
+              detail: `failover via ${nb.upstreamLabel}`,
+            });
+            const out = new Headers(hop.headers);
+            out.delete('content-length');
+            out.delete('content-encoding');
+            return new Response(hop.body, { status: hop.status, headers: out });
+          } catch {
+            markMeshNodeUnreachable(runtime, meshNodesPath, nb.node, system.now());
+          }
+        }
+      }
 
       if (!upstreamRes) {
         audit(runtime, {
