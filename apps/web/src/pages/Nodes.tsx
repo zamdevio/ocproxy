@@ -5,6 +5,8 @@ import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PolicyChip } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
+import { parseNodeLinkEnrollment } from '../nodeLink';
+import { QrSvg } from '../qrSvg';
 import { usePageRefresh } from '../usePageRefresh';
 
 const DEFAULT_SOFT_CAP = '150';
@@ -38,6 +40,8 @@ export function NodesView() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [enrollmentPaste, setEnrollmentPaste] = useState('');
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
 
   const [name, setName] = useState('');
@@ -48,7 +52,44 @@ export function NodesView() {
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
+
+  const [mintedLinks, setMintedLinks] = useState<
+    Array<{ name: string; prefix: string; upstreams: string[]; scopes: string[] }>
+  >([]);
+  const [mintName, setMintName] = useState('node-link');
+  const [mintUrl, setMintUrl] = useState('');
+  const [mintUpstreams, setMintUpstreams] = useState('opencode-free');
+  const [mintBusy, setMintBusy] = useState(false);
+  const [reveal, setReveal] = useState<{ name: string; token: string; enrollment: string; url: string } | null>(
+    null,
+  );
+  const [revokeMintTarget, setRevokeMintTarget] = useState<string | null>(null);
+  const [rotateMintTarget, setRotateMintTarget] = useState<string | null>(null);
+  const [copied, setCopied] = useState<'token' | 'enrollment' | null>(null);
+
   const { showToast } = useToast();
+
+  const applyEnrollmentToForm = (raw: string): boolean => {
+    const parsed = parseNodeLinkEnrollment(raw);
+    if (!parsed) {
+      showToast('Not a valid nodes-rotate enrollment JSON', 'error');
+      return false;
+    }
+    setName(parsed.name);
+    setUrl(parsed.url);
+    setToken(parsed.token);
+    if (parsed.label) setLabel(parsed.label);
+    return true;
+  };
+
+  const loadMinted = async () => {
+    try {
+      const res = await api.getNodeLinks();
+      setMintedLinks(res.links ?? []);
+    } catch {
+      /* optional when API missing on older builds */
+    }
+  };
 
   const loadNodes = async (soft = false) => {
     try {
@@ -64,9 +105,46 @@ export function NodesView() {
 
   useEffect(() => {
     void loadNodes(false);
+    void loadMinted();
   }, []);
 
-  usePageRefresh(() => loadNodes(true), 'nodes');
+  usePageRefresh(() => {
+    void loadNodes(true);
+    void loadMinted();
+  }, 'nodes');
+
+  const mintCredential = async () => {
+    try {
+      setMintBusy(true);
+      const upstreams = mintUpstreams
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await api.createNodeLink({
+        name: mintName.trim() || 'node-link',
+        url: mintUrl.trim() || undefined,
+        upstreams: upstreams.length ? upstreams : undefined,
+      });
+      setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
+      showToast(`Credential ${res.name} minted — copy or scan once`, 'success');
+      await loadMinted();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to mint node credential', 'error');
+    } finally {
+      setMintBusy(false);
+    }
+  };
+
+  const rotateMinted = async (clientName: string) => {
+    try {
+      const res = await api.rotateNodeLink(clientName, { url: mintUrl.trim() || undefined });
+      setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
+      showToast(`Rotated ${clientName} — re-scan on the primary`, 'success');
+      await loadMinted();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to rotate', 'error');
+    }
+  };
 
   const mutate = async (action: () => Promise<unknown>, success: string) => {
     try {
@@ -107,6 +185,26 @@ export function NodesView() {
       showToast('Proxy node added', 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to add node', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEnroll = async () => {
+    const raw = enrollmentPaste.trim();
+    if (!raw) return;
+    try {
+      setBusy(true);
+      await api.enrollNode({
+        enrollment: raw,
+        cap: Number.parseInt(cap, 10) || 150,
+      });
+      setScanOpen(false);
+      setEnrollmentPaste('');
+      await loadNodes(true);
+      showToast('Node enrolled from link credential', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to enroll node', 'error');
     } finally {
       setBusy(false);
     }
@@ -177,8 +275,8 @@ export function NodesView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Proxy Nodes</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Distributed proxy nodes, soft caps (default 150), and daily quota meters. Same edit/ops model as `ocproxy
-            nodes set` / probe / enable.
+            Remote inventory (Scan / paste) and, when this machine is a worker, mint/rotate enrollment credentials
+            (`nodes rotate` family — show once + QR). Soft caps default 150.
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -202,10 +300,105 @@ export function NodesView() {
               </button>
             </>
           ) : null}
+          <button type="button" onClick={() => setScanOpen(true)} className="btn-secondary">
+            Scan / paste
+          </button>
           <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
             Add Node
           </button>
         </div>
+      </div>
+
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-4">
+        <div>
+          <div className="text-sm font-semibold">This machine as worker</div>
+          <p className="text-xs text-[var(--muted)] mt-1">
+            Mint a dedicated proxy token for a primary to Scan. Plaintext is shown once (QR + copy). After that only
+            this list (prefix / allowlist) remains — never the secret.
+          </p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="mint-name" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Credential name
+            </label>
+            <input
+              id="mint-name"
+              className="w-full font-mono-data"
+              value={mintName}
+              onChange={(e) => setMintName(e.target.value)}
+              placeholder="node-link"
+            />
+          </div>
+          <div>
+            <label htmlFor="mint-url" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Advertise URL (optional)
+            </label>
+            <input
+              id="mint-url"
+              className="w-full font-mono-data"
+              value={mintUrl}
+              onChange={(e) => setMintUrl(e.target.value)}
+              placeholder="https://this-host:7410"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="mint-upstreams" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Upstreams allowlist
+            </label>
+            <input
+              id="mint-upstreams"
+              className="w-full font-mono-data"
+              value={mintUpstreams}
+              onChange={(e) => setMintUpstreams(e.target.value)}
+              placeholder="opencode-free"
+            />
+          </div>
+        </div>
+        <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintCredential()}>
+          {mintBusy ? 'Minting…' : 'Mint / rotate enrollment (show once)'}
+        </button>
+        {mintedLinks.length > 0 ? (
+          <div className="overflow-x-auto border border-[var(--rule)] rounded-md">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
+                  <th className="py-2 px-3">Name</th>
+                  <th className="py-2 px-3">Prefix</th>
+                  <th className="py-2 px-3">Upstreams</th>
+                  <th className="py-2 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--rule)]">
+                {mintedLinks.map((row) => (
+                  <tr key={row.name}>
+                    <td className="py-2 px-3 font-semibold">{row.name}</td>
+                    <td className="py-2 px-3 font-mono-data text-[var(--muted)]">{row.prefix}…</td>
+                    <td className="py-2 px-3 text-[var(--muted)] truncate max-w-xs">
+                      {row.upstreams.length ? row.upstreams.join(', ') : 'all'}
+                    </td>
+                    <td className="py-2 px-3 text-right space-x-2">
+                      <button
+                        type="button"
+                        className="btn-secondary text-[11px] py-1 px-2"
+                        onClick={() => setRotateMintTarget(row.name)}
+                      >
+                        Rotate
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-danger text-[11px] py-1 px-2"
+                        onClick={() => setRevokeMintTarget(row.name)}
+                      >
+                        Revoke
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </div>
 
       {nodes.length === 0 ? (
@@ -365,6 +558,48 @@ export function NodesView() {
           </table>
         </div>
       )}
+
+      <Dialog
+        isOpen={scanOpen}
+        onClose={() => {
+          setScanOpen(false);
+          setEnrollmentPaste('');
+        }}
+        title="Scan / paste node-link enrollment"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--muted)]">
+            Paste the enrollment JSON from the worker (Sessions → Gateway mint, or{' '}
+            <code className="font-mono-data">ocproxy nodes link</code>). Camera decode is not required — paste works.
+            Adds a new node or refreshes token/URL when the name already exists.
+          </p>
+          <textarea
+            className="w-full font-mono-data text-[11px] min-h-[8rem]"
+            placeholder='{"v":1,"kind":"ocproxy-node-link",...}'
+            value={enrollmentPaste}
+            onChange={(e) => setEnrollmentPaste(e.target.value)}
+            aria-label="Node-link enrollment JSON"
+          />
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              className="btn-secondary text-xs"
+              onClick={() => {
+                if (applyEnrollmentToForm(enrollmentPaste)) {
+                  setScanOpen(false);
+                  setCreateOpen(true);
+                  showToast('Enrollment applied to Add Node form', 'success');
+                }
+              }}
+            >
+              Fill Add form
+            </button>
+            <button type="button" className="btn-primary text-xs" disabled={busy || !enrollmentPaste.trim()} onClick={() => void handleEnroll()}>
+              {busy ? 'Enrolling…' : 'Enroll now'}
+            </button>
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Add Proxy Node">
         <form onSubmit={handleCreate} className="space-y-4">
@@ -561,6 +796,104 @@ export function NodesView() {
         message={`Reset today's usage and clear cooldown for "${rotateTarget}"?`}
         confirmText="Rotate"
       />
+      <ConfirmDialog
+        isOpen={Boolean(rotateMintTarget)}
+        onClose={() => setRotateMintTarget(null)}
+        onConfirm={() => {
+          const n = rotateMintTarget;
+          if (!n) return;
+          void rotateMinted(n);
+        }}
+        title="Rotate enrollment credential"
+        message={`Rotate "${rotateMintTarget}"? Primary must re-scan. Old secret dies on this worker after grace.`}
+        confirmText="Rotate"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={Boolean(revokeMintTarget)}
+        onClose={() => setRevokeMintTarget(null)}
+        onConfirm={() => {
+          const n = revokeMintTarget;
+          if (!n) return;
+          void api
+            .deleteNodeLink(n)
+            .then(() => {
+              showToast(`Revoked ${n}`, 'success');
+              return loadMinted();
+            })
+            .catch((err: any) => showToast(err.message || 'Revoke failed', 'error'));
+        }}
+        title="Revoke enrollment credential"
+        message={`Delete "${revokeMintTarget}" on this worker? Primaries using it will fail until they scan a new enrollment.`}
+        confirmText="Revoke"
+        isDanger
+      />
+
+      <Dialog isOpen={Boolean(reveal)} onClose={() => setReveal(null)} title="Enrollment (show once)">
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--danger)] font-medium">
+            Copy or scan now. The plaintext token is not stored for display again.
+          </p>
+          {reveal ? (
+            <>
+              <div className="flex flex-col sm:flex-row gap-4 items-start">
+                <QrSvg text={reveal.enrollment} title="Nodes rotate enrollment QR" />
+                <div className="space-y-2 text-xs flex-1 min-w-0">
+                  <div>
+                    <div className="text-[var(--muted)] mb-1">Name</div>
+                    <div className="font-mono-data">{reveal.name}</div>
+                  </div>
+                  <div>
+                    <div className="text-[var(--muted)] mb-1">Worker URL</div>
+                    <div className="font-mono-data break-all">{reveal.url}</div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] font-medium text-[var(--muted)] mb-1">Token</div>
+                <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-xs break-all select-all">
+                  {reveal.token}
+                </div>
+              </div>
+              <div>
+                <div className="text-[12px] font-medium text-[var(--muted)] mb-1">Enrollment JSON</div>
+                <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-[11px] break-all select-all max-h-32 overflow-auto">
+                  {reveal.enrollment}
+                </div>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(reveal.token);
+                    setCopied('token');
+                    showToast('Token copied', 'success');
+                    setTimeout(() => setCopied(null), 2000);
+                  }}
+                >
+                  {copied === 'token' ? 'Copied token' : 'Copy token'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary text-xs"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(reveal.enrollment);
+                    setCopied('enrollment');
+                    showToast('Enrollment copied', 'success');
+                    setTimeout(() => setCopied(null), 2000);
+                  }}
+                >
+                  {copied === 'enrollment' ? 'Copied enrollment' : 'Copy enrollment'}
+                </button>
+                <button type="button" className="btn-secondary text-xs" onClick={() => setReveal(null)}>
+                  Close
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </Dialog>
     </div>
   );
 }
