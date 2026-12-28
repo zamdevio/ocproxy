@@ -43,6 +43,7 @@ import {
   tailscaleOn,
   tailscaleState,
 } from '../tailscale-control';
+import { DEFAULT_GRACE_HOURS, expiryOrThrow, rotateClientToken } from '../token-control';
 import {
   certPath,
   ensureTunnel,
@@ -268,6 +269,15 @@ export async function handleApi(
       const cfg = store.read();
       if (!cfg.clients[name]) return json(404, { error: 'client not found' });
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      let expiresAt: string | undefined;
+      if (typeof body.expires_at === 'string') {
+        try {
+          expiresAt = expiryOrThrow(ctx.runtime.system.now(), body.expires_at);
+        } catch (e) {
+          if (e instanceof ControlError) return json(400, { error: e.message });
+          throw e;
+        }
+      }
       store.update((draft) => {
         const target = draft.clients[name];
         if (!target) return;
@@ -290,9 +300,7 @@ export async function handleApi(
           if (Number.isFinite(maxBody) && maxBody > 0) target.max_body_bytes = maxBody;
           else if (body.max_body_bytes === null || body.max_body_bytes === '') target.max_body_bytes = undefined;
         }
-        if (typeof body.expires_at === 'string') {
-          target.expires_at = body.expires_at.trim() || 'never';
-        }
+        if (expiresAt !== undefined) target.expires_at = expiresAt;
         if (body.tools_mode === null || body.tools_mode === '') target.tools_mode = undefined;
         else if (body.tools_mode === 'merge' || body.tools_mode === 'template' || body.tools_mode === 'client')
           target.tools_mode = body.tools_mode;
@@ -713,6 +721,13 @@ export async function handleApi(
       if (problem) return json(400, { error: problem });
     }
     const resolved = upstreams ? resolveUpstreamNames(upstreams, store.read().upstreams).kept : undefined;
+    let expiresAt: string;
+    try {
+      expiresAt = expiryOrThrow(ctx.runtime.system.now(), body.expires ?? 'never');
+    } catch (e) {
+      if (e instanceof ControlError) return json(400, { error: e.message });
+      throw e;
+    }
     const minted = mintToken(ctx.runtime.crypto);
     store.update((draft) => {
       draft.clients[body.name as string] = {
@@ -722,7 +737,7 @@ export async function handleApi(
         protocol: 'openai',
         upstreams: resolved,
         upstream: resolved?.[0],
-        expires_at: body.expires ?? 'never',
+        expires_at: expiresAt,
       };
     });
     appendAudit(ctx.runtime, {
@@ -731,7 +746,7 @@ export async function handleApi(
       name: body.name,
       prefix: minted.token_prefix,
     });
-    return json(200, { name: body.name, token: minted.token, expires: body.expires ?? 'never' });
+    return json(200, { name: body.name, token: minted.token, expires: expiresAt });
   }
 
   if (url.pathname.startsWith('/api/clients/') && req.method === 'DELETE') {
@@ -747,18 +762,17 @@ export async function handleApi(
 
   if (url.pathname.startsWith('/api/clients/') && url.pathname.endsWith('/rotate') && req.method === 'POST') {
     const name = decodeURIComponent(url.pathname.slice('/api/clients/'.length, -'/rotate'.length));
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    if (!store.read().clients[name]) return json(404, { error: 'client not found' });
-    const minted = mintToken(ctx.runtime.crypto);
-    store.update((draft) => {
-      const client = draft.clients[name];
-      if (!client) return;
-      client.token_hash = minted.token_hash;
-      client.token_prefix = minted.token_prefix;
-      client.token = undefined;
-    });
-    appendAudit(ctx.runtime, { actor: 'dashboard', event: 'token.rotated', name, prefix: minted.token_prefix });
-    return json(200, { name, token: minted.token });
+    const body = (await req.json().catch(() => ({}))) as { grace_hours?: number };
+    if (!createConfigStore(ctx.configFile, ctx.runtime).read().clients[name]) {
+      return json(404, { error: 'client not found' });
+    }
+    try {
+      const rotated = rotateClientToken(ctx, name, Number(body.grace_hours ?? DEFAULT_GRACE_HOURS), 'dashboard');
+      return json(200, rotated);
+    } catch (e) {
+      if (e instanceof ControlError) return json(400, { error: e.message });
+      throw e;
+    }
   }
 
   if (url.pathname === '/api/node-links' && req.method === 'GET') {

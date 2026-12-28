@@ -50,7 +50,8 @@ are not allowed cross-origin.
 `POST /api/clients` accepts `{ name, upstreams?, expires? }`. Names are
 matched case-insensitively to configured upstreams. An unknown name returns
 `400` with the available upstreams and a close-match suggestion when the
-value looks like a typo.
+value looks like a typo. `expires` takes `never`, an ISO date, or `30d` /
+`12h` / `30m`; anything else is a `400`.
 
 - Status: `400` no upstream/model, `401` bad or expired token, `403` model or
   rule denied, disabled upstream, or missing scope, `413` body over the cap,
@@ -99,7 +100,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-all` | Loopback-only: revoke every dashboard session |
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. Loopback without a session, or a paired session |
 | GET/POST/DELETE | `/api/clients` | Client tokens |
-| POST | `/api/clients/:name/rotate` | Rotate a client token |
+| POST | `/api/clients/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate a client token; returns `{ token, prefix, grace_expires_at }` |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured` and `strategies`; POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets |
 | GET/POST | `/api/policies` | Ordered rules list / add |
 | DELETE | `/api/policies/:id` | Remove a rule |

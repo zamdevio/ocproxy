@@ -13,6 +13,14 @@ ocproxy token list --json
 ocproxy token rotate cursor --grace 24
 ```
 
+`token rotate` mints a new token; the old one keeps working for the grace
+window (`--grace` hours, default 24; `--no-grace` cuts it off now). `token
+list` shows `grace` while both work. The dashboard's Rotate uses the same
+24-hour window.
+
+`--expires` takes `never`, an ISO date, or a span such as `30d`, `12h`, or
+`30m`, here, in `policy client`, and in the dashboard.
+
 `token list` prints name, prefix, scopes, expiry, status, and upstreams.
 `--json` returns those same fields in `data.tokens`.
 

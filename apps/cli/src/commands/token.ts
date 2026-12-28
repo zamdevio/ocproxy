@@ -1,5 +1,7 @@
-import { appendAudit, createConfigStore, isExpired, mintToken, parseExpiry, rotateToken } from '@ocproxy/core';
+import { appendAudit, createConfigStore, isExpired, mintToken, parseExpiry } from '@ocproxy/core';
+import { controlOrFail } from '../control';
 import { fail, print, show, showTable } from '../output';
+import { DEFAULT_GRACE_HOURS, rotateClientToken } from '../token-control';
 import type { CliContext } from '../types';
 import { acceptUpstreamNames } from '../upstream-names';
 
@@ -230,36 +232,17 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
   if (sub === 'rotate') {
     const name = args[1];
     if (!name) fail('usage: ocproxy token rotate NAME [--grace 24h|--no-grace]', ctx.opts);
-    const client = store.read().clients[name];
-    if (!client) fail(`client '${name}' not found`, ctx.opts);
-    const graceRaw = ctx.flags['no-grace'] ? 0 : Number(ctx.flags.grace === undefined ? 24 : ctx.flags.grace);
-    if (Number.isNaN(graceRaw) || graceRaw < 0) fail('--grace must be hours, e.g. 24', ctx.opts);
-    const rotated = rotateToken(ctx.runtime.crypto, client, now, graceRaw * 3_600_000);
-    store.update((draft) => {
-      const stored = draft.clients[name];
-      if (!stored) return;
-      stored.token_hash = rotated.token_hash;
-      stored.token_prefix = rotated.token_prefix;
-      stored.token = undefined;
-      if (rotated.previous_token_hash) {
-        stored.previous_token_hash = rotated.previous_token_hash;
-        stored.previous_token_prefix = rotated.previous_token_prefix;
-        stored.grace_expires_at = rotated.grace_expires_at;
-      }
-    });
-    appendAudit(ctx.runtime, {
-      actor: 'cli',
-      event: 'token.rotated',
-      name,
-      prefix: rotated.token_prefix,
-      detail: graceRaw > 0 ? `grace until ${rotated.grace_expires_at}` : 'no grace window',
-    });
+    const graceHours = ctx.flags['no-grace']
+      ? 0
+      : Number(ctx.flags.grace === undefined ? DEFAULT_GRACE_HOURS : String(ctx.flags.grace).replace(/h$/, ''));
+    if (Number.isNaN(graceHours) || graceHours < 0) fail('--grace must be hours, e.g. 24', ctx.opts);
+    const rotated = await controlOrFail(ctx, () => rotateClientToken(ctx, name, graceHours, 'cli'));
     show(
       'token rotate',
       [
         ['name', name],
-        ['prefix', rotated.token_prefix],
-        ['grace', graceRaw > 0 ? String(rotated.grace_expires_at ?? '-') : 'none'],
+        ['prefix', rotated.prefix],
+        ['grace', rotated.grace_expires_at ?? 'none'],
         ['token', rotated.token],
         ['note', 'shown once; only the hash is saved'],
       ],
@@ -267,8 +250,8 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
       {
         name,
         token: rotated.token,
-        prefix: rotated.token_prefix,
-        grace_expires_at: graceRaw > 0 ? (rotated.grace_expires_at ?? null) : null,
+        prefix: rotated.prefix,
+        grace_expires_at: rotated.grace_expires_at,
       },
     );
     return;

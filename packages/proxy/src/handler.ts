@@ -9,6 +9,7 @@ import {
   recordUsage,
   resolvePathSet,
   touchNodeTokenSeen,
+  verifyPreviousToken,
   verifyToken,
 } from '@ocproxy/core';
 import { audit } from './audit';
@@ -137,9 +138,16 @@ function normalizeMessages(messages: unknown[]): { messages: unknown[]; changes:
 }
 
 function findClient(config: Config, token: string, runtime: RuntimeAdapters): (ClientConfig & { name: string }) | null {
+  const now = runtime.system.now();
   for (const [name, client] of Object.entries(config.clients)) {
     if (!verifyToken(runtime.crypto, token, client)) continue;
-    if (isExpired(runtime.system.now(), client.expires_at)) return null;
+    if (isExpired(now, client.expires_at)) return null;
+    return { name, ...client };
+  }
+  // A rotated-out token keeps working until its grace window closes.
+  for (const [name, client] of Object.entries(config.clients)) {
+    if (!verifyPreviousToken(runtime.crypto, token, client, now)) continue;
+    if (isExpired(now, client.expires_at)) return null;
     return { name, ...client };
   }
   return null;

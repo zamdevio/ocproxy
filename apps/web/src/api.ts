@@ -499,9 +499,11 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     const name = path.split('/')[3];
     const token = `ocp_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
     if (mockDb.config.clients[name]) {
-      mockDb.config.clients[name].token_prefix = token.substring(0, 8);
+      mockDb.config.clients[name].token_prefix = token.substring(0, 12);
     }
-    return { name, token } as unknown as T;
+    const grace = Number(body?.grace_hours ?? 24);
+    const graceEnd = grace > 0 ? new Date(Date.now() + grace * 3_600_000).toISOString() : null;
+    return { name, token, prefix: token.substring(0, 12), grace_expires_at: graceEnd } as unknown as T;
   }
 
   if (path.startsWith('/api/clients/') && method === 'DELETE') {
@@ -1043,8 +1045,11 @@ export const api = {
       body: JSON.stringify(data),
     }),
   deleteClient: (name: string) => apiFetch<{ ok: boolean }>(`/api/clients/${name}`, { method: 'DELETE' }),
-  rotateClientToken: (name: string) =>
-    apiFetch<{ name: string; token: string }>(`/api/clients/${name}/rotate`, { method: 'POST' }),
+  rotateClientToken: (name: string, graceHours = 24) =>
+    apiFetch<{ name: string; token: string; prefix: string; grace_expires_at: string | null }>(
+      `/api/clients/${encodeURIComponent(name)}/rotate`,
+      { method: 'POST', body: JSON.stringify({ grace_hours: graceHours }) },
+    ),
   getUpstreams: () => apiFetch<any>('/api/upstreams'),
   createUpstream: (data: any) => apiFetch<any>('/api/upstreams', { method: 'POST', body: JSON.stringify(data) }),
   deleteUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${name}`, { method: 'DELETE' }),

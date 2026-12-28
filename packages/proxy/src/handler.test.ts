@@ -111,3 +111,40 @@ describe('rule client match', () => {
     expect(await status('team-b')).toBe(502);
   });
 });
+
+describe('rotated token grace', () => {
+  async function statusWith(grace: string): Promise<number> {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-grace-'));
+    dirs.push(dir);
+    const configPath = path.join(dir, 'config.json');
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        upstreams: { 'opencode-free': { type: 'opencode-free', base_url: 'https://mirror.example/v1', enabled: true } },
+        clients: {
+          a: {
+            token_hash: runtime.crypto.sha256('ocp_new_token'),
+            previous_token_hash: runtime.crypto.sha256('ocp_old_token'),
+            grace_expires_at: grace,
+            upstreams: ['opencode-free'],
+          },
+        },
+        rules: [{ id: 'mark', match: { client: 'a' }, action: 'deny' }],
+      }),
+    );
+    fs.chmodSync(configPath, 0o600);
+    const res = await createProxyHandler({ configPath, runtime })(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', 'ocp_old_token', {
+        model: 'test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    return res.status;
+  }
+
+  test('the previous token is accepted as the same client until the grace window closes', async () => {
+    // 403 from the client-scoped rule proves the old token resolved to client `a`.
+    expect(await statusWith(new Date(Date.now() + 3_600_000).toISOString())).toBe(403);
+    expect(await statusWith(new Date(Date.now() - 1000).toISOString())).toBe(401);
+  });
+});

@@ -1,5 +1,7 @@
 import { createConfigStore } from '@ocproxy/core';
+import { controlOrFail } from '../control';
 import { fail, show, showTable } from '../output';
+import { expiryOrThrow } from '../token-control';
 import type { CliContext } from '../types';
 import { acceptUpstreamNames } from '../upstream-names';
 
@@ -80,6 +82,10 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       return;
     }
     const upstreams = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams));
+    const expires =
+      ctx.flags.expires === undefined
+        ? undefined
+        : await controlOrFail(ctx, () => expiryOrThrow(ctx.runtime.system.now(), String(ctx.flags.expires)));
     store.update((draft) => {
       const target = draft.clients[name];
       if (!target) return;
@@ -90,7 +96,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       const deny = csv(ctx.flags.deny);
       if (deny) target.denied_models = deny;
       if (ctx.flags['max-body'] !== undefined) target.max_body_bytes = num(ctx.flags['max-body']);
-      if (ctx.flags.expires !== undefined) target.expires_at = String(ctx.flags.expires);
+      if (expires !== undefined) target.expires_at = expires;
       if (toolsMode === null) target.tools_mode = undefined;
       else if (toolsMode) target.tools_mode = toolsMode;
       if (upstreams) draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };

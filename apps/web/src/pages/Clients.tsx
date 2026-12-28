@@ -102,7 +102,11 @@ export function ClientsView() {
     try {
       const res = await api.rotateClientToken(name);
       setTokenModalData({ name: res.name, token: res.token });
-      showToast(`Token rotated for ${name}`, 'success');
+      const until = res.grace_expires_at ? new Date(res.grace_expires_at).toLocaleString() : null;
+      showToast(
+        until ? `Token rotated for ${name}; the old token works until ${until}` : `Token rotated for ${name}`,
+        'success',
+      );
     } catch (err: any) {
       showToast(err.message || 'Failed to rotate token', 'error');
     }
@@ -301,7 +305,7 @@ export function ClientsView() {
         onClose={() => setRotateTarget(null)}
         onConfirm={() => rotateTarget && handleRotate(rotateTarget)}
         title="Rotate client token"
-        message={`Rotate the token for "${rotateTarget}"? The current token stops working after the grace period.`}
+        message={`Rotate the token for "${rotateTarget}"? The current token keeps working for 24 hours, then stops.`}
         confirmText="Rotate"
         isDanger
       />
