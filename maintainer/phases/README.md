@@ -14,6 +14,12 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
 2. [`tailscale.md`](./tailscale.md) — one follow-up: bind to the tailnet IP only. Still
    not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 
+## Proposed (not scheduled)
+
+- [`port-conflict.md`](./port-conflict.md) — Windows and WSL both default to 7410:
+  fail fast on address-in-use (never fall back), and name the occupant when it is
+  another ocproxy ("from WSL" / "from Windows").
+
 ## Done in the 2026-12-28 batch
 
 | Phase | Receipt |
