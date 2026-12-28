@@ -1,6 +1,12 @@
+import type { FormatType } from '@ocproxy/core';
 import { errorKindForStatus } from './errors';
-import { type FinishReason, type StreamEvent, sseDataLines } from './events';
-import { PLACEHOLDER_SIGNATURE_PREFIX } from './events';
+import {
+  type EncodeOptions,
+  type FinishReason,
+  PLACEHOLDER_SIGNATURE_PREFIX,
+  type StreamEvent,
+  sseDataLines,
+} from './events';
 
 const STOP_REASONS: Record<FinishReason, string> = {
   stop: 'end_turn',
@@ -385,3 +391,10 @@ export function decodeAnthropic(body: string): StreamEvent[] {
 export function encodeAnthropic(events: StreamEvent[], opts: { stream: boolean; inputTokens: number }): string {
   return opts.stream ? encodeAnthropicSse(events, opts.inputTokens) : encodeAnthropicJson(events, opts.inputTokens);
 }
+
+/** Anthropic Messages provider codec entry for the provider-agnostic registry. */
+export const anthropicCodec = {
+  decode: (_format: FormatType, raw: string, _contentType?: string): StreamEvent[] => decodeAnthropic(raw),
+  encode: (_format: FormatType, events: StreamEvent[], opts: EncodeOptions): string =>
+    encodeAnthropic(events, { stream: opts.stream, inputTokens: opts.inputTokens ?? 0 }),
+};

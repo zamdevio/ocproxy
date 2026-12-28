@@ -45,6 +45,8 @@ export interface UpstreamFlags {
   requestsPerMinute?: number | null;
   concurrency?: number | null;
   headers?: Record<string, string> | null;
+  formats?: Array<{ type: 'openai' | 'anthropic' | 'gemini'; probe: 'untested' | 'passed' | 'failed' }> | null;
+  defaultModel?: string | null;
 }
 
 /** The mask `redactConfig` writes; sent back unchanged it means "keep". */
@@ -151,6 +153,10 @@ function changeDetail(flags: UpstreamFlags): string {
   if (flags.requestsPerMinute !== undefined) parts.push(`rpm=${plain(flags.requestsPerMinute)}`);
   if (flags.concurrency !== undefined) parts.push(`concurrency=${plain(flags.concurrency)}`);
   if (flags.headers !== undefined) parts.push(`headers=${Object.keys(flags.headers ?? {}).join(',') || 'none'}`);
+  if (flags.formats !== undefined) {
+    parts.push(`formats=${(flags.formats ?? []).map((f) => `${f.type}:${f.probe}`).join(',') || 'none'}`);
+  }
+  if (flags.defaultModel !== undefined) parts.push(`default_model=${plain(flags.defaultModel)}`);
   return parts.join(' ');
 }
 
@@ -203,6 +209,29 @@ export function createUpstreamAccessor(
         if (kept !== undefined) next[header] = kept;
       }
       target.headers = Object.keys(next).length ? next : undefined;
+    }
+    if (flags.defaultModel !== undefined) target.default_model = flags.defaultModel || undefined;
+    if (flags.formats !== undefined) {
+      if (flags.formats === null) {
+        target.formats = undefined;
+      } else {
+        const seen = new Set<string>();
+        const next: NonNullable<UpstreamConfig['formats']> = [];
+        for (const entry of flags.formats) {
+          if (seen.has(entry.type)) {
+            throw new UpstreamError(`duplicate format '${entry.type}'`);
+          }
+          seen.add(entry.type);
+          next.push({ type: entry.type, probe: entry.probe });
+        }
+        target.formats = next.length ? next : undefined;
+      }
+    }
+    // A proven format belongs to the endpoint and credential it was proven with.
+    if (flags.baseUrl !== undefined || flags.apiKey !== undefined || flags.type !== undefined) {
+      if (target.formats?.length) {
+        target.formats = target.formats.map((entry) => ({ ...entry, probe: 'untested' }));
+      }
     }
     if (flags.baseUrl === null && target.type === 'openai-compatible') {
       throw new UpstreamError('openai-compatible upstreams need a base URL');

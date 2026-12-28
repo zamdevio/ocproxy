@@ -33,7 +33,7 @@ those commands under `--json` still uses the envelope. Completion scripts
 for bash, zsh, fish, and PowerShell stay raw text. `config export` prints a **redacted** config (no secrets) to stdout, or
 writes it with `--save-to PATH`. Pass `--json` when the CLI envelope is
 wanted instead. Full migrate with secrets/nodes/state is a future
-`backup` command — see maintainer `phases/backup.md`.
+`backup` command — see maintainer `shipped/backup.md`.
 
 A newly minted token is shown once, including in `data.token`.
 

@@ -19,9 +19,8 @@
   --hover-fill: rgba(0, 0, 0, 0.031);
   --btn-primary-bg: #171717;
   --btn-primary-ink: #fcfcfc;
-  --shadow-dialog:
-    0 36px 80px rgba(0, 0, 0, 0.03), 0 13.141px 29.201px rgba(0, 0, 0, 0.04), 0 6.38px 14.177px rgba(0, 0, 0, 0.05),
-    0 1.237px 2.748px rgba(0, 0, 0, 0.09);
+  --shadow-dialog: 0 36px 80px rgba(0, 0, 0, 0.03), 0 13.141px 29.201px rgba(0, 0, 0, 0.04), 0 6.38px 14.177px
+    rgba(0, 0, 0, 0.05), 0 1.237px 2.748px rgba(0, 0, 0, 0.09);
 }
 
 .dark,
@@ -40,9 +39,8 @@
   --hover-fill: rgba(255, 255, 255, 0.039);
   --btn-primary-bg: #ededed;
   --btn-primary-ink: #171717;
-  --shadow-dialog:
-    0 36px 80px rgba(0, 0, 0, 0.45), 0 13.141px 29.201px rgba(0, 0, 0, 0.35), 0 6.38px 14.177px rgba(0, 0, 0, 0.3),
-    0 1.237px 2.748px rgba(0, 0, 0, 0.4);
+  --shadow-dialog: 0 36px 80px rgba(0, 0, 0, 0.45), 0 13.141px 29.201px rgba(0, 0, 0, 0.35), 0 6.38px 14.177px
+    rgba(0, 0, 0, 0.3), 0 1.237px 2.748px rgba(0, 0, 0, 0.4);
 }
 
 /* Console-style variable-font weights: 440 regular, 530 medium, 670 bold. */

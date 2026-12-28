@@ -13,6 +13,7 @@ import {
 } from '@ocproxy/core';
 import { getUpstreamAdapter } from '@ocproxy/proxy';
 import { ControlError } from './control';
+import type { FormatEntry } from './translation-control';
 import type { CliContext } from './types';
 
 /**
@@ -40,6 +41,8 @@ export interface UpstreamInfo {
   headers: Record<string, string>;
   rpm: number | null;
   concurrency: number | null;
+  formats: FormatEntry[];
+  default_model: string | null;
 }
 
 function accessorFor(ctx: CliContext, actor: Actor): UpstreamAccessor {
@@ -79,6 +82,8 @@ function infoOf(view: UpstreamView, defaultUpstream: string | null): UpstreamInf
     headers: masked.upstreams.x.headers,
     rpm: cfg.rate_limit?.requests_per_minute ?? null,
     concurrency: cfg.concurrency ?? null,
+    formats: (cfg.formats ?? []).map((f) => ({ type: f.type, probe: f.probe })),
+    default_model: cfg.default_model ?? null,
   };
 }
 

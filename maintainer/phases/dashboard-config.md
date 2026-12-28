@@ -2,7 +2,7 @@
 
 **Status: IN PROGRESS (agreed 2026-12-28).** Slices ship one at a time, each with its own
 commit, tests, docs, and a line in this status block. Order: slice 0 first, then slices
-1–7, then [`protocol-translation.md`](./protocol-translation.md).
+1–7, then [`protocol-translation.md`](../shipped/protocol-translation.md).
 
 - Slice 0 (broken controls, both parts): **DONE**, receipt
   [`../shipped/dashboard-config-0.md`](../shipped/dashboard-config-0.md). Also found and

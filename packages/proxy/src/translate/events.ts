@@ -25,6 +25,12 @@ export type StreamEvent =
   | { type: 'finish'; reason: FinishReason; stopSequence?: string }
   | { type: 'error'; status: number; kind: ErrorKind; message: string };
 
+export interface EncodeOptions {
+  stream: boolean;
+  inputTokens?: number;
+  includeUsage?: boolean;
+}
+
 /** Split an SSE byte/text payload into data lines, ignoring pings and comments. */
 export function sseDataLines(text: string): string[] {
   const out: string[] = [];

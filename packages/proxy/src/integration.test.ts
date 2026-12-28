@@ -58,10 +58,18 @@ function setup(config: Record<string, unknown>): Fixture {
   dirs.push(dir);
   const token = 'ocp_it_token_123';
   const configPath = path.join(dir, 'config.json');
+  const configured = { ...config } as Record<string, unknown>;
+  const upstreams = configured.upstreams as Record<string, Record<string, unknown>> | undefined;
+  if (upstreams?.['opencode-free'] && upstreams['opencode-free'].formats === undefined) {
+    upstreams['opencode-free'] = {
+      ...upstreams['opencode-free'],
+      formats: [{ type: 'openai', probe: 'passed' }],
+    };
+  }
   fs.writeFileSync(
     configPath,
     JSON.stringify({
-      ...config,
+      ...configured,
       clients: {
         test: {
           token_hash: runtime.crypto.sha256(token),
@@ -376,11 +384,64 @@ describe('integration: fake upstream', () => {
     }
   });
 
+  test('native multi-format: a passed Anthropic format passes through untouched', async () => {
+    const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const { configPath, token } = setup({
+      upstreams: {
+        'opencode-free': {
+          type: 'opencode-free',
+          base_url: `${upstream.base}/v1`,
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(createProxyHandler({ configPath, runtime }), 'http://127.0.0.1:7410/v1/messages', token, {
+      model: 'opencode-free:test-model',
+      max_tokens: 8,
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(res.status).toBe(200);
+    expect(upstream.calls.length).toBe(1);
+    expect(upstream.calls[0]?.path).toBe('/v1/messages');
+    expect(JSON.parse(upstream.calls[0]?.body ?? '{}').max_tokens).toBe(8);
+  });
+
+  test('no passed formats: translation is refused with an actionable probe hint', async () => {
+    const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const { configPath, token } = setup({
+      upstreams: {
+        'opencode-free': {
+          type: 'opencode-free',
+          base_url: `${upstream.base}/v1`,
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'failed' }],
+        },
+      },
+    });
+    const res = await chat(createProxyHandler({ configPath, runtime }), 'http://127.0.0.1:7410/v1/messages', token, {
+      model: 'opencode-free:test-model',
+      max_tokens: 8,
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.error).toBe('no usable upstream format');
+    expect(String(body.hint)).toContain('ocproxy upstream probe');
+    expect(upstream.calls.length).toBe(0);
+  });
+
   test('header hygiene: client credential headers never reach an Anthropic upstream', async () => {
     const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const { configPath, token } = setup({
       upstreams: {
-        anthropic: { type: 'anthropic', base_url: `${upstream.base}/v1`, api_key: 'sk-upstream-key', enabled: true },
+        anthropic: {
+          type: 'anthropic',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream-key',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
       },
       clients: {
         test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['anthropic'], scopes: ['proxy'] },
@@ -412,11 +473,10 @@ describe('integration: fake upstream', () => {
       messages: [{ role: 'user', content: 'hi' }],
       max_tokens: 8,
     });
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.error).toBe('protocol mismatch');
-    expect(body.client).toBe('anthropic');
-    expect(body.upstream_wire).toBe('openai');
-    expect(upstream.calls.length).toBe(0);
+    expect(res.status).toBe(200);
+    expect(upstream.calls.length).toBe(1);
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}');
+    expect(Array.isArray(forwarded.messages)).toBe(true);
+    expect(forwarded.max_tokens).toBe(8);
   });
 });

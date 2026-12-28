@@ -1,8 +1,8 @@
 # Exposure lifecycle (2026-12-28)
 
-Phases: [`../phases/tunnel.md`](../phases/tunnel.md),
+Phases: [`./tunnel.md`](./tunnel.md),
 [`../phases/tailscale.md`](../phases/tailscale.md),
-[`../phases/dashboard-sessions.md`](../phases/dashboard-sessions.md) (each keeps its open work).
+[`./dashboard-sessions.md`](./dashboard-sessions.md) (each keeps its open work).
 
 - **Control modules.** `tunnel-control.ts` and `tailscale-control.ts` own the lifecycle
   and never print or exit; they throw `ControlError` (`control.ts`). The CLI wraps them

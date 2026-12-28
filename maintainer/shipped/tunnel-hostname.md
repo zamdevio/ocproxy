@@ -1,7 +1,7 @@
 # Tunnel hostname, zone, and route preview (2026-12-28)
 
-Phases: [`../phases/tunnel.md`](../phases/tunnel.md),
-[`../phases/dashboard-sessions.md`](../phases/dashboard-sessions.md).
+Phases: [`./tunnel.md`](./tunnel.md),
+[`./dashboard-sessions.md`](./dashboard-sessions.md).
 
 - **API access without setup.** `cloudflare-api.ts` parses the `ARGO TUNNEL TOKEN` in
   `~/.cloudflared/cert.pem` and calls `/zones/{id}`, `/zones`, and

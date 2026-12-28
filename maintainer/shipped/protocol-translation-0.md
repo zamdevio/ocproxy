@@ -1,6 +1,6 @@
 # Protocol translation — slice 0: credential hygiene and wire routing (2026-12-29)
 
-Phase: [`../phases/protocol-translation.md`](../phases/protocol-translation.md).
+Phase: [`./protocol-translation.md`](./protocol-translation.md).
 
 - **Wire on adapters.** `UpstreamAdapter.wire: Wire` (`'openai' | 'anthropic' | 'google'`,
   exported from `packages/proxy/src/upstreams/types.ts`). `anthropic` → `anthropic`,

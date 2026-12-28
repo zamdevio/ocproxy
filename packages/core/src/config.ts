@@ -21,6 +21,14 @@ export const ContextSchema = z.object({
 
 export const UPSTREAM_ID_RE = /^[a-z0-9]+$/;
 
+/** Wire formats an upstream can speak and their probe verdict. */
+export const FORMAT_TYPES = ['openai', 'anthropic', 'gemini'] as const;
+export const PROBE_STATES = ['untested', 'passed', 'failed'] as const;
+export const FormatSchema = z.object({
+  type: z.enum(FORMAT_TYPES),
+  probe: z.enum(PROBE_STATES).default('untested'),
+});
+
 export const UpstreamSchema = z.object({
   /** Lowercase alphanumeric model-prefix id, derived from the upstream name. */
   id: z.string().regex(UPSTREAM_ID_RE, 'upstream id must be lowercase letters and digits only').optional(),
@@ -42,6 +50,10 @@ export const UpstreamSchema = z.object({
   context_window: z.number().optional(),
   enabled: z.boolean().optional(),
   headers: z.record(z.string()).optional(),
+  /** Formats declared on this upstream, each backed by a real probe call. */
+  formats: z.array(FormatSchema).optional(),
+  /** Model id sent by the format probe when set. */
+  default_model: z.string().optional(),
 });
 
 export const ClientSchema = z
@@ -165,6 +177,9 @@ export const ConfigSchema = z.object({
 export type Config = z.infer<typeof ConfigSchema>;
 export type ClientConfig = z.infer<typeof ClientSchema>;
 export type UpstreamConfig = z.infer<typeof UpstreamSchema>;
+export type FormatConfig = z.infer<typeof FormatSchema>;
+export type FormatType = FormatConfig['type'];
+export type ProbeState = FormatConfig['probe'];
 export type RuleConfig = z.infer<typeof RuleSchema>;
 
 /**

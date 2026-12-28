@@ -70,3 +70,4 @@ Durable maps live under [`../systems/`](../systems/).
 | Receipt | Notes |
 |---------|--------|
 | [protocol-translation-0](./protocol-translation-0.md) | Slice 0: `wire` on adapters, one `forwardHeaders` across four sites, `/v1/messages` routing, protocol mismatch guard |
+| [protocol-translation](./protocol-translation.md) | Two-mode design: route-based client format detection, declared-and-probed upstream formats, event-union conversion, Gemini wire codec, request IR |

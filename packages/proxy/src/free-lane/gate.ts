@@ -1,7 +1,7 @@
 /**
  * The free gate answers `429 FreeUsageLimitError` both for exhausted free
  * quota and for requests it decides are not the OpenCode CLI. Measured
- * (maintainer/phases/free-lane-gate.md): with client tools merged into the
+ * (maintainer/shipped/free-lane-gate.md): with client tools merged into the
  * roster, the verdict follows the body, not time or egress, so retrying the
  * same body elsewhere only adds gate-visible traffic. Without client tools it
  * may be real quota, and the egress walk keeps its usual meaning.

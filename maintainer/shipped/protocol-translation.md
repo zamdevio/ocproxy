@@ -1,8 +1,8 @@
-# Phase — Protocol translation (open)
+# Protocol translation — two-mode architecture (2026-12-29)
 
-**Status: IN PROGRESS (2026-12-29). Slice 0 shipped — receipt
-[`../shipped/protocol-translation-0.md`](../shipped/protocol-translation-0.md).
-Remaining slices: 1–5.**
+**Status: SHIPPED (2026-12-29).** Prior receipt:
+[`protocol-translation-0`](./protocol-translation-0.md). The canonical two-mode design
+below supersedes the older `wire_urls` plan in Decisions/slice 5.
 
 Any client protocol against any upstream wire. Claude Code (Anthropic Messages) runs on
 `opencode-free`, `opencode-go`, or any OpenAI-compatible upstream; OpenAI-speaking clients
@@ -96,6 +96,145 @@ Defaults chosen for this phase. Flip them here before starting.
   `docs/index.md` and `apps/docs/.vitepress/config.mts`, rows in `docs/cli.md`,
   `docs/endpoints.md`, `docs/dashboard.md`, help snapshots regenerated, phase status
   flipped, receipt plus a row in `shipped/README.md`.
+
+## Canonical design — two modes (settled 2026-12-29)
+
+This section is the stable spec for how formats are declared and converted. The old
+`wire_urls` idea in "Decisions" and slice 5 is superseded: formats live under
+`upstreams.<name>.formats`, and each `passed` entry is earned by a real probe call.
+The core `StreamEvent` union (slice 1, committed in `c8f5f4d`) is the only conversion
+pivot. Neither the CLI nor the dashboard ever configures a client↔upstream pair.
+
+### Who declares what
+
+- **Client format is detected from the mounted route, never from the payload and never
+  from the token.** `routeProtocol(pathname)` in `packages/proxy/src/handler.ts` returns
+  `openai` for `/openai/v1/*` and `/v1/*`, `anthropic` for `/anthropic/v1/*` and
+  `/v1/messages*`, `google` for `/gemini/v1beta/*`, `/google/v1beta/*`, and `/v1beta/*`.
+  `/<upstream>/<format>/*` forces an upstream in addition to the format. A token cannot
+  declare a format; `clients.<name>.protocol` is legacy and ignored by the proxy.
+- **Upstream format is declared and proven.** Each upstream declares `formats`, a list
+  of `{ type, probe }` entries backed by real probe calls. `type` is one of
+  `openai | anthropic | gemini`; `probe` is `untested | passed | failed`. An entry is
+  `passed` only when `ocproxy upstream probe <name> --format <type>` (or the dashboard
+  equivalent) sent a minimal completion in that format and got a valid response. A failed
+  or untested format is never used. `wire_urls` is not used.
+
+### Config shapes (config.json)
+
+```jsonc
+"upstreams": {
+  "opencode-console": {
+    "type": "opencode-console",
+    "base_url": "https://opencode.ai/inference",
+    "api_key": "...",
+    "default_model": "claude-sonnet-4-5",
+    "formats": [
+      { "type": "openai",   "probe": "passed" },
+      { "type": "anthropic","probe": "passed" },
+      { "type": "gemini",   "probe": "untested" }
+    ]
+  }
+},
+"clients": {
+  "claude-code": { "token_hash": "...", "upstreams": ["opencode-console"] }
+}
+```
+
+- `formats` is optional and defaults to empty (`[]`), meaning no format has been proven
+  and auto-conversion is off for that upstream until a probe passes.
+- `default_model` is optional; the probe uses it when set, otherwise the configured
+  catalog's first available model id, otherwise the built-in fallback for the upstream
+  type. A `gemini` probe requires a model id (there is no safe default across providers)
+  and fails with an actionable message if none can be determined.
+- Tokens have **no format list**. A token scoped to upstream `U` inherits every
+  `formats` entry on `U` whose `probe === 'passed'`. If `U` gains or loses a passed
+  format, the effective set for its tokens changes immediately — nothing per token to
+  maintain. `client.formats()` in `apps/cli/src/translation-control.ts` computes the
+  inherited set from the current config; `TokenView.formats` in `apps/cli/src/token-control.ts`
+  exposes it to the CLI and dashboard.
+
+### Mode 1 — native multi-format upstream (pure routing)
+
+When the client's route format is among the upstream's passed formats, ocproxy sends the
+request natively in that format. No conversion happens; the body and stream are a
+pass-through with only the adapter's URL/auth rewrite and `forwardHeaders` hygiene.
+Example: `/anthropic/v1/messages` against `opencode-console` with
+`{ type: 'anthropic', probe: 'passed' }` routes to OpenCode Console's native Anthropic
+endpoint unchanged.
+
+### Mode 2 — local auto-conversion (through the event union)
+
+When the client's route format is **not** among the upstream's passed formats, but there
+is one clear declared upstream format to target, ocproxy converts locally:
+
+```
+client request (clientFormat) ──▶ IR request ──▶ upstream request (targetFormat)
+upstream response (targetFormat) ──▶ decode(format, raw) ──▶ StreamEvent[] ──▶ encode(clientFormat, events) ──▶ client response
+```
+
+The target format is derived, never configured per pair:
+
+1. If the upstream has a single passed format `T`, `T` is the target.
+2. If the upstream has exactly one passed format besides the client's format, that format
+   is the target.
+3. Otherwise (zero passed formats, or two+ ambiguous alternatives) the request is
+   rejected with `400 { error: 'no usable upstream format', client_format, upstream,
+   formats, hint: 'probe a format with ocproxy upstream probe ...' }`.
+
+`packages/proxy/src/translate/` exposes the provider interface:
+
+```ts
+export type ClientFormat = 'openai' | 'anthropic' | 'google'; // 'gemini' on the wire
+export type UpstreamFormat = ClientFormat;
+
+interface ProviderCodec {
+  decode(format: Format, raw: string, contentType?: string): StreamEvent[];
+  encode(format: Format, events: StreamEvent[], opts: EncodeOptions): string;
+}
+export function decode(format: Format, raw: string, contentType?: string): StreamEvent[];
+export function encode(format: Format, events: StreamEvent[], opts: EncodeOptions): string;
+```
+
+`decode(format, raw)` turns any declared wire into `StreamEvent[]`; `encode(format, events)`
+turns `StreamEvent[]` into any declared wire. Adding a format means adding one codec pair,
+not N×M converters. `translateResponse(from, to, ...)` in `index.ts` is `encode(to,
+decode(from, raw))`. Request bodies use a neutral request IR (`decodeRequest(format, body)`
+→ `CanonicalRequest` → `encodeRequest(format, ir)`) built on the existing
+`anthropicToOpenai` mapping, so request conversion also avoids pair-wise converters.
+
+### Probe mechanism
+
+`ocproxy upstream probe NAME [--format openai|anthropic|gemini] [--model MODEL]`
+(shared control `probeUpstreamFormat` in `apps/cli/src/translation-control.ts`, API
+`POST /api/translation/probe`, dashboard button per format row):
+
+1. Resolve the minimal request body and endpoint for the declared format:
+   - `openai`: `POST <base>/chat/completions`, body `{ model, messages: [{role:'user',
+     content:'ping'}], max_completion_tokens: 1, stream: false }`, `Authorization: Bearer <key>`.
+   - `anthropic`: `POST <base>/v1/messages`, body `{ model, max_tokens: 1,
+     messages: [{role:'user', content:'ping'}], stream: false }`, `x-api-key` +
+     `anthropic-version: 2023-06-01`.
+   - `gemini`: `POST <base>/v1beta/models/<model>:generateContent`, body
+     `{ contents: [{role:'user', parts:[{text:'ping'}]}], generationConfig:
+     { maxOutputTokens: 1 } }`, `x-goog-api-key`.
+2. Decode the response with `decode(format, body, contentType)`. The probe **passes** only
+   when the decoded events contain no `error` event, a `finish` event, and (for `openai` /
+   `anthropic`) a `text` or `reasoning` delta or (for `gemini`) a `text` delta or candidate
+   part. HTTP 4xx/5xx, empty or malformed bodies, and missing text all fail the probe.
+3. Write `{ type, probe: 'passed' | 'failed' }` into `upstreams.<name>.formats` (replacing
+   any prior entry for that format) and audit the result. A failed probe is recorded so
+   the user sees what was tried. Changing `base_url`, `api_key`, or `type` resets all
+   `formats` entries to `probe: 'untested'` — a proven format on an old endpoint is not
+   proof for a new one.
+
+### Mode precedence
+
+For each request: `clientFormat = routeProtocol(pathname)` → look up the upstream's
+`formats` → if `clientFormat` has `probe: 'passed'`, native route; else Mode 2 target
+derivation → if a target exists, convert via the request IR and `StreamEvent[]`; else 400.
+Client auth still checks the token and its upstream scopes first, so a token scoped to `U`
+cannot reach other upstreams simply because `U` speaks more formats.
 
 ## Scope
 

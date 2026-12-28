@@ -1,14 +1,4 @@
-# Phase — Tunnel robustness & lifecycle (done)
-
-**Status: DONE (2026-12-28).** Receipts:
-[`exposure-lifecycle`](../shipped/exposure-lifecycle.md),
-[`tunnel-hostname`](../shipped/tunnel-hostname.md). Shared lifecycle lives in
-`apps/cli/src/tunnel-control.ts` (tests: `tunnel-control.test.ts`), used by
-`ocproxy tunnel`, `ocproxy pair`, and the dashboard `/api/tunnel`.
-
-Related: [`tailscale.md`](./tailscale.md) (tailnet/serve lifecycle),
-[`dashboard-sessions.md`](./dashboard-sessions.md) (why a stable hostname keeps you
-signed in).
+# Tunnel robustness & lifecycle (2026-12-28)
 
 ## Why
 

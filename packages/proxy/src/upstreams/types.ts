@@ -1,7 +1,7 @@
 import type { Config, UpstreamConfig } from '@ocproxy/core';
 
 /** Wire protocol spoken by an upstream. */
-export type Wire = 'openai' | 'anthropic' | 'google';
+export type Wire = 'openai' | 'anthropic' | 'gemini';
 
 export interface AdapterContext {
   cfg: UpstreamConfig;
@@ -20,3 +20,14 @@ export interface UpstreamAdapter {
   modelsUrl(ctx: AdapterContext): string | null;
   modelsHeaders(ctx: AdapterContext): Record<string, string>;
 }
+
+/** Endpoint paths used when an upstream speaks a format natively (Mode 1). */
+/** Forced format paths for multi-format upstreams. The `/v1` prefix is owned
+ * by `base_url` when configured (e.g. `.../v1`); adapters with a bare root
+ * include it here. */
+export const FORMAT_PATHS: Record<Wire, (model?: string, hasVersion?: boolean) => string> = {
+  openai: (_model, hasVersion) => `${hasVersion ? '' : '/v1'}/chat/completions`,
+  anthropic: (_model, hasVersion) => `${hasVersion ? '' : '/v1'}/messages`,
+  gemini: (model, hasVersion) =>
+    `${hasVersion ? '' : '/v1beta'}/models/${encodeURIComponent(model ?? '')}:generateContent`,
+};

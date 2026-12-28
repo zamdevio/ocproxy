@@ -282,9 +282,7 @@ export function PlaygroundView() {
 
       {(reply || errorMsg) && (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-3">
-          <h2 className="text-xs font-medium text-[var(--muted)]">
-            {errorMsg ? 'Error Response' : 'Assistant Reply'}
-          </h2>
+          <h2 className="text-xs font-medium text-[var(--muted)]">{errorMsg ? 'Error Response' : 'Assistant Reply'}</h2>
           {errorMsg ? (
             <div className="p-3 bg-[var(--danger)]/10 border border-[var(--danger)] text-[var(--danger)] rounded font-mono-data text-xs">
               {errorMsg}

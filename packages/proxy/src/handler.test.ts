@@ -21,7 +21,15 @@ function setup(upstreams: Record<string, unknown>, enabled: boolean): Fixture {
   fs.writeFileSync(
     configPath,
     JSON.stringify({
-      upstreams,
+      upstreams: Object.fromEntries(
+        Object.entries(upstreams).map(([name, cfg]) => [
+          name,
+          {
+            ...(cfg as Record<string, unknown>),
+            formats: [{ type: 'openai', probe: 'passed' }],
+          },
+        ]),
+      ),
       clients: { test: { token_hash: runtime.crypto.sha256(token), upstreams: ['opencode-free'] } },
     }),
   );
@@ -86,7 +94,14 @@ describe('rule client match', () => {
     fs.writeFileSync(
       configPath,
       JSON.stringify({
-        upstreams: { 'opencode-free': { type: 'opencode-free', base_url: 'https://mirror.example/v1', enabled: true } },
+        upstreams: {
+          'opencode-free': {
+            type: 'opencode-free',
+            base_url: 'https://mirror.example/v1',
+            enabled: true,
+            formats: [{ type: 'openai', probe: 'passed' }],
+          },
+        },
         clients: { 'team-a': { token_hash: runtime.crypto.sha256(token), upstreams: ['opencode-free'] } },
         rules: [{ id: 'r1', match: { client }, action: 'deny' }],
       }),

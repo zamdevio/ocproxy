@@ -189,7 +189,9 @@ export function UpstreamsView() {
                     <td className="py-3 px-3 font-semibold text-[var(--ink)] flex items-center gap-2">
                       <span>{u.name}</span>
                       {u.default && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">default</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
+                          default
+                        </span>
                       )}
                     </td>
                     <td className="py-3 px-3 font-mono-data text-[var(--muted)]">

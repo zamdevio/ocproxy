@@ -1,3 +1,4 @@
+import type { FormatType } from '@ocproxy/core';
 import {
   type ClientConfig,
   type Config,
@@ -28,6 +29,14 @@ import {
 } from './free-lane/body';
 import { freeCatalogEntries } from './free-lane/catalog';
 import { FREE_GATE_REASON, REASON_HEADER, isFreeGateRejection } from './free-lane/gate';
+import {
+  decodeRequest,
+  encodeRequest,
+  estimateRequestTokens,
+  selectFormat,
+  translateError,
+  translateResponse,
+} from './translate';
 
 import { FREE_TEMPLATE } from './free-lane/template';
 import { checkUpstreamUrl } from './guards';
@@ -47,6 +56,16 @@ import {
   meshBackendKey,
 } from './mesh-select';
 import { getUpstreamAdapter } from './upstreams';
+
+function errorTextOf(raw: string): string {
+  try {
+    const obj = JSON.parse(raw) as Record<string, unknown>;
+    const err = (obj.error ?? obj) as Record<string, unknown>;
+    return typeof err.message === 'string' ? err.message : raw.slice(0, 200);
+  } catch {
+    return raw.slice(0, 200);
+  }
+}
 
 const authFailures = new Map<string, { count: number; since: number; blockedUntil: number }>();
 
@@ -238,11 +257,11 @@ function withRelease(body: ReadableStream<Uint8Array> | null, release: () => voi
   });
 }
 
-export function routeProtocol(pathname: string): { protocol: 'openai' | 'anthropic' | 'google'; rest: string } | null {
+export function routeProtocol(pathname: string): { protocol: FormatType; rest: string } | null {
   if (pathname.startsWith('/openai/')) return { protocol: 'openai', rest: pathname.slice('/openai'.length) };
   if (pathname.startsWith('/anthropic/')) return { protocol: 'anthropic', rest: pathname.slice('/anthropic'.length) };
-  if (pathname.startsWith('/gemini/')) return { protocol: 'google', rest: pathname.slice('/gemini'.length) };
-  if (pathname.startsWith('/google/')) return { protocol: 'google', rest: pathname.slice('/google'.length) };
+  if (pathname.startsWith('/gemini/')) return { protocol: 'gemini', rest: pathname.slice('/gemini'.length) };
+  if (pathname.startsWith('/google/')) return { protocol: 'gemini', rest: pathname.slice('/google'.length) };
   if (pathname.startsWith('/v1/messages')) return { protocol: 'anthropic', rest: pathname };
   if (pathname.startsWith('/v1/')) return { protocol: 'openai', rest: pathname };
   return null;
@@ -256,7 +275,7 @@ export function routeProtocol(pathname: string): { protocol: 'openai' | 'anthrop
 export function routeUpstreamPath(
   pathname: string,
   config: Config,
-): { protocol: 'openai' | 'anthropic' | 'google'; rest: string; upstream: string } | null {
+): { protocol: FormatType; rest: string; upstream: string } | null {
   const segments = pathname.split('/').filter(Boolean);
   if (segments.length < 2) return null;
   const name = segments[0] as string;
@@ -267,7 +286,7 @@ export function routeUpstreamPath(
     return { protocol: 'anthropic', rest, upstream: name };
   }
   if (second === 'v1') return { protocol: 'openai', rest, upstream: name };
-  if (second === 'v1beta') return { protocol: 'google', rest, upstream: name };
+  if (second === 'v1beta') return { protocol: 'gemini', rest, upstream: name };
   const inner = routeProtocol(rest);
   if (inner) return { ...inner, upstream: name };
   return null;
@@ -338,7 +357,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
   }
 
   async function serveModels(
-    protocol: 'openai' | 'anthropic' | 'google',
+    protocol: FormatType,
     client: ClientConfig,
     config: Config,
     forcedUpstream?: string,
@@ -379,7 +398,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         last_id: entries[entries.length - 1]?.id ?? null,
       });
     }
-    if (protocol === 'google') {
+    if (protocol === 'gemini') {
       return sendJson(200, {
         models: entries.map((entry) => ({
           name: `models/${entry.id}`,
@@ -618,7 +637,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           const target = new URL(`${url.pathname}${url.search}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
           if (!check.ok) continue;
-          const headers = forwardHeaders(req, 'openai');
+          const headers = forwardHeaders(req, route.protocol);
           headers.set('authorization', `Bearer ${nb.token}`);
           headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
           headers.set('x-ocproxy-peer', 'mesh');
@@ -782,7 +801,42 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
 
       let upstreamType = upstreamCfg.type ?? 'openai-compatible';
       const protocol = route.protocol;
-      const adapter = getUpstreamAdapter(upstreamType);
+      // Format selection is derived from the route (client format) and the
+      // upstream's passed probes — never configured per client-upstream pair.
+      const formatSelection = selectFormat(protocol, upstreamCfg);
+      if (formatSelection.kind === 'none') {
+        return sendJson(400, {
+          error: 'no usable upstream format',
+          client_format: protocol,
+          upstream: upstreamName,
+          formats: upstreamCfg.formats ?? [],
+          hint: `Run: ocproxy upstream probe ${upstreamName} --format ${protocol}`,
+        });
+      }
+      const targetFormat: FormatType = formatSelection.kind === 'native' ? protocol : formatSelection.to;
+      let translated = false;
+      let inputTokens = 0;
+      let usedPath: string = route.rest;
+      if (formatSelection.kind === 'convert' && json && typeof json === 'object') {
+        const converted = encodeRequest(targetFormat, decodeRequest(protocol, json));
+        translated = true;
+        inputTokens = estimateRequestTokens(json, converted.dropped);
+        const rewritten = converted.body as Record<string, unknown>;
+        json = rewritten;
+        body = new TextEncoder().encode(JSON.stringify(rewritten));
+        const suffix = url.search;
+        usedPath =
+          targetFormat === 'openai'
+            ? `/v1/chat/completions${suffix}`
+            : targetFormat === 'anthropic'
+              ? `/v1/messages${suffix}`
+              : `/v1beta/models/${encodeURIComponent(String(rewritten.model ?? ''))}:generateContent${suffix}`;
+      }
+      const adapter = getUpstreamAdapter(upstreamType, targetFormat);
+      if (formatSelection.kind === 'native') {
+        // Native format: preserve the client's route path (only auth/URL rewrite).
+        usedPath = `${route.rest}${url.search}`;
+      }
       const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
       if (!baseUrl) return sendJson(500, { error: 'Upstream has no base URL' });
 
@@ -798,15 +852,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamCfg.rate_limit?.requests_per_minute);
       if (!upstreamRate.ok) return rateLimited(`upstream:${upstreamName}`, upstreamRate.retryAfter);
 
-      if (protocol !== adapter.wire) {
-        return sendJson(400, {
-          error: 'protocol mismatch',
-          client: protocol,
-          upstream_wire: adapter.wire,
-          hint: 'protocol translation is not enabled yet for this upstream wire',
-        });
-      }
-
       // One upstream attempt: its own inflight accounting, adapter URL/auth
       // and the egress walk. Failover walks same-type candidates afterwards.
       const attemptUpstream = async (
@@ -821,7 +866,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         gateRejected: boolean;
         release: () => void;
       }> => {
-        const candAdapter = getUpstreamAdapter(candCfg.type ?? 'openai-compatible');
+        const candAdapter = getUpstreamAdapter(candCfg.type ?? 'openai-compatible', targetFormat);
         const concurrency = candCfg.concurrency;
         const inFlight = upstreamInflight.get(candName) ?? 0;
         const releaseNoop = (): void => {};
@@ -846,7 +891,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           cfg: candCfg,
           config,
           protocol,
-          incomingPath: `${route.rest}${url.search}`,
+          incomingPath: usedPath,
           now: system.now(),
         };
         let candUrl: URL;
@@ -863,7 +908,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             release: releaseCand,
           };
         }
-        const candHeaders = forwardHeaders(req, candAdapter.wire);
+        const candHeaders = forwardHeaders(req, targetFormat);
         candAdapter.applyAuth(candCtx, candHeaders);
         for (const [key, value] of Object.entries(candCfg.headers ?? {})) candHeaders.set(key, value);
         if (!candHeaders.has('user-agent')) candHeaders.set('user-agent', 'ocproxy/1.0');
@@ -1081,12 +1126,12 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         cfg: upstreamCfg,
         config,
         protocol,
-        incomingPath: `${route.rest}${url.search}`,
+        incomingPath: usedPath,
         now: system.now(),
       };
-      const retryUrl = getUpstreamAdapter(upstreamType).buildUrl(retryCtx);
-      const baseHeaders = forwardHeaders(req, adapter.wire);
-      adapter.applyAuth(retryCtx, baseHeaders);
+      const retryUrl = getUpstreamAdapter(upstreamType, targetFormat).buildUrl(retryCtx);
+      const baseHeaders = forwardHeaders(req, targetFormat);
+      getUpstreamAdapter(upstreamType, targetFormat).applyAuth(retryCtx, baseHeaders);
       for (const [key, value] of Object.entries(upstreamCfg.headers ?? {})) baseHeaders.set(key, value);
       if (!baseHeaders.has('user-agent')) baseHeaders.set('user-agent', 'ocproxy/1.0');
       if (upstreamType === 'opencode-free') {
@@ -1255,6 +1300,45 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         reason,
         tools: freeLaneTools,
       };
+
+      if (translated && upstreamRes.body) {
+        if (!upstreamRes.ok) {
+          const errBody = await upstreamRes.text();
+          release();
+          const message = errorTextOf(errBody);
+          return sendJson(
+            upstreamRes.status,
+            translateError(protocol, upstreamRes.status, message) as Record<string, unknown>,
+          );
+        }
+        const raw = await upstreamRes.text();
+        release();
+        const converted = translateResponse(
+          targetFormat,
+          protocol,
+          raw,
+          upstreamRes.headers.get('content-type') ?? '',
+          {
+            stream: json?.stream === true,
+            inputTokens,
+            includeUsage: true,
+          },
+        );
+        recordTrace(runtime, {
+          ...baseTrace,
+          status: upstreamRes.status,
+          status_text: upstreamRes.statusText || undefined,
+          response_headers: sanitizeHeaders(upstreamRes.headers),
+          response_content_type: converted.contentType,
+          response_body: converted.body.slice(0, TEXT_PREVIEW_LIMIT),
+          latency_ms: system.now() - startedAt,
+          ttfb_ms: ttfbMs,
+        });
+        return new Response(converted.body, {
+          status: upstreamRes.status,
+          headers: { 'content-type': converted.contentType },
+        });
+      }
 
       if (upstreamType === 'opencode-free' && freeLaneAggregate && upstreamRes.ok && upstreamRes.body) {
         // The upstream is always streamed (gate fingerprint); clients that

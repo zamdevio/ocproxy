@@ -20,7 +20,7 @@ function req(extra: Record<string, string> = {}): Request {
 
 describe('forwardHeaders', () => {
   test('drops every client credential header on every wire', () => {
-    for (const wire of ['openai', 'anthropic', 'google'] as const) {
+    for (const wire of ['openai', 'anthropic', 'gemini'] as const) {
       const out = forwardHeaders(req(), wire);
       expect(out.has('authorization')).toBe(false);
       expect(out.has('x-api-key')).toBe(false);
@@ -34,7 +34,7 @@ describe('forwardHeaders', () => {
     expect(forwardHeaders(req(), 'anthropic').get('anthropic-version')).toBe('2023-06-01');
     expect(forwardHeaders(req(), 'anthropic').get('anthropic-beta')).toBe('tools-2024-04-04');
     expect(forwardHeaders(req(), 'openai').has('anthropic-version')).toBe(false);
-    expect(forwardHeaders(req(), 'google').has('anthropic-beta')).toBe(false);
+    expect(forwardHeaders(req(), 'gemini').has('anthropic-beta')).toBe(false);
   });
 
   test('strips hop-by-hop and content-length', () => {

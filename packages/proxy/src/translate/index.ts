@@ -1,23 +1,17 @@
+import type { FormatType, UpstreamConfig } from '@ocproxy/core';
 import { estimateTokens } from '../context';
-import type { Wire } from '../upstreams/types';
-import { decodeAnthropic, encodeAnthropic } from './anthropic-wire';
 import { anthropicErrorBody } from './errors';
 import type { StreamEvent } from './events';
-import { decodeOpenai, encodeOpenai } from './openai-wire';
-import { type RequestTranslation, anthropicToOpenai } from './request-anthropic-openai';
+import { decode, encode } from './registry';
+import { type RequestTranslation, decodeRequest, encodeRequest } from './request-ir';
 
-export type ClientProtocol = 'openai' | 'anthropic' | 'google';
+export type ClientProtocol = FormatType;
+export type Wire = FormatType;
 
 export type TranslationPlan =
-  | { kind: 'native' }
-  | { kind: 'translate'; from: ClientProtocol; to: Wire }
-  | { kind: 'mismatch'; client: ClientProtocol; upstream: Wire };
-
-export function planTranslation(client: ClientProtocol, wire: Wire): TranslationPlan {
-  if (client === wire) return { kind: 'native' };
-  if (client === 'google' || wire === 'google') return { kind: 'mismatch', client, upstream: wire };
-  return { kind: 'translate', from: client, to: wire };
-}
+  | { kind: 'native'; format: FormatType }
+  | { kind: 'translate'; from: FormatType; to: FormatType }
+  | { kind: 'mismatch'; client: FormatType; upstream: FormatType | null };
 
 export type TranslationResult = {
   body: string;
@@ -25,15 +19,49 @@ export type TranslationResult = {
   dropped: string[];
 };
 
-/** Translate an Anthropic Messages request body to the OpenAI wire. */
+export type FormatSelection =
+  | { kind: 'native'; format: FormatType }
+  | { kind: 'convert'; from: FormatType; to: FormatType }
+  | { kind: 'none'; reason: string };
+
+/** Passed formats on an upstream, in declared order. */
+export function passedFormats(cfg: UpstreamConfig): FormatType[] {
+  return (cfg.formats ?? []).filter((f) => f.probe === 'passed').map((f) => f.type);
+}
+
+/**
+ * Two-mode format selection. A client format that the upstream proved natively
+ * routes untouched (Mode 1). Otherwise one unambiguous passed format becomes
+ * the local conversion target (Mode 2). Never configured per client-upstream pair.
+ */
+export function selectFormat(clientFormat: FormatType, cfg: UpstreamConfig): FormatSelection {
+  const passed = passedFormats(cfg);
+  if (passed.includes(clientFormat)) return { kind: 'native', format: clientFormat };
+  const alternatives = passed.filter((f) => f !== clientFormat);
+  if (alternatives.length === 1) return { kind: 'convert', from: clientFormat, to: alternatives[0] as FormatType };
+  const reason =
+    passed.length === 0
+      ? 'this upstream has no passed format probes'
+      : `${passed.length} passed formats could be the conversion target`;
+  return { kind: 'none', reason };
+}
+
+/** Kept for callers that only know the two format names. */
+export function planTranslation(client: ClientProtocol, wire: Wire): TranslationPlan {
+  if (client === wire) return { kind: 'native', format: client };
+  return { kind: 'translate', from: client, to: wire };
+}
+
+/** Convert a client request body to the chosen upstream format through the request IR. */
 export function translateRequest(
   client: ClientProtocol,
   wire: Wire,
   body: Record<string, unknown>,
   opts?: { stream?: boolean },
 ): RequestTranslation {
-  if (client === 'anthropic' && wire === 'openai') return anthropicToOpenai(body, opts);
-  throw new Error(`unsupported request translation ${client}>${wire}`);
+  if (client === wire) return { body, dropped: [] };
+  const ir = decodeRequest(client, body, opts);
+  return encodeRequest(wire, ir);
 }
 
 /** Estimate input tokens for the Anthropic `message_start` event. */
@@ -45,7 +73,7 @@ export function estimateRequestTokens(body: Record<string, unknown>, dropped: st
   return estimateTokens(rows) + dropped.length;
 }
 
-/** Decode an upstream body to events, then encode for the client protocol. */
+/** Decode an upstream body to events, then encode for the client format. */
 export function translateResponse(
   from: Wire,
   to: ClientProtocol,
@@ -53,20 +81,13 @@ export function translateResponse(
   contentType: string,
   opts: { stream: boolean; inputTokens: number; includeUsage?: boolean },
 ): TranslationResult {
-  let events: StreamEvent[];
-  if (from === 'openai' && to === 'anthropic') events = decodeOpenai(body, contentType);
-  else if (from === 'anthropic' && to === 'openai') events = decodeAnthropic(body);
-  else throw new Error(`unsupported response translation ${from}>${to}`);
-
-  if (to === 'anthropic') {
-    return {
-      body: encodeAnthropic(events, { stream: opts.stream, inputTokens: opts.inputTokens }),
-      contentType: opts.stream ? 'text/event-stream' : 'application/json',
-      dropped: [],
-    };
-  }
+  const events: StreamEvent[] = decode(from, body, contentType);
   return {
-    body: encodeOpenai(events, { stream: opts.stream, includeUsage: opts.includeUsage }),
+    body: encode(to, events, {
+      stream: opts.stream,
+      inputTokens: opts.inputTokens,
+      includeUsage: opts.includeUsage,
+    }),
     contentType: opts.stream ? 'text/event-stream' : 'application/json',
     dropped: [],
   };
@@ -75,5 +96,11 @@ export function translateResponse(
 /** Wrap a local ocproxy error body in the client protocol's shape. */
 export function translateError(to: ClientProtocol, status: number, message: string): unknown {
   if (to === 'anthropic') return anthropicErrorBody(status, message);
+  if (to === 'gemini') {
+    return { error: { code: status, message, status: 'ERROR' } };
+  }
   return { error: { message, type: 'invalid_request_error', code: 'invalid_request_error' } };
 }
+
+export { decode, encode, getProviderCodec, type ProviderCodec } from './registry';
+export { decodeRequest, encodeRequest, type CanonicalRequest, type RequestTranslation } from './request-ir';

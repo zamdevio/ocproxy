@@ -10,6 +10,7 @@ import {
   rotateToken,
 } from '@ocproxy/core';
 import { ControlError } from './control';
+import { clientFormats } from './translation-control';
 import type { CliContext } from './types';
 import { unknownUpstreamError } from './upstream-names';
 
@@ -32,6 +33,8 @@ export interface TokenView {
   status: 'active' | 'expired' | 'grace';
   scopes: string[];
   protocol: Protocol;
+  /** Formats inherited from the token's scoped upstreams' passed probes. */
+  formats: string[];
   upstreams: string[];
   expires_at: string;
   grace_expires_at: string | null;
@@ -89,6 +92,7 @@ export function tokenView(name: string, client: ClientConfig, nowMs: number): To
     status: expired ? 'expired' : graceLive ? 'grace' : 'active',
     scopes: client.scopes ?? ['proxy'],
     protocol: client.protocol ?? 'openai',
+    formats: clientFormats({ upstreams: {}, clients: { [name]: client }, rules: [] } as never, name),
     upstreams: upstreamsOf(client),
     expires_at: client.expires_at ?? 'never',
     grace_expires_at: graceLive ? (client.grace_expires_at ?? null) : null,

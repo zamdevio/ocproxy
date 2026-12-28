@@ -1,6 +1,6 @@
+import type { FormatType } from '@ocproxy/core';
 import { errorKindForStatus } from './errors';
-import type { FinishReason, StreamEvent } from './events';
-import { sseDataLines } from './events';
+import { type EncodeOptions, type FinishReason, type StreamEvent, sseDataLines } from './events';
 
 const FINISH_REASONS: Record<string, FinishReason> = {
   stop: 'stop',
@@ -323,3 +323,11 @@ export function encodeOpenai(events: StreamEvent[], opts: { stream: boolean; inc
   }
   return `${out}data: [DONE]\n\n`;
 }
+
+/** OpenAI Chat Completions provider codec entry for the provider-agnostic registry. */
+export const openaiCodec = {
+  decode: (_format: FormatType, raw: string, contentType?: string): StreamEvent[] =>
+    decodeOpenai(raw, contentType ?? ''),
+  encode: (_format: FormatType, events: StreamEvent[], opts: EncodeOptions): string =>
+    encodeOpenai(events, { stream: opts.stream, includeUsage: opts.includeUsage }),
+};

@@ -1,5 +1,6 @@
 import { UPSTREAM_TYPES, type UpstreamFlags } from '@ocproxy/core';
 import { ControlError } from '../control';
+import { parseFormat, probeUpstreamFormat } from '../translation-control';
 import type { CliContext } from '../types';
 import {
   type UpstreamInfo,
@@ -34,6 +35,19 @@ function flagsFrom(raw: Record<string, unknown>): UpstreamFlags {
   flags.contextWindow = nullableNumber(raw.context_window);
   flags.requestsPerMinute = nullableNumber(raw.rpm);
   flags.concurrency = nullableNumber(raw.concurrency);
+  if (typeof raw.default_model === 'string' || raw.default_model === null) {
+    flags.defaultModel = raw.default_model === null ? null : String(raw.default_model);
+  }
+  if (raw.formats === null) flags.formats = null;
+  else if (Array.isArray(raw.formats)) {
+    flags.formats = raw.formats.map((entry) => {
+      const row = (entry ?? {}) as Record<string, unknown>;
+      const probe = ['untested', 'passed', 'failed'].includes(String(row.probe))
+        ? (row.probe as 'untested' | 'passed' | 'failed')
+        : 'untested';
+      return { type: parseFormat(String(row.type)), probe };
+    });
+  }
   if (raw.headers === null) flags.headers = null;
   else if (raw.headers && typeof raw.headers === 'object' && !Array.isArray(raw.headers)) {
     flags.headers = Object.fromEntries(Object.entries(raw.headers).map(([name, value]) => [name, String(value)]));
@@ -69,6 +83,8 @@ function withCfg(info: UpstreamInfo) {
       enabled: info.enabled,
       context_window: info.context_window ?? undefined,
       rate_limit: info.rpm ? { requests_per_minute: info.rpm } : undefined,
+      formats: info.formats,
+      default_model: info.default_model ?? undefined,
       concurrency: info.concurrency ?? undefined,
       headers: info.headers,
     },
@@ -118,7 +134,7 @@ export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL
     return json(405, { error: 'method not allowed' });
   }
 
-  const item = path.match(/^\/api\/upstreams\/([^/]+)(?:\/(default|test))?$/);
+  const item = path.match(/^\/api\/upstreams\/([^/]+)(?:\/(default|test|probe))?$/);
   if (!item) return null;
   const name = decodeURIComponent(item[1] as string);
   const action = item[2];
@@ -138,6 +154,21 @@ export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL
   if (action === 'test') {
     if (req.method !== 'POST') return json(405, { error: 'method not allowed' });
     return control(async () => json(200, await testUpstream(ctx, name)));
+  }
+  if (action === 'probe') {
+    if (req.method !== 'POST') return json(405, { error: 'method not allowed' });
+    const raw = await readBody(req);
+    return control(async () =>
+      json(
+        200,
+        await probeUpstreamFormat(
+          ctx,
+          name,
+          String(raw.format ?? ''),
+          raw.model === undefined ? undefined : String(raw.model),
+        ),
+      ),
+    );
   }
 
   if (req.method === 'GET') return control(() => json(200, getUpstream(ctx, name)));

@@ -1,10 +1,4 @@
-# Phase — Remote dashboard session hygiene
-
-**Status: DONE (2026-12-28)**, including the `tunnel use` revoke. Triggered by a 2026-12-28 report: after `tunnel stop` →
-`tunnel start`, `https://oc.zamdev.dev` opened the dashboard with no login, token, or
-pairing.
-
-Receipts: [`../shipped/auth.md`](../shipped/auth.md), [`../shipped/pairing.md`](../shipped/pairing.md).
+# Remote dashboard session hygiene (2026-12-28)
 
 ## What was verified (not a bypass)
 

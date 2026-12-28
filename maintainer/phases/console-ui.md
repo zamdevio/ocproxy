@@ -1,10 +1,8 @@
 # Phase — Console-style dashboard UI
 
-**Status: MERGED, final pass open.** The core restyle shipped on the
-`web/console-style` branch and landed in `main` on 2026-12-29 via merge `b7544e9`
-(five UI commits plus `fde2bfb`); the worktree and branch were removed after the
-merge. Production `apps/cli/dist` still carries the old bundle until the next
-`cli:build` + `service restart` — timed around the running 7410 service.
+**Status: FINAL PASS OPEN.** Core restyle merged 2026-12-29 (`b7544e9`); remaining
+work is the final UI/UX pass and a `cli:build` + `service restart` so production
+serves the new bundle.
 
 This file collects the design decisions shipped so far, the bugs and gaps found along the
 way, and the backlog for the final UI/UX pass. CLI/API findings discovered during the UI

@@ -144,9 +144,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
                     <Icon className="w-4 h-4 text-[var(--muted)]" />
                     <span>{item.label}</span>
                   </div>
-                  {isSelected && (
-                    <span className="text-[10px] text-[var(--muted)]">↵</span>
-                  )}
+                  {isSelected && <span className="text-[10px] text-[var(--muted)]">↵</span>}
                 </button>
               );
             })

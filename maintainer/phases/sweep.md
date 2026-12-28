@@ -1,6 +1,6 @@
 # Phase — Console route & page sweep
 
-**Status: PROPOSED (parallel-safe).** A systematic pass over every dashboard route and
+**Status: PROPOSED.** A systematic pass over every dashboard route and
 every `apps/web` console page: verify intended behavior against the actual frontend↔CLI
 contract, fix the mismatches, and improve what the sweep surfaces. This phase is designed
 to run **in parallel** with the other open phases — see [Parallel safety](#parallel-safety).

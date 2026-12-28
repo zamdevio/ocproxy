@@ -4,8 +4,8 @@
 `apps/cli/src/tailscale-control.ts` (tests: `tailscale-control.test.ts`), used by
 `ocproxy tailscale` and the dashboard `/api/tailscale`.
 
-Related: [`tunnel.md`](./tunnel.md) (cloudflared side of exposure),
-[`dashboard-sessions.md`](./dashboard-sessions.md) (sessions outlive exposure).
+Related: [`tunnel.md`](../shipped/tunnel.md) (cloudflared side of exposure),
+[`dashboard-sessions.md`](../shipped/dashboard-sessions.md) (sessions outlive exposure).
 
 ## Why
 

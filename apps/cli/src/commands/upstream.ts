@@ -1,6 +1,7 @@
-import type { UpstreamFlags } from '@ocproxy/core';
+import type { FormatType, UpstreamFlags } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { fail, show, showTable } from '../output';
+import { FORMATS, type FormatEntry, parseFormat, probeUpstreamFormat } from '../translation-control';
 import type { CliContext } from '../types';
 import {
   type UpstreamInfo,
@@ -48,6 +49,25 @@ export function upstreamFlagsFrom(ctx: CliContext): UpstreamFlags {
   if (raw['context-window'] !== undefined) flags.contextWindow = numberFlag(raw['context-window']);
   if (raw.rpm !== undefined) flags.requestsPerMinute = numberFlag(raw.rpm);
   if (raw.concurrency !== undefined) flags.concurrency = numberFlag(raw.concurrency);
+  if (raw['default-model'] !== undefined) flags.defaultModel = textFlag(raw['default-model']);
+  if (raw.formats !== undefined) {
+    if (cleared(raw.formats)) flags.formats = null;
+    else {
+      const items = String(raw.formats)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      flags.formats = items.map((item) => {
+        const [type, probe = 'untested'] = item.split(':');
+        return {
+          type: parseFormat(type ?? ''),
+          probe: (['untested', 'passed', 'failed'] as const).includes(probe as never)
+            ? (probe as FormatEntry['probe'])
+            : 'untested',
+        };
+      });
+    }
+  }
   if (raw.header !== undefined) {
     if (cleared(raw.header)) flags.headers = null;
     else {
@@ -79,6 +99,8 @@ function infoRows(info: UpstreamInfo): Array<[string, string]> {
     ['rpm', info.rpm ? String(info.rpm) : '-'],
     ['concurrency', info.concurrency ? String(info.concurrency) : '-'],
     ['headers', headers.join('; ') || '-'],
+    ['formats', info.formats.map((f) => `${f.type}:${f.probe}`).join(', ') || '-'],
+    ['default model', info.default_model ?? '-'],
   ];
 }
 
@@ -219,6 +241,31 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
       ctx.opts,
       { previous, default: name },
     );
+    return;
+  }
+
+  if (sub === 'probe') {
+    if (!name) fail('usage: ocproxy upstream probe NAME --format openai|anthropic|gemini [--model ID]', ctx.opts);
+    const format = ctx.flags.format !== undefined ? String(ctx.flags.format) : '';
+    if (!format) fail('usage: ocproxy upstream probe NAME --format openai|anthropic|gemini', ctx.opts);
+    const outcome = await controlOrFail(ctx, () =>
+      probeUpstreamFormat(ctx, name, format, ctx.flags.model !== undefined ? String(ctx.flags.model) : undefined),
+    );
+    show(
+      `upstream probe ${outcome.format}`,
+      [
+        ['upstream', outcome.upstream],
+        ['format', outcome.format],
+        ['probe', outcome.probe],
+        ['status', outcome.status === null ? '-' : `HTTP ${outcome.status}`],
+        ['model', outcome.model],
+        ...(outcome.error ? ([['error', outcome.error]] as Array<[string, string]>) : []),
+      ],
+      ctx.opts,
+      outcome,
+    );
+    if (outcome.probe !== 'passed')
+      fail(`${name}: ${outcome.format} probe failed: ${outcome.error ?? 'invalid response'}`, ctx.opts);
     return;
   }
 

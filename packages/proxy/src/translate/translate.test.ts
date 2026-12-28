@@ -3,7 +3,16 @@ import { decodeAnthropic, encodeAnthropic } from './anthropic-wire';
 import { encodeAnthropicSse } from './anthropic-wire';
 import { anthropicErrorBody, errorBodyFor, errorKindForStatus } from './errors';
 import type { StreamEvent } from './events';
-import { estimateRequestTokens, planTranslation, translateError, translateRequest, translateResponse } from './index';
+import {
+  decode,
+  encode,
+  estimateRequestTokens,
+  planTranslation,
+  selectFormat,
+  translateError,
+  translateRequest,
+  translateResponse,
+} from './index';
 import { decodeOpenai, encodeOpenai } from './openai-wire';
 import { anthropicToOpenai } from './request-anthropic-openai';
 
@@ -203,11 +212,9 @@ describe('anthropic-wire', () => {
 
 describe('plan and errors', () => {
   test('plans native, translate, and mismatch', () => {
-    expect(planTranslation('anthropic', 'anthropic')).toEqual({ kind: 'native' });
+    expect(planTranslation('anthropic', 'anthropic')).toEqual({ kind: 'native', format: 'anthropic' });
     expect(planTranslation('anthropic', 'openai')).toEqual({ kind: 'translate', from: 'anthropic', to: 'openai' });
     expect(planTranslation('openai', 'anthropic')).toEqual({ kind: 'translate', from: 'openai', to: 'anthropic' });
-    expect(planTranslation('google', 'openai')).toEqual({ kind: 'mismatch', client: 'google', upstream: 'openai' });
-    expect(() => translateRequest('openai', 'anthropic', {})).toThrow();
   });
 
   test('maps error statuses to Anthropic and OpenAI bodies', () => {
@@ -242,5 +249,76 @@ describe('plan and errors', () => {
       contentType: 'application/json',
       dropped: [],
     });
+  });
+});
+
+describe('provider registry and two-mode selection', () => {
+  test('decode/encode work across all declared formats through StreamEvent IR', () => {
+    const openai = JSON.stringify({
+      id: 'chatcmpl-1',
+      model: 'm',
+      choices: [{ index: 0, message: { role: 'assistant', content: 'hello' }, finish_reason: 'stop' }],
+    });
+    const events = decode('openai', openai, 'application/json');
+    expect(events.some((e) => e.type === 'text' && e.delta === 'hello')).toBe(true);
+    const anthropic = encode('anthropic', events, { stream: false, inputTokens: 4 });
+    expect(JSON.parse(anthropic).content[0]).toEqual({ type: 'text', text: 'hello' });
+    const gemini = encode('gemini', events, { stream: false });
+    expect(JSON.parse(gemini).candidates[0].content.parts[0]).toEqual({ text: 'hello' });
+    expect(decode('gemini', gemini, 'application/json').some((e) => e.type === 'text' && e.delta === 'hello')).toBe(
+      true,
+    );
+  });
+
+  test('selectFormat chooses native, converts unambiguously, and refuses ambiguous sets', () => {
+    const base = { type: 'openai-compatible' as const };
+    expect(selectFormat('openai', { ...base, formats: [{ type: 'openai', probe: 'passed' }] })).toEqual({
+      kind: 'native',
+      format: 'openai',
+    });
+    expect(selectFormat('anthropic', { ...base, formats: [{ type: 'openai', probe: 'passed' }] })).toEqual({
+      kind: 'convert',
+      from: 'anthropic',
+      to: 'openai',
+    });
+    expect(selectFormat('anthropic', { ...base, formats: [{ type: 'openai', probe: 'failed' }] }).kind).toBe('none');
+    expect(
+      selectFormat('gemini', {
+        ...base,
+        formats: [
+          { type: 'openai', probe: 'passed' },
+          { type: 'anthropic', probe: 'passed' },
+        ],
+      }).kind,
+    ).toBe('none');
+  });
+
+  test('request IR converts Anthropic to OpenAI and OpenAI to Anthropic without pair converters', () => {
+    const anthropicReq = {
+      model: 'claude',
+      max_tokens: 64,
+      system: 'be brief',
+      messages: [{ role: 'user', content: 'hi' }],
+    };
+    const openai = translateRequest('anthropic', 'openai', anthropicReq);
+    expect(openai.body.messages).toEqual([
+      { role: 'system', content: 'be brief' },
+      { role: 'user', content: 'hi' },
+    ]);
+    const back = translateRequest('openai', 'anthropic', openai.body as Record<string, unknown>);
+    expect(back.body.system).toEqual([{ type: 'text', text: 'be brief' }]);
+    expect(back.body.messages).toEqual([{ role: 'user', content: 'hi' }]);
+  });
+
+  test('Gemini JSON and SSE decode to events', () => {
+    const json = JSON.stringify({
+      candidates: [{ content: { role: 'model', parts: [{ text: 'hi' }] }, finishReason: 'STOP' }],
+      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 },
+    });
+    const events = decode('gemini', json, 'application/json');
+    expect(events).toContainEqual({ type: 'text', delta: 'hi' });
+    expect(events).toContainEqual({ type: 'usage', input: 5, output: 2, cacheRead: undefined });
+    const sse = `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'a' }] } }] })}\n\n`;
+    expect(decode('gemini', sse, 'text/event-stream').some((e) => e.type === 'text')).toBe(true);
   });
 });
