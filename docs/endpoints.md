@@ -47,7 +47,10 @@ reflects the request `Origin`, or `*` when the request has no origin.
 the list contains `*`. Reflected origins also set `Vary: Origin`. Credentials
 are not allowed cross-origin.
 
-`POST /api/tokens` accepts `{ name, upstreams?, expires? }`. Names are
+`POST /api/tokens` accepts `{ name, upstreams?, expires?, protocol? }`. With
+no upstreams the token gets the default upstream, else every enabled one
+(leaving out `opencode-free` when others exist), the same rule as `token add`;
+the response says so with `upstreams_defaulted: true`. Names are
 matched case-insensitively to configured upstreams. An unknown name returns
 `400` with the available upstreams and a close-match suggestion when the
 value looks like a typo. `expires` takes `never`, an ISO date, or `30d` /
@@ -100,6 +103,9 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-all` | Loopback-only: revoke every dashboard session |
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. Loopback without a session, or a paired session |
 | GET/POST/DELETE | `/api/tokens` | API tokens. `/api/clients` is the older path and still works |
+| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
+| POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
+| GET | `/api/audit` | `?name=&lines=` (max 500) — token and upstream change log, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
 | PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, upstreams, tools mode); `/api/policies/clients/:name` still works |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured` and `strategies`; POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets |

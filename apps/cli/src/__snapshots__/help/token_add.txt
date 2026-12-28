@@ -4,14 +4,20 @@ Usage:
 Create a token
 
 Options:
-  --scopes <list>     proxy (default: proxy)
-  --expires <when>    never, an ISO date, or 30d/12h/30m (default: never)
-  --upstreams <list>  Comma-separated upstream names
-  --upstream <name>   Single upstream name
-  -j, --json          Machine-readable output
-  -v, --verbose       Extra detail on stderr
-  -q, --quiet         Suppress success lines
-  -h, --help          Show help
+  --scopes <list>          proxy (default: proxy)
+  --expires <when>         never, an ISO date, or 30d/12h/30m (default: never)
+  --upstreams <list>       Comma-separated upstream names (default: the default upstream, else all enabled)
+  --upstream <name>        Single upstream name
+  --protocol <p>           openai, anthropic, or google (default: openai)
+  --rpm <n|none>           Requests per minute; none clears it
+  --allow <list>           Allowed model globs (comma-separated); bare --allow clears
+  --deny <list>            Denied model globs (comma-separated); bare --deny clears
+  --max-body <bytes|none>  Request body cap; none clears it
+  --tools-mode <m>         Free-lane tool roster: merge, template (chat-only clients), client, or default
+  -j, --json               Machine-readable output
+  -v, --verbose            Extra detail on stderr
+  -q, --quiet              Suppress success lines
+  -h, --help               Show help
 
 Examples:
   ocproxy token add

@@ -1,9 +1,10 @@
 Usage:
   ocproxy token audit [options]
 
-Show the token/upstream audit trail
+Show the token/upstream audit trail (optionally for one NAME)
 
 Options:
+  --lines <n>    How many recent entries (default: 50)
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
@@ -11,7 +12,7 @@ Options:
 
 Examples:
   ocproxy token audit
-  ocproxy token audit --json
+  ocproxy token audit cursor --lines 20
 
 Related:
-  token
+  token get  ·  upstream list

@@ -29,6 +29,47 @@ export interface ContextBudget {
   strategies: string[];
 }
 
+export const TOKEN_PROTOCOLS = ['openai', 'anthropic', 'google'] as const;
+
+/** `/api/tokens`: one API token as `ocproxy token get` sees it. */
+export interface TokenView {
+  name: string;
+  prefix: string | null;
+  status: 'active' | 'expired' | 'grace';
+  scopes: string[];
+  protocol: string;
+  upstreams: string[];
+  expires_at: string;
+  grace_expires_at: string | null;
+  issued_at: string | null;
+  rpm: number | null;
+  allowed_models: string[];
+  denied_models: string[];
+  max_body_bytes: number | null;
+  tools_mode: string | null;
+  node_link: boolean;
+}
+
+/** Fields `PATCH /api/tokens/:name` accepts. `null` clears a limit or override. */
+export interface TokenPatch {
+  upstreams?: string[];
+  expires?: string;
+  protocol?: string;
+  rpm?: number | null;
+  allowed_models?: string[];
+  denied_models?: string[];
+  max_body_bytes?: number | null;
+  tools_mode?: string | null;
+}
+
+export interface AuditRow {
+  time: string;
+  action: string;
+  subject: string;
+  actor: string;
+  detail: string;
+}
+
 export interface OcproxyEvent {
   type: 'log' | 'request' | 'health';
   name?: string;
@@ -453,6 +494,38 @@ async function apiRequest(path: string, options?: RequestInit): Promise<Response
   return res;
 }
 
+const mockAudit: AuditRow[] = [
+  { time: '2026-12-01T10:00:00.000Z', action: 'token.created', subject: 'cursor-agent', actor: 'cli', detail: '' },
+];
+
+function mockAuditPush(action: string, subject: string, detail: string): void {
+  mockAudit.push({ time: new Date().toISOString(), action, subject, actor: 'dashboard', detail });
+}
+
+function mockTokenView(name: string, client: any): TokenView {
+  const rpm = typeof client.rate_limit === 'number' ? client.rate_limit : client.rate_limit?.requests_per_minute;
+  return {
+    name,
+    prefix: client.token_prefix ?? null,
+    status:
+      client.expires_at && client.expires_at !== 'never' && Date.parse(client.expires_at) < Date.now()
+        ? 'expired'
+        : 'active',
+    scopes: client.scopes ?? ['proxy'],
+    protocol: client.protocol ?? 'openai',
+    upstreams: client.upstreams ?? [],
+    expires_at: client.expires_at ?? 'never',
+    grace_expires_at: null,
+    issued_at: null,
+    rpm: rpm ?? null,
+    allowed_models: client.allowed_models ?? [],
+    denied_models: client.denied_models ?? [],
+    max_body_bytes: client.max_body_bytes ?? null,
+    tools_mode: client.tools_mode ?? null,
+    node_link: client.node_link === true,
+  };
+}
+
 function handleMockRequest<T>(path: string, options?: RequestInit): T {
   const method = options?.method || 'GET';
   const body = options?.body ? JSON.parse(options.body as string) : null;
@@ -478,6 +551,45 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     return cfgRedacted as unknown as T;
   }
 
+  if (path === '/api/tokens' && method === 'GET') {
+    return {
+      tokens: Object.entries(mockDb.config.clients).map(([name, client]) => mockTokenView(name, client)),
+    } as unknown as T;
+  }
+
+  if (path.startsWith('/api/audit') && method === 'GET') {
+    const name = new URL(path, 'http://mock').searchParams.get('name');
+    return { audit: mockAudit.filter((row) => !name || row.subject === name) } as unknown as T;
+  }
+
+  if (path.endsWith('/rename') && path.startsWith('/api/tokens/') && method === 'POST') {
+    const name = decodeURIComponent(path.split('/')[3] ?? '');
+    const client = mockDb.config.clients[name];
+    if (!client) throw new Error(`token '${name}' not found`);
+    if (mockDb.config.clients[body.to]) throw new Error(`token '${body.to}' already exists`);
+    delete mockDb.config.clients[name];
+    mockDb.config.clients[body.to] = client;
+    mockAuditPush('token.renamed', body.to, `from=${name}`);
+    return { ok: true, token: mockTokenView(body.to, client) } as unknown as T;
+  }
+
+  if (/^\/api\/tokens\/[^/]+$/.test(path) && (method === 'GET' || method === 'PATCH')) {
+    const name = decodeURIComponent(path.split('/')[3] ?? '');
+    const client = mockDb.config.clients[name];
+    if (!client) throw new Error(`token '${name}' not found`);
+    if (method === 'PATCH') {
+      if (body.rpm !== undefined) (client as any).rate_limit = body.rpm === null ? undefined : body.rpm;
+      if (Array.isArray(body.upstreams)) client.upstreams = body.upstreams;
+      for (const key of ['protocol', 'allowed_models', 'denied_models', 'max_body_bytes', 'tools_mode']) {
+        if (body[key] !== undefined) (client as any)[key] = body[key] ?? undefined;
+      }
+      if (typeof body.expires === 'string') client.expires_at = body.expires || 'never';
+      mockAuditPush('token.updated', name, Object.keys(body).join(' '));
+      return { ok: true, token: mockTokenView(name, client) } as unknown as T;
+    }
+    return mockTokenView(name, client) as unknown as T;
+  }
+
   if (path === '/api/tokens' && method === 'POST') {
     const name = body.name || `client-${Date.now()}`;
     const token = `ocp_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 10)}`;
@@ -485,14 +597,20 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     mockDb.config.clients[name] = {
       token_prefix: token.substring(0, 8),
       scopes: ['proxy'],
-      upstreams: body.upstreams || ['anthropic'],
+      upstreams: body.upstreams?.length ? body.upstreams : ['anthropic', 'openai'],
       upstream: 'anthropic',
       protocol: 'openai',
       expires_at: expires,
       rate_limit: 60,
-      budget_limit_tokens: body.budget_limit_tokens || 100000,
     };
-    return { name, token, expires } as unknown as T;
+    mockAuditPush('token.created', name, '');
+    return {
+      name,
+      token,
+      expires,
+      upstreams: mockDb.config.clients[name].upstreams,
+      upstreams_defaulted: !body.upstreams?.length,
+    } as unknown as T;
   }
 
   if (path.startsWith('/api/tokens/') && path.endsWith('/rotate') && method === 'POST') {
@@ -503,12 +621,14 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     }
     const grace = Number(body?.grace_hours ?? 24);
     const graceEnd = grace > 0 ? new Date(Date.now() + grace * 3_600_000).toISOString() : null;
+    mockAuditPush('token.rotated', name, graceEnd ? `grace until ${graceEnd}` : 'no grace window');
     return { name, token, prefix: token.substring(0, 12), grace_expires_at: graceEnd } as unknown as T;
   }
 
   if (path.startsWith('/api/tokens/') && method === 'DELETE') {
     const name = decodeURIComponent(path.split('/')[3] ?? '');
     delete mockDb.config.clients[name];
+    mockAuditPush('token.removed', name, '');
     return { ok: true } as unknown as T;
   }
 
@@ -1040,11 +1160,25 @@ export const api = {
     }),
   getStatus: () => apiFetch<any>('/api/status'),
   getConfig: () => apiFetch<any>('/api/config'),
-  createToken: (data: { name: string; upstreams?: string[]; expires?: string; budget_limit_tokens?: number }) =>
-    apiFetch<{ name: string; token: string; expires: string }>('/api/tokens', {
-      method: 'POST',
-      body: JSON.stringify(data),
+  listTokens: () => apiFetch<{ tokens: TokenView[] }>('/api/tokens'),
+  getToken: (name: string) => apiFetch<TokenView>(`/api/tokens/${encodeURIComponent(name)}`),
+  createToken: (data: { name: string; upstreams?: string[]; expires?: string }) =>
+    apiFetch<{ name: string; token: string; expires: string; upstreams: string[]; upstreams_defaulted: boolean }>(
+      '/api/tokens',
+      { method: 'POST', body: JSON.stringify(data) },
+    ),
+  updateToken: (name: string, patch: TokenPatch) =>
+    apiFetch<{ ok: boolean; token: TokenView }>(`/api/tokens/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     }),
+  renameToken: (name: string, to: string) =>
+    apiFetch<{ ok: boolean; token: TokenView }>(`/api/tokens/${encodeURIComponent(name)}/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ to }),
+    }),
+  getAudit: (name?: string) =>
+    apiFetch<{ audit: AuditRow[] }>(`/api/audit${name ? `?name=${encodeURIComponent(name)}` : ''}`),
   deleteToken: (name: string) =>
     apiFetch<{ ok: boolean }>(`/api/tokens/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   rotateToken: (name: string, graceHours = 24) =>
@@ -1261,7 +1395,6 @@ export const api = {
   getCors: () => apiFetch<any>('/api/cors'),
   saveCors: (data: { action?: string; origin?: string; origins?: string[] }) =>
     apiFetch<any>('/api/cors', { method: 'POST', body: JSON.stringify(data) }),
-  getTokens: () => apiFetch<any>('/api/tokens'),
   getSettings: () => apiFetch<any>('/api/settings'),
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
   chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {

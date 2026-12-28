@@ -11,7 +11,23 @@ ocproxy token add ci --upstreams go,console
 ocproxy token list
 ocproxy token list --json
 ocproxy token rotate cursor --grace 24
+ocproxy token update cursor --rpm 60 --expires 30d
+ocproxy token rename cursor cursor-laptop
+ocproxy token audit cursor
 ```
+
+Without `--upstreams`, `token add` gives the token the default upstream, or
+every enabled one when no default is set (leaving out `opencode-free` when
+others exist). The dashboard's Create Token follows the same rule and says
+which upstreams it picked.
+
+`token update` changes any of upstreams, expiry, protocol, rpm, allow/deny
+lists, body cap, and tools mode in one call; `--rpm none` and `--max-body none`
+clear a limit, `--tools-mode default` clears the mode, and a bare `--allow` or
+`--deny` clears that list. `token audit [name]` shows who changed what and
+when, following a token through renames. The CLI and the dashboard (Edit,
+History, Audit log) go through the same code, so they accept and refuse the
+same values.
 
 `token rotate` mints a new token; the old one keeps working for the grace
 window (`--grace` hours, default 24; `--no-grace` cuts it off now). `token

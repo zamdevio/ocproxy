@@ -10,7 +10,6 @@ import {
   createUpstreamAccessor,
   isBuiltinUpstream,
   loadConfig,
-  mintToken,
   nodeNameFromEnrollmentUrl,
   nodesFile,
   parseNodeTokenEnrollment,
@@ -43,7 +42,6 @@ import {
   tailscaleOn,
   tailscaleState,
 } from '../tailscale-control';
-import { DEFAULT_GRACE_HOURS, expiryOrThrow, rotateClientToken } from '../token-control';
 import {
   certPath,
   ensureTunnel,
@@ -55,7 +53,6 @@ import {
 } from '../tunnel-control';
 import { previewTunnelRoute, replacedTunnelHost, routeTunnelDns, useTunnel } from '../tunnel-hostname';
 import type { CliContext } from '../types';
-import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
 import { canonicalApiUrl } from './api-aliases';
 import { handleBackupApi } from './backup-api';
 import {
@@ -67,6 +64,7 @@ import {
   redactNode,
   writeNodeStore,
 } from './nodes';
+import { handleTokensApi } from './tokens-api';
 
 function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): string {
   if (override?.trim()) return override.trim().replace(/\/$/, '');
@@ -110,6 +108,14 @@ export async function handleApi(
   const url = canonicalApiUrl(requestUrl);
   if (url.pathname.startsWith('/api/backup')) {
     const handled = await handleBackupApi(ctx, req, url, extra.surface ?? 'unknown');
+    if (handled) return handled;
+  }
+  if (
+    url.pathname.startsWith('/api/tokens') ||
+    url.pathname.startsWith('/api/policies/tokens/') ||
+    url.pathname === '/api/audit'
+  ) {
+    const handled = await handleTokensApi(ctx, req, url);
     if (handled) return handled;
   }
   // Unexposing a surface ends its sessions when asked (or ui.revoke_on_unexpose);
@@ -263,68 +269,6 @@ export async function handleApi(
         draft.rules.push(rule);
       });
       return json(200, { ok: true, rule });
-    }
-
-    const clientMatch = url.pathname.match(/^\/api\/policies\/tokens\/([^/]+)$/);
-    if (clientMatch && req.method === 'PATCH') {
-      const name = decodeURIComponent(clientMatch[1] as string);
-      const cfg = store.read();
-      if (!cfg.clients[name]) return json(404, { error: 'token not found' });
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-      let expiresAt: string | undefined;
-      if (typeof body.expires_at === 'string') {
-        try {
-          expiresAt = expiryOrThrow(ctx.runtime.system.now(), body.expires_at);
-        } catch (e) {
-          if (e instanceof ControlError) return json(400, { error: e.message });
-          throw e;
-        }
-      }
-      store.update((draft) => {
-        const target = draft.clients[name];
-        if (!target) return;
-        if (body.rpm !== undefined) {
-          const rpm = Number(body.rpm);
-          if (Number.isFinite(rpm) && rpm > 0) {
-            target.rate_limit = { ...target.rate_limit, requests_per_minute: rpm };
-          } else if (body.rpm === null || body.rpm === '') {
-            target.rate_limit = undefined;
-          }
-        }
-        if (Array.isArray(body.allowed_models)) {
-          target.allowed_models = body.allowed_models.map(String).filter(Boolean);
-        }
-        if (Array.isArray(body.denied_models)) {
-          target.denied_models = body.denied_models.map(String).filter(Boolean);
-        }
-        if (body.max_body_bytes !== undefined) {
-          const maxBody = Number(body.max_body_bytes);
-          if (Number.isFinite(maxBody) && maxBody > 0) target.max_body_bytes = maxBody;
-          else if (body.max_body_bytes === null || body.max_body_bytes === '') target.max_body_bytes = undefined;
-        }
-        if (expiresAt !== undefined) target.expires_at = expiresAt;
-        if (body.tools_mode === null || body.tools_mode === '') target.tools_mode = undefined;
-        else if (body.tools_mode === 'merge' || body.tools_mode === 'template' || body.tools_mode === 'client')
-          target.tools_mode = body.tools_mode;
-        if (Array.isArray(body.upstreams)) {
-          const upstreams = body.upstreams.map(String).filter(Boolean);
-          draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };
-        }
-      });
-      const after = store.read().clients[name];
-      return json(200, {
-        ok: true,
-        client: {
-          name,
-          rpm: after?.rate_limit?.requests_per_minute ?? null,
-          allowed_models: after?.allowed_models ?? [],
-          denied_models: after?.denied_models ?? [],
-          max_body_bytes: after?.max_body_bytes ?? null,
-          tools_mode: after?.tools_mode ?? null,
-          expires_at: after?.expires_at ?? 'never',
-          upstreams: after?.upstreams ?? (after?.upstream ? [after.upstream] : []),
-        },
-      });
     }
 
     const upstreamMatch = url.pathname.match(/^\/api\/policies\/upstreams\/([^/]+)$/);
@@ -707,74 +651,6 @@ export async function handleApi(
     if (ctx.runtime.fs.statKind(file) !== 'file') return json(200, { name, lines: [] });
     const all = ctx.runtime.fs.readText(file).split('\n');
     return json(200, { name, lines: all.slice(-lines) });
-  }
-
-  if (url.pathname === '/api/tokens' && req.method === 'POST') {
-    const body = (await req.json().catch(() => ({}))) as { name?: string; upstreams?: string[]; expires?: string };
-    if (!body.name) return json(400, { error: 'name is required' });
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    if (store.read().clients[body.name]) return json(409, { error: 'token exists' });
-    const requested = Array.isArray(body.upstreams)
-      ? body.upstreams.filter((name) => typeof name === 'string')
-      : undefined;
-    const upstreams = requested && requested.length > 0 ? requested : undefined;
-    if (upstreams) {
-      const problem = unknownUpstreamError(upstreams, store.read().upstreams);
-      if (problem) return json(400, { error: problem });
-    }
-    const resolved = upstreams ? resolveUpstreamNames(upstreams, store.read().upstreams).kept : undefined;
-    let expiresAt: string;
-    try {
-      expiresAt = expiryOrThrow(ctx.runtime.system.now(), body.expires ?? 'never');
-    } catch (e) {
-      if (e instanceof ControlError) return json(400, { error: e.message });
-      throw e;
-    }
-    const minted = mintToken(ctx.runtime.crypto);
-    store.update((draft) => {
-      draft.clients[body.name as string] = {
-        token_hash: minted.token_hash,
-        token_prefix: minted.token_prefix,
-        scopes: ['proxy'],
-        protocol: 'openai',
-        upstreams: resolved,
-        upstream: resolved?.[0],
-        expires_at: expiresAt,
-      };
-    });
-    appendAudit(ctx.runtime, {
-      actor: 'dashboard',
-      event: 'token.created',
-      name: body.name,
-      prefix: minted.token_prefix,
-    });
-    return json(200, { name: body.name, token: minted.token, expires: expiresAt });
-  }
-
-  if (url.pathname.startsWith('/api/tokens/') && req.method === 'DELETE') {
-    const name = decodeURIComponent(url.pathname.slice('/api/tokens/'.length));
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    if (!store.read().clients[name]) return json(200, { ok: true, missing: true });
-    store.update((draft) => {
-      delete draft.clients[name];
-    });
-    appendAudit(ctx.runtime, { actor: 'dashboard', event: 'token.removed', name });
-    return json(200, { ok: true });
-  }
-
-  if (url.pathname.startsWith('/api/tokens/') && url.pathname.endsWith('/rotate') && req.method === 'POST') {
-    const name = decodeURIComponent(url.pathname.slice('/api/tokens/'.length, -'/rotate'.length));
-    const body = (await req.json().catch(() => ({}))) as { grace_hours?: number };
-    if (!createConfigStore(ctx.configFile, ctx.runtime).read().clients[name]) {
-      return json(404, { error: 'token not found' });
-    }
-    try {
-      const rotated = rotateClientToken(ctx, name, Number(body.grace_hours ?? DEFAULT_GRACE_HOURS), 'dashboard');
-      return json(200, rotated);
-    } catch (e) {
-      if (e instanceof ControlError) return json(400, { error: e.message });
-      throw e;
-    }
   }
 
   if (url.pathname === '/api/node-links' && req.method === 'GET') {
@@ -1165,16 +1041,6 @@ export async function handleApi(
       return json(200, { origins, policy: origins.length === 0 ? 'any' : 'allow-list' });
     }
     return json(405, { error: 'method not allowed' });
-  }
-
-  if (url.pathname === '/api/tokens' && req.method === 'GET') {
-    const clients = createConfigStore(ctx.configFile, ctx.runtime).read().clients;
-    return json(200, {
-      clients: Object.entries(clients).map(([name, client]) => ({
-        name,
-        token_prefix: client.token_prefix ?? null,
-      })),
-    });
   }
 
   if (url.pathname === '/api/settings') {

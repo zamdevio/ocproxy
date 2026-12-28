@@ -13,12 +13,14 @@ export function UpstreamPicker({
   onChange,
   loading,
   error,
+  emptyNote = 'Nothing selected: the token gets the default upstream, else every enabled one.',
 }: {
   options: UpstreamChoice[];
   selected: string[];
   onChange: (next: string[]) => void;
   loading: boolean;
   error: string | null;
+  emptyNote?: string;
 }) {
   const [query, setQuery] = useState('');
   const selectedSet = useMemo(() => new Set(selected), [selected]);
@@ -117,9 +119,7 @@ export function UpstreamPicker({
           ))}
         </div>
       ) : (
-        <p className="text-[11px] text-[var(--muted)]">
-          Nothing selected. The token uses the default upstream routing.
-        </p>
+        <p className="text-[11px] text-[var(--muted)]">{emptyNote}</p>
       )}
     </div>
   );

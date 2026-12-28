@@ -69,6 +69,18 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     ],
     related: ['token', 'upstream', 'nodes', 'usage'],
   },
+  'token update': {
+    examples: [
+      'ocproxy token update cursor --rpm 60 --upstreams go',
+      'ocproxy token update cursor --rpm none --expires 30d',
+      'ocproxy token update cursor --allow "gpt-*,claude-*"',
+    ],
+    related: ['token get', 'token audit', 'policy token'],
+  },
+  'token audit': {
+    examples: ['ocproxy token audit', 'ocproxy token audit cursor --lines 20'],
+    related: ['token get', 'upstream list'],
+  },
   'policy token': {
     examples: ['ocproxy policy token cursor', 'ocproxy policy token set cursor --rpm 60 --allow gpt-4o'],
     related: ['policy upstream', 'policy rule', 'token'],

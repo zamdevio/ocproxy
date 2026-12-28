@@ -9,7 +9,7 @@ translation, then port-conflict. One piece at a time; see the gate below.
 
 0. [`dashboard-config.md`](./dashboard-config.md) — **in progress.** Full CLI parity in
    the dashboard through shared control modules, one name per entity. Slices 0 (broken
-   controls) and 1 (naming) shipped; slice 2 (tokens) next.
+   controls), 1 (naming), and 2 (tokens) shipped; slice 3 (upstreams) next.
 1. [`protocol-translation.md`](./protocol-translation.md) — after the dashboard phase.
    Anthropic ⇄ OpenAI translation so Claude Code runs on `opencode-free` /
    OpenAI-compatible upstreams and vice versa; slice 0 also fixes a client `x-api-key`

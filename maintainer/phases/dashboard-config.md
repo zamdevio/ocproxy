@@ -9,7 +9,10 @@ commit, tests, docs, and a line in this status block. Order: slice 0 first, then
   fixed: the rotate grace window was never honoured by the proxy.
 - Slice 1 (naming, decision 1 as written): **DONE**, receipt
   [`../shipped/dashboard-config-1.md`](../shipped/dashboard-config-1.md).
-- Slice 2 (tokens): next.
+- Slice 2 (tokens): **DONE**, receipt
+  [`../shipped/dashboard-config-2.md`](../shipped/dashboard-config-2.md). Also fixed: the
+  test suite wrote inspector, proxy log, usage, and audit rows into the real home.
+- Slice 3 (upstreams): next.
 
 ## Goal
 

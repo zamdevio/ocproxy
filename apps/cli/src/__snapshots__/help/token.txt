@@ -12,7 +12,7 @@ Commands:
   update   Update token settings
   rotate   Rotate a token (old one keeps a grace window)
   migrate  Hash any legacy plaintext tokens
-  audit    Show the token/upstream audit trail
+  audit    Show the token/upstream audit trail (optionally for one NAME)
 
 Options:
   -j, --json     Machine-readable output

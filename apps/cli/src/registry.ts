@@ -48,13 +48,23 @@ const TUNNEL_ROTATE = {
   summary: 'Use the configured tunnel (named: keep it; quick: restart for a new URL)',
 };
 const PAIR_QUICK = { flags: '--quick', summary: 'Force a quick tunnel even when a named one is configured' };
-const TOKEN_POLICY = [
-  { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+const TOKEN_LIMITS = [
+  { flags: '--rpm <n|none>', summary: 'Requests per minute; none clears it' },
+  { flags: '--allow <list>', summary: 'Allowed model globs (comma-separated); bare --allow clears' },
+  { flags: '--deny <list>', summary: 'Denied model globs (comma-separated); bare --deny clears' },
+  { flags: '--max-body <bytes|none>', summary: 'Request body cap; none clears it' },
   {
     flags: '--tools-mode <m>',
     summary: 'Free-lane tool roster: merge, template (chat-only clients), client, or default',
   },
 ];
+const TOKEN_EXPIRES = { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m' };
+const TOKEN_POLICY = [
+  { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+  TOKEN_EXPIRES,
+  ...TOKEN_LIMITS,
+];
+const TOKEN_PROTOCOL = { flags: '--protocol <p>', summary: 'openai, anthropic, or google', default: 'openai' };
 const SERVE_START = { flags: '--serve', summary: 'Point tailscale serve at this port and use the HTTPS URL' };
 
 export function buildRegistry(): CommandSpec {
@@ -87,8 +97,13 @@ export function buildRegistry(): CommandSpec {
           leaf('add', 'Create a token', undefined, [
             { flags: '--scopes <list>', summary: 'proxy', default: 'proxy' },
             { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m', default: 'never' },
-            { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+            {
+              flags: '--upstreams <list>',
+              summary: 'Comma-separated upstream names (default: the default upstream, else all enabled)',
+            },
             { flags: '--upstream <name>', summary: 'Single upstream name' },
+            TOKEN_PROTOCOL,
+            ...TOKEN_LIMITS,
           ]),
           leaf('list', 'List tokens'),
           leaf('get', 'Show one token'),
@@ -96,14 +111,17 @@ export function buildRegistry(): CommandSpec {
           leaf('rename', 'Rename a token'),
           leaf('update', 'Update token settings', undefined, [
             { flags: '--scopes <list>', summary: 'proxy' },
-            { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+            { flags: '--protocol <p>', summary: 'openai, anthropic, or google' },
+            ...TOKEN_POLICY,
           ]),
           leaf('rotate', 'Rotate a token (old one keeps a grace window)', undefined, [
             { flags: '--grace <hours>', summary: 'How long the old token stays valid', default: '24' },
             { flags: '--no-grace', summary: 'Invalidate the old token immediately' },
           ]),
           leaf('migrate', 'Hash any legacy plaintext tokens'),
-          leaf('audit', 'Show the token/upstream audit trail'),
+          leaf('audit', 'Show the token/upstream audit trail (optionally for one NAME)', undefined, [
+            { flags: '--lines <n>', summary: 'How many recent entries', default: '50' },
+          ]),
         ],
         tokenCommand,
       ),

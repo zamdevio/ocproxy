@@ -1,29 +1,9 @@
 import { createConfigStore } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { fail, show, showTable } from '../output';
-import { expiryOrThrow } from '../token-control';
+import { type TokenView, getToken, updateToken } from '../token-control';
 import type { CliContext } from '../types';
-import { acceptUpstreamNames } from '../upstream-names';
-
-function csv(value: string | boolean | undefined): string[] | undefined {
-  if (typeof value !== 'string') return undefined;
-  return value
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
-const TOOLS_MODES = ['merge', 'template', 'client'] as const;
-
-/** `--tools-mode default` clears the override (follow the global tools_mode). */
-function toolsModeFlag(ctx: CliContext): (typeof TOOLS_MODES)[number] | null | undefined {
-  const value = ctx.flags['tools-mode'];
-  if (value === undefined) return undefined;
-  if (value === 'default') return null;
-  if (typeof value !== 'string' || !(TOOLS_MODES as readonly string[]).includes(value))
-    fail('--tools-mode must be merge, template, client, or default', ctx.opts);
-  return value as (typeof TOOLS_MODES)[number];
-}
+import { tokenPatchFromFlags } from './token';
 
 function num(value: string | boolean | undefined): number | undefined {
   // A bare flag (--rpm with no value) is boolean true: never read it as 1.
@@ -47,91 +27,60 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
 
   if (scope === 'token') {
     if (!name) fail('usage: ocproxy policy token [set] NAME [flags]', ctx.opts);
-    const cfg = store.read();
-    const client = cfg.clients[name];
-    if (!client) fail(`token '${name}' not found`, ctx.opts);
-    const toolsMode = toolsModeFlag(ctx);
-    const globalToolsMode = cfg.tools_mode ?? 'merge';
-    const hasFlags = ['rpm', 'allow', 'deny', 'max-body', 'expires', 'upstreams', 'tools-mode'].some(
-      (key) => ctx.flags[key] !== undefined,
-    );
-    if (!hasFlags) {
+    const globalToolsMode = store.read().tools_mode ?? 'merge';
+    const patch = tokenPatchFromFlags(ctx);
+    if (Object.keys(patch).length === 0) {
+      const view = await controlOrFail(ctx, () => getToken(ctx, name));
       show(
         'policy token',
         [
           ['token', name],
-          ['upstreams', (client.upstreams ?? []).join(', ') || '-'],
-          ['rpm', String(client.rate_limit?.requests_per_minute ?? '-')],
-          ['allow', (client.allowed_models ?? []).join(', ') || '-'],
-          ['deny', (client.denied_models ?? []).join(', ') || '-'],
-          ['max body', String(client.max_body_bytes ?? '-')],
-          ['tools mode', client.tools_mode ?? `default (${globalToolsMode})`],
-          ['expires', client.expires_at ?? 'never'],
+          ['upstreams', view.upstreams.join(', ') || '-'],
+          ['rpm', String(view.rpm ?? '-')],
+          ['allow', view.allowed_models.join(', ') || '-'],
+          ['deny', view.denied_models.join(', ') || '-'],
+          ['max body', String(view.max_body_bytes ?? '-')],
+          ['tools mode', view.tools_mode ?? `default (${globalToolsMode})`],
+          ['expires', view.expires_at],
         ],
         ctx.opts,
         {
           client: name,
-          upstreams: client.upstreams ?? [],
-          rpm: client.rate_limit?.requests_per_minute ?? null,
-          allowed_models: client.allowed_models ?? [],
-          denied_models: client.denied_models ?? [],
-          max_body_bytes: client.max_body_bytes ?? null,
-          tools_mode: client.tools_mode ?? null,
-          effective_tools_mode: client.tools_mode ?? globalToolsMode,
-          expires_at: client.expires_at ?? 'never',
+          upstreams: view.upstreams,
+          rpm: view.rpm,
+          allowed_models: view.allowed_models,
+          denied_models: view.denied_models,
+          max_body_bytes: view.max_body_bytes,
+          tools_mode: view.tools_mode,
+          effective_tools_mode: view.tools_mode ?? globalToolsMode,
+          expires_at: view.expires_at,
         },
       );
       return;
     }
-    const upstreams = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams));
-    const expires =
-      ctx.flags.expires === undefined
-        ? undefined
-        : await controlOrFail(ctx, () => expiryOrThrow(ctx.runtime.system.now(), String(ctx.flags.expires)));
-    store.update((draft) => {
-      const target = draft.clients[name];
-      if (!target) return;
-      if (ctx.flags.rpm !== undefined)
-        target.rate_limit = { ...target.rate_limit, requests_per_minute: num(ctx.flags.rpm) };
-      const allow = csv(ctx.flags.allow);
-      if (allow) target.allowed_models = allow;
-      const deny = csv(ctx.flags.deny);
-      if (deny) target.denied_models = deny;
-      if (ctx.flags['max-body'] !== undefined) target.max_body_bytes = num(ctx.flags['max-body']);
-      if (expires !== undefined) target.expires_at = expires;
-      if (toolsMode === null) target.tools_mode = undefined;
-      else if (toolsMode) target.tools_mode = toolsMode;
-      if (upstreams) draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };
+    const { before, after } = await controlOrFail(ctx, () => updateToken(ctx, name, patch, 'cli'));
+    const policy = (view: TokenView) => ({
+      rpm: view.rpm,
+      upstreams: view.upstreams,
+      allowed_models: view.allowed_models,
+      denied_models: view.denied_models,
     });
-    const after = store.read().clients[name];
     show(
       'policy token',
       [
         ['token', name],
-        ['before rpm', String(client.rate_limit?.requests_per_minute ?? '-')],
-        ['after rpm', String(after?.rate_limit?.requests_per_minute ?? '-')],
-        ['before upstreams', (client.upstreams ?? []).join(', ') || '-'],
-        ['after upstreams', (after?.upstreams ?? []).join(', ') || '-'],
-        ['tools mode', after?.tools_mode ?? `default (${globalToolsMode})`],
-        ['expires', after?.expires_at ?? 'never'],
+        ['before rpm', String(before.rpm ?? '-')],
+        ['after rpm', String(after.rpm ?? '-')],
+        ['before upstreams', before.upstreams.join(', ') || '-'],
+        ['after upstreams', after.upstreams.join(', ') || '-'],
+        ['tools mode', after.tools_mode ?? `default (${globalToolsMode})`],
+        ['expires', after.expires_at],
       ],
       ctx.opts,
       {
         client: name,
-        before: {
-          rpm: client.rate_limit?.requests_per_minute ?? null,
-          upstreams: client.upstreams ?? [],
-          allowed_models: client.allowed_models ?? [],
-          denied_models: client.denied_models ?? [],
-        },
-        after: {
-          rpm: after?.rate_limit?.requests_per_minute ?? null,
-          upstreams: after?.upstreams ?? [],
-          allowed_models: after?.allowed_models ?? [],
-          denied_models: after?.denied_models ?? [],
-          tools_mode: after?.tools_mode ?? null,
-          expires_at: after?.expires_at ?? 'never',
-        },
+        before: policy(before),
+        after: { ...policy(after), tools_mode: after.tools_mode, expires_at: after.expires_at },
       },
     );
     return;

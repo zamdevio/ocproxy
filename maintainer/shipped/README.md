@@ -60,5 +60,6 @@ as the map.
 |---------|--------|
 | [dashboard-config-0](./dashboard-config-0.md) | Slice 0: import keeps secrets, Context saves, sign out ends the session, `*` rules fire, rotate grace works, expiry parsed, valid upstream types, settings/playground/rules fixes |
 | [dashboard-config-1](./dashboard-config-1.md) | Slice 1: "API token" naming across CLI, API (`/api/tokens`, old paths aliased), dashboard (`#/tokens`, `#/tunnel`), and docs |
+| [dashboard-config-2](./dashboard-config-2.md) | Slice 2: one token control module behind CLI and API; dashboard edit, history, and audit log; create defaults upstreams the same way everywhere; tests sealed off from the real home |
 
 Durable maps live under [`../systems/`](../systems/).

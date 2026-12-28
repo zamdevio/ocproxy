@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { api } from '../api';
+import { type AuditRow, TOKEN_PROTOCOLS, type TokenPatch, type TokenView, api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -20,8 +20,68 @@ function upstreamChoices(payload: any): UpstreamChoice[] {
     .filter((item: UpstreamChoice) => item.name.length > 0);
 }
 
+function when(value: string | null): string {
+  if (!value || value === 'never') return 'Never';
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? value : new Date(ms).toLocaleString();
+}
+
+function csv(value: string): string[] {
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function optionalNumber(value: string): number | null {
+  return value.trim() ? Number(value) : null;
+}
+
+interface EditForm {
+  name: string;
+  protocol: string;
+  upstreams: string[];
+  expires: string;
+  rpm: string;
+  maxBody: string;
+  allow: string;
+  deny: string;
+  toolsMode: string;
+}
+
+function formFor(view: TokenView): EditForm {
+  return {
+    name: view.name,
+    protocol: view.protocol,
+    upstreams: view.upstreams,
+    expires: view.expires_at,
+    rpm: view.rpm === null ? '' : String(view.rpm),
+    maxBody: view.max_body_bytes === null ? '' : String(view.max_body_bytes),
+    allow: view.allowed_models.join(', '),
+    deny: view.denied_models.join(', '),
+    toolsMode: view.tools_mode ?? '',
+  };
+}
+
+/** Only the fields the user changed, so an untouched form writes nothing. */
+function patchFor(view: TokenView, form: EditForm): TokenPatch {
+  const before = formFor(view);
+  const patch: TokenPatch = {};
+  if (form.protocol !== before.protocol) patch.protocol = form.protocol;
+  if (form.upstreams.join(',') !== before.upstreams.join(',')) patch.upstreams = form.upstreams;
+  if (form.expires.trim() !== before.expires) patch.expires = form.expires.trim() || 'never';
+  if (form.rpm.trim() !== before.rpm) patch.rpm = optionalNumber(form.rpm);
+  if (form.maxBody.trim() !== before.maxBody) patch.max_body_bytes = optionalNumber(form.maxBody);
+  if (csv(form.allow).join(',') !== view.allowed_models.join(',')) patch.allowed_models = csv(form.allow);
+  if (csv(form.deny).join(',') !== view.denied_models.join(',')) patch.denied_models = csv(form.deny);
+  if (form.toolsMode !== before.toolsMode) patch.tools_mode = form.toolsMode || null;
+  return patch;
+}
+
+const FIELD_LABEL = 'block text-[12px] font-medium text-[var(--muted)] mb-1';
+
 export function TokensView() {
-  const [config, setConfig] = useState<any>(null);
+  const [tokens, setTokens] = useState<TokenView[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -31,6 +91,11 @@ export function TokensView() {
   const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
   const [newExpires, setNewExpires] = useState('');
 
+  const [editTarget, setEditTarget] = useState<TokenView | null>(null);
+  const [editForm, setEditForm] = useState<EditForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [history, setHistory] = useState<{ name: string | null; rows: AuditRow[] | null } | null>(null);
+
   const [tokenModalData, setTokenModalData] = useState<{ name: string; token: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -38,11 +103,11 @@ export function TokensView() {
 
   const { showToast } = useToast();
 
-  const loadConfig = async (soft = false) => {
+  const loadTokens = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const c = await api.getConfig();
-      setConfig(c);
+      const res = await api.listTokens();
+      setTokens(res.tokens);
     } catch (err: any) {
       showToast(err.message || 'Failed to load tokens', 'error');
     } finally {
@@ -51,13 +116,14 @@ export function TokensView() {
   };
 
   useEffect(() => {
-    void loadConfig(false);
+    void loadTokens(false);
   }, []);
 
-  usePageRefresh(() => loadConfig(true), 'tokens');
+  usePageRefresh(() => loadTokens(true), 'tokens');
 
+  const needUpstreams = createOpen || Boolean(editTarget);
   useEffect(() => {
-    if (!createOpen) return;
+    if (!needUpstreams) return;
     let cancelled = false;
     setUpstreamsLoading(true);
     setUpstreamsError(null);
@@ -75,7 +141,7 @@ export function TokensView() {
     return () => {
       cancelled = true;
     };
-  }, [createOpen]);
+  }, [needUpstreams]);
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -91,10 +157,59 @@ export function TokensView() {
       setNewName('');
       setNewUpstreams([]);
       setNewExpires('');
-      loadConfig();
-      showToast(`Token ${res.name} created`, 'success');
+      void loadTokens(true);
+      showToast(
+        res.upstreams_defaulted
+          ? `Token ${res.name} created; upstreams: ${res.upstreams.join(', ') || 'none'} (default)`
+          : `Token ${res.name} created`,
+        'success',
+      );
     } catch (err: any) {
       showToast(err.message || 'Failed to create token', 'error');
+    }
+  };
+
+  const openEdit = (view: TokenView) => {
+    setEditTarget(view);
+    setEditForm(formFor(view));
+  };
+
+  const closeEdit = () => {
+    setEditTarget(null);
+    setEditForm(null);
+  };
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editTarget || !editForm) return;
+    const patch = patchFor(editTarget, editForm);
+    const rename = editForm.name.trim() !== editTarget.name ? editForm.name.trim() : null;
+    if (Object.keys(patch).length === 0 && !rename) {
+      closeEdit();
+      return;
+    }
+    setSaving(true);
+    try {
+      if (Object.keys(patch).length > 0) await api.updateToken(editTarget.name, patch);
+      if (rename) await api.renameToken(editTarget.name, rename);
+      showToast(`Token ${rename ?? editTarget.name} saved`, 'success');
+      closeEdit();
+      void loadTokens(true);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save token', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openHistory = async (name: string | null) => {
+    setHistory({ name, rows: null });
+    try {
+      const res = await api.getAudit(name ?? undefined);
+      setHistory({ name, rows: [...res.audit].reverse() });
+    } catch (err: any) {
+      setHistory(null);
+      showToast(err.message || 'Failed to load the audit log', 'error');
     }
   };
 
@@ -107,6 +222,7 @@ export function TokensView() {
         until ? `Token rotated for ${name}; the old token works until ${until}` : `Token rotated for ${name}`,
         'success',
       );
+      void loadTokens(true);
     } catch (err: any) {
       showToast(err.message || 'Failed to rotate token', 'error');
     }
@@ -116,34 +232,41 @@ export function TokensView() {
     try {
       await api.deleteToken(name);
       showToast(`Token ${name} removed`, 'success');
-      loadConfig();
+      void loadTokens(true);
     } catch (err: any) {
       showToast(err.message || 'Failed to remove token', 'error');
     }
   };
 
-  if (loading && !config) {
+  if (loading && !tokens) {
     return <LoadingBlock label="Loading tokens" />;
   }
 
-  const allEntries = Object.entries(config?.clients || {}) as Array<[string, any]>;
-  const tokenEntries = allEntries.filter(([, data]) => !data?.node_link);
-  const nodeTokenCount = allEntries.length - tokenEntries.length;
+  const allTokens = tokens ?? [];
+  const tokenEntries = allTokens.filter((view) => !view.node_link);
+  const nodeTokenCount = allTokens.length - tokenEntries.length;
+  const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) =>
+    setEditForm((prev) => (prev ? { ...prev, [key]: value } : prev));
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)]">
+      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)] gap-3 flex-wrap">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">API Tokens</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Manage authenticated `ocp_…` tokens and their upstream permissions.
+            Manage authenticated `ocp_…` tokens and their upstream permissions. Same store as `ocproxy token`.
             {nodeTokenCount > 0 &&
               ` ${nodeTokenCount} node token${nodeTokenCount === 1 ? '' : 's'} (mesh workers) are managed on the Nodes page.`}
           </p>
         </div>
-        <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
-          Create Token
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => void openHistory(null)} className="btn-secondary">
+            Audit log
+          </button>
+          <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+            Create Token
+          </button>
+        </div>
       </div>
 
       {tokenEntries.length === 0 ? (
@@ -160,58 +283,74 @@ export function TokensView() {
               <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
                 <th className="py-3 px-3 font-semibold">Name</th>
                 <th className="py-3 px-3 font-semibold">Prefix</th>
+                <th className="py-3 px-3 font-semibold">Status</th>
                 <th className="py-3 px-3 font-semibold">Upstreams</th>
-                <th className="py-3 px-3 font-semibold">Scopes</th>
                 <th className="py-3 px-3 font-semibold">Policy</th>
                 <th className="py-3 px-3 font-semibold">Expires</th>
                 <th className="py-3 px-3 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {tokenEntries.map(([name, data]: [string, any]) => {
-                const rpm =
-                  typeof data.rate_limit === 'number' ? data.rate_limit : data.rate_limit?.requests_per_minute;
-                return (
-                  <tr key={name} className="hover:bg-[var(--surface-2)] transition-colors">
-                    <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{data.token_prefix}…</td>
-                    <td
-                      className="py-3 px-3 text-[var(--muted)] truncate max-w-xs"
-                      title={data.upstreams?.join(', ') || data.upstream}
+              {tokenEntries.map((view) => (
+                <tr key={view.name} className="hover:bg-[var(--surface-2)] transition-colors">
+                  <td className="py-3 px-3 font-semibold text-[var(--ink)]">{view.name}</td>
+                  <td className="py-3 px-3 text-[var(--muted)]">{view.prefix ?? '—'}…</td>
+                  <td
+                    className={`py-3 px-3 ${view.status === 'expired' ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}
+                    title={view.grace_expires_at ? `Old token works until ${when(view.grace_expires_at)}` : undefined}
+                  >
+                    {view.status}
+                  </td>
+                  <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={view.upstreams.join(', ')}>
+                    {view.upstreams.join(', ') || 'none'}
+                  </td>
+                  <td className="py-3 px-3">
+                    <PolicyChip
+                      type="tokens"
+                      name={view.name}
+                      summary={tokenPolicySummary({
+                        rate_limit: view.rpm ?? undefined,
+                        allowed_models: view.allowed_models,
+                        denied_models: view.denied_models,
+                        upstreams: view.upstreams,
+                      })}
+                    />
+                  </td>
+                  <td className="py-3 px-3 text-[var(--muted)]">
+                    {view.expires_at === 'never' ? 'Never' : new Date(view.expires_at).toLocaleDateString()}
+                  </td>
+                  <td className="py-3 px-3 text-right whitespace-nowrap space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(view)}
+                      className="btn-secondary text-[11px] py-1 px-2"
                     >
-                      {data.upstreams?.join(', ') || data.upstream || 'all'}
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{data.scopes?.join(', ') || 'proxy'}</td>
-                    <td className="py-3 px-3">
-                      <PolicyChip type="tokens" name={name} summary={tokenPolicySummary(data)} />
-                      <div className="text-[10px] text-[var(--muted)] mt-1 tabular-nums">
-                        {rpm != null ? `${rpm} rpm` : 'Unlimited'}
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">
-                      {data.expires_at && data.expires_at !== 'never'
-                        ? new Date(data.expires_at).toLocaleDateString()
-                        : 'Never'}
-                    </td>
-                    <td className="py-3 px-3 text-right space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => setRotateTarget(name)}
-                        className="btn-secondary text-[11px] py-1 px-2"
-                      >
-                        Rotate
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(name)}
-                        className="btn-danger text-[11px] py-1 px-2"
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openHistory(view.name)}
+                      className="btn-secondary text-[11px] py-1 px-2"
+                    >
+                      History
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRotateTarget(view.name)}
+                      className="btn-secondary text-[11px] py-1 px-2"
+                    >
+                      Rotate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(view.name)}
+                      className="btn-danger text-[11px] py-1 px-2"
+                    >
+                      Remove
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -221,7 +360,7 @@ export function TokensView() {
       <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Create API Token" wide>
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
-            <label htmlFor="Tokens-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+            <label htmlFor="Tokens-field-0" className={FIELD_LABEL}>
               Token Name
             </label>
             <input
@@ -242,7 +381,7 @@ export function TokensView() {
             error={upstreamsError}
           />
           <div>
-            <label htmlFor="Tokens-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+            <label htmlFor="Tokens-field-2" className={FIELD_LABEL}>
               Expires: never, a date, or 30d / 12h / 30m
             </label>
             <input
@@ -263,6 +402,189 @@ export function TokensView() {
             </button>
           </div>
         </form>
+      </Dialog>
+
+      {/* Edit Token Modal */}
+      <Dialog isOpen={Boolean(editTarget)} onClose={closeEdit} title={`Edit token · ${editTarget?.name ?? ''}`} wide>
+        {editTarget && editForm ? (
+          <form onSubmit={handleSave} className="space-y-4">
+            <p className="text-[11px] text-[var(--muted)] font-mono-data">
+              {editTarget.prefix ?? '—'}… · {editTarget.status}
+              {editTarget.grace_expires_at ? ` · old token works until ${when(editTarget.grace_expires_at)}` : ''}
+              {editTarget.issued_at ? ` · issued ${when(editTarget.issued_at)}` : ''}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="Tokens-edit-name" className={FIELD_LABEL}>
+                  Name
+                </label>
+                <input
+                  id="Tokens-edit-name"
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setField('name', e.target.value)}
+                  className="w-full font-mono-data"
+                />
+              </div>
+              <div>
+                <label htmlFor="Tokens-edit-protocol" className={FIELD_LABEL}>
+                  Protocol
+                </label>
+                <select
+                  id="Tokens-edit-protocol"
+                  value={editForm.protocol}
+                  onChange={(e) => setField('protocol', e.target.value)}
+                  className="w-full font-mono-data"
+                >
+                  {TOKEN_PROTOCOLS.map((protocol) => (
+                    <option key={protocol} value={protocol}>
+                      {protocol}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <UpstreamPicker
+              options={upstreamOptions}
+              selected={editForm.upstreams}
+              onChange={(next) => setField('upstreams', next)}
+              loading={upstreamsLoading}
+              error={upstreamsError}
+              emptyNote="Pick at least one upstream; a token with none fails every request."
+            />
+            <div>
+              <label htmlFor="Tokens-edit-expires" className={FIELD_LABEL}>
+                Expires: never, a date, or 30d / 12h / 30m
+              </label>
+              <input
+                id="Tokens-edit-expires"
+                type="text"
+                value={editForm.expires}
+                onChange={(e) => setField('expires', e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="Tokens-edit-rpm" className={FIELD_LABEL}>
+                  Requests per minute
+                </label>
+                <input
+                  id="Tokens-edit-rpm"
+                  type="number"
+                  min={1}
+                  placeholder="no limit"
+                  value={editForm.rpm}
+                  onChange={(e) => setField('rpm', e.target.value)}
+                  className="w-full font-mono-data"
+                />
+              </div>
+              <div>
+                <label htmlFor="Tokens-edit-body" className={FIELD_LABEL}>
+                  Max body bytes
+                </label>
+                <input
+                  id="Tokens-edit-body"
+                  type="number"
+                  min={1}
+                  placeholder="no cap"
+                  value={editForm.maxBody}
+                  onChange={(e) => setField('maxBody', e.target.value)}
+                  className="w-full font-mono-data"
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="Tokens-edit-allow" className={FIELD_LABEL}>
+                  Allowed models (globs, comma-separated)
+                </label>
+                <input
+                  id="Tokens-edit-allow"
+                  type="text"
+                  placeholder="all"
+                  value={editForm.allow}
+                  onChange={(e) => setField('allow', e.target.value)}
+                  className="w-full font-mono-data"
+                />
+              </div>
+              <div>
+                <label htmlFor="Tokens-edit-deny" className={FIELD_LABEL}>
+                  Denied models
+                </label>
+                <input
+                  id="Tokens-edit-deny"
+                  type="text"
+                  placeholder="none"
+                  value={editForm.deny}
+                  onChange={(e) => setField('deny', e.target.value)}
+                  className="w-full font-mono-data"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="Tokens-edit-tools" className={FIELD_LABEL}>
+                Free-lane tools mode
+              </label>
+              <select
+                id="Tokens-edit-tools"
+                value={editForm.toolsMode}
+                onChange={(e) => setField('toolsMode', e.target.value)}
+                className="w-full font-mono-data"
+              >
+                <option value="">default (global setting)</option>
+                <option value="merge">merge (CLI roster + the app's tools)</option>
+                <option value="template">template (CLI roster only; chat apps)</option>
+                <option value="client">client (the app's tools only)</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" onClick={closeEdit} className="btn-secondary">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="btn-primary">
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
+
+      {/* Audit History Modal */}
+      <Dialog
+        isOpen={Boolean(history)}
+        onClose={() => setHistory(null)}
+        title={history?.name ? `History · ${history.name}` : 'Audit log'}
+        wide
+      >
+        <div className="space-y-3">
+          <p className="text-[11px] text-[var(--muted)]">
+            Token and upstream changes, newest first. Same log as `ocproxy token audit`. Secrets never appear here.
+          </p>
+          {!history?.rows ? (
+            <LoadingBlock label="Loading history" />
+          ) : history.rows.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">No entries yet.</p>
+          ) : (
+            <div className="max-h-80 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
+              {history.rows.map((row, index) => (
+                <div key={`${row.time}-${index}`} className="px-3 py-2 text-[11px] font-mono-data">
+                  <div className="flex justify-between gap-3">
+                    <span className="text-[var(--ink)]">
+                      {row.action}
+                      {history.name ? '' : ` · ${row.subject || '—'}`}
+                    </span>
+                    <span className="text-[var(--muted)] shrink-0">
+                      {when(row.time)} · {row.actor}
+                    </span>
+                  </div>
+                  {row.detail ? <div className="text-[var(--muted)] break-all mt-0.5">{row.detail}</div> : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Dialog>
 
       {/* One-Time Token Reveal Modal */}
