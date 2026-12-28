@@ -1,6 +1,7 @@
 # Phase — Port conflicts across Windows and WSL (proposed)
 
-**Status: PROPOSED 2026-12-28, not scheduled.** Pick up as its own phase. Verify the WSL
+**Status: QUEUED 2026-12-28 — third in the work order, after dashboard-config and
+protocol translation. Do not start before both are done.** Pick up as its own phase. Verify the WSL
 networking claims below on a real machine before writing code.
 
 ## Problem

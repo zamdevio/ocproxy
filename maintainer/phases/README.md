@@ -4,6 +4,9 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
 
 ## Open
 
+Work order (agreed 2026-12-28): finish dashboard-config slice by slice, then protocol
+translation, then port-conflict. One piece at a time; see the gate below.
+
 0. [`dashboard-config.md`](./dashboard-config.md) — **in progress.** Full CLI parity in
    the dashboard through shared control modules, one name per entity. Slices 0 (broken
    controls) and 1 (naming) shipped; slice 2 (tokens) next.
@@ -11,14 +14,19 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
    Anthropic ⇄ OpenAI translation so Claude Code runs on `opencode-free` /
    OpenAI-compatible upstreams and vice versa; slice 0 also fixes a client `x-api-key`
    leak to upstreams.
-2. [`tailscale.md`](./tailscale.md) — one follow-up: bind to the tailnet IP only. Still
+2. [`port-conflict.md`](./port-conflict.md) — after protocol translation; not before.
+   Windows and WSL both default to 7410: fail fast on address-in-use (never fall back),
+   and name the occupant when it is another ocproxy ("from WSL" / "from Windows").
+3. [`tailscale.md`](./tailscale.md) — one follow-up: bind to the tailnet IP only. Still
    not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 
-## Proposed (not scheduled)
+## Gate between pieces of work
 
-- [`port-conflict.md`](./port-conflict.md) — Windows and WSL both default to 7410:
-  fail fast on address-in-use (never fall back), and name the occupant when it is
-  another ocproxy ("from WSL" / "from Windows").
+Every commit that is pushed passes the full local CI first: lint, knip,
+`madge:circular`, expgov, typecheck, test, build, `bun scripts/smoke-artifact.ts`. After
+the push, the remote workflows for that commit (ci, architecture, and Exports when its
+paths changed) must finish green. The next slice or task does not start while any of them
+is red or still running.
 
 ## Done in the 2026-12-28 batch
 
@@ -56,4 +64,4 @@ is the first step when the review is picked up.
 
 Provider-first mesh design lives under [`../systems/provider-mesh.md`](../systems/provider-mesh.md); receipt [`../shipped/provider-mesh.md`](../shipped/provider-mesh.md).
 
-Commit/push only when asked.
+Commit as each slice lands, behind the gate above. No release and no `v*` tags unless asked.
