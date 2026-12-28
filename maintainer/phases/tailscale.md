@@ -45,12 +45,11 @@ Related: [`tunnel.md`](./tunnel.md) (cloudflared side of exposure),
 
 ## Open work
 
-1. **`service status`** should show the bind reason and drift too (only `tailscale
-   status` does today).
-2. **Bind to the tailnet IP only** instead of `0.0.0.0` (Tailscale IPs change on
+1. **Bind to the tailnet IP only** instead of `0.0.0.0` (Tailscale IPs change on
    re-auth; WSL2 NAT) — still not doing, revisit later.
 
-Shipped alongside: sessions on unexpose (`dashboard-sessions.md`), user docs in
+Shipped alongside: bind reason and drift in `service status`, `doctor check`, and the
+Overview proxy card; sessions on unexpose (`dashboard-sessions.md`), user docs in
 `docs/guides/exposure.md`. Receipt: [`../shipped/exposure-lifecycle.md`](../shipped/exposure-lifecycle.md).
 
 ## Not doing

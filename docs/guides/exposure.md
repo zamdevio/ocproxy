@@ -30,7 +30,11 @@ previous URL.
 Named tunnels keep their hostname. `tunnel rotate` refuses them until
 `ocproxy tunnel clear`. Named tunnel commands are `login`, `check`, `list`,
 `use`, `create`, `set`, `clear`, `status`, `dns`, and `route`. `tunnel start`
-starts the configured mode; `--quick` runs a quick tunnel instead.
+starts the configured mode; `--quick` runs a quick tunnel instead. If the new
+tunnel fails to start, the one it replaced is started again. Quick tunnels that
+Cloudflare rate-limits are retried twice before the command fails.
+`ocproxy doctor check` and the Cloudflared page's Run checks verify login,
+credentials, DNS, connectors, and that the public URL answers.
 
 ## Turning Tailscale off and on
 

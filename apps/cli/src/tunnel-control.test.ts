@@ -24,6 +24,8 @@ interface Fake {
   routeErrors: string[];
   /** Modes whose next spawn exits immediately. */
   failSpawn: Array<'quick' | 'named'>;
+  /** Quick spawns left that log a Tunnelstore 429 instead of a URL. */
+  rateLimited: number;
 }
 
 function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean } = {}): Fake {
@@ -59,6 +61,7 @@ function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean
     runs: [],
     routeErrors: [],
     failSpawn: [],
+    rateLimited: 0,
   };
   let nextPid = 1000;
   let quickSeq = 0;
@@ -87,6 +90,11 @@ function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean
           return pid;
         }
         fake.alive.add(pid);
+        if (quick && fake.rateLimited > 0) {
+          fake.rateLimited--;
+          fs.appendFileSync(opts.logFile, 'ERR Tunnelstore request failed: 429 Too Many Requests\n');
+          return pid;
+        }
         quickSeq += quick ? 1 : 0;
         fs.appendFileSync(
           opts.logFile,
@@ -226,6 +234,32 @@ describe('ensureTunnel', () => {
     fake.failSpawn.push('quick');
     await expect(ensureTunnel(fake.ctx)).rejects.toThrow(/^cloudflared exited during startup: ERR failed to start$/);
     expect(fake.spawned).toHaveLength(1);
+  });
+
+  test('retries a rate-limited quick tunnel, then succeeds', async () => {
+    const fake = setup();
+    fake.rateLimited = 1;
+    const result = await ensureTunnel(fake.ctx, { quickRetryMs: [1] });
+    expect(result).toMatchObject({ mode: 'quick', url: 'https://quick-1.trycloudflare.com' });
+    expect(fake.spawned).toHaveLength(2);
+    expect(fake.alive.size).toBe(1);
+  });
+
+  test('gives up after the retries and restores the named tunnel', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'named');
+    fake.rateLimited = 3;
+    await expect(ensureTunnel(fake.ctx, { forceQuick: true, quickRetryMs: [1] })).rejects.toThrow(
+      /rate-limited.*restored the previous named tunnel/,
+    );
+    expect(readService(fake.ctx, 'cloudflared')?.mode).toBe('named');
+  });
+
+  test('a rate-limited first start leaves no cloudflared behind', async () => {
+    const fake = setup();
+    fake.rateLimited = 2;
+    await expect(ensureTunnel(fake.ctx, { quickRetryMs: [1] })).rejects.toThrow(/rate-limited/);
+    expect(fake.alive.size).toBe(0);
   });
 
   test('missing credentials file is reported, not run blind', async () => {

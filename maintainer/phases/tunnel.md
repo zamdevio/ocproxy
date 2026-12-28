@@ -51,17 +51,18 @@ three callers (CLI, pair, dashboard) each had their own copy of the start logic:
 
 ## Open work
 
-1. **Atomic mode switching.** If the new mode fails *after* the old one stopped
-   (cloudflared exits on start), restart the previous mode.
-2. **Supervision.** Restart cloudflared on exit alongside the proxy (autostart),
-   preserving mode; show in `service status`.
-3. **DNS route UX.** Show the existing record before overwriting; `--dry-run`.
-4. **Hostname/zone validation.** Check the hostname is in a zone the logged-in
-   account controls before saving.
-5. **Doctor.** `doctor check` covers: logged in, tunnel exists, credentials present,
-   DNS routed, process running, URL answers `/health`.
-6. **Quick rate limits.** Retry with backoff on Tunnelstore 429 (currently a clear
-   error only).
+1. **Supervision.** Restart cloudflared on exit alongside the proxy (autostart),
+   preserving mode. Needs a decision: bringing a tunnel back after a crash or reboot
+   re-exposes the machine without a fresh command.
+2. **DNS route UX.** Show the existing record before overwriting; `--dry-run`.
+3. **Hostname/zone validation.** Check the hostname is in a zone the logged-in
+   account controls before saving (needs the Cloudflare API, not just cloudflared).
+
+Shipped since: restore the previous tunnel when a replacement fails to start;
+quick 429 retried at 5 s and 15 s before failing (no orphan process); `doctor check`
+tunnel checklist (login, credentials, public DNS, process/mode, connectors, `/health`),
+also on the Cloudflared page as "Run checks" (`GET /api/tunnel/checks`); `service
+status` and Overview show the tunnel mode.
 
 ## Out of scope
 
@@ -71,6 +72,4 @@ three callers (CLI, pair, dashboard) each had their own copy of the start logic:
 
 ## Done when (remaining)
 
-- A failed mode switch restores the previous tunnel.
 - cloudflared is supervised with the service.
-- `doctor check` covers the tunnel checklist.

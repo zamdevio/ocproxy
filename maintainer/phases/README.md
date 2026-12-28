@@ -10,8 +10,8 @@ Core slices of the 2026-12-28 batch shipped; receipts
 
 1. [`free-lane-gate.md`](./free-lane-gate.md) — opt-in cross-type fallback for gate
    rejections. Blocked on the model-mapping decision (open question 1).
-2. [`tunnel.md`](./tunnel.md) — restore the previous tunnel when a mode switch fails,
-   supervise cloudflared with the service, `doctor check` tunnel checklist.
+2. [`tunnel.md`](./tunnel.md) — supervise cloudflared with the service (needs a decision),
+   DNS route dry-run, zone validation.
 3. [`tailscale.md`](./tailscale.md) — follow-ups listed under Open work.
 4. [`dashboard-sessions.md`](./dashboard-sessions.md) — `tunnel use` revoke (housekeeping);
    shorter remote defaults stay opt-in unless decided otherwise.

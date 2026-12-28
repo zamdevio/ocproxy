@@ -2,8 +2,9 @@ import { loadConfig } from '@ocproxy/core';
 import { cloudflaredVersion, tailscaleIp } from '@ocproxy/core';
 import { print, showTable, warn } from '../output';
 import { ensurePathSet } from '../paths';
-import { isRunning, readService } from '../services';
+import { isRunning, readService, rebindSuggested } from '../services';
 import { style, symbols } from '../style';
+import { tunnelChecks } from '../tunnel-control';
 import type { CliContext } from '../types';
 
 interface Check {
@@ -101,6 +102,19 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
       ok: true,
       detail: running ? `running pid ${record.pid} on ${record.host}:${record.port}` : 'stopped',
     });
+    try {
+      const configuredHost = loadConfig(ctx.configFile, runtime).host ?? '127.0.0.1';
+      if (rebindSuggested(record, configuredHost, running)) {
+        checks.push({
+          name: 'bind',
+          ok: false,
+          optional: true,
+          detail: `bound to ${record?.host}, config says ${configuredHost}; ocproxy service restart`,
+        });
+      }
+    } catch {
+      /* config failure is already reported */
+    }
   }
 
   const configuredPort = loadConfig(ctx.configFile, runtime).port;
@@ -111,6 +125,13 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
 
   const cf = await cloudflaredVersion(runtime.process);
   checks.push({ name: 'cloudflared', ok: cf !== null, optional: true, detail: cf ?? 'not found' });
+  if (cf !== null) {
+    try {
+      for (const check of await tunnelChecks(ctx)) checks.push({ ...check, optional: true });
+    } catch (e) {
+      checks.push({ name: 'tunnel', ok: false, optional: true, detail: String((e as Error).message) });
+    }
+  }
   const ts = await tailscaleIp(runtime.process);
   checks.push({ name: 'tailscale', ok: ts !== null, optional: true, detail: ts ?? 'not found' });
 

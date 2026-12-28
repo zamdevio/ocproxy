@@ -1,6 +1,6 @@
 import { formatCliFailure, loadConfig, tailscaleStatus } from '@ocproxy/core';
 import { ControlError } from './control';
-import { type BindReason, type ServiceRecord, isRunning, readService } from './services';
+import { type BindReason, isRunning, readService, rebindSuggested } from './services';
 import type { CliContext } from './types';
 
 /**
@@ -147,16 +147,6 @@ export function proxyPorts(ctx: CliContext): number[] {
   const ports = new Set<number>([cfg.port ?? 7410]);
   if (isRunning(ctx, record)) ports.add(record.port);
   return [...ports];
-}
-
-/**
- * Whether `off` should move the proxy back to `config.host`: it is bound
- * elsewhere because pairing opened it for the tailnet, or by an older build
- * that did not record a reason. An explicit `--host` is respected.
- */
-export function rebindSuggested(record: ServiceRecord | null, configuredHost: string, running: boolean): boolean {
-  if (!record || !running || record.host === configuredHost) return false;
-  return record.bindReason !== 'flag';
 }
 
 export function proxyBind(ctx: CliContext): ProxyBind {

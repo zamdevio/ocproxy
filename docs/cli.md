@@ -55,7 +55,7 @@ A newly minted token is shown once, including in `data.token`.
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
 | `tailscale status\|serve\|serve-start\|serve-stop` | Tailnet access and HTTPS serve |
 | `completions auto` | Detect the shell, then install completions and the man page |
-| `doctor check` | Environment checks; creates missing directories on first run |
+| `doctor check` | Environment checks; creates missing directories on first run. Warns when the proxy bind drifted from config, and runs the tunnel checklist (login, credentials, DNS, process, connectors, `/health`) when cloudflared is installed |
 | `doctor install` | Create the platform directories explicitly |
 | `upgrade` | Check for a newer release |
 | `upgrade --apply` | Install that release (recommended for release binaries; package installs prefer the matching pnpm/npm/bun line); silent service stop/start; TTY download progress; refused on source builds; Windows helper runs hidden |

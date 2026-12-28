@@ -847,6 +847,19 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
   if (path === '/api/tunnel' && method === 'GET') {
     return mockDb.config.expose.tunnel as unknown as T;
   }
+  if (path === '/api/tunnel/checks' && method === 'GET') {
+    const running = Boolean(mockDb.config.expose.tunnel.running);
+    return {
+      checks: [
+        {
+          name: 'tunnel:process',
+          ok: true,
+          detail: running ? 'running quick pid 4242' : 'stopped (quick tunnels start on demand)',
+        },
+        ...(running ? [{ name: 'tunnel:connectors', ok: true, detail: '4 registered' }] : []),
+      ],
+    } as unknown as T;
+  }
   if (path === '/api/tunnel' && method === 'POST') {
     const running = body.action === 'start' || body.action === 'rotate';
     const quick = body.quick === true || body.action === 'rotate';
@@ -1101,6 +1114,8 @@ export const api = {
   getExpose: () => apiFetch<any>('/api/expose'),
   setExposeMode: (mode: string) => apiFetch<any>('/api/expose', { method: 'POST', body: JSON.stringify({ mode }) }),
   getTunnel: () => apiFetch<any>('/api/tunnel'),
+  getTunnelChecks: () =>
+    apiFetch<{ checks: Array<{ name: string; ok: boolean; detail: string }> }>('/api/tunnel/checks'),
   controlTunnel: (action: string, extra: Record<string, string | boolean> = {}) =>
     apiFetch<any>('/api/tunnel', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
   getTailscale: () => apiFetch<any>('/api/tailscale'),

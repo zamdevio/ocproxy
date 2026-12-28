@@ -59,6 +59,15 @@ export interface TunnelStart {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+class QuickRateLimited extends ControlError {
+  constructor() {
+    super('Cloudflare rate-limited quick tunnel creation (429); wait a minute or use a named tunnel');
+  }
+}
+
+/** Waits before retrying a rate-limited quick tunnel; Cloudflare's window is about a minute. */
+const QUICK_RETRY_MS = [5_000, 15_000];
+
 /** Throws rather than defaulting: an unreadable config must not silently mean "quick". */
 export function tunnelConfig(ctx: CliContext): TunnelConfig {
   try {
@@ -298,9 +307,7 @@ async function waitQuickUrl(ctx: CliContext, started: number): Promise<string | 
     const url = quickTunnelUrl(ctx);
     if (url) return url;
     if (/Tunnelstore request failed|429 Too Many Requests/i.test(readLog(ctx))) {
-      throw new ControlError(
-        'Cloudflare rate-limited quick tunnel creation (429); wait a minute or use a named tunnel',
-      );
+      throw new QuickRateLimited();
     }
     if (i > 0 && i % 4 === 0) {
       progress(ctx, `still waiting for the tunnel URL (${Math.round((Date.now() - started) / 1000)}s)`);
@@ -448,7 +455,13 @@ async function restorePrevious(ctx: CliContext, mode: TunnelMode, port: number):
  */
 export async function ensureTunnel(
   ctx: CliContext,
-  options: { port?: number; rotate?: boolean; forceQuick?: boolean; waitPublished?: boolean } = {},
+  options: {
+    port?: number;
+    rotate?: boolean;
+    forceQuick?: boolean;
+    waitPublished?: boolean;
+    quickRetryMs?: number[];
+  } = {},
 ): Promise<TunnelStart> {
   const port = options.port ?? proxyPortOf(ctx);
   const cfg = tunnelConfig(ctx);
@@ -491,10 +504,24 @@ export async function ensureTunnel(
   let record: ServiceRecord;
   let url: string | null;
   let connected: boolean;
+  const retries = [...(options.quickRetryMs ?? QUICK_RETRY_MS)];
   try {
     record = await spawnTunnel(ctx, mode, port);
     if (mode === 'quick') {
-      url = await waitQuickUrl(ctx, started);
+      for (;;) {
+        try {
+          url = await waitQuickUrl(ctx, started);
+          break;
+        } catch (err) {
+          if (!(err instanceof QuickRateLimited)) throw err;
+          await stopServiceQuiet(ctx, 'cloudflared');
+          const wait = retries.shift();
+          if (wait === undefined) throw err;
+          progress(ctx, `Cloudflare rate-limited quick tunnels; retrying in ${Math.round(wait / 1000)}s`, 'warn');
+          await sleep(wait);
+          record = await spawnTunnel(ctx, mode, port);
+        }
+      }
       if (!url)
         throw new ControlError('cloudflared started but no quick-tunnel URL appeared yet; try ocproxy tunnel url');
       if (options.waitPublished) await waitPublished(ctx, url, started);
@@ -527,6 +554,95 @@ export async function ensureTunnel(
     elapsed_ms: elapsed,
     typical_ms: typical,
   };
+}
+
+export interface TunnelCheck {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+/**
+ * Doctor checklist. Named: login, credentials, process in named mode,
+ * connectors, public DNS, `/health` through the hostname. Quick: process and
+ * `/health` when running. Nothing here starts or stops a tunnel.
+ */
+export async function tunnelChecks(ctx: CliContext): Promise<TunnelCheck[]> {
+  const cfg = tunnelConfig(ctx);
+  const state = tunnelState(ctx);
+  const checks: TunnelCheck[] = [];
+  if (cfg.tunnel) {
+    const loggedIn = ctx.runtime.fs.statKind(certPath(ctx)) === 'file';
+    checks.push({
+      name: 'tunnel:login',
+      ok: loggedIn,
+      detail: loggedIn ? certPath(ctx) : 'no cert.pem; run ocproxy tunnel login',
+    });
+    const credentials = cfg.id
+      ? ctx.runtime.path.join(ctx.runtime.system.homedir(), '.cloudflared', `${cfg.id}.json`)
+      : null;
+    const hasCredentials = credentials !== null && ctx.runtime.fs.statKind(credentials) === 'file';
+    checks.push({
+      name: 'tunnel:credentials',
+      ok: hasCredentials,
+      detail: hasCredentials
+        ? `${cfg.tunnel} (${cfg.id})`
+        : cfg.id
+          ? `missing ${credentials}; run ocproxy tunnel login`
+          : `tunnel id unknown; run ocproxy tunnel use ${cfg.tunnel}`,
+    });
+    const host = hostnameOf(cfg.hostname);
+    if (!host) {
+      checks.push({
+        name: 'tunnel:dns',
+        ok: false,
+        detail: `no hostname; run ocproxy tunnel use ${cfg.tunnel} --hostname URL`,
+      });
+    } else {
+      const published = await hostnamePublished(host);
+      checks.push({
+        name: 'tunnel:dns',
+        ok: published,
+        detail: published ? `${host} resolves publicly` : `${host} does not resolve; run ocproxy tunnel route`,
+      });
+    }
+  }
+  const wrongMode = state.running && state.mode !== state.configured_mode;
+  checks.push({
+    name: 'tunnel:process',
+    ok: cfg.tunnel ? state.running && !wrongMode : !wrongMode,
+    detail: !state.running
+      ? cfg.tunnel
+        ? 'stopped; ocproxy tunnel start runs the named tunnel'
+        : 'stopped (quick tunnels start on demand)'
+      : wrongMode
+        ? `running ${state.mode}, configured ${state.configured_mode}; ocproxy tunnel start switches`
+        : `running ${state.mode} pid ${state.pid}`,
+  });
+  if (!state.running) return checks;
+  checks.push({
+    name: 'tunnel:connectors',
+    ok: state.connections > 0,
+    detail:
+      state.connections > 0
+        ? `${state.connections} registered`
+        : 'none registered; see ocproxy service logs cloudflared',
+  });
+  if (state.url) {
+    let answered = false;
+    try {
+      const res = await ctx.runtime.network.fetch(`${state.url}/health`, { signal: AbortSignal.timeout(5000) });
+      answered = res.ok;
+    } catch {
+      answered = false;
+    }
+    checks.push({
+      name: 'tunnel:health',
+      ok: answered,
+      detail: answered ? `${state.url}/health answers` : `${state.url}/health did not answer`,
+    });
+  }
+  return checks;
 }
 
 export async function stopTunnel(ctx: CliContext): Promise<boolean> {

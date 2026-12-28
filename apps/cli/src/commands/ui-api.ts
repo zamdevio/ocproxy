@@ -24,7 +24,7 @@ import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
 import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../node-rotate';
-import { type ServiceName, isRunning, logFile, readService } from '../services';
+import { type ServiceName, isRunning, logFile, readService, rebindSuggested } from '../services';
 import { proxyBind, removeOcproxyServe, tailscaleOff, tailscaleOn, tailscaleState } from '../tailscale-control';
 import {
   certPath,
@@ -32,6 +32,7 @@ import {
   routeTunnelDns,
   saveTunnelConfig,
   stopTunnel,
+  tunnelChecks,
   tunnelConfig,
   tunnelState,
   useTunnel,
@@ -98,13 +99,24 @@ export async function handleApi(
     const proxyRunning = isRunning(ctx, proxy);
     const tunnel = readService(ctx, 'cloudflared');
     const tunnelRunning = isRunning(ctx, tunnel);
-    const tunnelUrl = tunnelRunning ? tunnelState(ctx).url : null;
+    const tunnelInfo = tunnelRunning ? tunnelState(ctx) : null;
+    const tunnelUrl = tunnelInfo?.url ?? null;
+    let configuredHost = '127.0.0.1';
+    try {
+      configuredHost = loadConfig(ctx.configFile, ctx.runtime).host ?? configuredHost;
+    } catch {
+      /* status still answers on a broken config */
+    }
     const services = [
       {
         name: 'proxy' as const,
         running: proxyRunning,
         pid: proxyRunning ? proxy.pid : null,
         port: proxyRunning ? proxy.port : null,
+        host: proxyRunning ? proxy.host : null,
+        configured_host: configuredHost,
+        bind_reason: proxyRunning ? (proxy.bindReason ?? null) : null,
+        rebind_suggested: rebindSuggested(proxy, configuredHost, proxyRunning),
       },
       {
         name: 'cloudflared' as const,
@@ -112,6 +124,7 @@ export async function handleApi(
         pid: tunnelRunning ? tunnel.pid : null,
         port: tunnelRunning ? tunnel.port : null,
         url: tunnelUrl,
+        mode: tunnelInfo?.mode ?? null,
       },
     ];
     return json(200, {
@@ -925,6 +938,14 @@ export async function handleApi(
       return json(200, { ok: true, note: 'reachability is chosen by pair --remote, tunnel, and tailscale' });
     }
     return json(405, { error: 'method not allowed' });
+  }
+
+  if (url.pathname === '/api/tunnel/checks' && req.method === 'GET') {
+    try {
+      return json(200, { checks: await tunnelChecks(ctx) });
+    } catch (e) {
+      return json(400, { error: String((e as Error).message) });
+    }
   }
 
   if (url.pathname === '/api/tunnel') {

@@ -28,6 +28,12 @@ export interface ServiceRecord {
 
 export type BindReason = 'tailscale-direct' | 'flag';
 
+/** Bound away from config.host for a reason exposure created (not an explicit --host). */
+export function rebindSuggested(record: ServiceRecord | null, configuredHost: string, running: boolean): boolean {
+  if (!record || !running || record.host === configuredHost) return false;
+  return record.bindReason !== 'flag';
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function stateFile(ctx: CliContext, name: ServiceName): string {
@@ -397,6 +403,7 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
   const tunnel = readService(ctx, 'cloudflared');
   const tunnelRunning = isRunning(ctx, tunnel);
   const tunnelUrl = tunnelRunning ? liveTunnelUrl(ctx) : null;
+  const tunnelMode = tunnelRunning ? (tunnel?.mode ?? null) : null;
   let tailscale: string | null = null;
   if (name === 'proxy') {
     try {
@@ -422,9 +429,11 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     uptime: uptimeMs === null ? null : formatUptime(record?.startedAt ?? 0, ctx.runtime.system.now()),
     configured_host: configuredHost,
     configured_port: configuredPort,
+    bind_reason: running && record ? (record.bindReason ?? null) : null,
+    rebind_suggested: rebindSuggested(record, configuredHost, running),
     autostart: name === 'proxy' ? autostartEnabled(ctx) : null,
     tailscale,
-    tunnel: name === 'proxy' ? { running: tunnelRunning, url: tunnelUrl } : null,
+    tunnel: name === 'proxy' ? { running: tunnelRunning, mode: tunnelMode, url: tunnelUrl } : null,
     dashboard:
       name === 'proxy'
         ? {
@@ -448,11 +457,25 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     ['uptime', payload.uptime ?? '-'],
     ['configured', `${payload.configured_host}:${payload.configured_port}`],
   ];
+  if (running && host !== configuredHost) {
+    const why =
+      payload.bind_reason === 'flag'
+        ? 'explicit --host'
+        : payload.bind_reason === 'tailscale-direct'
+          ? 'opened for the tailnet by pair'
+          : 'reason not recorded';
+    rows.push([
+      'bind',
+      payload.rebind_suggested
+        ? `${host} (${why}); ocproxy service restart returns it to ${configuredHost}`
+        : `${host} (${why})`,
+    ]);
+  }
   if (name === 'proxy') {
     rows.push(
       ['autostart', payload.autostart ? 'on' : 'off'],
       ['tailscale', payload.tailscale ?? 'unavailable'],
-      ['tunnel', tunnelRunning ? (tunnelUrl ?? 'running') : 'stopped'],
+      ['tunnel', tunnelRunning ? `${tunnelUrl ?? 'running'}${tunnelMode ? ` (${tunnelMode})` : ''}` : 'stopped'],
       ['dashboard tailscale', payload.dashboard?.tailscale ?? '-'],
       ['dashboard cloudflared', payload.dashboard?.cloudflared ?? '-'],
     );

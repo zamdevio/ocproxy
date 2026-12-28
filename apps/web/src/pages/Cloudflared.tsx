@@ -15,6 +15,7 @@ export function CloudflaredView() {
   const [busy, setBusy] = useState<string | null>(null);
   const [overwriteDns, setOverwriteDns] = useState(false);
   const [revokeOnStop, setRevokeOnStop] = useState(false);
+  const [checks, setChecks] = useState<Array<{ name: string; ok: boolean; detail: string }> | null>(null);
   const [pending, setPending] = useState<{ action: string; extra: Record<string, string | boolean> } | null>(null);
   const { showToast } = useToast();
 
@@ -78,6 +79,18 @@ export function CloudflaredView() {
       await load();
     } catch (err: any) {
       showToast(err.message || `Tunnel ${action} failed`, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runChecks = async () => {
+    if (busy) return;
+    setBusy('checks');
+    try {
+      setChecks((await api.getTunnelChecks()).checks);
+    } catch (err: any) {
+      showToast(err.message || 'Tunnel checks failed', 'error');
     } finally {
       setBusy(null);
     }
@@ -177,6 +190,33 @@ export function CloudflaredView() {
             >
               Copy
             </button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-sm">Checks</h2>
+            <p className="text-xs text-[var(--muted)]">
+              Login, credentials, DNS, process, connectors, and /health through the public URL. Same as doctor check.
+            </p>
+          </div>
+          <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void runChecks()}>
+            {busy === 'checks' ? 'Checking…' : 'Run checks'}
+          </button>
+        </div>
+        {checks ? (
+          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md text-xs">
+            {checks.map((check) => (
+              <div key={check.name} className="flex gap-3 px-3 py-2">
+                <span className={check.ok ? 'text-[var(--live)]' : 'text-[var(--warn)]'}>
+                  {check.ok ? 'ok' : 'warn'}
+                </span>
+                <span className="font-mono-data w-36 shrink-0">{check.name.replace('tunnel:', '')}</span>
+                <span className="text-[var(--muted)] break-all">{check.detail}</span>
+              </div>
+            ))}
           </div>
         ) : null}
       </div>

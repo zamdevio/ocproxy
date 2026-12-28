@@ -5,7 +5,8 @@ import path from 'node:path';
 import type { PathSet, RuntimeAdapters } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { type BindReason, type ServiceRecord, writeService } from './services';
-import { rebindSuggested, tailscaleOff, tailscaleOn, tailscaleState } from './tailscale-control';
+import { rebindSuggested } from './services';
+import { tailscaleOff, tailscaleOn, tailscaleState } from './tailscale-control';
 import type { CliContext } from './types';
 
 const DNS = 'amf.tn.ts.net';

@@ -459,12 +459,20 @@ export function OverviewView() {
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[10px] font-mono-data text-[var(--muted)]">
                     {isCloudflared ? (
-                      <span className="break-all text-left">{tunnelUrl || 'No tunnel URL yet'}</span>
+                      <span className="break-all text-left">
+                        {tunnelUrl || 'No tunnel URL yet'}
+                        {srv.mode ? ` (${srv.mode})` : ''}
+                      </span>
                     ) : (
-                      <span>{`Port ${srv.port || '—'}`}</span>
+                      <span>{`${srv.host ? `${srv.host}:` : 'Port '}${srv.port || '—'}`}</span>
                     )}
                     <span>{isCloudflared ? '' : `PID ${srv.pid || '—'}`}</span>
                   </div>
+                  {srv.rebind_suggested ? (
+                    <div className="text-[11px] text-[var(--warn)]">
+                      Bound to {srv.host}, config says {srv.configured_host}. Restart the proxy to move it back.
+                    </div>
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
                     {isCloudflared && tunnelUrl ? (
                       <button
