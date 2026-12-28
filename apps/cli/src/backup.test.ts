@@ -84,7 +84,7 @@ describe('backup', () => {
     const result = applyRestore(target, opened, plan);
     expect(result).toMatchObject({ written: 3, safety: null });
     expect(fs.readFileSync(path.join(target.paths.state, 'usage', '2026-12-28.jsonl'), 'utf8')).toBe('{"n":1}\n');
-    expect(fs.statSync(target.configFile).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(fs.statSync(target.configFile).mode & 0o777).toBe(0o600);
   });
 
   test('encrypted backups need the right password', () => {
