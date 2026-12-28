@@ -25,7 +25,14 @@ import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
 import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../node-rotate';
 import { type ServiceName, isRunning, logFile, readService, rebindSuggested } from '../services';
-import { proxyBind, removeOcproxyServe, tailscaleOff, tailscaleOn, tailscaleState } from '../tailscale-control';
+import {
+  ensureTailscaleServe,
+  proxyBind,
+  removeOcproxyServe,
+  tailscaleOff,
+  tailscaleOn,
+  tailscaleState,
+} from '../tailscale-control';
 import {
   certPath,
   ensureTunnel,
@@ -48,7 +55,6 @@ import {
   redactNode,
   writeNodeStore,
 } from './nodes';
-import { ensureTailscaleServe } from './tailscale';
 
 function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): string {
   if (override?.trim()) return override.trim().replace(/\/$/, '');

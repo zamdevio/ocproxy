@@ -5,10 +5,10 @@ import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../services';
 import { report } from '../style';
+import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../tailscale-control';
 import { type TunnelMode, type TunnelStart, ensureTunnel, tunnelState } from '../tunnel-control';
 import type { CliContext } from '../types';
 import { ensureWebAssets, pairAssetsCommand } from '../web-assets';
-import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from './tailscale';
 import { uiCommand } from './ui';
 
 function flagOn(ctx: CliContext, name: string): boolean {

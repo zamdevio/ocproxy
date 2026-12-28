@@ -33,9 +33,9 @@ import { fail, ok, print, show } from '../output';
 import { quickTunnelUrl } from '../services';
 import { isRunning, readService, serviceStatus, stopService } from '../services';
 import { revokeAllDashboardSessions } from '../session-control';
+import { tailscaleServeUrl } from '../tailscale-control';
 import type { CliContext } from '../types';
 import { findWebDir } from '../web-assets';
-import { tailscaleServeUrl } from './tailscale';
 import { handleApi } from './ui-api';
 
 const CONTENT_TYPES: Record<string, string> = {
