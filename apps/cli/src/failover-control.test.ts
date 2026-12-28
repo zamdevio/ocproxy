@@ -40,7 +40,10 @@ describe('failover control', () => {
   test('migrates legacy data/failover.json into config.json on load', () => {
     const c = ctx({}, { enabled: false, max_retries: 7 });
     expect(getFailover(c)).toEqual({ enabled: false, max_retries: 7 });
-    expect(loadConfig(c.configFile, c.runtime, c.runtime.path.join(c.paths.data, 'failover.json')).failover).toEqual({ enabled: false, max_retries: 7 });
+    expect(loadConfig(c.configFile, c.runtime, c.runtime.path.join(c.paths.data, 'failover.json')).failover).toEqual({
+      enabled: false,
+      max_retries: 7,
+    });
   });
 
   test('config.json overrides legacy file', () => {
