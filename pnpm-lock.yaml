@@ -227,6 +227,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/inter':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.5(vite@8.4.2(@types/node@22.20.7)(jiti@2.7.0)(yaml@2.9.1))
@@ -616,6 +619,9 @@ packages:
     resolution: {integrity: sha512-mDGvGjKx/mneCeTkLQkRzPzKVjWTOfZ9oo0he8JX1fDvEPNB7j3a4YaZd1I/R5AktlUPnhcMnFnOTyxfCCHgtQ==}
     engines: {node: '>=20'}
     hasBin: true
+
+  '@fontsource-variable/inter@6.0.1':
+    resolution: {integrity: sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw==}
 
   '@iconify-json/simple-icons@1.2.106':
     resolution: {integrity: sha512-vN9TaRtJC/tF+reZQplrgRjHn3M88End8R0+vX6Oe+eY9j+MkM+PZoLKOe/F3azT3F4mMeYZUCcMzIC66uSrSA==}
@@ -2974,6 +2980,8 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - '@types/node'
+
+  '@fontsource-variable/inter@6.0.1': {}
 
   '@iconify-json/simple-icons@1.2.106':
     dependencies:

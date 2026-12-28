@@ -198,7 +198,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
   };
 
   const headerBtn =
-    'rounded-md border border-[var(--rule)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors inline-flex items-center';
+    'rounded-md text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)] transition-colors inline-flex items-center';
 
   return (
     <div className="min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-[var(--bg)] text-[var(--ink)]">
@@ -217,7 +217,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       />
 
       <aside
-        className={`hidden md:flex md:sticky md:top-0 md:h-screen md:flex-col md:overflow-hidden bg-[var(--surface)] border-r border-[var(--rule)] shrink-0 transition-all duration-200 ease-out ${
+        className={`hidden md:flex md:sticky md:top-0 md:h-screen md:flex-col md:overflow-hidden bg-[var(--bg)] border-r border-[var(--rule)] shrink-0 transition-all duration-200 ease-out ${
           sidebarCollapsed ? 'w-14' : 'w-[220px]'
         }`}
       >
@@ -250,16 +250,15 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
                 onClick={() => onNavigate(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={item.label}
-                className={`w-full flex items-center rounded-md text-xs font-medium transition-colors relative group ${
+                className={`w-full flex items-center rounded-lg text-xs font-medium transition-colors relative group ${
                   sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-2'
                 } ${
                   isActive
                     ? 'text-[var(--ink)] bg-[var(--surface-2)] font-semibold'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)]/50'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)]'
                 }`}
               >
-                {isActive && <div className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-[var(--accent)] rounded-r" />}
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[var(--accent)]' : 'text-[var(--muted)]'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}`} />
                 {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
@@ -426,7 +425,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       )}
 
       <div className="flex-1 flex flex-col md:h-screen md:overflow-y-auto min-w-0 pb-16 md:pb-0">
-        <header className="h-14 border-b border-[var(--rule)] bg-[var(--surface)] px-4 md:px-6 flex items-center justify-between shrink-0 sticky top-0 z-30">
+        <header className="h-14 border-b border-[var(--rule)] bg-[var(--bg)] px-4 md:px-6 flex items-center justify-between shrink-0 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <span className="text-sm font-semibold capitalize text-[var(--ink)] truncate">
               {NAV_ITEMS.find((n) => n.id === currentView)?.label || currentView}
@@ -479,7 +478,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
             <button
               type="button"
               onClick={() => setIsCmdOpen(true)}
-              className="hidden md:flex text-xs px-2.5 py-1.5 rounded-md border border-[var(--rule)] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors items-center gap-2"
+              className="hidden md:flex text-xs px-2.5 py-1.5 rounded-md font-mono-data text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)] transition-colors items-center gap-2"
             >
               <span>Command Menu</span>
               <span className="text-[10px] px-1 py-0.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded">

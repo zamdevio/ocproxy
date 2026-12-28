@@ -36,12 +36,12 @@ function applyTheme(theme: ThemeMode) {
   if (isDark) {
     root.classList.add('dark');
     root.setAttribute('data-theme', 'dark');
-    root.style.backgroundColor = '#0E0F12';
+    root.style.backgroundColor = '#101010';
     root.style.colorScheme = 'dark';
   } else {
     root.classList.remove('dark');
     root.setAttribute('data-theme', 'light');
-    root.style.backgroundColor = '#FAF9F5';
+    root.style.backgroundColor = '#f8f8f8';
     root.style.colorScheme = 'light';
   }
 }
