@@ -1,0 +1,20 @@
+Usage:
+  ocproxy failover <command> [options]
+
+Upstream failover
+
+Commands:
+  show  Show failover settings
+  set   Update failover settings
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy failover show
+
+Related:
+  help

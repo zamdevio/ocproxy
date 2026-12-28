@@ -1,0 +1,17 @@
+Usage:
+  ocproxy failover show [options]
+
+Show failover settings
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy failover show
+  ocproxy failover show --json
+
+Related:
+  failover

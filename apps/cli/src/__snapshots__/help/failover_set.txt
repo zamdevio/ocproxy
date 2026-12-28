@@ -1,0 +1,19 @@
+Usage:
+  ocproxy failover set [options]
+
+Update failover settings
+
+Options:
+  --enabled <true|false>  Enable or disable failover
+  --max-retries <n>       Maximum candidate upstreams to try (1–20)
+  -j, --json              Machine-readable output
+  -v, --verbose           Extra detail on stderr
+  -q, --quiet             Suppress success lines
+  -h, --help              Show help
+
+Examples:
+  ocproxy failover set
+  ocproxy failover set --json
+
+Related:
+  failover

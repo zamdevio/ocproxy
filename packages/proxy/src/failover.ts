@@ -1,5 +1,4 @@
-import type { RuntimeAdapters } from '@ocproxy/core';
-import { resolvePathSet } from '@ocproxy/core';
+import { type RuntimeAdapters, loadConfig, resolvePathSet } from '@ocproxy/core';
 
 /**
  * Failover configuration, shared with the dashboard (`/api/failover` writes
@@ -22,6 +21,9 @@ export function failoverFile(runtime: RuntimeAdapters): string {
 export function readFailoverConfig(runtime: RuntimeAdapters): FailoverConfig {
   try {
     const file = failoverFile(runtime);
+    const paths = resolvePathSet(runtime);
+    const cfg = loadConfig(paths.config, runtime).failover;
+    if (cfg) return { enabled: cfg.enabled, max_retries: cfg.max_retries };
     if (runtime.fs.statKind(file) !== 'file') return DEFAULTS;
     const parsed = JSON.parse(runtime.fs.readText(file)) as Partial<FailoverConfig>;
     return {
