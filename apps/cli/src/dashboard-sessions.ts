@@ -69,8 +69,21 @@ export function storedSurface(value: unknown): SessionSurface {
     : 'unknown';
 }
 
+/** Host pattern: an exact hostname, or `*.suffix` for any host under it. */
+export function parseHostPattern(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const pattern = value.trim().toLowerCase();
+  return /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(pattern) ? pattern : null;
+}
+
+export function onHost(session: Pick<DashboardSession, 'host'>, pattern: string): boolean {
+  const host = session.host.toLowerCase();
+  return pattern.startsWith('*.') ? host.endsWith(pattern.slice(1)) : host === pattern;
+}
+
 /** What `handleApi` may do with dashboard sessions (the map lives in the dashboard handler). */
 export interface SessionHook {
   count(scope: RevokeScope): number;
   revoke(scope: RevokeScope): number;
+  revokeHost(pattern: string): number;
 }

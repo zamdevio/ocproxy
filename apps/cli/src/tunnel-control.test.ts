@@ -6,7 +6,7 @@ import type { PathSet, RuntimeAdapters } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { ControlError } from './control';
 import { readService, writeService } from './services';
-import { ensureTunnel, normalizeHostname, routeTunnelDns, stopTunnel, tunnelState } from './tunnel-control';
+import { ensureTunnel, normalizeHostname, stopTunnel, tunnelState } from './tunnel-control';
 import { createTunnelSupervisor } from './tunnel-supervisor';
 import type { CliContext } from './types';
 
@@ -22,7 +22,6 @@ interface Fake {
   alive: Set<number>;
   spawned: string[][];
   runs: string[][];
-  routeErrors: string[];
   /** Modes whose next spawn exits immediately. */
   failSpawn: Array<'quick' | 'named'>;
   /** Quick spawns left that log a Tunnelstore 429 instead of a URL. */
@@ -60,7 +59,6 @@ function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean
     alive: new Set(),
     spawned: [],
     runs: [],
-    routeErrors: [],
     failSpawn: [],
     rateLimited: 0,
   };
@@ -74,10 +72,6 @@ function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean
       ...rt.process,
       run: async (_command: string, args: string[]) => {
         fake.runs.push(args);
-        if (args[1] === 'route') {
-          const error = fake.routeErrors.shift();
-          if (error) return { exitCode: 1, stdout: '', stderr: error };
-        }
         return { exitCode: 0, stdout: '', stderr: '' };
       },
       spawnDetached: (_exec: string, args: string[], opts: { logFile: string }) => {
@@ -285,22 +279,6 @@ describe('tunnelState', () => {
   test('stopped named tunnel still reports its stable hostname', () => {
     const fake = setup({ named: true });
     expect(tunnelState(fake.ctx)).toMatchObject({ running: false, mode: null, url: 'https://oc.example.com' });
-  });
-});
-
-describe('routeTunnelDns', () => {
-  test('retries with --overwrite-dns only on the exact conflict', async () => {
-    const fake = setup({ named: true });
-    fake.routeErrors.push('An A, AAAA, or CNAME record with that host already exists');
-    const routed = await routeTunnelDns(fake.ctx);
-    expect(routed).toEqual({ hostname: 'oc.example.com', tunnel: 'home', overwritten: true });
-    expect(fake.runs.at(-1)).toContain('--overwrite-dns');
-  });
-
-  test('other failures surface as ControlError', async () => {
-    const fake = setup({ named: true });
-    fake.routeErrors.push('zone not found');
-    await expect(routeTunnelDns(fake.ctx)).rejects.toThrow('zone not found');
   });
 });
 

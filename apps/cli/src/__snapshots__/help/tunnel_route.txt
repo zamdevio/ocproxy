@@ -1,9 +1,10 @@
 Usage:
   ocproxy tunnel route [options]
 
-Create the DNS route
+Route the hostname to the tunnel
 
 Options:
+  --dry-run      Show the zone, the existing record, and what would change
   --force, -f    Overwrite an existing DNS record for this hostname
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
@@ -11,8 +12,9 @@ Options:
   -h, --help     Show help
 
 Examples:
+  ocproxy tunnel route --dry-run
   ocproxy tunnel route
-  ocproxy tunnel route --json
+  ocproxy tunnel route --force
 
 Related:
-  tunnel
+  tunnel use  ·  tunnel start

@@ -1,6 +1,6 @@
 # Phase — Remote dashboard session hygiene
 
-**Status: DONE (2026-12-28)** except `tunnel use` (see Open work). Triggered by a 2026-12-28 report: after `tunnel stop` →
+**Status: DONE (2026-12-28)**, including the `tunnel use` revoke. Triggered by a 2026-12-28 report: after `tunnel stop` →
 `tunnel start`, `https://oc.zamdev.dev` opened the dashboard with no login, token, or
 pairing.
 
@@ -112,7 +112,9 @@ and apply the local TTL so nobody is logged out on upgrade.
 
 ## Open work
 
-- `tunnel use` (hostname change) does not revoke yet. Sessions on the old hostname are
-  dead anyway (cookie is host-scoped), so this is housekeeping, not exposure.
+- ~~`tunnel use` revoke~~ — done: `use` / `set` / `clear` / `create --use` that change
+  the tunnel or hostname revoke sessions on the previous host (`*.trycloudflare.com`
+  when leaving quick). By host, not surface: local and tailnet sessions stay. Loopback
+  `POST /api/sessions/revoke-host`; `sessions.json` is filtered when the service is down.
 - Shorter remote defaults: decided opt-in for now so nobody gets logged out on upgrade.
 - `revoke_on_unexpose` is one switch for both surfaces; per-surface defaults only if asked.

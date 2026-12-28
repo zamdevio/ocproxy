@@ -45,6 +45,7 @@ as the map.
 | [hardening](./hardening.md) | Errors, SSRF, timeouts, log retention |
 | [exposure-lifecycle](./exposure-lifecycle.md) | Tunnel/tailscale control modules, pair keeps named tunnel, off removes serve, session surfaces |
 | [free-lane-gate](./free-lane-gate.md) | Gate 429 labelled, no cooldown, per-client `tools_mode` |
+| [tunnel-hostname](./tunnel-hostname.md) | Zone check on `tunnel use`, `route --dry-run` preview, `--force` to overwrite, session revoke on tunnel switch |
 | [backup](./backup.md) | `backup export\|import`, sealed archives, safety copy + rollback, Backup page |
 
 ## Provider-first mesh

@@ -1,5 +1,5 @@
 import { loadConfig } from '@ocproxy/core';
-import { type DashboardSession, type RevokeScope, inRevokeScope } from './dashboard-sessions';
+import { type DashboardSession, type RevokeScope, inRevokeScope, onHost } from './dashboard-sessions';
 import { fail, show } from './output';
 import { isRunning, readService } from './services';
 import type { CliContext } from './types';
@@ -103,5 +103,44 @@ export async function unexposeSessionsRow(ctx: CliContext, scope: RevokeScope): 
     ];
   } catch (e) {
     return ['sessions', `could not reach the service: ${String((e as Error).message)}`];
+  }
+}
+
+/**
+ * Revoke sessions created on `pattern` (hostname or `*.suffix`). The service
+ * owns the session map, so it is asked over loopback; while it is stopped,
+ * the stored rows are filtered so they cannot come back on the next start.
+ */
+export async function revokeHostSessions(ctx: CliContext, pattern: string): Promise<number> {
+  const port = proxyPort(ctx);
+  if (port !== null) {
+    const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions/revoke-host`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ host: pattern }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return ((await res.json()) as { revoked?: number }).revoked ?? 0;
+  }
+  const file = ctx.runtime.path.join(ctx.paths.state, 'sessions.json');
+  if (ctx.runtime.fs.statKind(file) !== 'file') return 0;
+  const parsed = JSON.parse(ctx.runtime.fs.readText(file)) as { sessions?: Array<{ host?: unknown }> };
+  const rows = parsed.sessions ?? [];
+  const kept = rows.filter((row) => !onHost({ host: typeof row.host === 'string' ? row.host : '' }, pattern));
+  if (kept.length === rows.length) return 0;
+  ctx.runtime.fs.writeText(file, `${JSON.stringify({ ...parsed, sessions: kept })}\n`);
+  ctx.runtime.fs.chmod(file, 0o600);
+  return rows.length - kept.length;
+}
+
+/** Status row after a tunnel switch: sessions on the old tunnel's host are revoked. */
+export async function tunnelSwitchSessionsRow(ctx: CliContext, host: string | null): Promise<[string, string] | null> {
+  if (!host) return null;
+  try {
+    const revoked = await revokeHostSessions(ctx, host);
+    return revoked ? ['sessions', `${revoked} revoked on ${host} (previous tunnel)`] : null;
+  } catch (e) {
+    return ['sessions', `could not revoke sessions on ${host}: ${String((e as Error).message)}`];
   }
 }

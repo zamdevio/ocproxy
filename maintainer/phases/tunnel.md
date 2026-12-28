@@ -1,6 +1,8 @@
-# Phase — Tunnel robustness & lifecycle (open)
+# Phase — Tunnel robustness & lifecycle (done)
 
-**Status: OPEN — core done on `main`, follow-ups below.** Shared lifecycle lives in
+**Status: DONE (2026-12-28).** Receipts:
+[`exposure-lifecycle`](../shipped/exposure-lifecycle.md),
+[`tunnel-hostname`](../shipped/tunnel-hostname.md). Shared lifecycle lives in
 `apps/cli/src/tunnel-control.ts` (tests: `tunnel-control.test.ts`), used by
 `ocproxy tunnel`, `ocproxy pair`, and the dashboard `/api/tunnel`.
 
@@ -49,11 +51,21 @@ three callers (CLI, pair, dashboard) each had their own copy of the start logic:
   replacing a named tunnel), "Switch to named", Rotate URL only for quick,
   Route DNS with an explicit overwrite checkbox.
 
-## Open work
+## Hostname, zone, and route preview (done 2026-12-28)
 
-1. **DNS route UX.** Show the existing record before overwriting; `--dry-run`.
-2. **Hostname/zone validation.** Check the hostname is in a zone the logged-in
-   account controls before saving (needs the Cloudflare API, not just cloudflared).
+- **Cloudflare API.** `cloudflare-api.ts` reads the token `cloudflared tunnel login`
+  writes into `cert.pem` (`zoneID`, `accountID`, `apiToken`) and makes read-only calls:
+  the login zone, account zones, DNS records by name. No extra token to configure.
+- **Zone validation.** `tunnel use --hostname` refuses a hostname outside the login
+  zone (cloudflared would otherwise route `host.zone`), naming the account zone that
+  holds it when there is one. No API token → saved with "zone not checked".
+- **Route preview.** `tunnel route --dry-run` / dashboard Preview route:
+  `create` / `unchanged` / `overwrite` / `blocked` / `unknown` with the existing
+  A/AAAA/CNAME records and the `<id>.cfargotunnel.com` target.
+- **Route.** Skips an in-place route; replaces a record pointing elsewhere only with
+  `--force` (the old auto-overwrite on the conflict error is gone).
+- Lives in `tunnel-hostname.ts` (selection, zone, route), split out of
+  `tunnel-control.ts`.
 
 Shipped since: restore the previous tunnel when a replacement fails to start;
 quick 429 retried at 5 s and 15 s before failing (no orphan process); `doctor check`

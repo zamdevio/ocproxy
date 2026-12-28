@@ -97,13 +97,14 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-others` | Revoke every dashboard session except the current one |
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
 | POST | `/api/sessions/revoke-all` | Loopback-only: revoke every dashboard session |
+| POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. Loopback without a session, or a paired session |
 | GET/POST/DELETE | `/api/clients` | Client tokens |
 | POST | `/api/clients/:name/rotate` | Rotate a client token |
 | GET/POST/DELETE | `/api/context` | Context settings (defaults, patch, reset) |
 | GET/POST | `/api/policies` | Ordered rules list / add |
 | DELETE | `/api/policies/:id` | Remove a rule |
 | GET/POST | `/api/expose` | Live tailscale and tunnel state |
-| GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `dns`, and `route`. `url` is returned only while the tunnel is running |
+| GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
 | GET/POST | `/api/settings` | Port, host, metrics, session TTL |

@@ -36,14 +36,13 @@ import {
 import {
   certPath,
   ensureTunnel,
-  routeTunnelDns,
   saveTunnelConfig,
   stopTunnel,
   tunnelChecks,
   tunnelConfig,
   tunnelState,
-  useTunnel,
 } from '../tunnel-control';
+import { previewTunnelRoute, replacedTunnelHost, routeTunnelDns, useTunnel } from '../tunnel-hostname';
 import type { CliContext } from '../types';
 import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
 import { handleBackupApi } from './backup-api';
@@ -102,6 +101,9 @@ export async function handleApi(
   }
   // Unexposing a surface ends its sessions when asked (or ui.revoke_on_unexpose);
   // otherwise report how many are still valid.
+  // Switching tunnels ends the sessions created on the previous tunnel's host.
+  const switchedSessions = (host: string | null) =>
+    host && extra.sessions ? { revoked: extra.sessions.revokeHost(host), host } : null;
   const unexposeSessions = (scope: RevokeScope, requested: unknown) => {
     const hook = extra.sessions;
     if (!hook) return null;
@@ -1005,12 +1007,21 @@ export async function handleApi(
           case 'use':
           case 'set': {
             if (!body.name) return json(400, { error: 'name is required' });
-            const saved = await useTunnel(ctx, body.name, body.hostname || undefined);
-            return json(200, { ok: true, cloudflared: saved });
+            const selection = await useTunnel(ctx, body.name, body.hostname || undefined);
+            return json(200, {
+              ok: true,
+              cloudflared: selection.config,
+              zone: selection.zone,
+              sessions: switchedSessions(replacedTunnelHost(selection.previous, selection.config)),
+            });
           }
-          case 'clear':
+          case 'clear': {
+            const previous = tunnelConfig(ctx);
             saveTunnelConfig(ctx, null);
-            return json(200, { ok: true });
+            return json(200, { ok: true, sessions: switchedSessions(replacedTunnelHost(previous, {})) });
+          }
+          case 'preview':
+            return json(200, { ok: true, preview: await previewTunnelRoute(ctx) });
           case 'create': {
             if (!body.name) return json(400, { error: 'name is required' });
             const created = await ctx.runtime.process.run('cloudflared', ['tunnel', 'create', body.name], {
@@ -1040,7 +1051,9 @@ export async function handleApi(
             return json(200, { ok: true, stopped, sessions: unexposeSessions('cloudflared', body.revoke_sessions) });
           }
           default:
-            return json(400, { error: 'action must be use, set, clear, create, route, start, rotate, or stop' });
+            return json(400, {
+              error: 'action must be use, set, clear, create, preview, route, start, rotate, or stop',
+            });
         }
       } catch (e) {
         if (e instanceof ControlError) return json(400, { error: e.message });

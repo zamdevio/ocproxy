@@ -121,6 +121,14 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     examples: ['ocproxy tunnel start --quick', 'ocproxy tunnel url', 'ocproxy tunnel stop'],
     related: ['pair start', 'cloudflare check', 'service status'],
   },
+  'tunnel route': {
+    examples: ['ocproxy tunnel route --dry-run', 'ocproxy tunnel route', 'ocproxy tunnel route --force'],
+    related: ['tunnel use', 'tunnel start'],
+  },
+  'tunnel use': {
+    examples: ['ocproxy tunnel use home --hostname proxy.example.com', 'ocproxy tunnel use home'],
+    related: ['tunnel route', 'sessions list'],
+  },
   tailscale: {
     examples: ['ocproxy tailscale status', 'ocproxy tailscale serve', 'ocproxy tailscale ip'],
     related: ['pair start', 'service status'],

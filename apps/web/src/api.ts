@@ -892,6 +892,21 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       ],
     } as unknown as T;
   }
+  if (path === '/api/tunnel' && method === 'POST' && body.action === 'preview') {
+    return {
+      ok: true,
+      preview: {
+        hostname: 'proxy.example.com',
+        tunnel: 'home',
+        target: '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0.cfargotunnel.com',
+        zone: 'example.com',
+        in_zone: true,
+        existing: [{ type: 'A', name: 'proxy.example.com', content: '203.0.113.7', proxied: false }],
+        action: 'overwrite',
+        detail: 'replaces A 203.0.113.7',
+      },
+    } as unknown as T;
+  }
   if (path === '/api/tunnel' && method === 'POST') {
     const running = body.action === 'start' || body.action === 'rotate';
     const quick = body.quick === true || body.action === 'rotate';

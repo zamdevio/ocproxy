@@ -1,18 +1,18 @@
 Usage:
   ocproxy tunnel use [options]
 
-Use a tunnel
+Use a tunnel; ends dashboard sessions on the previous tunnel
 
 Options:
-  --hostname <url>  Public hostname for this tunnel
+  --hostname <url>  Public hostname, checked against the login zone
   -j, --json        Machine-readable output
   -v, --verbose     Extra detail on stderr
   -q, --quiet       Suppress success lines
   -h, --help        Show help
 
 Examples:
-  ocproxy tunnel use
-  ocproxy tunnel use --json
+  ocproxy tunnel use home --hostname proxy.example.com
+  ocproxy tunnel use home
 
 Related:
-  tunnel
+  tunnel route  ·  sessions list

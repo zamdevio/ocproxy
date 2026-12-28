@@ -3,6 +3,8 @@ import type { Config } from '@ocproxy/core';
 import {
   type DashboardSession,
   inRevokeScope,
+  onHost,
+  parseHostPattern,
   parseRevokeScope,
   sessionExpired,
   sessionLifetime,
@@ -70,5 +72,20 @@ describe('parsing', () => {
     expect(parseRevokeScope(undefined)).toBeNull();
     expect(storedSurface(undefined)).toBe('unknown');
     expect(storedSurface('tailscale')).toBe('tailscale');
+  });
+});
+
+describe('host patterns', () => {
+  test('exact hosts and *.suffix wildcards', () => {
+    expect(parseHostPattern('OC.Example.com')).toBe('oc.example.com');
+    expect(parseHostPattern('*.trycloudflare.com')).toBe('*.trycloudflare.com');
+    expect(parseHostPattern('*')).toBeNull();
+    expect(parseHostPattern('localhost')).toBeNull();
+    expect(parseHostPattern('a.com/path')).toBeNull();
+    expect(onHost({ host: 'oc.example.com' }, 'oc.example.com')).toBe(true);
+    expect(onHost({ host: 'x.oc.example.com' }, 'oc.example.com')).toBe(false);
+    expect(onHost({ host: 'abc-def.trycloudflare.com' }, '*.trycloudflare.com')).toBe(true);
+    expect(onHost({ host: 'trycloudflare.com.evil.dev' }, '*.trycloudflare.com')).toBe(false);
+    expect(onHost({ host: '' }, '*.trycloudflare.com')).toBe(false);
   });
 });

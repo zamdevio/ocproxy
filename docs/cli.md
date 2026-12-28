@@ -53,6 +53,7 @@ A newly minted token is shown once, including in `data.token`.
 | `sessions list\|revoke` | Dashboard auth sessions (`revoke all` or `revoke <id>`). `pair logout` is revoke-all |
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
+| `tunnel use\|create\|clear\|route --dry-run` | Named tunnels. `use --hostname` is checked against the login zone; `route --dry-run` shows the existing record and the action; `route --force` replaces a record pointing elsewhere. Switching tunnels revokes dashboard sessions on the old hostname. See [Exposure](./guides/exposure.md) |
 | `tailscale status\|serve\|serve-start\|serve-stop` | Tailnet access and HTTPS serve |
 | `backup bundles\|export\|import` | Archive config, secrets, nodes, state, and logs; restore selected bundles with `--dry-run` and a safety copy. See [Backup and restore](./guides/backup.md) |
 | `completions auto` | Detect the shell, then install completions and the man page |

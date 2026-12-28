@@ -6,6 +6,17 @@ import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../page-cache';
 import { usePageRefresh } from '../usePageRefresh';
 
+interface RoutePreview {
+  hostname: string;
+  tunnel: string;
+  target: string | null;
+  zone: string | null;
+  in_zone: boolean | null;
+  existing: Array<{ type: string; content: string; proxied: boolean }>;
+  action: 'create' | 'unchanged' | 'overwrite' | 'blocked' | 'unknown';
+  detail: string;
+}
+
 export function CloudflaredView() {
   const cached = recallPage<any>('cloudflared');
   const [data, setData] = useState<any>(cached ?? null);
@@ -16,6 +27,7 @@ export function CloudflaredView() {
   const [overwriteDns, setOverwriteDns] = useState(false);
   const [revokeOnStop, setRevokeOnStop] = useState(false);
   const [checks, setChecks] = useState<Array<{ name: string; ok: boolean; detail: string }> | null>(null);
+  const [preview, setPreview] = useState<RoutePreview | null>(null);
   const [pending, setPending] = useState<{ action: string; extra: Record<string, string | boolean> } | null>(null);
   const { showToast } = useToast();
 
@@ -50,8 +62,20 @@ export function CloudflaredView() {
   const replacesNamed = (action: string, extra: Record<string, string | boolean>) =>
     action === 'start' && extra.quick === true && data?.running && data?.mode === 'named';
 
+  // Selecting another tunnel or hostname ends the sessions on the previous one.
+  const switchesTunnel = (action: string, extra: Record<string, string | boolean>) =>
+    (action === 'use' || action === 'set') &&
+    Boolean(data?.tunnel) &&
+    (extra.name !== data?.tunnel || (Boolean(extra.hostname) && extra.hostname !== data?.hostname));
+
   const requestRun = (action: string, extra: Record<string, string | boolean> = {}) => {
-    if (action === 'stop' || action === 'rotate' || action === 'clear' || replacesNamed(action, extra)) {
+    if (
+      action === 'stop' ||
+      action === 'rotate' ||
+      action === 'clear' ||
+      replacesNamed(action, extra) ||
+      switchesTunnel(action, extra)
+    ) {
       setPending({ action, extra });
       return;
     }
@@ -66,19 +90,37 @@ export function CloudflaredView() {
       const res = await api.controlTunnel(action, extra);
       const sessions = res?.sessions;
       const detail =
-        action === 'dns' && res?.overwritten
-          ? ' (replaced the existing DNS record)'
-          : res?.url
-            ? ` · ${res.url}`
-            : sessions?.revoked
-              ? ` · ${sessions.revoked} tunnel sessions revoked`
-              : sessions?.still_valid
-                ? ` · ${sessions.still_valid} tunnel sessions still valid (Sessions page to revoke)`
-                : '';
-      showToast(`Tunnel ${action} finished${detail}`, 'success');
+        action === 'dns' && res?.unchanged
+          ? ' (DNS already routes to this tunnel)'
+          : action === 'dns' && res?.overwritten
+            ? ' (replaced the existing DNS record)'
+            : res?.url
+              ? ` · ${res.url}`
+              : sessions?.revoked
+                ? ` · ${sessions.revoked} session${sessions.revoked === 1 ? '' : 's'} on ${sessions.host ?? 'the tunnel'} revoked`
+                : sessions?.still_valid
+                  ? ` · ${sessions.still_valid} tunnel sessions still valid (Sessions page to revoke)`
+                  : '';
+      const zone = res?.zone?.ok === null ? ` · ${res.zone.detail}` : '';
+      showToast(`Tunnel ${action} finished${detail}${zone}`, 'success');
+      if (action === 'dns' || action === 'use' || action === 'set' || action === 'clear') setPreview(null);
       await load();
     } catch (err: any) {
       showToast(err.message || `Tunnel ${action} failed`, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runPreview = async () => {
+    if (busy) return;
+    setBusy('preview');
+    try {
+      const res = await api.controlTunnel('preview');
+      setPreview(res.preview);
+      setOverwriteDns(false);
+    } catch (err: any) {
+      showToast(err.message || 'Route preview failed', 'error');
     } finally {
       setBusy(null);
     }
@@ -265,7 +307,17 @@ export function CloudflaredView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || !data?.tunnel}
+            disabled={busy !== null || !data?.tunnel || !data?.hostname}
+            onClick={() => void runPreview()}
+          >
+            {busy === 'preview' ? 'Checking…' : 'Preview route'}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={
+              busy !== null || !data?.tunnel || preview?.action === 'blocked' || preview?.action === 'unchanged'
+            }
             onClick={() => void requestRun('dns', overwriteDns ? { force: true } : {})}
           >
             {busy === 'dns' ? 'Routing…' : 'Route DNS'}
@@ -283,6 +335,43 @@ export function CloudflaredView() {
             Clear selection
           </button>
         </div>
+        {preview ? (
+          <div className="border border-[var(--rule)] rounded-md text-xs divide-y divide-[var(--rule)]">
+            {[
+              ['action', preview.action],
+              ['hostname', preview.hostname],
+              ['target', preview.target ?? 'tunnel id unknown'],
+              ['zone', preview.zone ?? 'not checked'],
+              [
+                'existing',
+                preview.existing.length
+                  ? preview.existing
+                      .map((record) => `${record.type} ${record.content}${record.proxied ? ' (proxied)' : ''}`)
+                      .join(', ')
+                  : preview.in_zone === null
+                    ? 'not checked'
+                    : 'none',
+              ],
+            ].map(([label, value]) => (
+              <div key={label} className="flex gap-3 px-3 py-2">
+                <span className="font-mono-data w-20 shrink-0 text-[var(--muted)]">{label}</span>
+                <span
+                  className={`font-mono-data break-all ${
+                    label === 'action' && (preview.action === 'blocked' || preview.action === 'overwrite')
+                      ? 'text-[var(--warn)]'
+                      : ''
+                  }`}
+                >
+                  {value}
+                </span>
+              </div>
+            ))}
+            <p className="px-3 py-2 text-[var(--muted)]">
+              {preview.detail}
+              {preview.action === 'overwrite' ? ' Tick "Overwrite an existing record" to replace it.' : ''}
+            </p>
+          </div>
+        ) : null}
         {(data?.tunnels?.length ?? 0) > 0 ? (
           <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
             {data.tunnels.map((tunnel: { id: string | null; name: string | null }) => (
@@ -309,33 +398,39 @@ export function CloudflaredView() {
           if (pending) void run(pending.action, pending.extra);
         }}
         title={
-          pending?.action === 'clear'
-            ? 'Clear named tunnel'
-            : pending?.action === 'rotate'
-              ? 'Rotate tunnel'
-              : pending?.action === 'start'
-                ? 'Replace named tunnel'
-                : 'Stop tunnel'
+          pending?.action === 'use' || pending?.action === 'set'
+            ? 'Switch tunnel'
+            : pending?.action === 'clear'
+              ? 'Clear named tunnel'
+              : pending?.action === 'rotate'
+                ? 'Rotate tunnel'
+                : pending?.action === 'start'
+                  ? 'Replace named tunnel'
+                  : 'Stop tunnel'
         }
         message={
-          pending?.action === 'clear'
-            ? 'Clear the selected named tunnel from this machine?'
-            : onTunnelOrigin()
-              ? 'This browser is using the Cloudflare tunnel. Stopping or rotating it disconnects this page. Start the tunnel again to get a working URL.'
-              : pending?.action === 'rotate'
-                ? 'Rotate the tunnel and replace the current public URL?'
-                : pending?.action === 'start'
-                  ? `Stop the named tunnel${data?.hostname ? ` (${data.hostname})` : ''} and run a quick tunnel instead?`
-                  : 'Stop the Cloudflare tunnel?'
+          pending?.action === 'use' || pending?.action === 'set'
+            ? `Switch from ${data?.tunnel ?? 'the current tunnel'}${data?.hostname ? ` (${data.hostname})` : ''}? Dashboard sessions on the previous hostname are signed out${onTunnelOrigin() ? ', including this one' : ''}.`
+            : pending?.action === 'clear'
+              ? `Clear the selected named tunnel from this machine? Dashboard sessions on ${data?.hostname ?? 'its hostname'} are signed out.`
+              : onTunnelOrigin()
+                ? 'This browser is using the Cloudflare tunnel. Stopping or rotating it disconnects this page. Start the tunnel again to get a working URL.'
+                : pending?.action === 'rotate'
+                  ? 'Rotate the tunnel and replace the current public URL?'
+                  : pending?.action === 'start'
+                    ? `Stop the named tunnel${data?.hostname ? ` (${data.hostname})` : ''} and run a quick tunnel instead?`
+                    : 'Stop the Cloudflare tunnel?'
         }
         confirmText={
-          pending?.action === 'clear'
-            ? 'Clear'
-            : pending?.action === 'rotate'
-              ? 'Rotate'
-              : pending?.action === 'start'
-                ? 'Replace'
-                : 'Stop'
+          pending?.action === 'use' || pending?.action === 'set'
+            ? 'Switch'
+            : pending?.action === 'clear'
+              ? 'Clear'
+              : pending?.action === 'rotate'
+                ? 'Rotate'
+                : pending?.action === 'start'
+                  ? 'Replace'
+                  : 'Stop'
         }
         isDanger
       />

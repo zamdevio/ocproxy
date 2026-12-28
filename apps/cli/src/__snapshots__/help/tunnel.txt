@@ -7,13 +7,13 @@ Commands:
   login   Log in to Cloudflare
   check   Check the login and tunnels
   list    List tunnels
-  use     Use a tunnel
+  use     Use a tunnel; ends dashboard sessions on the previous tunnel
   create  Create a tunnel
   set     Set tunnel options
-  clear   Clear the tunnel setting
+  clear   Clear the tunnel setting; ends dashboard sessions on its hostname
   status  Show tunnel status
-  dns     Check DNS
-  route   Create the DNS route
+  dns     Route the hostname to the tunnel (same as route)
+  route   Route the hostname to the tunnel
   start   Start the tunnel
   stop    Stop the tunnel
   rotate  Restart the quick tunnel and print the new URL

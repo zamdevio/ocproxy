@@ -271,20 +271,22 @@ export function buildRegistry(): CommandSpec {
           leaf('login', 'Log in to Cloudflare'),
           leaf('check', 'Check the login and tunnels'),
           leaf('list', 'List tunnels'),
-          leaf('use', 'Use a tunnel', undefined, [
-            { flags: '--hostname <url>', summary: 'Public hostname for this tunnel' },
+          leaf('use', 'Use a tunnel; ends dashboard sessions on the previous tunnel', undefined, [
+            { flags: '--hostname <url>', summary: 'Public hostname, checked against the login zone' },
           ]),
           leaf('create', 'Create a tunnel', undefined, [
             { flags: '--use', summary: 'Select the new tunnel as the configured one' },
             { flags: '--hostname <url>', summary: 'Public hostname (implies --use)' },
           ]),
           leaf('set', 'Set tunnel options'),
-          leaf('clear', 'Clear the tunnel setting'),
+          leaf('clear', 'Clear the tunnel setting; ends dashboard sessions on its hostname'),
           leaf('status', 'Show tunnel status'),
-          leaf('dns', 'Check DNS', undefined, [
+          leaf('dns', 'Route the hostname to the tunnel (same as route)', undefined, [
+            { flags: '--dry-run', summary: 'Show the zone, the existing record, and what would change' },
             { flags: '--force, -f', summary: 'Overwrite an existing DNS record for this hostname' },
           ]),
-          leaf('route', 'Create the DNS route', undefined, [
+          leaf('route', 'Route the hostname to the tunnel', undefined, [
+            { flags: '--dry-run', summary: 'Show the zone, the existing record, and what would change' },
             { flags: '--force, -f', summary: 'Overwrite an existing DNS record for this hostname' },
           ]),
           leaf('start', 'Start the tunnel', undefined, [

@@ -1,9 +1,10 @@
 Usage:
   ocproxy tunnel dns [options]
 
-Check DNS
+Route the hostname to the tunnel (same as route)
 
 Options:
+  --dry-run      Show the zone, the existing record, and what would change
   --force, -f    Overwrite an existing DNS record for this hostname
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr

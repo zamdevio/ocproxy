@@ -40,6 +40,22 @@ URL. `tunnel stop` is never undone, and a tunnel is not started on boot.
 `ocproxy doctor check` and the Cloudflared page's Run checks verify login,
 credentials, DNS, connectors, and that the public URL answers.
 
+## Named tunnel hostnames
+
+`cloudflared tunnel login` ties the login to one Cloudflare zone. `tunnel use
+--hostname` checks the hostname against that zone through the Cloudflare API,
+using the token in `cert.pem`, and refuses one outside it. Otherwise cloudflared
+would route `proxy.other.org.example.com`. When another zone in the account
+holds the hostname, the error names it. Without an API token in `cert.pem` the
+check is skipped and reported as not checked.
+
+`tunnel route --dry-run` shows the zone, the records at the hostname today,
+and the action: `create`, `unchanged` (already routes to this tunnel),
+`overwrite`, or `blocked` (outside the zone). `tunnel route` skips a route
+that is already in place, and replaces an A, AAAA, or CNAME record pointing
+elsewhere only with `--force`. The Cloudflared page has the same Preview route
+button and an overwrite checkbox.
+
 ## Turning Tailscale off and on
 
 `tailscale off` removes ocproxy's serve handler, then disconnects the tailnet.
@@ -83,6 +99,12 @@ Stopping a surface does not sign browsers out. A named tunnel keeps its
 hostname, so a browser that signed in through it is still signed in after
 `tunnel stop` and `tunnel start`. Each session records the surface it was
 created on (`ocproxy sessions list`).
+
+Switching tunnels does sign browsers out of the old one. When `tunnel use`,
+`tunnel set`, or `tunnel clear` changes the tunnel or its hostname, sessions
+created on the previous hostname are revoked; leaving quick tunnels revokes
+sessions on `*.trycloudflare.com`. Local and tailnet sessions stay. This works
+while the service is stopped too.
 
 `tunnel stop` and `tailscale off` print how many sessions from that surface are
 still valid. `--revoke-sessions` ends them; `ui.revoke_on_unexpose: true` makes

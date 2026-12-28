@@ -1,7 +1,7 @@
 Usage:
   ocproxy tunnel clear [options]
 
-Clear the tunnel setting
+Clear the tunnel setting; ends dashboard sessions on its hostname
 
 Options:
   -j, --json     Machine-readable output

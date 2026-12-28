@@ -2,24 +2,63 @@ import { formatCliFailure } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { fail, print, show, showTable } from '../output';
 import { logFile, startService } from '../services';
-import { unexposeSessionsRow } from '../session-control';
+import { tunnelSwitchSessionsRow, unexposeSessionsRow } from '../session-control';
 import {
   certPath,
   ensureTunnel,
   freshTunnelLog,
   proxyPortOf,
-  routeTunnelDns,
   saveTunnelConfig,
   stopTunnel,
   tunnelCommandArgs,
   tunnelConfig,
   tunnelState,
-  useTunnel,
 } from '../tunnel-control';
+import {
+  type RoutePreview,
+  type TunnelSelection,
+  previewTunnelRoute,
+  replacedTunnelHost,
+  routeTunnelDns,
+  useTunnel,
+} from '../tunnel-hostname';
 import type { CliContext } from '../types';
 
 function flag(ctx: CliContext, name: string): boolean {
   return ctx.flags[name] === true || ctx.flags[name] === 'true';
+}
+
+/** Zone verdict and previous-tunnel session revoke after a selection. */
+async function selectionRows(
+  ctx: CliContext,
+  selection: TunnelSelection,
+): Promise<{ rows: Array<[string, string]>; sessions: string | null }> {
+  const rows: Array<[string, string]> = [];
+  if (selection.zone) rows.push(['zone', selection.zone.detail]);
+  const sessions = await tunnelSwitchSessionsRow(ctx, replacedTunnelHost(selection.previous, selection.config));
+  if (sessions) rows.push(sessions);
+  return { rows, sessions: sessions?.[1] ?? null };
+}
+
+function previewRows(preview: RoutePreview): Array<[string, string]> {
+  return [
+    ['hostname', preview.hostname],
+    ['tunnel', preview.tunnel],
+    ['target', preview.target ?? 'tunnel id unknown'],
+    ['zone', preview.zone ?? '-'],
+    [
+      'existing',
+      preview.existing.length
+        ? preview.existing
+            .map((record) => `${record.type} ${record.content}${record.proxied ? ' (proxied)' : ''}`)
+            .join(', ')
+        : preview.in_zone === null
+          ? 'not checked'
+          : 'none',
+    ],
+    ['action', preview.action],
+    ['detail', preview.detail],
+  ];
 }
 
 export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -53,32 +92,44 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
     if (!name) fail('usage: ocproxy tunnel use NAME [--hostname URL]', ctx.opts);
     const positional = args[2]?.includes('.') ? args[2] : undefined;
     const hostname = typeof ctx.flags.hostname === 'string' ? ctx.flags.hostname : positional;
-    const saved = await controlOrFail(ctx, () => useTunnel(ctx, name as string, hostname));
+    const selection = await controlOrFail(ctx, () => useTunnel(ctx, name as string, hostname));
+    const saved = selection.config;
+    const extra = await selectionRows(ctx, selection);
     show(
       sub === 'set' ? 'tunnel set' : 'tunnel use',
       [
         ['tunnel', saved.tunnel ?? name],
         ['hostname', saved.hostname ?? '-'],
         ['id', saved.id ?? '-'],
-        ['next', saved.hostname ? 'ocproxy tunnel route' : 'ocproxy tunnel use NAME --hostname URL'],
+        ...extra.rows,
+        ['next', saved.hostname ? 'ocproxy tunnel route --dry-run' : 'ocproxy tunnel use NAME --hostname URL'],
       ],
       ctx.opts,
-      { tunnel: saved.tunnel ?? name, hostname: saved.hostname ?? null, id: saved.id ?? null },
+      {
+        tunnel: saved.tunnel ?? name,
+        hostname: saved.hostname ?? null,
+        id: saved.id ?? null,
+        zone: selection.zone,
+        sessions: extra.sessions,
+      },
     );
     return;
   }
 
   if (sub === 'clear') {
+    const previous = await controlOrFail(ctx, () => tunnelConfig(ctx));
     saveTunnelConfig(ctx, null);
+    const sessions = await tunnelSwitchSessionsRow(ctx, replacedTunnelHost(previous, {}));
     show(
       'tunnel clear',
       [
         ['selection', 'cleared'],
         ['mode', 'quick tunnels'],
+        ...(sessions ? [sessions] : []),
         ['next', 'ocproxy tunnel start'],
       ],
       ctx.opts,
-      { cleared: true, mode: 'quick' },
+      { cleared: true, mode: 'quick', sessions: sessions?.[1] ?? null },
     );
     return;
   }
@@ -171,11 +222,13 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
     const created = result.stdout.trim();
     const id = created.match(/[0-9a-f-]{36}/i)?.[0] ?? null;
     const use = flag(ctx, 'use') || typeof ctx.flags.hostname === 'string';
-    const saved = use
+    const selection = use
       ? await controlOrFail(ctx, () =>
           useTunnel(ctx, name as string, typeof ctx.flags.hostname === 'string' ? ctx.flags.hostname : undefined),
         )
       : null;
+    const saved = selection?.config ?? null;
+    const extra = selection ? await selectionRows(ctx, selection) : { rows: [], sessions: null };
     show(
       'tunnel create',
       [
@@ -183,27 +236,58 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
         ['id', id ?? '-'],
         ['selected', saved ? 'yes' : 'no'],
         ['hostname', saved?.hostname ?? '-'],
-        ['next', saved ? 'ocproxy tunnel route' : `ocproxy tunnel use ${name} --hostname URL`],
+        ...extra.rows,
+        ['next', saved ? 'ocproxy tunnel route --dry-run' : `ocproxy tunnel use ${name} --hostname URL`],
       ],
       ctx.opts,
-      { name, id, detail: created, selected: Boolean(saved), hostname: saved?.hostname ?? null },
+      {
+        name,
+        id,
+        detail: created,
+        selected: Boolean(saved),
+        hostname: saved?.hostname ?? null,
+        zone: selection?.zone ?? null,
+        sessions: extra.sessions,
+      },
     );
     return;
   }
 
   if (sub === 'dns' || sub === 'route') {
+    const title = sub === 'dns' ? 'tunnel dns' : 'tunnel route';
+    if (flag(ctx, 'dry-run')) {
+      const preview = await controlOrFail(ctx, () => previewTunnelRoute(ctx));
+      const next =
+        preview.action === 'overwrite'
+          ? `ocproxy ${title} --force`
+          : preview.action === 'create' || preview.action === 'unknown'
+            ? `ocproxy ${title}`
+            : preview.action === 'blocked'
+              ? 'ocproxy tunnel use NAME --hostname URL'
+              : 'ocproxy tunnel start';
+      show(`${title} (dry run)`, [...previewRows(preview), ['next', next]], ctx.opts, { dry_run: true, ...preview });
+      return;
+    }
     const force = flag(ctx, 'force') || ctx.flags.f === true;
     const routed = await controlOrFail(ctx, () => routeTunnelDns(ctx, { force }));
     show(
-      sub === 'dns' ? 'tunnel dns' : 'tunnel route',
+      title,
       [
         ['hostname', routed.hostname],
         ['tunnel', routed.tunnel],
-        ['routed', 'yes'],
+        ['routed', routed.unchanged ? 'already in place' : 'yes'],
         ['overwrote', routed.overwritten ? 'existing record' : 'no'],
+        ['zone', routed.preview.zone ?? 'not checked'],
       ],
       ctx.opts,
-      { hostname: routed.hostname, tunnel: routed.tunnel, routed: true, overwritten: routed.overwritten },
+      {
+        hostname: routed.hostname,
+        tunnel: routed.tunnel,
+        routed: true,
+        unchanged: routed.unchanged,
+        overwritten: routed.overwritten,
+        preview: routed.preview,
+      },
     );
     return;
   }

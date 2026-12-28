@@ -23,6 +23,8 @@ import {
   type RevokeScope,
   type SessionHook,
   inRevokeScope,
+  onHost,
+  parseHostPattern,
   parseRevokeScope,
   sessionExpired,
   sessionLifetime,
@@ -332,19 +334,22 @@ export function createDashboardHandler(
     }
   };
   loadSessions();
-  const revokeScope = (scope: RevokeScope): number => {
+  const revokeWhere = (match: (session: Session) => boolean): number => {
     let revoked = 0;
     for (const [hash, session] of [...sessions.entries()]) {
-      if (!inRevokeScope(session, scope)) continue;
+      if (!match(session)) continue;
       sessions.delete(hash);
       revoked++;
     }
     if (revoked > 0) persistSessions();
     return revoked;
   };
+  const revokeScope = (scope: RevokeScope): number => revokeWhere((session) => inRevokeScope(session, scope));
+  const revokeHost = (pattern: string): number => revokeWhere((session) => onHost(session, pattern));
   const sessionHook: SessionHook = {
     count: (scope) => [...sessions.values()].filter((session) => inRevokeScope(session, scope)).length,
     revoke: revokeScope,
+    revokeHost,
   };
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
   const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
@@ -526,6 +531,7 @@ export function createDashboardHandler(
       isLocalControl(req) &&
       ((url.pathname === '/api/sessions' && req.method === 'GET') ||
         (url.pathname === '/api/sessions/revoke-surface' && req.method === 'POST') ||
+        (url.pathname === '/api/sessions/revoke-host' && req.method === 'POST') ||
         (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE'));
     if (!active) {
       if (!localSessionApi) {
@@ -646,6 +652,22 @@ export function createDashboardHandler(
       const signedOut = active ? inRevokeScope(active.session, scope) : false;
       const revoked = revokeScope(scope);
       return new Response(JSON.stringify({ ok: true, revoked, scope, signed_out: signedOut }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+
+    if (url.pathname === '/api/sessions/revoke-host' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { host?: string };
+      const pattern = parseHostPattern(body.host);
+      if (!pattern) {
+        return new Response(JSON.stringify({ error: 'host must be a hostname or *.suffix' }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      const signedOut = active ? onHost(active.session, pattern) : false;
+      const revoked = revokeHost(pattern);
+      return new Response(JSON.stringify({ ok: true, revoked, host: pattern, signed_out: signedOut }), {
         headers: { 'content-type': 'application/json' },
       });
     }
