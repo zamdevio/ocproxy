@@ -181,7 +181,6 @@ describe('upstream accessor', () => {
     expect(() => accessor.update('paid', { requestsPerMinute: 0 })).toThrow(/whole number/);
     expect(() => accessor.update('paid', { contextWindow: 1.5 })).toThrow(/whole number/);
     expect(() => accessor.update('paid', { concurrency: Number.NaN })).toThrow(/whole number/);
-    expect(() => accessor.update('paid', { weight: -1 })).toThrow(/above 0/);
     expect(() => accessor.update('paid', { headers: { 'bad name': 'x' } })).toThrow(/invalid header/);
     expect(() => accessor.update('paid', { headers: { 'X-A': 'a\r\nb' } })).toThrow(/line break/);
     expect(() => accessor.update('paid', { baseUrl: null })).toThrow(/need a base URL/);

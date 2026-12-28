@@ -1,8 +1,13 @@
 import { z } from 'zod';
-import { CONFIG_SCHEMA_VERSION, migrateConfigRaw } from './migrations';
+import { CONFIG_SCHEMA_VERSION, migrateConfigRaw, upstreamIdFromName } from './migrations';
 import { assertPrivateFile } from './permissions';
+import { failoverFile } from './paths';
 import type { RuntimeAdapters } from './runtime/contracts';
 import { applySecrets, readSecrets, secretsFileFor } from './secrets';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 
 export const ContextSchema = z.object({
   enabled: z.boolean().default(true),
@@ -14,7 +19,11 @@ export const ContextSchema = z.object({
   keep_tail: z.number().default(8),
 });
 
+export const UPSTREAM_ID_RE = /^[a-z0-9]+$/;
+
 export const UpstreamSchema = z.object({
+  /** Lowercase alphanumeric model-prefix id, derived from the upstream name. */
+  id: z.string().regex(UPSTREAM_ID_RE, 'upstream id must be lowercase letters and digits only').optional(),
   type: z.enum([
     'opencode-free',
     'opencode-go',
@@ -30,7 +39,6 @@ export const UpstreamSchema = z.object({
   requires_session: z.boolean().optional(),
   rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
   concurrency: z.number().optional(),
-  weight: z.number().optional(),
   context_window: z.number().optional(),
   enabled: z.boolean().optional(),
   headers: z.record(z.string()).optional(),
@@ -104,17 +112,21 @@ export const ConfigSchema = z.object({
   // any origin, so local web UIs and tunnels work without configuration.
   cors_origins: z.array(z.string()).default([]),
   proxy_token: z.string().nullable().default(null),
-  upstream_base: z.string().default('https://opencode.ai/zen/v1'),
   catalog_url: z.string().optional(),
   tools_mode: z.enum(['merge', 'template', 'client']).default('merge'),
+  failover: z
+    .object({
+      enabled: z.boolean().default(true),
+      max_retries: z.number().int().min(1).max(20).default(3),
+    })
+    .default({ enabled: true, max_retries: 3 }),
   session_ttl_ms: z.number().default(1_800_000),
-  allowed_models: z.array(z.string()).default([]),
   identity: z.record(z.any()).optional(),
   egress: z.string().default('direct'),
   upstreams: z.record(UpstreamSchema).default({}),
   clients: z.record(ClientSchema).default({}),
   defaults: z
-    .object({ upstream: z.string().optional(), protocol: z.string().optional(), log_level: z.string().optional() })
+    .object({ upstream: z.string().optional() })
     .optional(),
   ui: z
     .object({
@@ -212,6 +224,7 @@ export function stripBuiltinDefaultFields(name: string, cfg: UpstreamConfig): Up
   const out: Record<string, unknown> = { type: cfg.type };
   for (const [key, value] of Object.entries(cfg)) {
     if (key === 'type') continue;
+    if (key === 'id' && value === upstreamIdFromName(name)) continue;
     if (key in defaults && JSON.stringify(defaults[key as keyof UpstreamConfig]) === JSON.stringify(value)) continue;
     out[key] = value;
   }
@@ -238,7 +251,11 @@ export function stripDefaultedBuiltins(user: Record<string, UpstreamConfig>): Re
   return out;
 }
 
-export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
+export function loadConfig(
+  filePath: string,
+  runtime: RuntimeAdapters,
+  legacyFailoverPath?: string,
+): Config {
   let raw: Record<string, unknown> = {};
   if (runtime.fs.exists(filePath)) {
     assertPrivateFile(filePath, runtime.system.platform);
@@ -268,6 +285,21 @@ export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
   const egress = env('EGRESS');
   if (egress) raw.egress = egress;
 
+  // Migrate a legacy data/failover.json into config.json (in memory).
+  if (!isRecord(raw.failover)) {
+    const legacy = legacyFailoverPath ?? failoverFile(runtime);
+    if (runtime.fs.statKind(legacy) === 'file') {
+      try {
+        const parsed = JSON.parse(runtime.fs.readText(legacy)) as Record<string, unknown>;
+        raw.failover = {
+          enabled: parsed.enabled !== false,
+          max_retries: Number(parsed.max_retries) > 0 ? Math.floor(Number(parsed.max_retries)) : 3,
+        };
+      } catch {
+        /* ignore an unreadable legacy file */
+      }
+    }
+  }
   // Overlay the secrets file before validation, so schema rules that depend on
   // secret fields (client token presence) see the effective config.
   const withSecrets = applySecrets(raw, readSecrets(runtime, secretsFileFor(filePath, runtime)));
@@ -277,6 +309,21 @@ export function loadConfig(filePath: string, runtime: RuntimeAdapters): Config {
   // Built-in upstreams are always present in the effective config; user
   // entries override their compiled defaults field by field.
   parsed.data.upstreams = mergeBuiltinUpstreams(parsed.data.upstreams);
+  // Belt and braces: even a config written with a newer schema_version cannot
+  // load an upstream without an id (e.g. a hand-edited file or a test fixture).
+  const used = new Set<string>();
+  for (const [name, cfg] of Object.entries(parsed.data.upstreams)) {
+    if (cfg.id && UPSTREAM_ID_RE.test(cfg.id)) {
+      used.add(cfg.id);
+      continue;
+    }
+    const base = upstreamIdFromName(name);
+    let id = base || 'upstream';
+    let suffix = 2;
+    while (used.has(id)) id = `${base || 'upstream'}${suffix++}`;
+    cfg.id = id;
+    used.add(id);
+  }
   return parsed.data;
 }
 

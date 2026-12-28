@@ -22,6 +22,7 @@ Commands:
   pair         Pair a browser with the dashboard
   sessions     Dashboard auth sessions
   inspector    Request inspector (traces + replay)
+  failover     Upstream failover
   capture      Refresh the free-lane fingerprint
   selftest     Offline fingerprint check
   doctor       Environment checks

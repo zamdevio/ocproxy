@@ -7,6 +7,7 @@ import { contextCommand } from './commands/context';
 import { corsCommand } from './commands/cors';
 import { doctorCommand } from './commands/doctor';
 import { egressCommand } from './commands/egress';
+import { failoverCommand } from './commands/failover';
 import { inspectorCommand } from './commands/inspector';
 import { modelsCommand } from './commands/models';
 import { nodesCommand } from './commands/nodes';
@@ -64,10 +65,10 @@ const CONTEXT_TOKEN = {
 const UPSTREAM_LIMITS = [
   { flags: '--rpm <n|none>', summary: 'Requests per minute; none clears it' },
   { flags: '--concurrency <n|none>', summary: 'Requests in flight at once; none clears it' },
-  { flags: '--weight <n|none>', summary: 'Selection weight; none clears it' },
 ];
 
 const UPSTREAM_FIELDS = [
+  { flags: '--id <id>', summary: 'Model-prefix id (lowercase letters/digits; derived from name by default)' },
   { flags: '--base-url <url|none>', summary: 'Base URL; none uses the adapter default' },
   { flags: '--api-key <key|none>', summary: 'API key (stored in secrets.json); none clears it' },
   { flags: '--header <pair|none>', summary: 'Custom header as "Name: value"; repeat for more; none drops all' },
@@ -496,9 +497,22 @@ export function buildRegistry(): CommandSpec {
         [
           leaf('list', 'List recent request traces'),
           leaf('show', 'Show one trace (prompt, status, latency)'),
+          leaf('replay', 'Re-send a captured trace to its upstream with its own credentials'),
           leaf('clear', 'Delete stored traces'),
         ],
         inspectorCommand,
+      ),
+      group(
+        'failover',
+        'Upstream failover',
+        [
+          leaf('show', 'Show failover settings'),
+          leaf('set', 'Update failover settings', undefined, [
+            { flags: '--enabled <true|false>', summary: 'Enable or disable failover' },
+            { flags: '--max-retries <n>', summary: 'Maximum candidate upstreams to try (1–20)' },
+          ]),
+        ],
+        failoverCommand,
       ),
       leaf('capture', 'Refresh the free-lane fingerprint', captureCommand),
       leaf('selftest', 'Offline fingerprint check', selftestCommand),

@@ -1,11 +1,13 @@
 import { appendAudit, upstreamDetail } from './audit';
 import {
+  UPSTREAM_ID_RE,
   type UpstreamConfig,
   UpstreamSchema,
   builtinDefaults,
   isBuiltinUpstream,
   stripBuiltinDefaultFields,
 } from './config';
+import { upstreamIdFromName } from './migrations';
 import type { RuntimeAdapters } from './runtime/contracts';
 
 /**
@@ -33,6 +35,7 @@ function assertType(type: string | undefined): void {
  * header, so a masked read can be edited and saved back.
  */
 export interface UpstreamFlags {
+  id?: string;
   type?: UpstreamType;
   baseUrl?: string | null;
   apiKey?: string | null;
@@ -41,7 +44,6 @@ export interface UpstreamFlags {
   contextWindow?: number | null;
   requestsPerMinute?: number | null;
   concurrency?: number | null;
-  weight?: number | null;
   headers?: Record<string, string> | null;
 }
 
@@ -50,6 +52,8 @@ const KEEP_SECRET = '***';
 
 export interface UpstreamView {
   name: string;
+  /** Lowercase alphanumeric prefix used as `id:model` to disambiguate shared model names. */
+  id: string;
   type: UpstreamType;
   /** Normalized (no trailing slash) base URL, or null when unset. */
   baseUrl: string | null;
@@ -121,12 +125,12 @@ function checkWhole(label: string, value: number | null | undefined): void {
 }
 
 function checkFlags(flags: UpstreamFlags): void {
+  if (flags.id !== undefined && !UPSTREAM_ID_RE.test(flags.id)) {
+    throw new UpstreamError('upstream id must be lowercase letters and digits only');
+  }
   checkWhole('context window', flags.contextWindow);
   checkWhole('rpm', flags.requestsPerMinute);
   checkWhole('concurrency', flags.concurrency);
-  if (flags.weight !== undefined && flags.weight !== null && !(Number.isFinite(flags.weight) && flags.weight > 0)) {
-    throw new UpstreamError('weight must be a number above 0');
-  }
   for (const [header, value] of Object.entries(flags.headers ?? {})) {
     if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(header)) throw new UpstreamError(`invalid header name: ${header}`);
     if (/[\r\n]/.test(value)) throw new UpstreamError(`header ${header} has a line break in its value`);
@@ -138,6 +142,7 @@ function changeDetail(flags: UpstreamFlags): string {
   const secret = (value: string | null) => (value ? 'replaced' : 'cleared');
   const plain = (value: unknown) => (value === null ? 'none' : String(value));
   const parts: string[] = [];
+  if (flags.id !== undefined) parts.push(`id=${flags.id}`);
   if (flags.baseUrl !== undefined) parts.push(`base_url=${flags.baseUrl === null ? 'default' : flags.baseUrl}`);
   if (flags.apiKey !== undefined) parts.push(`api_key=${secret(flags.apiKey)}`);
   if (flags.session !== undefined) parts.push(`session=${secret(flags.session)}`);
@@ -145,7 +150,6 @@ function changeDetail(flags: UpstreamFlags): string {
   if (flags.contextWindow !== undefined) parts.push(`context_window=${plain(flags.contextWindow)}`);
   if (flags.requestsPerMinute !== undefined) parts.push(`rpm=${plain(flags.requestsPerMinute)}`);
   if (flags.concurrency !== undefined) parts.push(`concurrency=${plain(flags.concurrency)}`);
-  if (flags.weight !== undefined) parts.push(`weight=${plain(flags.weight)}`);
   if (flags.headers !== undefined) parts.push(`headers=${Object.keys(flags.headers ?? {}).join(',') || 'none'}`);
   return parts.join(' ');
 }
@@ -159,6 +163,7 @@ export function createUpstreamAccessor(
 
   const viewOf = (name: string, cfg: UpstreamConfig): UpstreamView => ({
     name,
+    id: cfg.id ?? upstreamIdFromName(name),
     type: cfg.type,
     baseUrl: normalizeBaseUrl(cfg.base_url),
     enabled: cfg.enabled !== false,
@@ -175,6 +180,7 @@ export function createUpstreamAccessor(
   };
 
   const applyFlags = (target: UpstreamConfig, flags: UpstreamFlags): void => {
+    if (flags.id !== undefined) target.id = flags.id;
     if (flags.type !== undefined) {
       if (target.type !== flags.type) {
         throw new UpstreamError(`type mismatch: '${target.type}' cannot become '${flags.type}'`);
@@ -190,7 +196,6 @@ export function createUpstreamAccessor(
       target.rate_limit = Object.values(rest).some((value) => value !== undefined) ? rest : undefined;
     }
     if (flags.concurrency !== undefined) target.concurrency = flags.concurrency ?? undefined;
-    if (flags.weight !== undefined) target.weight = flags.weight ?? undefined;
     if (flags.headers !== undefined) {
       const next: Record<string, string> = {};
       for (const [header, value] of Object.entries(flags.headers ?? {})) {
@@ -238,14 +243,21 @@ export function createUpstreamAccessor(
       if (isBuiltinUpstream(name)) {
         throw new UpstreamError(`'${name}' is built in and always present; override it with an update instead`);
       }
-      if (readAll()[name]) throw new UpstreamError(`upstream '${name}' already exists`);
+      const all = readAll();
+      if (all[name]) throw new UpstreamError(`upstream '${name}' already exists`);
+      const id = flags.id ?? upstreamIdFromName(name);
+      if (!UPSTREAM_ID_RE.test(id)) throw new UpstreamError('upstream id must be lowercase letters and digits only');
+      for (const [otherName, other] of Object.entries(all)) {
+        const otherId = other.id ?? upstreamIdFromName(otherName);
+        if (otherId === id) throw new UpstreamError(`upstream id '${id}' already used by '${otherName}'`);
+      }
       const baseUrl = normalizeBaseUrl(flags.baseUrl ?? undefined);
       if ((!flags.type || flags.type === 'openai-compatible') && !baseUrl) {
         throw new UpstreamError('openai-compatible upstreams need a base URL');
       }
       let created: UpstreamConfig | null = null;
       store.update((draft) => {
-        draft.upstreams[name] = { type: flags.type ?? 'openai-compatible' };
+        draft.upstreams[name] = { id, type: flags.type ?? 'openai-compatible' };
         applyFlags(draft.upstreams[name] as UpstreamConfig, flags);
         created = draft.upstreams[name];
       });
@@ -262,6 +274,14 @@ export function createUpstreamAccessor(
       checkFlags(flags);
       if (!Object.values(flags).some((value) => value !== undefined)) {
         throw new UpstreamError('nothing to update');
+      }
+      if (flags.id !== undefined) {
+        for (const [otherName, other] of Object.entries(readAll())) {
+          const otherId = other.id ?? upstreamIdFromName(otherName);
+          if (otherName !== name && otherId === flags.id) {
+            throw new UpstreamError(`upstream id '${flags.id}' already used by '${otherName}'`);
+          }
+        }
       }
       const defaults = builtinDefaults(name);
       if (defaults && flags.type !== undefined && flags.type !== defaults.type) {

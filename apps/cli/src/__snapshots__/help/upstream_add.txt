@@ -5,6 +5,7 @@ Add an upstream
 
 Options:
   --type <type>                    Upstream type
+  --id <id>                        Model-prefix id (lowercase letters/digits; derived from name by default)
   --base-url <url|none>            Base URL; none uses the adapter default
   --api-key <key|none>             API key (stored in secrets.json); none clears it
   --header <pair|none>             Custom header as "Name: value"; repeat for more; none drops all
@@ -13,7 +14,6 @@ Options:
   --context-window <n|none>        Context window in tokens; none clears it
   --rpm <n|none>                   Requests per minute; none clears it
   --concurrency <n|none>           Requests in flight at once; none clears it
-  --weight <n|none>                Selection weight; none clears it
   -j, --json                       Machine-readable output
   -v, --verbose                    Extra detail on stderr
   -q, --quiet                      Suppress success lines

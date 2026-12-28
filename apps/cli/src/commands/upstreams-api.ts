@@ -24,6 +24,7 @@ function secret(value: unknown): string | null | undefined {
 
 function flagsFrom(raw: Record<string, unknown>): UpstreamFlags {
   const flags: UpstreamFlags = {};
+  if (raw.id !== undefined) flags.id = String(raw.id);
   if (typeof raw.type === 'string') flags.type = upstreamType(raw.type);
   if (raw.base_url !== undefined)
     flags.baseUrl = typeof raw.base_url === 'string' && raw.base_url ? raw.base_url : null;
@@ -33,7 +34,6 @@ function flagsFrom(raw: Record<string, unknown>): UpstreamFlags {
   flags.contextWindow = nullableNumber(raw.context_window);
   flags.requestsPerMinute = nullableNumber(raw.rpm);
   flags.concurrency = nullableNumber(raw.concurrency);
-  flags.weight = nullableNumber(raw.weight);
   if (raw.headers === null) flags.headers = null;
   else if (raw.headers && typeof raw.headers === 'object' && !Array.isArray(raw.headers)) {
     flags.headers = Object.fromEntries(Object.entries(raw.headers).map(([name, value]) => [name, String(value)]));
@@ -49,11 +49,11 @@ function hasChanges(flags: UpstreamFlags): boolean {
 function policyShape(info: UpstreamInfo) {
   return {
     name: info.name,
+    id: info.id,
     type: info.type,
     base_url: info.base_url,
     rpm: info.rpm,
     concurrency: info.concurrency,
-    weight: info.weight,
     enabled: info.enabled,
     builtin: info.builtin,
   };
@@ -70,7 +70,6 @@ function withCfg(info: UpstreamInfo) {
       context_window: info.context_window ?? undefined,
       rate_limit: info.rpm ? { requests_per_minute: info.rpm } : undefined,
       concurrency: info.concurrency ?? undefined,
-      weight: info.weight ?? undefined,
       headers: info.headers,
     },
   };

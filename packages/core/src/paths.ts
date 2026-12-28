@@ -121,6 +121,10 @@ export function nodesFile(runtime: RuntimeAdapters, paths: PathSet): string {
   return runtime.path.join(paths.data, FILES.nodes);
 }
 
+export function failoverFile(runtime: RuntimeAdapters): string {
+  return runtime.path.join(resolvePathSet(runtime).data, 'failover.json');
+}
+
 export function serviceStateFile(runtime: RuntimeAdapters, paths: PathSet, name: string): string {
   return runtime.path.join(paths.runtime, `${name}.json`);
 }

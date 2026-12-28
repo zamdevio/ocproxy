@@ -4,7 +4,7 @@
  * writes the result back (with a backup).
  */
 
-export const CONFIG_SCHEMA_VERSION = 2;
+export const CONFIG_SCHEMA_VERSION = 5;
 
 export interface ConfigMigration {
   from: number;
@@ -15,6 +15,11 @@ export interface ConfigMigration {
 
 const LEGACY_FREE_BASE = 'https://opencode.ai/inference/openai/v1';
 const ZEN_BASE = 'https://opencode.ai/zen/v1';
+
+/** Lowercase letters and digits only, derived from an upstream name. */
+export function upstreamIdFromName(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -32,6 +37,61 @@ export const CONFIG_MIGRATIONS: ConfigMigration[] = [
       if (isRecord(upstreams)) {
         const free = upstreams['opencode-free'];
         if (isRecord(free) && free.base_url === LEGACY_FREE_BASE) free.base_url = ZEN_BASE;
+      }
+      return out;
+    },
+  },
+  {
+    from: 2,
+    to: 3,
+    summary: 'derived upstream ids (lowercase alphanumeric, unique)',
+    migrate(raw) {
+      const out = structuredClone(raw);
+      const upstreams = out.upstreams;
+      if (!isRecord(upstreams)) return out;
+      const used = new Set<string>();
+      for (const [name, cfg] of Object.entries(upstreams)) {
+        if (!isRecord(cfg)) continue;
+        if (typeof cfg.id === 'string' && /^[a-z0-9]+$/.test(cfg.id)) {
+          used.add(cfg.id);
+          continue;
+        }
+        const base = upstreamIdFromName(name);
+        let id = base || 'upstream';
+        let suffix = 2;
+        while (used.has(id)) id = `${base || 'upstream'}${suffix++}`;
+        cfg.id = id;
+        used.add(id);
+      }
+      return out;
+    },
+  },
+  {
+    from: 3,
+    to: 4,
+    summary: 'failover moved from data/failover.json into config.json',
+    migrate(raw) {
+      // In-memory config migration cannot read data/failover.json (no runtime
+      // adapters here); loadConfig overlays it when present.
+      return raw;
+    },
+  },
+  {
+    from: 4,
+    to: 5,
+    summary: 'remove dead config keys (no runtime reader)',
+    migrate(raw) {
+      const out = structuredClone(raw);
+      for (const key of ['upstream_base', 'allowed_models']) delete out[key];
+      if (isRecord(out.defaults)) {
+        delete out.defaults.protocol;
+        delete out.defaults.log_level;
+      }
+      if (isRecord(out.expose)) delete out.expose.mode;
+      if (isRecord(out.nodes)) {
+        for (const key of ['enabled', 'sticky_ttl_ms', 'cooldown_ms', 'soft_cap_default', 'retries']) {
+          delete out.nodes[key];
+        }
       }
       return out;
     },

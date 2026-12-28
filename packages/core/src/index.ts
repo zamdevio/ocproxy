@@ -10,6 +10,7 @@ export {
   cacheDir,
   configFile,
   ensurePathSet,
+  failoverFile,
   nodesFile,
   resolvePathSet,
   secretsFile,
@@ -27,6 +28,7 @@ export {
   ConfigSchema,
   ContextSchema,
   RuleSchema,
+  UPSTREAM_ID_RE,
   UpstreamSchema,
   builtinDefaults,
   isBuiltinUpstream,
@@ -85,6 +87,7 @@ export {
   CONFIG_MIGRATIONS,
   CONFIG_SCHEMA_VERSION,
   migrateConfigRaw,
+  upstreamIdFromName,
 } from './migrations';
 export type {
   ConfigMigration,

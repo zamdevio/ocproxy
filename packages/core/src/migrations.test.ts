@@ -25,11 +25,12 @@ describe('config migrations', () => {
     });
     expect(result.from).toBe(1);
     expect(result.config.schema_version).toBe(CONFIG_SCHEMA_VERSION);
-    expect(result.config.upstream_base).toBe('https://opencode.ai/zen/v1');
+    expect(result.config.upstream_base).toBeUndefined();
+    expect((result.config.upstreams as Record<string, Record<string, unknown>>)['opencode-free']?.id).toBe('opencodefree');
     expect((result.config.upstreams as Record<string, Record<string, unknown>>)['opencode-free']?.base_url).toBe(
       'https://opencode.ai/zen/v1',
     );
-    expect(result.applied.length).toBe(1);
+    expect(result.applied.length).toBeGreaterThan(1);
   });
 
   test('a config without a version is treated as v1', () => {
@@ -49,8 +50,46 @@ describe('config migrations', () => {
   });
 
   test('custom URLs are not rewritten', () => {
-    const result = migrateConfigRaw({ upstream_base: 'https://example.com/v1' });
-    expect(result.config.upstream_base).toBe('https://example.com/v1');
+    const result = migrateConfigRaw({
+      schema_version: 1,
+      upstream_base: 'https://example.com/v1',
+      upstreams: { custom: { type: 'openai-compatible', base_url: 'https://example.com/v1' } },
+    });
+    expect((result.config.upstreams as Record<string, Record<string, unknown>>).custom?.base_url).toBe(
+      'https://example.com/v1',
+    );
+  });
+
+  test('migration v3 auto-fills unique lowercase IDs from upstream names', () => {
+    const result = migrateConfigRaw({
+      schema_version: 2,
+      upstreams: {
+        'My OpenAI': { type: 'openai-compatible' },
+        'OpenAI': { type: 'openai-compatible' },
+        'Open AI': { type: 'openai-compatible' },
+        '  ---  ': { type: 'openai-compatible' },
+      },
+    });
+    const upstreams = result.config.upstreams as Record<string, Record<string, unknown>>;
+    expect(upstreams['My OpenAI']?.id).toBe('myopenai');
+    expect(new Set(Object.values(upstreams).map((u) => u.id)).size).toBe(4);
+    for (const u of Object.values(upstreams)) expect(String(u.id)).toMatch(/^[a-z0-9]+$/);
+  });
+
+  test('migration v5 removes dead config keys', () => {
+    const result = migrateConfigRaw({
+      schema_version: 4,
+      upstream_base: 'https://example.com/v1',
+      allowed_models: ['gpt-*'],
+      defaults: { protocol: 'openai', log_level: 'debug', upstream: 'paid' },
+      expose: { mode: 'local' },
+      nodes: { enabled: true, sticky_ttl_ms: 1000, cooldown_ms: 1000, soft_cap_default: 5, retries: 2 },
+    });
+    expect(result.config.upstream_base).toBeUndefined();
+    expect(result.config.allowed_models).toBeUndefined();
+    expect(result.config.defaults).toEqual({ upstream: 'paid' });
+    expect(result.config.expose).toEqual({});
+    expect(result.config.nodes).toEqual({});
   });
 });
 

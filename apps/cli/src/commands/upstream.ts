@@ -38,6 +38,7 @@ function textFlag(value: unknown): string | null {
 export function upstreamFlagsFrom(ctx: CliContext): UpstreamFlags {
   const raw = ctx.flags;
   const flags: UpstreamFlags = {};
+  if (raw.id !== undefined) flags.id = String(raw.id);
   if (raw.type !== undefined) flags.type = upstreamType(String(raw.type));
   if (raw['base-url'] !== undefined) flags.baseUrl = textFlag(raw['base-url']);
   if (raw['api-key'] !== undefined) flags.apiKey = textFlag(raw['api-key']);
@@ -47,7 +48,6 @@ export function upstreamFlagsFrom(ctx: CliContext): UpstreamFlags {
   if (raw['context-window'] !== undefined) flags.contextWindow = numberFlag(raw['context-window']);
   if (raw.rpm !== undefined) flags.requestsPerMinute = numberFlag(raw.rpm);
   if (raw.concurrency !== undefined) flags.concurrency = numberFlag(raw.concurrency);
-  if (raw.weight !== undefined) flags.weight = numberFlag(raw.weight);
   if (raw.header !== undefined) {
     if (cleared(raw.header)) flags.headers = null;
     else {
@@ -67,6 +67,7 @@ function infoRows(info: UpstreamInfo): Array<[string, string]> {
   const headers = Object.entries(info.headers).map(([name, value]) => `${name}: ${value}`);
   return [
     ['name', info.name],
+    ['id', info.id],
     ['type', info.type],
     ['base', info.base_url ?? '(adapter default)'],
     ['enabled', info.enabled ? 'yes' : 'no'],
@@ -89,9 +90,10 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
     const rows = listUpstreams(ctx);
     showTable(
       'upstreams',
-      ['name', 'type', 'enabled', 'default', 'base'],
+      ['name', 'id', 'type', 'enabled', 'default', 'base'],
       rows.map((r) => [
         r.name,
+        r.id,
         r.type,
         r.enabled ? 'yes' : 'no',
         r.default ? 'yes' : '-',
@@ -101,6 +103,7 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
       {
         upstreams: rows.map((r) => ({
           name: r.name,
+          id: r.id,
           type: r.type,
           base: r.base_url ?? '(adapter default)',
           enabled: r.enabled ? 'yes' : 'no',
@@ -127,12 +130,13 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
       'upstream add',
       [
         ['name', name],
+        ['id', info.id],
         ['type', info.type],
         ['base', info.base_url ?? '(adapter default)'],
         ['enabled', info.enabled ? 'yes' : 'no'],
       ],
       ctx.opts,
-      { name, type: info.type, base_url: info.base_url, enabled: info.enabled },
+      { name, id: info.id, type: info.type, base_url: info.base_url, enabled: info.enabled },
     );
     return;
   }

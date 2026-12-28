@@ -8,6 +8,7 @@ import {
   type UpstreamView,
   createConfigStore,
   createUpstreamAccessor,
+  upstreamIdFromName,
   redactConfig,
 } from '@ocproxy/core';
 import { getUpstreamAdapter } from '@ocproxy/proxy';
@@ -24,6 +25,8 @@ type Actor = 'cli' | 'dashboard';
 
 export interface UpstreamInfo {
   name: string;
+  /** Lowercase alphanumeric model-prefix id. */
+  id: string;
   type: UpstreamType;
   base_url: string | null;
   enabled: boolean;
@@ -37,7 +40,6 @@ export interface UpstreamInfo {
   headers: Record<string, string>;
   rpm: number | null;
   concurrency: number | null;
-  weight: number | null;
 }
 
 function accessorFor(ctx: CliContext, actor: Actor): UpstreamAccessor {
@@ -64,6 +66,7 @@ function infoOf(view: UpstreamView, defaultUpstream: string | null): UpstreamInf
   };
   return {
     name: view.name,
+    id: view.cfg.id ?? upstreamIdFromName(view.name),
     type: view.type,
     base_url: view.baseUrl,
     enabled: view.enabled,
@@ -76,7 +79,6 @@ function infoOf(view: UpstreamView, defaultUpstream: string | null): UpstreamInf
     headers: masked.upstreams.x.headers,
     rpm: cfg.rate_limit?.requests_per_minute ?? null,
     concurrency: cfg.concurrency ?? null,
-    weight: cfg.weight ?? null,
   };
 }
 

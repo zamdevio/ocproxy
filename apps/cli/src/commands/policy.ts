@@ -107,9 +107,9 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
 
   if (scope === 'upstream') {
     if (!name) fail('usage: ocproxy policy upstream [set] NAME [flags]', ctx.opts);
-    const shape = (info: UpstreamInfo) => ({ rpm: info.rpm, concurrency: info.concurrency, weight: info.weight });
+    const shape = (info: UpstreamInfo) => ({ rpm: info.rpm, concurrency: info.concurrency });
     const label = (value: number | null) => (value === null ? '-' : String(value));
-    const hasFlags = ['rpm', 'concurrency', 'weight'].some((key) => ctx.flags[key] !== undefined);
+    const hasFlags = ['rpm', 'concurrency'].some((key) => ctx.flags[key] !== undefined);
     if (!hasFlags) {
       const info = await controlOrFail(ctx, () => getUpstream(ctx, name));
       show(
@@ -118,7 +118,6 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
           ['upstream', name],
           ['rpm', label(info.rpm)],
           ['concurrency', label(info.concurrency)],
-          ['weight', label(info.weight)],
         ],
         ctx.opts,
         { upstream: name, ...shape(info) },
@@ -126,7 +125,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       return;
     }
     const all = upstreamFlagsFrom(ctx);
-    const flags = { requestsPerMinute: all.requestsPerMinute, concurrency: all.concurrency, weight: all.weight };
+    const flags = { requestsPerMinute: all.requestsPerMinute, concurrency: all.concurrency };
     const { before, after } = await controlOrFail(ctx, () => updateUpstream(ctx, name, flags, 'cli'));
     show(
       'policy upstream',
@@ -136,8 +135,6 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
         ['after rpm', label(after.rpm)],
         ['before concurrency', label(before.concurrency)],
         ['after concurrency', label(after.concurrency)],
-        ['before weight', label(before.weight)],
-        ['after weight', label(after.weight)],
       ],
       ctx.opts,
       { upstream: name, before: shape(before), after: shape(after) },

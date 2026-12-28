@@ -1,4 +1,4 @@
-import { type Config, ConfigSchema, createConfigStore, redactConfig } from '@ocproxy/core';
+import { type Config, ConfigSchema, createConfigStore, redactConfig, stripDefaultedBuiltins } from '@ocproxy/core';
 import { ControlError } from './control';
 import type { CliContext } from './types';
 
@@ -84,11 +84,18 @@ export function planConfigImport(current: Config, incoming: unknown, merge: bool
   }
   const parsed = ConfigSchema.safeParse(restored);
   if (!parsed.success) throw new ControlError(`invalid config: ${parsed.error.message}`);
-  const before = redactConfig(current) as Record<string, unknown>;
-  const after = redactConfig(parsed.data) as Record<string, unknown>;
+  const stripped = stripDefaultedBuiltins(parsed.data.upstreams);
+  const normalized: Config = {
+    ...parsed.data,
+    upstreams: stripped,
+    failover: undefined as unknown as Config['failover'],
+  };
+  const currentStripped: Config = { ...current, upstreams: stripDefaultedBuiltins(current.upstreams) };
+  const before = redactConfig({ ...currentStripped, failover: undefined }) as Record<string, unknown>;
+  const after = redactConfig(normalized) as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
   const changed = keys.filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
-  return { config: parsed.data, merged: merge, changed, kept };
+  return { config: normalized, merged: merge, changed, kept };
 }
 
 /** Import `incoming` into the config file (unless `dryRun`). */
