@@ -91,7 +91,7 @@ export function ContextView() {
   return (
     <div className="space-y-6 max-w-2xl">
       <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Context Budgeting & Trimming</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Context Budget & Trimming</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
           Automated prompt and conversation history trimming to prevent context overflow errors.
         </p>

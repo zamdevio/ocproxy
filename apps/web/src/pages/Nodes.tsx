@@ -282,8 +282,8 @@ export function NodesView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Proxy Nodes</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Primary inventory: Scan / paste enroll, probe/wake, soft caps (default 150). Worker mint lives here too;
-            ongoing token list is under Sessions → Node tokens.
+            Primary inventory: enroll, probe/wake, soft caps (default 150). Worker mint lives here too; ongoing token
+            list is under Sessions → Node tokens.
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -308,7 +308,7 @@ export function NodesView() {
             </>
           ) : null}
           <button type="button" onClick={() => setScanOpen(true)} className="btn-secondary">
-            Scan / paste
+            Enroll
           </button>
           <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
             Add Node
@@ -320,8 +320,8 @@ export function NodesView() {
         <div>
           <div className="text-sm font-semibold">This machine as worker</div>
           <p className="text-xs text-[var(--muted)] mt-1">
-            Mint a node-session token (`nodes rotate`) for a primary to Scan. Plaintext is show-once (QR + copy). Prefer
-            Sessions → Node tokens for the full list (expiry, last used, mint new / revoke).
+            Mint a node-session token (`nodes rotate`) for a primary to enroll. Plaintext is show-once (QR + copy).
+            Prefer Sessions → Node tokens for the full list (expiry, last used, mint new / revoke).
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -600,7 +600,7 @@ export function NodesView() {
           setScanOpen(false);
           setEnrollmentPaste('');
         }}
-        title="Scan / paste enrollment"
+        title="Enroll a node (scan or paste)"
       >
         <div className="space-y-4">
           <p className="text-xs text-[var(--muted)]">

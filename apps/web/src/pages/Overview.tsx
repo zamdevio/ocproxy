@@ -375,20 +375,20 @@ export function OverviewView() {
         </div>
       </div>
 
-      {/* Row 3: By Client Table & Managed Services */}
+      {/* Row 3: By Token Table & Managed Services */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* By Client Table (2/3) */}
+        {/* By Token Table (2/3) */}
         <div className="lg:col-span-2 bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 shadow-xs flex flex-col justify-between">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Traffic by client</h2>
-            <p className="text-xs text-[var(--muted)] mb-4">Active developer tokens and request volume</p>
+            <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Traffic by token</h2>
+            <p className="text-xs text-[var(--muted)] mb-4">API tokens and request volume</p>
           </div>
 
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
-                  <th className="py-2.5 px-3 font-semibold">Client</th>
+                  <th className="py-2.5 px-3 font-semibold">Token</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Requests</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Errors</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Latency</th>
@@ -398,7 +398,7 @@ export function OverviewView() {
                 {Object.keys(byClient).length === 0 && (
                   <tr>
                     <td className="py-4 px-3 text-[var(--muted)]" colSpan={4}>
-                      No client traffic in the last 7 days.
+                      No token traffic in the last 7 days.
                     </td>
                   </tr>
                 )}
@@ -592,7 +592,7 @@ function TopologyPanel({
 
       <div className="hidden md:grid grid-cols-[1fr_auto_1fr_auto_1fr] gap-0 items-stretch">
         <TopologyColumn
-          title={`Clients (${clientRank.total})`}
+          title={`Tokens (${clientRank.total})`}
           items={clientRank.shown.map((item) => ({
             key: item.name,
             title: item.name,
@@ -628,7 +628,7 @@ function TopologyPanel({
       {/* Mobile: stacked without SVG lines */}
       <div className="md:hidden space-y-4">
         <TopologyColumn
-          title={`Clients (${clientRank.total})`}
+          title={`Tokens (${clientRank.total})`}
           items={clientRank.shown.map((item) => ({
             key: item.name,
             title: item.name,

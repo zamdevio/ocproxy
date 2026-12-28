@@ -310,7 +310,7 @@ export function InspectorView() {
             type="text"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter by client, model, status…"
+            placeholder="Filter by token, model, status…"
             className="w-64 font-mono-data"
           />
           {gateCount > 0 && (

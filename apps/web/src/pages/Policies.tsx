@@ -7,11 +7,11 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { usePageQuery } from '../usePageQuery';
 
-type PolicyTab = 'rules' | 'clients' | 'upstreams' | 'nodes';
+type PolicyTab = 'rules' | 'tokens' | 'upstreams' | 'nodes';
 
 const TABS: { id: PolicyTab; label: string }[] = [
   { id: 'rules', label: 'Rules' },
-  { id: 'clients', label: 'Clients' },
+  { id: 'tokens', label: 'Tokens' },
   { id: 'upstreams', label: 'Upstreams' },
   { id: 'nodes', label: 'Nodes' },
 ];
@@ -22,7 +22,7 @@ function parseDeepLink(): { tab: PolicyTab; name: string } {
   const params = new URLSearchParams(query);
   const type = params.get('type') ?? params.get('tab');
   const name = params.get('name') ?? '';
-  if (type === 'client' || type === 'clients') return { tab: 'clients', name };
+  if (type === 'token' || type === 'tokens' || type === 'client' || type === 'clients') return { tab: 'tokens', name };
   if (type === 'upstream' || type === 'upstreams') return { tab: 'upstreams', name };
   if (type === 'node' || type === 'nodes') return { tab: 'nodes', name };
   if (type === 'rule' || type === 'rules') return { tab: 'rules', name };
@@ -228,7 +228,7 @@ export function PoliciesView() {
       setAction('allow');
       setRpm('');
       setMaxOutput('');
-    } else if (tab === 'clients') {
+    } else if (tab === 'tokens') {
       const names = (data?.clients ?? []).map((c: any) => String(c.name));
       const name = pickEntityName(focusName, names);
       setClientRpm('');
@@ -291,7 +291,7 @@ export function PoliciesView() {
   const handleCreateRule = async (e: FormEvent) => {
     e.preventDefault();
     if (!isPickedEntity(clientGlob, clientOptions, true) || !isPickedEntity(modelGlob, modelOptions, true)) {
-      showToast('Pick client and model from the list (or *)', 'error');
+      showToast('Pick a token and a model from the list (or *)', 'error');
       return;
     }
     if (action === 'limit' && !(Number.parseInt(rpm) > 0) && !(Number.parseInt(maxOutput) > 0)) {
@@ -324,11 +324,11 @@ export function PoliciesView() {
   const handleSaveClient = async (e: FormEvent) => {
     e.preventDefault();
     if (!isPickedEntity(clientName, clientOptions)) {
-      showToast('Pick an existing client', 'error');
+      showToast('Pick an existing token', 'error');
       return;
     }
     try {
-      await api.setClientPolicy(clientName, {
+      await api.setTokenPolicy(clientName, {
         rpm: clientRpm.trim() ? Number(clientRpm) : null,
         allowed_models: csvList(clientAllow),
         denied_models: csvList(clientDeny),
@@ -339,12 +339,12 @@ export function PoliciesView() {
       });
       setCreateOpen(false);
       setEditClient(null);
-      writeDeepLink('clients', clientName);
+      writeDeepLink('tokens', clientName);
       setFocusName(clientName);
       reload();
-      showToast(`Client policy updated for ${clientName}`, 'success');
+      showToast(`Token policy updated for ${clientName}`, 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to update client policy', 'error');
+      showToast(err.message || 'Failed to update token policy', 'error');
     }
   };
 
@@ -416,8 +416,8 @@ export function PoliciesView() {
   const addLabel =
     tab === 'rules'
       ? 'Add Rule'
-      : tab === 'clients'
-        ? 'Edit Client'
+      : tab === 'tokens'
+        ? 'Edit Token'
         : tab === 'upstreams'
           ? 'Edit Upstream'
           : 'Edit Node';
@@ -428,7 +428,7 @@ export function PoliciesView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Policies</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            One store, many doors. Start with a client RPM or an allow/deny rule; rule order matters.
+            One store, many doors. Start with a token RPM or an allow/deny rule; rule order matters.
           </p>
         </div>
         <button type="button" onClick={openCreate} className="btn-primary shrink-0">
@@ -475,7 +475,7 @@ export function PoliciesView() {
                   <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
                     <th className="py-3 px-3 font-semibold">ID</th>
                     <th className="py-3 px-3 font-semibold">Action</th>
-                    <th className="py-3 px-3 font-semibold">Client</th>
+                    <th className="py-3 px-3 font-semibold">Token</th>
                     <th className="py-3 px-3 font-semibold">Model</th>
                     <th className="py-3 px-3 font-semibold">Limits</th>
                     <th className="py-3 px-3 font-semibold text-right">Actions</th>
@@ -533,19 +533,19 @@ export function PoliciesView() {
         </>
       )}
 
-      {tab === 'clients' && (
+      {tab === 'tokens' && (
         <>
           <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)]">
-            Client policy lives on the client record (`rpm`, model allow/deny, body cap, expires, upstreams). Same
-            fields as `ocproxy policy client set`.
+            Token policy lives on the token record (`rpm`, model allow/deny, body cap, expires, upstreams). Same fields
+            as `ocproxy policy token set`.
           </div>
           {clients.length === 0 ? (
             <EmptyState
-              title="No clients"
-              description="Create a client token first, then set its policy here."
-              actionText="Open Clients"
+              title="No API tokens"
+              description="Create a token first, then set its policy here."
+              actionText="Open API Tokens"
               onAction={() => {
-                window.location.hash = '#/clients';
+                window.location.hash = '#/tokens';
               }}
             />
           ) : (
@@ -553,7 +553,7 @@ export function PoliciesView() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
-                    <th className="py-3 px-3 font-semibold">Client</th>
+                    <th className="py-3 px-3 font-semibold">Token</th>
                     <th className="py-3 px-3 font-semibold text-right">RPM</th>
                     <th className="py-3 px-3 font-semibold">Allow / Deny</th>
                     <th className="py-3 px-3 font-semibold">Upstreams</th>
@@ -587,7 +587,7 @@ export function PoliciesView() {
                             fillClientForm(c);
                             setEditClient(c);
                             setCreateOpen(true);
-                            writeDeepLink('clients', c.name);
+                            writeDeepLink('tokens', c.name);
                             setFocusName(c.name);
                           }}
                         >
@@ -783,12 +783,12 @@ export function PoliciesView() {
             </select>
           </div>
           <EntityPicker
-            label="Client match"
+            label="Token match"
             options={clientOptions}
             value={clientGlob}
             onChange={setClientGlob}
             allowAny
-            placeholder="Pick client or *"
+            placeholder="Pick token or *"
           />
           <EntityPicker
             label="Model match"
@@ -842,15 +842,15 @@ export function PoliciesView() {
       </Dialog>
 
       <Dialog
-        isOpen={createOpen && tab === 'clients'}
+        isOpen={createOpen && tab === 'tokens'}
         onClose={() => {
           setCreateOpen(false);
           setEditClient(null);
         }}
-        title={editClient ? `Edit client policy · ${editClient.name}` : 'Edit client policy'}
+        title={editClient ? `Edit token policy · ${editClient.name}` : 'Edit token policy'}
       >
         <form onSubmit={handleSaveClient} className="space-y-4">
-          <EntityPicker label="Client" options={clientOptions} value={clientName} onChange={setClientName} />
+          <EntityPicker label="Token" options={clientOptions} value={clientName} onChange={setClientName} />
           <div>
             <label htmlFor="Policies-client-rpm" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               RPM (blank clears)
@@ -915,13 +915,13 @@ export function PoliciesView() {
               <option value="client">client (client tools only)</option>
             </select>
             <p className="text-[11px] text-[var(--muted)] mt-1">
-              If the free gate rejects this client's tools (inspector "gate" badge), template avoids it but the client's
-              own tools can't be called.
+              If the free gate rejects the tools this token's app sends (inspector "gate" badge), template avoids it but
+              the app's own tools can't be called.
             </p>
           </div>
           <div>
             <label htmlFor="Policies-client-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Expires (ISO or blank = never)
+              Expires: never, a date, or 30d / 12h / 30m (blank = never)
             </label>
             <input
               id="Policies-client-exp"

@@ -7,8 +7,6 @@ import { ToastProvider } from './components/Toasts';
 import { queryClient } from './page-cache';
 
 import { BackupView } from './pages/Backup';
-import { ClientsView } from './pages/Clients';
-import { CloudflaredView } from './pages/Cloudflared';
 import { ContextView } from './pages/Context';
 import { EgressView } from './pages/Egress';
 import { FailoverView } from './pages/Failover';
@@ -22,16 +20,24 @@ import { PoliciesView } from './pages/Policies';
 import { SessionsView } from './pages/Sessions';
 import { SettingsView } from './pages/Settings';
 import { TailscaleView } from './pages/Tailscale';
+import { TokensView } from './pages/Tokens';
+import { TunnelView } from './pages/Tunnel';
 import { UpstreamsView } from './pages/Upstreams';
 import { UsageView } from './pages/Usage';
 
 const REFRESH_MS = 30_000;
 
+/** Older hash routes, so saved links keep working. */
+const VIEW_ALIASES: Record<string, string> = { clients: 'tokens', cloudflared: 'tunnel', expose: 'tunnel' };
+
+function canonicalView(view: string): string {
+  return VIEW_ALIASES[view] ?? view;
+}
+
 function viewFromHash(): string {
   const raw = window.location.hash.replace(/^#\/?/, '');
   const path = (raw.split('?')[0] ?? '').split('/')[0] ?? '';
-  if (path === 'expose') return 'cloudflared';
-  return path || 'overview';
+  return canonicalView(path || 'overview');
 }
 
 function renderNamed(view: string) {
@@ -42,8 +48,8 @@ function renderNamed(view: string) {
       return <InspectorView />;
     case 'failover':
       return <FailoverView />;
-    case 'clients':
-      return <ClientsView />;
+    case 'tokens':
+      return <TokensView />;
     case 'upstreams':
       return <UpstreamsView />;
     case 'models':
@@ -54,9 +60,8 @@ function renderNamed(view: string) {
       return <PoliciesView />;
     case 'context':
       return <ContextView />;
-    case 'cloudflared':
-    case 'expose':
-      return <CloudflaredView />;
+    case 'tunnel':
+      return <TunnelView />;
     case 'tailscale':
       return <TailscaleView />;
     case 'logs':
@@ -124,7 +129,7 @@ export default function App() {
   }, [currentView]);
 
   const handleNavigate = (view: string) => {
-    const next = view === 'expose' ? 'cloudflared' : view;
+    const next = canonicalView(view);
     setCurrentView(next);
     window.location.hash = `#/${next}`;
   };

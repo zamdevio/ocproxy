@@ -33,13 +33,13 @@ const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: IconOverview },
   { id: 'inspector', label: 'Inspector', icon: IconLogs },
   { id: 'failover', label: 'Failover', icon: IconPolicies },
-  { id: 'clients', label: 'Clients', icon: IconClients },
+  { id: 'tokens', label: 'API Tokens', icon: IconClients },
   { id: 'upstreams', label: 'Upstreams', icon: IconUpstreams },
   { id: 'models', label: 'Models', icon: IconModels },
   { id: 'nodes', label: 'Nodes', icon: IconNodes },
   { id: 'policies', label: 'Policies', icon: IconPolicies },
   { id: 'context', label: 'Context', icon: IconContext },
-  { id: 'cloudflared', label: 'Cloudflared', icon: IconExpose },
+  { id: 'tunnel', label: 'Tunnel', icon: IconExpose },
   { id: 'tailscale', label: 'Tailscale', icon: IconExpose },
   { id: 'logs', label: 'Logs', icon: IconLogs },
   { id: 'usage', label: 'Usage', icon: IconUsage },
@@ -50,7 +50,7 @@ const NAV_ITEMS = [
   { id: 'egress', label: 'Egress', icon: IconEgress },
 ];
 
-const MOBILE_PRIMARY = ['overview', 'inspector', 'failover', 'clients', 'upstreams', 'playground'];
+const MOBILE_PRIMARY = ['overview', 'inspector', 'failover', 'tokens', 'upstreams', 'playground'];
 
 function IconRefresh({ className = 'w-4 h-4' }: { className?: string }) {
   return (

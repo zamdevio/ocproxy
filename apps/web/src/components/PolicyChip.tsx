@@ -4,7 +4,7 @@ export function PolicyChip({
   name,
   summary,
 }: {
-  type: 'clients' | 'upstreams' | 'nodes' | 'rules';
+  type: 'tokens' | 'upstreams' | 'nodes' | 'rules';
   name: string;
   summary: string;
 }) {
@@ -23,7 +23,7 @@ export function PolicyChip({
   );
 }
 
-export function clientPolicySummary(data: {
+export function tokenPolicySummary(data: {
   rate_limit?: { requests_per_minute?: number } | number;
   allowed_models?: string[];
   denied_models?: string[];

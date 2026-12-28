@@ -17,8 +17,8 @@ interface RoutePreview {
   detail: string;
 }
 
-export function CloudflaredView() {
-  const cached = recallPage<any>('cloudflared');
+export function TunnelView() {
+  const cached = recallPage<any>('tunnel');
   const [data, setData] = useState<any>(cached ?? null);
   const [loading, setLoading] = useState(!cached);
   const [name, setName] = useState('');
@@ -35,11 +35,11 @@ export function CloudflaredView() {
     try {
       const res = await api.getTunnel();
       setData(res);
-      rememberPage('cloudflared', res);
+      rememberPage('tunnel', res);
       if (res?.hostname) setHostname(res.hostname);
       if (res?.tunnel) setName(res.tunnel);
     } catch (err: any) {
-      showToast(err.message || 'Failed to load cloudflared', 'error');
+      showToast(err.message || 'Failed to load tunnel status', 'error');
     } finally {
       setLoading(false);
     }
@@ -49,7 +49,7 @@ export function CloudflaredView() {
     void load();
   }, []);
 
-  usePageRefresh(() => load(), 'cloudflared');
+  usePageRefresh(() => load(), 'tunnel');
 
   const onTunnelOrigin = () => {
     const host = window.location.hostname;
@@ -143,7 +143,7 @@ export function CloudflaredView() {
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Cloudflared</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Cloudflare Tunnel</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">Quick tunnels, named tunnels, hostnames, and DNS routes.</p>
       </div>
 

@@ -76,7 +76,7 @@ export function PlaygroundView() {
   const handleSend = async (e: FormEvent) => {
     e.preventDefault();
     if (!token.trim()) {
-      showToast('Please enter an ocp_… client token', 'error');
+      showToast('Please enter an ocp_… API token', 'error');
       return;
     }
     if (!prompt.trim()) return;
@@ -124,15 +124,15 @@ export function PlaygroundView() {
       <div className="pb-6 border-b border-[var(--rule)]">
         <h1 className="text-xl font-semibold tracking-tight">Data Plane Playground</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
-          Hits this machine’s <code className="font-mono-data">/v1</code> with a primary client token. Mesh is automatic
-          — the primary picks local or node backends. Optional pin is debug-only.
+          Hits this machine’s <code className="font-mono-data">/v1</code> with a primary API token. Mesh is automatic —
+          the primary picks local or node backends. Optional pin is debug-only.
         </p>
       </div>
 
       <form onSubmit={handleSend} className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
         <div>
           <label htmlFor="Playground-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-            Client Bearer Token (`ocp_…`)
+            API Token (`ocp_…`)
           </label>
           <div className="flex gap-2">
             <input
@@ -154,12 +154,12 @@ export function PlaygroundView() {
                   try {
                     const config = await api.getConfig();
                     if (config?.clients?.[PLAYGROUND_TOKEN]) {
-                      const rotated = await api.rotateClientToken(PLAYGROUND_TOKEN, 0);
+                      const rotated = await api.rotateToken(PLAYGROUND_TOKEN, 0);
                       setToken(rotated.token);
                     } else {
                       const ups = await api.getUpstreams();
                       const upstreams = (ups.upstreams ?? []).map((item: { name: string }) => item.name);
-                      const created = await api.createClient({ name: PLAYGROUND_TOKEN, upstreams });
+                      const created = await api.createToken({ name: PLAYGROUND_TOKEN, upstreams });
                       setToken(created.token);
                     }
                     showToast(`Using the ${PLAYGROUND_TOKEN} token`, 'success');

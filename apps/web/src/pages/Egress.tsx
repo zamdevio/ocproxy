@@ -102,7 +102,7 @@ export function EgressView() {
     <div className="space-y-6 max-w-2xl">
       <div className="pb-6 border-b border-[var(--rule)] flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Egress Allowlist</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Egress Endpoints</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
             Outbound destinations upstream requests may leave through. Empty list = direct egress.
           </p>
@@ -267,8 +267,8 @@ export function EgressView() {
         onConfirm={() => {
           if (removeTarget) void mutate(() => api.removeEgress(removeTarget), `Removed ${removeTarget}`);
         }}
-        title="Remove egress destination"
-        message={`Remove ${removeTarget ?? 'this destination'} from the egress allowlist?`}
+        title="Remove egress endpoint"
+        message={`Remove ${removeTarget ?? 'this destination'} from the egress endpoints?`}
         confirmText="Remove"
         isDanger
       />

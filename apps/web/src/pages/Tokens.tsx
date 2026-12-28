@@ -3,7 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
-import { PolicyChip, clientPolicySummary } from '../components/PolicyChip';
+import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { type UpstreamChoice, UpstreamPicker } from '../components/UpstreamPicker';
 import { usePageRefresh } from '../usePageRefresh';
@@ -20,7 +20,7 @@ function upstreamChoices(payload: any): UpstreamChoice[] {
     .filter((item: UpstreamChoice) => item.name.length > 0);
 }
 
-export function ClientsView() {
+export function TokensView() {
   const [config, setConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -44,7 +44,7 @@ export function ClientsView() {
       const c = await api.getConfig();
       setConfig(c);
     } catch (err: any) {
-      showToast(err.message || 'Failed to load clients config', 'error');
+      showToast(err.message || 'Failed to load tokens', 'error');
     } finally {
       setLoading(false);
     }
@@ -54,7 +54,7 @@ export function ClientsView() {
     void loadConfig(false);
   }, []);
 
-  usePageRefresh(() => loadConfig(true), 'clients');
+  usePageRefresh(() => loadConfig(true), 'tokens');
 
   useEffect(() => {
     if (!createOpen) return;
@@ -81,7 +81,7 @@ export function ClientsView() {
     e.preventDefault();
     if (!newName.trim()) return;
     try {
-      const res = await api.createClient({
+      const res = await api.createToken({
         name: newName.trim(),
         upstreams: newUpstreams.length > 0 ? newUpstreams : undefined,
         expires: newExpires || undefined,
@@ -92,15 +92,15 @@ export function ClientsView() {
       setNewUpstreams([]);
       setNewExpires('');
       loadConfig();
-      showToast(`Client ${res.name} created successfully`, 'success');
+      showToast(`Token ${res.name} created`, 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to create client', 'error');
+      showToast(err.message || 'Failed to create token', 'error');
     }
   };
 
   const handleRotate = async (name: string) => {
     try {
-      const res = await api.rotateClientToken(name);
+      const res = await api.rotateToken(name);
       setTokenModalData({ name: res.name, token: res.token });
       const until = res.grace_expires_at ? new Date(res.grace_expires_at).toLocaleString() : null;
       showToast(
@@ -114,28 +114,27 @@ export function ClientsView() {
 
   const handleDelete = async (name: string) => {
     try {
-      await api.deleteClient(name);
-      showToast(`Client ${name} deleted`, 'success');
+      await api.deleteToken(name);
+      showToast(`Token ${name} removed`, 'success');
       loadConfig();
     } catch (err: any) {
-      showToast(err.message || 'Failed to delete client', 'error');
+      showToast(err.message || 'Failed to remove token', 'error');
     }
   };
 
   if (loading && !config) {
-    return <LoadingBlock label="Loading clients" />;
+    return <LoadingBlock label="Loading tokens" />;
   }
 
-  const clients = config?.clients || {};
-  const allEntries = Object.entries(clients) as Array<[string, any]>;
-  const clientEntries = allEntries.filter(([, data]) => !data?.node_link);
-  const nodeTokenCount = allEntries.length - clientEntries.length;
+  const allEntries = Object.entries(config?.clients || {}) as Array<[string, any]>;
+  const tokenEntries = allEntries.filter(([, data]) => !data?.node_link);
+  const nodeTokenCount = allEntries.length - tokenEntries.length;
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)]">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Clients & Tokens</h1>
+          <h1 className="text-xl font-semibold tracking-tight">API Tokens</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
             Manage authenticated `ocp_…` tokens and their upstream permissions.
             {nodeTokenCount > 0 &&
@@ -143,15 +142,15 @@ export function ClientsView() {
           </p>
         </div>
         <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
-          Create Client
+          Create Token
         </button>
       </div>
 
-      {clientEntries.length === 0 ? (
+      {tokenEntries.length === 0 ? (
         <EmptyState
-          title="No clients configured"
-          description="Create a client token to start routing API requests through ocproxy."
-          actionText="Create Client"
+          title="No API tokens"
+          description="Create a token to start routing API requests through ocproxy."
+          actionText="Create Token"
           onAction={() => setCreateOpen(true)}
         />
       ) : (
@@ -169,7 +168,7 @@ export function ClientsView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {clientEntries.map(([name, data]: [string, any]) => {
+              {tokenEntries.map(([name, data]: [string, any]) => {
                 const rpm =
                   typeof data.rate_limit === 'number' ? data.rate_limit : data.rate_limit?.requests_per_minute;
                 return (
@@ -182,9 +181,9 @@ export function ClientsView() {
                     >
                       {data.upstreams?.join(', ') || data.upstream || 'all'}
                     </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{data.scopes?.join(', ') || 'chat'}</td>
+                    <td className="py-3 px-3 text-[var(--muted)]">{data.scopes?.join(', ') || 'proxy'}</td>
                     <td className="py-3 px-3">
-                      <PolicyChip type="clients" name={name} summary={clientPolicySummary(data)} />
+                      <PolicyChip type="tokens" name={name} summary={tokenPolicySummary(data)} />
                       <div className="text-[10px] text-[var(--muted)] mt-1 tabular-nums">
                         {rpm != null ? `${rpm} rpm` : 'Unlimited'}
                       </div>
@@ -207,7 +206,7 @@ export function ClientsView() {
                         onClick={() => setDeleteTarget(name)}
                         className="btn-danger text-[11px] py-1 px-2"
                       >
-                        Revoke
+                        Remove
                       </button>
                     </td>
                   </tr>
@@ -218,15 +217,15 @@ export function ClientsView() {
         </div>
       )}
 
-      {/* Create Client Modal */}
-      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Create New Client" wide>
+      {/* Create Token Modal */}
+      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Create API Token" wide>
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
-            <label htmlFor="Clients-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Client Name
+            <label htmlFor="Tokens-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Token Name
             </label>
             <input
-              id="Clients-field-0"
+              id="Tokens-field-0"
               type="text"
               required
               placeholder="e.g. cursor-ide, my-script"
@@ -243,13 +242,13 @@ export function ClientsView() {
             error={upstreamsError}
           />
           <div>
-            <label htmlFor="Clients-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Expiration (ISO string or YYYY-MM-DD)
+            <label htmlFor="Tokens-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Expires: never, a date, or 30d / 12h / 30m
             </label>
             <input
-              id="Clients-field-2"
+              id="Tokens-field-2"
               type="text"
-              placeholder="2027-12-31 (optional)"
+              placeholder="never"
               value={newExpires}
               onChange={(e) => setNewExpires(e.target.value)}
               className="w-full font-mono-data"
@@ -267,7 +266,7 @@ export function ClientsView() {
       </Dialog>
 
       {/* One-Time Token Reveal Modal */}
-      <Dialog isOpen={Boolean(tokenModalData)} onClose={() => setTokenModalData(null)} title="Client Token Generated">
+      <Dialog isOpen={Boolean(tokenModalData)} onClose={() => setTokenModalData(null)} title="API Token Created">
         <div className="space-y-4">
           <p className="text-xs text-[var(--danger)] font-medium">Copy this token now. It will never be shown again!</p>
           <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-xs break-all select-all">
@@ -299,16 +298,16 @@ export function ClientsView() {
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
-        title="Revoke Client Token"
-        message={`Are you sure you want to revoke and delete client "${deleteTarget}"? Any active connections using this token will fail immediately.`}
-        confirmText="Revoke Client"
+        title="Remove API Token"
+        message={`Remove the token "${deleteTarget}"? Requests using it fail immediately.`}
+        confirmText="Remove"
         isDanger
       />
       <ConfirmDialog
         isOpen={Boolean(rotateTarget)}
         onClose={() => setRotateTarget(null)}
         onConfirm={() => rotateTarget && handleRotate(rotateTarget)}
-        title="Rotate client token"
+        title="Rotate API token"
         message={`Rotate the token for "${rotateTarget}"? The current token keeps working for 24 hours, then stops.`}
         confirmText="Rotate"
         isDanger
