@@ -996,6 +996,11 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
 
 export const api = {
   getSession: () => apiFetch<{ csrf: string }>('/api/session'),
+  /** Ends this browser's session on the server (POST /logout), not just the page. */
+  logout: async (): Promise<void> => {
+    if (USE_MOCK) return;
+    await apiRequest('/logout', { method: 'POST' });
+  },
   getSessions: () =>
     apiFetch<{
       sessions: Array<{

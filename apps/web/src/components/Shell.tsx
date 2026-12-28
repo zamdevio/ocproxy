@@ -185,11 +185,14 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const handleLogoutConfirm = () => {
-    showToast('Session terminated. Redirecting to login...', 'info');
-    setTimeout(() => {
-      window.location.href = '/login?logged_out=1';
-    }, 1000);
+  const handleLogoutConfirm = async () => {
+    try {
+      await api.logout();
+    } catch (err: any) {
+      showToast(`Sign out failed: ${err.message || 'unknown error'}. This session is still valid.`, 'error');
+      return;
+    }
+    window.location.href = '/login?logged_out=1';
   };
 
   const headerBtn =
@@ -202,10 +205,12 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       <ConfirmDialog
         isOpen={logoutOpen}
         onClose={() => setLogoutOpen(false)}
-        onConfirm={handleLogoutConfirm}
-        title="Sign Out of Control Room"
-        message="Are you sure you want to terminate your current ocproxy session? You will need to re-authenticate to access administrative routes."
-        confirmText="Sign Out"
+        onConfirm={() => {
+          void handleLogoutConfirm();
+        }}
+        title="Sign out"
+        message="End this browser's dashboard session? Other signed-in browsers stay signed in (the Sessions page signs those out)."
+        confirmText="Sign out"
         isDanger
       />
 
