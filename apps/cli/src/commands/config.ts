@@ -7,6 +7,8 @@ import {
   parseValue,
   redactConfig as redact,
 } from '@ocproxy/core';
+import { importConfig } from '../config-import';
+import { controlOrFail } from '../control';
 import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
@@ -24,24 +26,6 @@ function readKey(source: unknown, key: string): unknown {
     current = (current as Record<string, unknown>)[part];
   }
   return current;
-}
-
-function merge(base: unknown, incoming: unknown): unknown {
-  if (
-    base &&
-    incoming &&
-    typeof base === 'object' &&
-    typeof incoming === 'object' &&
-    !Array.isArray(base) &&
-    !Array.isArray(incoming)
-  ) {
-    const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
-    for (const [key, value] of Object.entries(incoming as Record<string, unknown>)) {
-      out[key] = key in out ? merge(out[key], value) : value;
-    }
-    return out;
-  }
-  return incoming;
 }
 
 export async function configCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -177,37 +161,35 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       } catch (e) {
         fail(`invalid JSON: ${String((e as Error).message)}`, ctx.opts);
       }
-      const current = store.read() as unknown as Record<string, unknown>;
-      const next = ctx.flags.merge ? merge(current, incoming) : incoming;
-      const parsed = ConfigSchema.safeParse(next);
-      if (!parsed.success) fail(`invalid config: ${parsed.error.message}`, ctx.opts);
+      const merge = Boolean(ctx.flags.merge);
       if (ctx.flags['dry-run']) {
-        const before = redact(current) as Record<string, unknown>;
-        const after = redact(parsed.data) as Record<string, unknown>;
-        const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
-        const changed = keys.filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+        const before = redact(store.read()) as Record<string, unknown>;
+        const plan = await controlOrFail(ctx, () => importConfig(ctx, incoming, { merge, dryRun: true }));
+        const after = redact(plan.config) as Record<string, unknown>;
         showTable(
           'config import dry-run',
           ['key', 'before', 'after'],
-          changed.map((key) => [key, summarize(before[key]), summarize(after[key])]),
+          plan.changed.map((key) => [key, summarize(before[key]), summarize(after[key])]),
           ctx.opts,
-          { dry_run: true, keys: changed },
+          { dry_run: true, keys: plan.changed, kept: plan.kept },
           'no differences',
         );
         return;
       }
-      store.write(parsed.data);
-      const kept = JSON.stringify(incoming).includes('***');
+      const plan = await controlOrFail(ctx, () => importConfig(ctx, incoming, { merge }));
       show(
         'config import',
         [
           ['file', file],
-          ['merged', ctx.flags.merge ? 'yes' : 'no'],
-          ['keys', Object.keys(parsed.data as object).join(', ')],
-          ['secrets', kept ? 'kept redacted values' : 'replaced from file'],
+          ['merged', merge ? 'yes' : 'no'],
+          ['changed', plan.changed.join(', ') || 'nothing'],
+          [
+            'secrets',
+            plan.kept.length > 0 ? `kept ${plan.kept.length} redacted value(s) from this config` : 'from file',
+          ],
         ],
         ctx.opts,
-        { file, merge: Boolean(ctx.flags.merge), keys: Object.keys(parsed.data as object), secrets_kept: kept },
+        { file, merge, changed: plan.changed, kept: plan.kept },
       );
       return;
     }

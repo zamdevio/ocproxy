@@ -709,10 +709,19 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
   }
 
   if (path === '/api/import' && method === 'POST') {
-    if (body.config) {
-      Object.assign(mockDb.config, body.config);
+    const incoming = (body.config ?? {}) as Record<string, unknown>;
+    const changed = Object.keys(incoming).filter(
+      (key) => JSON.stringify(incoming[key]) !== JSON.stringify((mockDb.config as Record<string, unknown>)[key]),
+    );
+    const kept = JSON.stringify(incoming).includes('"***"') ? ['clients.default.token_hash'] : [];
+    if (!body.dry_run) {
+      for (const key of changed) {
+        if (!JSON.stringify(incoming[key]).includes('"***"')) {
+          (mockDb.config as Record<string, unknown>)[key] = incoming[key];
+        }
+      }
     }
-    return { ok: true, message: 'Configuration bundle imported successfully' } as unknown as T;
+    return { ok: true, dry_run: Boolean(body.dry_run), merged: !body.replace, changed, kept } as unknown as T;
   }
 
   if (path.startsWith('/api/logs') && method === 'GET') {
@@ -1166,7 +1175,11 @@ export const api = {
       safety?: string | null;
       restart_suggested?: boolean;
     }>('/api/backup/import', { method: 'POST', body: JSON.stringify(body) }),
-  importConfig: (config: any) => apiFetch<any>('/api/import', { method: 'POST', body: JSON.stringify({ config }) }),
+  importConfig: (config: unknown, options: { replace?: boolean; dryRun?: boolean } = {}) =>
+    apiFetch<{ ok: boolean; dry_run: boolean; merged: boolean; changed: string[]; kept: string[] }>('/api/import', {
+      method: 'POST',
+      body: JSON.stringify({ config, replace: options.replace === true, dry_run: options.dryRun === true }),
+    }),
   getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
   controlService: (name: string, action: 'start' | 'stop' | 'restart') =>
     apiFetch<any>('/api/service', { method: 'POST', body: JSON.stringify({ name, action }) }),

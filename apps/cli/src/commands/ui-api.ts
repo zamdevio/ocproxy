@@ -18,6 +18,7 @@ import {
 } from '@ocproxy/core';
 import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
+import { importConfig } from '../config-import';
 import { ControlError } from '../control';
 import type { RevokeScope, SessionHook, SessionSurface } from '../dashboard-sessions';
 import { launchArgs } from '../launch';
@@ -1491,31 +1492,17 @@ export async function handleApi(
     }
   }
   if (url.pathname === '/api/import' && req.method === 'POST') {
-    const body = (await req.json().catch(() => ({}))) as { config?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { config?: unknown; replace?: boolean; dry_run?: boolean };
     if (!body.config || typeof body.config !== 'object') return json(400, { error: 'config required' });
     try {
-      const store = createConfigStore(ctx.configFile, ctx.runtime);
-      const current = store.read();
-      const incoming = body.config as Config;
-      store.update((draft) => {
-        Object.assign(draft, incoming);
-        if (draft.proxy_token === '***') draft.proxy_token = current.proxy_token;
-        if (draft.ui?.token === '***' && current.ui) draft.ui.token = current.ui.token;
-        if (draft.identity?.authorization === '***' && current.identity) {
-          draft.identity.authorization = current.identity.authorization;
-        }
-        for (const [name, upstream] of Object.entries(draft.upstreams ?? {})) {
-          const previous = current.upstreams[name];
-          if (!previous) continue;
-          if (upstream.api_key === '***') upstream.api_key = previous.api_key;
-          if (upstream.session === '***') upstream.session = previous.session;
-        }
-        for (const [name, client] of Object.entries(draft.clients ?? {})) {
-          const previous = current.clients[name];
-          if (previous && client.token === '***') client.token = previous.token;
-        }
+      const plan = importConfig(ctx, body.config, { merge: body.replace !== true, dryRun: body.dry_run === true });
+      return json(200, {
+        ok: true,
+        dry_run: body.dry_run === true,
+        merged: plan.merged,
+        changed: plan.changed,
+        kept: plan.kept,
       });
-      return json(200, { ok: true, message: 'Configuration imported successfully' });
     } catch (e) {
       return json(400, { error: String((e as Error).message) });
     }

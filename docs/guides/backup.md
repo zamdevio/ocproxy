@@ -58,3 +58,9 @@ Secrets and nodes can only be backed up or restored from the local dashboard
 the API refuses them.
 
 `ocproxy config export` still prints a redacted config for scripts and diffs.
+`ocproxy config import FILE` (and Settings → Import in the dashboard) reads it
+back: every `***` keeps the value this config already has at that path, so
+token hashes and upstream keys survive the round trip. A `***` for a token or
+upstream this config doesn't have is refused. The CLI replaces the whole
+config unless you pass `--merge`; the dashboard merges unless you tick
+"Replace the whole config".

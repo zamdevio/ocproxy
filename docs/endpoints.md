@@ -124,7 +124,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/inspector/replay` | `{ id }` — re-sends the captured body to the recorded upstream with its own auth; returns the upstream's real response |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |
-| POST | `/api/import` | `{ config }` — validate and apply an imported config |
+| POST | `/api/import` | `{ config, replace?, dry_run? }` — merge (default) or replace the config; `***` values keep the current secret at that path. Returns `{ changed, kept }`; a `***` with nothing to keep is a 400 |
 
 `POST /api/pair/mint` is the one unauthenticated admin route (above): it
 returns `{ nonce, expires_at }` to loopback callers only, and `pair` uses it to

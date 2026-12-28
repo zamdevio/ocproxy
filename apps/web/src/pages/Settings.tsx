@@ -22,7 +22,8 @@ export function SettingsView() {
   const [corsPolicy, setCorsPolicy] = useState('any');
   const [corsRemove, setCorsRemove] = useState<string | null>(null);
   const [corsReset, setCorsReset] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
+  const [importReplace, setImportReplace] = useState(false);
+  const [importPlan, setImportPlan] = useState<{ changed: string[]; kept: string[] } | null>(null);
 
   const { showToast } = useToast();
 
@@ -88,16 +89,39 @@ export function SettingsView() {
     }
   };
 
-  const handleImport = async (e?: FormEvent) => {
-    e?.preventDefault();
+  const parseImport = (): unknown | null => {
     try {
       const parsed = JSON.parse(importText);
-      await api.importConfig(parsed.config || parsed);
-      showToast('Configuration bundle imported successfully', 'success');
+      return parsed?.config && typeof parsed.config === 'object' ? parsed.config : parsed;
+    } catch {
+      showToast('Not valid JSON', 'error');
+      return null;
+    }
+  };
+
+  const previewImport = async (e?: FormEvent) => {
+    e?.preventDefault();
+    const config = parseImport();
+    if (!config) return;
+    try {
+      const plan = await api.importConfig(config, { replace: importReplace, dryRun: true });
+      setImportPlan({ changed: plan.changed ?? [], kept: plan.kept ?? [] });
+    } catch (err: any) {
+      showToast(err.message || 'Import check failed', 'error');
+    }
+  };
+
+  const handleImport = async () => {
+    const config = parseImport();
+    if (!config) return;
+    try {
+      const result = await api.importConfig(config, { replace: importReplace });
+      const kept = result.kept?.length ? `; kept ${result.kept.length} existing secret(s)` : '';
+      showToast(`Config imported (${result.changed?.length ?? 0} key(s) changed${kept})`, 'success');
       setImportText('');
       loadSettings();
     } catch (err: any) {
-      showToast('Invalid JSON configuration bundle format', 'error');
+      showToast(err.message || 'Import failed', 'error');
     }
   };
 
@@ -298,13 +322,7 @@ export function SettingsView() {
           </button>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setImportOpen(true);
-          }}
-          className="space-y-3"
-        >
+        <form onSubmit={previewImport} className="space-y-3">
           <label htmlFor="Settings-field-3" className="block text-[12px] font-medium text-[var(--muted)]">
             Import redacted config
           </label>
@@ -316,7 +334,15 @@ export function SettingsView() {
             onChange={(e) => setImportText(e.target.value)}
             className="w-full font-mono-data text-xs resize-none"
           />
-          <div className="flex justify-end">
+          <p className="text-xs text-[var(--muted)]">
+            Redacted values (<span className="font-mono-data">***</span>) keep what this config has now, so tokens and
+            keys survive an export and re-import.
+          </p>
+          <div className="flex items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+              <input type="checkbox" checked={importReplace} onChange={(e) => setImportReplace(e.target.checked)} />
+              Replace the whole config (tokens and upstreams not in the file are removed)
+            </label>
             <button type="submit" className="btn-secondary text-xs">
               Import
             </button>
@@ -367,15 +393,21 @@ export function SettingsView() {
         isDanger
       />
       <ConfirmDialog
-        isOpen={importOpen}
-        onClose={() => setImportOpen(false)}
+        isOpen={Boolean(importPlan)}
+        onClose={() => setImportPlan(null)}
         onConfirm={() => {
           void handleImport();
         }}
-        title="Import configuration"
-        message="Importing replaces the current configuration with the pasted bundle."
+        title={importReplace ? 'Replace configuration' : 'Merge configuration'}
+        message={
+          importPlan && importPlan.changed.length > 0
+            ? `Changes: ${importPlan.changed.join(', ')}.${
+                importPlan.kept.length ? ` Keeps ${importPlan.kept.length} existing secret(s).` : ''
+              }`
+            : 'No differences from the current config.'
+        }
         confirmText="Import"
-        isDanger
+        isDanger={importReplace}
       />
     </div>
   );
