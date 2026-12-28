@@ -4,7 +4,7 @@
 
 ## What is left
 
-1. **Open phases:** index in [`phases/README.md`](./phases/README.md) — dashboard configuration management (in progress), then protocol translation, then port-conflict. Local CI and the remote workflows must be green before the next piece starts. The 2026-12-28 batch (tunnel, dashboard sessions, free-lane gate, backup) shipped; the architecture-review roadmap is deferred and listed there.
+1. **Open phases:** index in [`phases/README.md`](./phases/README.md) — dashboard configuration management (in progress), then protocol translation, then port-conflict. Each slice ends with the full local CI clean; slices are pushed in batches, only when green, and the remote workflows are checked after each push. The 2026-12-28 batch (tunnel, dashboard sessions, free-lane gate, backup) shipped; the architecture-review roadmap is deferred and listed there.
 2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 

@@ -4,8 +4,9 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
 
 ## Open
 
-Work order (agreed 2026-12-28): finish dashboard-config slice by slice, then protocol
-translation, then port-conflict. One piece at a time; see the gate below.
+Work order (agreed 2026-12-28, batched from slice 3 on): finish dashboard-config slice by
+slice, then protocol translation, then port-conflict. Slices are worked locally in a batch
+and pushed together; see the gate below.
 
 0. [`dashboard-config.md`](./dashboard-config.md) — **in progress.** Full CLI parity in
    the dashboard through shared control modules, one name per entity. Slices 0 (broken
@@ -22,11 +23,17 @@ translation, then port-conflict. One piece at a time; see the gate below.
 
 ## Gate between pieces of work
 
-Every commit that is pushed passes the full local CI first: lint, knip,
-`madge:circular`, expgov, typecheck, test, build, `bun scripts/smoke-artifact.ts`. After
-the push, the remote workflows for that commit (ci, architecture, and Exports when its
-paths changed) must finish green. The next slice or task does not start while any of them
-is red or still running.
+Each slice ends with the full local CI clean: lint, knip, `madge:circular`, expgov,
+typecheck, test, build, `bun scripts/smoke-artifact.ts`. The next slice does not start
+while it is red. Slices are committed locally as they land and are not pushed one by one;
+the work runs through the remaining dashboard-config slices and into protocol translation
+without waiting on GitHub runners in between.
+
+A push happens once per batch, at a natural stopping point (several slices done and
+locally green, or the end of a phase). The batch is pushed only when the local CI is clean
+on its head commit. The remote workflows for that push (ci, architecture, and Exports
+when its paths changed) are then checked; a red runner is fixed before the next batch is
+pushed.
 
 ## Done in the 2026-12-28 batch
 
