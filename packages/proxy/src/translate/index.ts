@@ -102,5 +102,5 @@ export function translateError(to: ClientProtocol, status: number, message: stri
   return { error: { message, type: 'invalid_request_error', code: 'invalid_request_error' } };
 }
 
-export { decode, encode, getProviderCodec, type ProviderCodec } from './registry';
-export { decodeRequest, encodeRequest, type CanonicalRequest, type RequestTranslation } from './request-ir';
+export { decode, encode } from './registry';
+export { decodeRequest, encodeRequest, type RequestTranslation } from './request-ir';
