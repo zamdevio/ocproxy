@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/insta
 
 Windows PowerShell: `irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex`
 
-Docs: https://theocproxy.pages.dev/content/install
+Docs: https://theocproxy.pages.dev/install
 
 ## Pairing
 
@@ -54,7 +54,7 @@ ocproxy pair logout
 
 `--tunnel` rotates a quick-tunnel URL before printing. `--serve` points Tailscale serve at the current port. Named tunnels keep their hostname; clear with `ocproxy tunnel clear` before rotating identity. Missing dashboard assets: `ocproxy pair assets --install`.
 
-Docs: https://theocproxy.pages.dev/content/guides/pairing
+Docs: https://theocproxy.pages.dev/guides/pairing
 
 ## Service, reboot, updates
 
@@ -69,7 +69,7 @@ ocproxy upgrade          # check; marks the matching install path as (recommende
 ocproxy upgrade --apply  # pin exact version for packages; binary swap (Windows deferred)
 ```
 
-Docs: https://theocproxy.pages.dev/content/guides/service
+Docs: https://theocproxy.pages.dev/guides/service
 
 ## Nodes and mesh
 
@@ -92,7 +92,7 @@ ocproxy nodes wake <name>
 
 Node URL is anything that hits the worker's 7410 (Tailscale, Cloudflare tunnel, private host). cloudflared/Tailscale are ingress to 7410, not a third ocproxy port. There is no separate gateway process or `/gateway` listen path.
 
-Docs: https://theocproxy.pages.dev/content/guides/nodes
+Docs: https://theocproxy.pages.dev/guides/nodes
 
 ## Endpoints (summary)
 
@@ -109,14 +109,14 @@ Unified server (`ocproxy service start`, default 7410):
 
 Notable admin routes: `/api/status`, `/api/config`, `/api/upstreams`, `/api/tokens`, `/api/nodes` (+ probe/wake/rotate/enroll), `/api/sessions`, `/api/tunnel`, `/api/tailscale`, `/api/egress`, `/api/failover`, `/api/inspector`, `/api/events` (SSE).
 
-Docs: https://theocproxy.pages.dev/content/endpoints
+Docs: https://theocproxy.pages.dev/endpoints
 
 ## Other canonical pages
 
-- Overview: https://theocproxy.pages.dev/content/
-- CLI: https://theocproxy.pages.dev/content/cli
-- Configuration: https://theocproxy.pages.dev/content/configuration
-- Dashboard: https://theocproxy.pages.dev/content/dashboard
-- Tokens and policies: https://theocproxy.pages.dev/content/guides/tokens
-- Exposure: https://theocproxy.pages.dev/content/guides/exposure
+- Overview: https://theocproxy.pages.dev/
+- CLI: https://theocproxy.pages.dev/cli
+- Configuration: https://theocproxy.pages.dev/configuration
+- Dashboard: https://theocproxy.pages.dev/dashboard
+- Tokens and policies: https://theocproxy.pages.dev/guides/tokens
+- Exposure: https://theocproxy.pages.dev/guides/exposure
 - Short map: https://theocproxy.pages.dev/llms.txt

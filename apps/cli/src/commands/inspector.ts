@@ -1,6 +1,6 @@
-import { clearTraces, replayTrace } from '../inspector-replay';
-import { controlOrFail } from '../control';
 import { readTraces } from '@ocproxy/proxy';
+import { controlOrFail } from '../control';
+import { clearTraces, replayTrace } from '../inspector-replay';
 import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
 

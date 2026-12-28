@@ -121,7 +121,8 @@ export function LogsView() {
         isOpen={clearOpen}
         onClose={() => setClearOpen(false)}
         onConfirm={() => {
-          void api.clearLogs(serviceName)
+          void api
+            .clearLogs(serviceName)
             .then(() => {
               setClearOpen(false);
               setLogs([]);

@@ -6,8 +6,8 @@ import { type PathSet, loadConfig } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { ControlError } from './control';
 import {
-  getCors,
   getConfigKey,
+  getCors,
   getSettings,
   setConfigKey,
   unsetConfigKey,
@@ -99,10 +99,7 @@ describe('settings control', () => {
     const c = ctx();
     expect(updateCors(c, { origin: 'https://a.example' }).policy).toBe('allow-list');
     expect(updateCors(c, { origin: 'https://a.example/' }).origins).toEqual(['https://a.example']);
-    expect(updateCors(c, { origin: 'https://b.example' }).origins).toEqual([
-      'https://a.example',
-      'https://b.example',
-    ]);
+    expect(updateCors(c, { origin: 'https://b.example' }).origins).toEqual(['https://a.example', 'https://b.example']);
     expect(updateCors(c, { action: 'remove', origin: 'https://a.example' }).origins).toEqual(['https://b.example']);
     expect(getCors(c).origins).toEqual(['https://b.example']);
     expect(updateCors(c, { action: 'reset' })).toEqual({ origins: [], policy: 'any' });

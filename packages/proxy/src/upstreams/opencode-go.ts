@@ -5,6 +5,7 @@ const DEFAULT = 'https://opencode.ai/inference/go';
 
 export const opencodeGoAdapter: UpstreamAdapter = {
   type: 'opencode-go',
+  wire: 'openai',
   defaultBaseUrl: DEFAULT,
   buildUrl(ctx) {
     const root = baseUrl(ctx, DEFAULT) as string;

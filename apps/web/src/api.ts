@@ -770,9 +770,13 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     if (method === 'PATCH') {
       const cfg = u.cfg as Record<string, any>;
       if (body.id !== undefined) {
-        if (!/^[a-z0-9]+$/.test(String(body.id))) throw new Error('upstream id must be lowercase letters and digits only');
+        if (!/^[a-z0-9]+$/.test(String(body.id)))
+          throw new Error('upstream id must be lowercase letters and digits only');
         for (const other of mockDb.config.upstreams) {
-          if (other.name !== u.name && (other.cfg?.id ?? other.name.toLowerCase().replace(/[^a-z0-9]/g, '')) === body.id) {
+          if (
+            other.name !== u.name &&
+            (other.cfg?.id ?? other.name.toLowerCase().replace(/[^a-z0-9]/g, '')) === body.id
+          ) {
             throw new Error(`upstream id '${body.id}' already used by '${other.name}'`);
           }
         }
@@ -1353,7 +1357,12 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     return { nonce: 'mock-nonce', expires_at: new Date(Date.now() + 300_000).toISOString() } as unknown as T;
   }
   if (path === '/api/pair/token' && method === 'POST') {
-    return { ok: true, prefix: 'ocproxy-adm', token: body.token || 'mock-admin-token', shown_once: !body.token } as unknown as T;
+    return {
+      ok: true,
+      prefix: 'ocproxy-adm',
+      token: body.token || 'mock-admin-token',
+      shown_once: !body.token,
+    } as unknown as T;
   }
   if (path === '/api/config/validate' && method === 'GET') {
     return { ok: true, valid: true } as unknown as T;
@@ -1758,7 +1767,8 @@ export const api = {
   getSettings: () => apiFetch<any>('/api/settings'),
   getPairing: () => apiFetch<any>('/api/pair/status'),
   mintPairing: () => apiFetch<any>('/api/pair/mint', { method: 'POST' }),
-  setPairToken: (token: string) => apiFetch<any>('/api/pair/token', { method: 'POST', body: JSON.stringify({ token }) }),
+  setPairToken: (token: string) =>
+    apiFetch<any>('/api/pair/token', { method: 'POST', body: JSON.stringify({ token }) }),
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
   chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {
     if (USE_MOCK) {

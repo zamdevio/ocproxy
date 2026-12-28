@@ -547,13 +547,16 @@ export function SessionsView() {
             e.preventDefault();
             const host = revokeHost.trim();
             if (!host) return;
-            void api.revokeSessionsByHost(host).then((res) => {
-              setRevokeHostOpen(false);
-              setRevokeHost('');
-              showToast(`${res.revoked} session(s) revoked on ${host}`, 'success');
-              if (res.signed_out) window.location.href = '/login';
-              else void loadSessions();
-            }).catch((err: any) => showToast(err.message || 'Could not revoke host sessions', 'error'));
+            void api
+              .revokeSessionsByHost(host)
+              .then((res) => {
+                setRevokeHostOpen(false);
+                setRevokeHost('');
+                showToast(`${res.revoked} session(s) revoked on ${host}`, 'success');
+                if (res.signed_out) window.location.href = '/login';
+                else void loadSessions();
+              })
+              .catch((err: any) => showToast(err.message || 'Could not revoke host sessions', 'error'));
           }}
         >
           <div>

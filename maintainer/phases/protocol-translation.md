@@ -1,7 +1,8 @@
 # Phase — Protocol translation (open)
 
-**Status: OPEN — planned 2026-12-28, revised 2026-12-28 after backup and tunnel-hostname
-landed (see Revision log), target: next release.**
+**Status: IN PROGRESS (2026-12-29). Slice 0 shipped — receipt
+[`../shipped/protocol-translation-0.md`](../shipped/protocol-translation-0.md).
+Remaining slices: 1–5.**
 
 Any client protocol against any upstream wire. Claude Code (Anthropic Messages) runs on
 `opencode-free`, `opencode-go`, or any OpenAI-compatible upstream; OpenAI-speaking clients

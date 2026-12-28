@@ -14,13 +14,12 @@ export interface FailoverView {
 }
 
 export function getFailover(ctx: CliContext): FailoverView {
-  return loadConfig(ctx.configFile, ctx.runtime, failoverFileWithPaths(ctx)).failover ?? { enabled: true, max_retries: 3 };
+  return (
+    loadConfig(ctx.configFile, ctx.runtime, failoverFileWithPaths(ctx)).failover ?? { enabled: true, max_retries: 3 }
+  );
 }
 
-export function setFailover(
-  ctx: CliContext,
-  patch: { enabled?: boolean; max_retries?: number },
-): FailoverView {
+export function setFailover(ctx: CliContext, patch: { enabled?: boolean; max_retries?: number }): FailoverView {
   if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') {
     throw new ControlError('enabled must be a boolean');
   }

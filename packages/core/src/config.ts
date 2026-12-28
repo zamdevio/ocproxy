@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CONFIG_SCHEMA_VERSION, migrateConfigRaw, upstreamIdFromName } from './migrations';
-import { assertPrivateFile } from './permissions';
 import { failoverFile } from './paths';
+import { assertPrivateFile } from './permissions';
 import type { RuntimeAdapters } from './runtime/contracts';
 import { applySecrets, readSecrets, secretsFileFor } from './secrets';
 
@@ -125,9 +125,7 @@ export const ConfigSchema = z.object({
   egress: z.string().default('direct'),
   upstreams: z.record(UpstreamSchema).default({}),
   clients: z.record(ClientSchema).default({}),
-  defaults: z
-    .object({ upstream: z.string().optional() })
-    .optional(),
+  defaults: z.object({ upstream: z.string().optional() }).optional(),
   ui: z
     .object({
       token: z.string().optional(),
@@ -251,11 +249,7 @@ export function stripDefaultedBuiltins(user: Record<string, UpstreamConfig>): Re
   return out;
 }
 
-export function loadConfig(
-  filePath: string,
-  runtime: RuntimeAdapters,
-  legacyFailoverPath?: string,
-): Config {
+export function loadConfig(filePath: string, runtime: RuntimeAdapters, legacyFailoverPath?: string): Config {
   let raw: Record<string, unknown> = {};
   if (runtime.fs.exists(filePath)) {
     assertPrivateFile(filePath, runtime.system.platform);

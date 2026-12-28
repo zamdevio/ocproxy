@@ -60,6 +60,7 @@ function sessionFor(now: number, ttl: number, hint: string | null, ip: string, u
 
 export const opencodeFreeAdapter: UpstreamAdapter = {
   type: 'opencode-free',
+  wire: 'openai',
   defaultBaseUrl: DEFAULT,
   buildUrl: (ctx) => genericUrl(ctx, DEFAULT),
   applyAuth(ctx, headers) {

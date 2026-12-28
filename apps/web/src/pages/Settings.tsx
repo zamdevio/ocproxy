@@ -36,7 +36,12 @@ export function SettingsView() {
   const loadSettings = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const [s, st, cors, auto] = await Promise.all([api.getSettings(), api.getStatus(), api.getCors(), api.getAutostart()]);
+      const [s, st, cors, auto] = await Promise.all([
+        api.getSettings(),
+        api.getStatus(),
+        api.getCors(),
+        api.getAutostart(),
+      ]);
       setCorsOrigins(cors?.origins ?? []);
       setCorsPolicy(cors?.policy ?? 'any');
       setSettings(s);
@@ -285,7 +290,8 @@ export function SettingsView() {
             onChange={(e) => {
               const next = e.target.checked;
               setAutostart(next);
-              void api.setAutostart(next)
+              void api
+                .setAutostart(next)
                 .then(() => showToast(next ? 'Autostart enabled' : 'Autostart disabled', 'success'))
                 .catch((err: any) => {
                   setAutostart(!next);
@@ -299,7 +305,9 @@ export function SettingsView() {
         <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Revoke sessions on unexpose</span>
-            <p className="text-xs text-[var(--muted)]">End a surface's sessions when its tunnel or tailnet is turned off</p>
+            <p className="text-xs text-[var(--muted)]">
+              End a surface's sessions when its tunnel or tailnet is turned off
+            </p>
           </div>
           <input
             type="checkbox"

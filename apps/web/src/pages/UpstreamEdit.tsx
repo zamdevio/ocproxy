@@ -170,7 +170,10 @@ export function UpstreamEditDialog({
               className="w-full font-mono-data opacity-75"
             />
             <p className="text-[11px] text-[var(--muted)] mt-1">
-              Send <span className="font-mono-data">{info.id ?? info.name.toLowerCase().replace(/[^a-z0-9]/g, '')}:&lt;model&gt;</span>{' '}
+              Send{' '}
+              <span className="font-mono-data">
+                {info.id ?? info.name.toLowerCase().replace(/[^a-z0-9]/g, '')}:&lt;model&gt;
+              </span>{' '}
               to force this upstream when a token can access several providers with the same model name.
             </p>
           </div>

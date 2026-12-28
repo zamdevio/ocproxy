@@ -82,15 +82,15 @@ export const CONFIG_MIGRATIONS: ConfigMigration[] = [
     summary: 'remove dead config keys (no runtime reader)',
     migrate(raw) {
       const out = structuredClone(raw);
-      for (const key of ['upstream_base', 'allowed_models']) delete out[key];
+      for (const key of ['upstream_base', 'allowed_models']) Reflect.deleteProperty(out, key);
       if (isRecord(out.defaults)) {
-        delete out.defaults.protocol;
-        delete out.defaults.log_level;
+        Reflect.deleteProperty(out.defaults, 'protocol');
+        Reflect.deleteProperty(out.defaults, 'log_level');
       }
-      if (isRecord(out.expose)) delete out.expose.mode;
+      if (isRecord(out.expose)) Reflect.deleteProperty(out.expose, 'mode');
       if (isRecord(out.nodes)) {
         for (const key of ['enabled', 'sticky_ttl_ms', 'cooldown_ms', 'soft_cap_default', 'retries']) {
-          delete out.nodes[key];
+          Reflect.deleteProperty(out.nodes, key);
         }
       }
       return out;

@@ -8,8 +8,8 @@ import {
   type UpstreamView,
   createConfigStore,
   createUpstreamAccessor,
-  upstreamIdFromName,
   redactConfig,
+  upstreamIdFromName,
 } from '@ocproxy/core';
 import { getUpstreamAdapter } from '@ocproxy/proxy';
 import { ControlError } from './control';

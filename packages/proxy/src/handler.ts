@@ -15,6 +15,7 @@ import {
 import { audit } from './audit';
 import { type ContextStrategy, applyContext } from './context';
 import { readFailoverConfig, shouldFailOver } from './failover';
+import { forwardHeaders } from './forward-headers';
 import { aggregateStream } from './free-lane/aggregate';
 import {
   TOOL_SHAPES,
@@ -63,19 +64,6 @@ function headersOverLimit(req: Request): boolean {
   });
   return count > MAX_HEADER_COUNT || bytes > MAX_HEADER_BYTES;
 }
-
-const HOP_BY_HOP = new Set([
-  'connection',
-  'proxy-connection',
-  'keep-alive',
-  'transfer-encoding',
-  'upgrade',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'te',
-  'trailer',
-  'host',
-]);
 
 export interface ProxyOptions {
   configPath: string;
@@ -255,6 +243,7 @@ export function routeProtocol(pathname: string): { protocol: 'openai' | 'anthrop
   if (pathname.startsWith('/anthropic/')) return { protocol: 'anthropic', rest: pathname.slice('/anthropic'.length) };
   if (pathname.startsWith('/gemini/')) return { protocol: 'google', rest: pathname.slice('/gemini'.length) };
   if (pathname.startsWith('/google/')) return { protocol: 'google', rest: pathname.slice('/google'.length) };
+  if (pathname.startsWith('/v1/messages')) return { protocol: 'anthropic', rest: pathname };
   if (pathname.startsWith('/v1/')) return { protocol: 'openai', rest: pathname };
   return null;
 }
@@ -274,6 +263,9 @@ export function routeUpstreamPath(
   if (!config.upstreams[name]) return null;
   const rest = `/${segments.slice(1).join('/')}`;
   const second = segments[1] as string;
+  if (second === 'v1' && segments[2] === 'messages') {
+    return { protocol: 'anthropic', rest, upstream: name };
+  }
   if (second === 'v1') return { protocol: 'openai', rest, upstream: name };
   if (second === 'v1beta') return { protocol: 'google', rest, upstream: name };
   const inner = routeProtocol(rest);
@@ -626,9 +618,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           const target = new URL(`${url.pathname}${url.search}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
           if (!check.ok) continue;
-          const headers = new Headers(req.headers);
-          headers.delete('host');
-          headers.delete('content-length');
+          const headers = forwardHeaders(req, 'openai');
           headers.set('authorization', `Bearer ${nb.token}`);
           headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
           headers.set('x-ocproxy-peer', 'mesh');
@@ -808,6 +798,15 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamCfg.rate_limit?.requests_per_minute);
       if (!upstreamRate.ok) return rateLimited(`upstream:${upstreamName}`, upstreamRate.retryAfter);
 
+      if (protocol !== adapter.wire) {
+        return sendJson(400, {
+          error: 'protocol mismatch',
+          client: protocol,
+          upstream_wire: adapter.wire,
+          hint: 'protocol translation is not enabled yet for this upstream wire',
+        });
+      }
+
       // One upstream attempt: its own inflight accounting, adapter URL/auth
       // and the egress walk. Failover walks same-type candidates afterwards.
       const attemptUpstream = async (
@@ -864,13 +863,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             release: releaseCand,
           };
         }
-        const candHeaders = new Headers();
-        req.headers.forEach((value, key) => {
-          if (HOP_BY_HOP.has(key.toLowerCase())) return;
-          candHeaders.set(key, value);
-        });
-        candHeaders.delete('content-length');
-        candHeaders.delete('authorization');
+        const candHeaders = forwardHeaders(req, candAdapter.wire);
         candAdapter.applyAuth(candCtx, candHeaders);
         for (const [key, value] of Object.entries(candCfg.headers ?? {})) candHeaders.set(key, value);
         if (!candHeaders.has('user-agent')) candHeaders.set('user-agent', 'ocproxy/1.0');
@@ -1018,9 +1011,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           const target = new URL(`${url.pathname}${url.search}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
           if (!check.ok) continue;
-          const headers = new Headers(req.headers);
-          headers.delete('host');
-          headers.delete('content-length');
+          const headers = forwardHeaders(req, 'openai');
           headers.set('authorization', `Bearer ${nb.token}`);
           headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
           headers.set('x-ocproxy-peer', 'mesh');
@@ -1094,14 +1085,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         now: system.now(),
       };
       const retryUrl = getUpstreamAdapter(upstreamType).buildUrl(retryCtx);
-      const baseHeaders = new Headers();
-      req.headers.forEach((value, key) => {
-        if (HOP_BY_HOP.has(key.toLowerCase())) return;
-        baseHeaders.set(key, value);
-      });
-      baseHeaders.delete('content-length');
-      baseHeaders.delete('authorization');
-      getUpstreamAdapter(upstreamType).applyAuth(retryCtx, baseHeaders);
+      const baseHeaders = forwardHeaders(req, adapter.wire);
+      adapter.applyAuth(retryCtx, baseHeaders);
       for (const [key, value] of Object.entries(upstreamCfg.headers ?? {})) baseHeaders.set(key, value);
       if (!baseHeaders.has('user-agent')) baseHeaders.set('user-agent', 'ocproxy/1.0');
       if (upstreamType === 'opencode-free') {

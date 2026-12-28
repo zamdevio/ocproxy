@@ -1,6 +1,6 @@
+import { createConfigStore } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readTraces } from '@ocproxy/proxy';
 import { ControlError } from './control';
-import { createConfigStore } from '@ocproxy/core';
 import type { CliContext } from './types';
 
 /** Replay a captured trace to its recorded upstream with the upstream's own auth. */

@@ -5,6 +5,7 @@ const DEFAULT = 'https://api.anthropic.com/v1';
 
 export const anthropicAdapter: UpstreamAdapter = {
   type: 'anthropic',
+  wire: 'anthropic',
   defaultBaseUrl: DEFAULT,
   buildUrl: (ctx) => genericUrl(ctx, DEFAULT),
   applyAuth(ctx, headers) {

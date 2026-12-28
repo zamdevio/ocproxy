@@ -5,6 +5,7 @@ const DEFAULT = 'https://api.openai.com/v1';
 
 export const openaiAdapter: UpstreamAdapter = {
   type: 'openai',
+  wire: 'openai',
   defaultBaseUrl: DEFAULT,
   buildUrl: (ctx) => genericUrl(ctx, DEFAULT),
   applyAuth(ctx, headers) {

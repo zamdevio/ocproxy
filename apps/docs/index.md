@@ -14,13 +14,13 @@ hero:
   actions:
     - theme: brand
       text: Install
-      link: /content/install
+      link: /install
     - theme: alt
       text: CLI
-      link: /content/cli
+      link: /cli
     - theme: alt
       text: Dashboard
-      link: /content/dashboard
+      link: /dashboard
 
 features:
   - title: Several upstreams
@@ -41,10 +41,10 @@ features:
 
 | Page | What it covers |
 |------|----------------|
-| [Install](/content/install) | Source install, release binaries, and the first commands |
-| [CLI](/content/cli) | Commands, human output, and the JSON envelope |
-| [Configuration](/content/configuration) | Paths, port, CORS, and session limits |
-| [Pairing](/content/guides/pairing) | Single-use links, tunnel rotation, and Tailscale serve |
-| [Exposure](/content/guides/exposure) | Local, tailnet, and public tunnel surfaces |
-| [Dashboard](/content/dashboard) | Pages, sessions, and recovery when a surface goes offline |
-| [Endpoints](/content/endpoints) | Data-plane and dashboard API routes |
+| [Install](/install) | Source install, release binaries, and the first commands |
+| [CLI](/cli) | Commands, human output, and the JSON envelope |
+| [Configuration](/configuration) | Paths, port, CORS, and session limits |
+| [Pairing](/guides/pairing) | Single-use links, tunnel rotation, and Tailscale serve |
+| [Exposure](/guides/exposure) | Local, tailnet, and public tunnel surfaces |
+| [Dashboard](/dashboard) | Pages, sessions, and recovery when a surface goes offline |
+| [Endpoints](/endpoints) | Data-plane and dashboard API routes |
