@@ -10,8 +10,6 @@ import {
   redactConfig,
 } from '@ocproxy/core';
 import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp } from '@ocproxy/core';
-import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
-import { importConfig } from '../config-import';
 import { ControlError } from '../control';
 import { DEFAULT_TTL_MS, type RevokeScope, type SessionHook, type SessionSurface } from '../dashboard-sessions';
 import { launchArgs } from '../launch';
@@ -20,7 +18,7 @@ import { fetchRichCatalog } from '../models-rich';
 import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../node-rotate';
 import { updateNode } from '../nodes-control';
 import { nodeCounts, readNodes } from '../nodes-control';
-import { type ServiceName, isRunning, logFile, readService, rebindSuggested } from '../services';
+import { type ServiceName, isRunning, logFile, readService, rebindSuggested, serviceStatus, stopService } from '../services';
 import {
   ensureTailscaleServe,
   proxyBind,
@@ -43,6 +41,7 @@ import type { CliContext } from '../types';
 import { canonicalApiUrl } from './api-aliases';
 import { handleBackupApi } from './backup-api';
 import { handleContextApi } from './context-api';
+import { handleDataApi } from './data-api';
 import { handleEgressApi } from './egress-api';
 import { handleNodesApi } from './nodes-api';
 import { handleRulesApi } from './rules-api';
@@ -89,6 +88,29 @@ export async function handleApi(
   } = {},
 ): Promise<Response> {
   const url = canonicalApiUrl(requestUrl);
+  if (
+    url.pathname === '/api/service' ||
+    url.pathname === '/api/failover' ||
+    url.pathname.startsWith('/api/inspector') ||
+    url.pathname.startsWith('/api/logs') ||
+    url.pathname === '/api/export' ||
+    url.pathname === '/api/import' ||
+    url.pathname === '/api/config'
+  ) {
+    const handled = await handleDataApi(ctx, req, url, {
+      reloadError: extra.reloadError,
+      lastGood: extra.lastGood,
+      runService: async (action) => {
+        if (action === 'stop') return stopService(ctx, 'proxy');
+        if (action === 'restart') {
+          await stopService(ctx, 'proxy');
+          return serviceStatus(ctx, 'proxy');
+        }
+        return serviceStatus(ctx, 'proxy');
+      },
+    });
+    if (handled) return handled;
+  }
   if (url.pathname.startsWith('/api/backup')) {
     const handled = await handleBackupApi(ctx, req, url, extra.surface ?? 'unknown');
     if (handled) return handled;
@@ -222,7 +244,6 @@ export async function handleApi(
           base_url: view.baseUrl ?? view.cfg.base_url ?? null,
           rpm: view.cfg.rate_limit?.requests_per_minute ?? null,
           concurrency: view.cfg.concurrency ?? null,
-          weight: view.cfg.weight ?? null,
           enabled: view.enabled,
           builtin: view.builtin,
           default: cfg.defaults?.upstream === view.name,
@@ -744,126 +765,6 @@ export async function handleApi(
       return json(200, { ok: true });
     }
     return json(405, { error: 'method not allowed' });
-  }
-
-  // Request inspector traces: the data plane appends to data/inspector.jsonl.
-  if (url.pathname === '/api/inspector') {
-    const limit = Number(url.searchParams.get('limit') ?? 200) || 200;
-    return json(200, { traces: readTraces(ctx.runtime, limit).reverse() });
-  }
-  // Replay: re-send the captured body to the recorded upstream with the
-  // upstream's own auth (server-side; no client token needed) and return the
-  // upstream's response, truncated for display.
-  if (url.pathname === '/api/inspector/replay' && req.method === 'POST') {
-    const body = (await req.json().catch(() => ({}))) as { id?: string };
-    const trace = readTraces(ctx.runtime, 400).find((t) => t.id === body.id);
-    if (!trace) return json(404, { error: `no trace ${body.id}` });
-    if (!trace.request_body) return json(400, { error: 'trace has no captured request body' });
-
-    const config = createConfigStore(ctx.configFile, ctx.runtime).read();
-    const cfg = config.upstreams[trace.upstream];
-    if (!cfg) return json(400, { error: `upstream '${trace.upstream}' no longer configured` });
-
-    let payload: Record<string, unknown>;
-    try {
-      payload = JSON.parse(trace.request_body) as Record<string, unknown>;
-    } catch {
-      return json(400, { error: 'captured body is truncated or not valid JSON' });
-    }
-
-    const adapter = getUpstreamAdapter(cfg.type ?? 'openai-compatible');
-    const adapterCtx = {
-      cfg,
-      config,
-      protocol: 'openai',
-      incomingPath: trace.path ?? '/chat/completions',
-      now: ctx.runtime.system.now(),
-    };
-    let target: URL;
-    try {
-      target = adapter.buildUrl(adapterCtx);
-    } catch (e) {
-      return json(400, { error: String((e as Error).message) });
-    }
-    const headers = new Headers({ 'content-type': 'application/json', accept: 'application/json' });
-    adapter.applyAuth(adapterCtx, headers);
-    for (const [key, value] of Object.entries(cfg.headers ?? {})) headers.set(key, value);
-    if (!headers.has('user-agent')) headers.set('user-agent', 'ocproxy/1.0');
-
-    const startedAt = ctx.runtime.system.now();
-    try {
-      const res = await ctx.runtime.network.fetch(target, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(60_000),
-      });
-      const text = await res.text();
-      return json(200, {
-        ok: true,
-        id: trace.id,
-        status: res.status,
-        ms: ctx.runtime.system.now() - startedAt,
-        url: String(target),
-        reply: text.slice(0, 4000),
-      });
-    } catch (e) {
-      return json(200, {
-        ok: false,
-        id: trace.id,
-        status: 0,
-        ms: ctx.runtime.system.now() - startedAt,
-        url: String(target),
-        reply: String((e as Error).message),
-      });
-    }
-  }
-
-  // Media captures for a trace (images/video/audio/pdf, request or response).
-  const mediaMatch = url.pathname.match(/^\/api\/inspector\/media\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
-  if (mediaMatch && req.method === 'GET') {
-    const traceId = mediaMatch[1] as string;
-    const fileName = mediaMatch[2] as string;
-    const trace: TraceRecord | undefined = readTraces(ctx.runtime, 400).find((t) => t.id === traceId);
-    const capture = readMedia(ctx.runtime, traceId, fileName);
-    if (!trace || !capture) return json(404, { error: 'media capture not found' });
-    const info = trace?.media?.find((m) => m.name === fileName);
-    const mime = info?.mime ?? 'application/octet-stream';
-    const bytes = capture.bytes;
-    return new Response(bytes as unknown as any, {
-      headers: {
-        'content-type': mime,
-        'content-length': String(bytes.length),
-        'content-disposition': `inline; filename="${fileName}"`,
-        'cache-control': 'private, max-age=3600',
-      },
-    });
-  }
-
-  // Config export / import.
-  if (url.pathname === '/api/export' && req.method === 'GET') {
-    try {
-      const store = createConfigStore(ctx.configFile, ctx.runtime);
-      return json(200, redactConfig(store.read()));
-    } catch (e) {
-      return json(500, { error: String((e as Error).message) });
-    }
-  }
-  if (url.pathname === '/api/import' && req.method === 'POST') {
-    const body = (await req.json().catch(() => ({}))) as { config?: unknown; replace?: boolean; dry_run?: boolean };
-    if (!body.config || typeof body.config !== 'object') return json(400, { error: 'config required' });
-    try {
-      const plan = importConfig(ctx, body.config, { merge: body.replace !== true, dryRun: body.dry_run === true });
-      return json(200, {
-        ok: true,
-        dry_run: body.dry_run === true,
-        merged: plan.merged,
-        changed: plan.changed,
-        kept: plan.kept,
-      });
-    } catch (e) {
-      return json(400, { error: String((e as Error).message) });
-    }
   }
 
   return json(404, { error: 'not found' });

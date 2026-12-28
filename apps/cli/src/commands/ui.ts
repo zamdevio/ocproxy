@@ -38,6 +38,8 @@ import { revokeAllDashboardSessions } from '../session-control';
 import { tailscaleServeUrl } from '../tailscale-control';
 import type { CliContext } from '../types';
 import { findWebDir } from '../web-assets';
+import { isLocalControl as isLoopbackOnly } from './local-control';
+import { handleSettingsApi } from './settings-api';
 import { handleApi } from './ui-api';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -76,7 +78,13 @@ function isLoopbackPeer(req: Request): boolean {
 
 /** Local CLI control: loopback peer, not via a tunnel/proxy hop. */
 function isLocalControl(req: Request): boolean {
-  return isLoopbackPeer(req) && !req.headers.get('x-forwarded-for');
+  return isLoopbackOnly(req);
+}
+
+/** Only a loopback peer may mint pairing links: a remote caller could mint a
+ *  link and pair itself. The server runtime stamps the peer address. */
+function canMint(req: Request): boolean {
+  return isLocalControl(req);
 }
 
 function isLocalHost(host: string): boolean {
@@ -284,14 +292,6 @@ export function createDashboardHandler(
     return { nonce, expires_at: fresh.expires_at };
   };
 
-  // Only a loopback peer may mint pairing links: a remote caller could mint a
-  // link and pair itself. The server runtime stamps the peer address.
-  const canMint = (req: Request): boolean => {
-    if (req.headers.get('x-forwarded-for')) return false;
-    const peer = peerOf(req);
-    return peer === 'local' || peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
-  };
-
   const sessions = new Map<string, Session>();
   const sessionFile = ctx.runtime.path.join(ctx.paths.state, 'sessions.json');
   const sessionMax = (config?: Config) => {
@@ -350,6 +350,19 @@ export function createDashboardHandler(
     count: (scope) => [...sessions.values()].filter((session) => inRevokeScope(session, scope)).length,
     revoke: revokeScope,
     revokeHost,
+  };
+  const sessionMutate = {
+    trim: trimSessions,
+    revokeAll: () => revokeWhere(() => true),
+    revokeOne: (publicId: string) => revokeWhere((session) => session.publicId === publicId) > 0,
+    revokeScope: (scope: RevokeScope, current?: DashboardSession) => ({
+      revoked: revokeScope(scope),
+      signed_out: current ? inRevokeScope(current, scope) : false,
+    }),
+    revokeHost: (pattern: string, current?: DashboardSession) => ({
+      revoked: revokeHost(pattern),
+      signed_out: current ? onHost(current, pattern) : false,
+    }),
   };
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
   const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
@@ -733,6 +746,8 @@ export function createDashboardHandler(
     }
 
     if (url.pathname.startsWith('/api/')) {
+      const handled = await handleSettingsApi(ctx, req, url, sessionMutate);
+      if (handled) return handled;
       return handleApi(ctx, req, url, {
         reloadError: configLoader.error(),
         lastGood: configLoader.lastGood(),

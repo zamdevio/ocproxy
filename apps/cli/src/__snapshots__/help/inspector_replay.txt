@@ -1,0 +1,17 @@
+Usage:
+  ocproxy inspector replay [options]
+
+Re-send a captured trace to its upstream with its own credentials
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy inspector replay
+  ocproxy inspector replay --json
+
+Related:
+  inspector

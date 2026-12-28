@@ -1,3 +1,5 @@
+import { clearTraces, replayTrace } from '../inspector-replay';
+import { controlOrFail } from '../control';
 import { readTraces } from '@ocproxy/proxy';
 import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
@@ -69,28 +71,35 @@ export async function inspectorCommand(ctx: CliContext, args: string[]): Promise
     return;
   }
 
+  if (sub === 'replay') {
+    const id = args[1];
+    if (!id) fail('usage: ocproxy inspector replay <id>', ctx.opts);
+    const res = await controlOrFail(ctx, () => replayTrace(ctx, id));
+    show(
+      'inspector replay',
+      [
+        ['id', res.id],
+        ['status', String(res.status)],
+        ['latency', `${res.ms}ms`],
+        ['url', res.url],
+        ['reply', res.reply.slice(0, 240)],
+      ],
+      ctx.opts,
+      res,
+    );
+    return;
+  }
+
   if (sub === 'clear') {
-    const file = ctx.runtime.path.join(ctx.paths.data, 'inspector.jsonl');
-    try {
-      if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.writeText(file, '');
-    } catch {}
-    // Media captures belong to traces; wipe them too or disk grows forever.
-    const mediaRoot = ctx.runtime.path.join(ctx.paths.data, 'inspector-media');
-    try {
-      if (ctx.runtime.fs.statKind(mediaRoot) === 'directory') {
-        for (const entry of ctx.runtime.fs.listDir(mediaRoot)) {
-          ctx.runtime.fs.deleteFile(ctx.runtime.path.join(mediaRoot, entry.name));
-        }
-      }
-    } catch {}
+    const removed = clearTraces(ctx);
     show(
       'inspector clear',
       [
-        ['removed', String(traces.length)],
+        ['removed', String(removed)],
         ['media', 'cleared'],
       ],
       ctx.opts,
-      { removed: traces.length },
+      { removed },
     );
     return;
   }

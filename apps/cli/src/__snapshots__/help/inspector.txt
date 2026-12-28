@@ -4,9 +4,10 @@ Usage:
 Request inspector (traces + replay)
 
 Commands:
-  list   List recent request traces
-  show   Show one trace (prompt, status, latency)
-  clear  Delete stored traces
+  list    List recent request traces
+  show    Show one trace (prompt, status, latency)
+  replay  Re-send a captured trace to its upstream with its own credentials
+  clear   Delete stored traces
 
 Options:
   -j, --json     Machine-readable output
