@@ -4,7 +4,7 @@
 
 ## What is left
 
-1. **Open phases:** prioritized index in [`phases/README.md`](./phases/README.md) — tunnel/pairing, free-lane gate rejections, tailscale lifecycle, remote dashboard sessions, backup.
+1. **Open phases:** index in [`phases/README.md`](./phases/README.md) — protocol translation (next release). The 2026-12-28 batch (tunnel, dashboard sessions, free-lane gate, backup) shipped; the architecture-review roadmap is deferred and listed there.
 2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 

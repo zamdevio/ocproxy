@@ -1,6 +1,8 @@
-# Phase — Free-lane gate rejections (open)
+# Phase — Free-lane gate rejections (done)
 
-**Status: OPEN — scope 1, 2, 4, 5, 6 done; cross-type fallback (3) waits on a decision.**
+**Status: DONE (2026-12-28) — scope 1, 2, 4, 5, 6 shipped; cross-type fallback (3) decided
+not to build.** The `free-gate-tools` label and per-client `tools_mode` are the answer.
+Revisit only if protocol translation makes a cross-wire fallback cheap.
 
 ## Done (2026-12-28)
 
@@ -18,7 +20,7 @@
 - Live probe through the repo build: plain 200; 18 Cursor tools in merge → 429
   labelled; same tools with client `tools_mode: template` → 200.
 
-Remaining: scope 3 (cross-type fallback; open question 1), open questions 2–3.
+Scope 3 (cross-type fallback) was decided against on 2026-12-28; open questions below are kept for history.
 
 ---
 
