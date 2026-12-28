@@ -689,7 +689,7 @@ function TopologyColumn({
             <span className="font-semibold truncate">{item.title}</span>
             <span className="flex items-center gap-1.5 shrink-0">
               {item.badge ? (
-                <span className="text-[10px] bg-[var(--accent)] text-white px-1 rounded">{item.badge}</span>
+                <span className="text-[10px] bg-[var(--accent)]/15 text-[var(--accent)] px-1 rounded">{item.badge}</span>
               ) : null}
               <span className="text-[10px] text-[var(--muted)] tabular-nums">{item.meta}</span>
             </span>

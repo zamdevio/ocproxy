@@ -84,7 +84,7 @@ export function UsageView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                 <th className="py-3 px-3 font-semibold">Token</th>
                 <th className="py-3 px-3 font-semibold text-right">Requests</th>
                 <th className="py-3 px-3 font-semibold text-right">Errors</th>
@@ -94,7 +94,7 @@ export function UsageView() {
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
               {Object.entries(byClient).map(([name, stats]: [string, any]) => (
-                <tr key={name} className="hover:bg-[var(--surface-2)] transition-colors">
+                <tr key={name} className="hover:bg-[var(--hover-fill)] transition-colors">
                   <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
                   <td className="py-3 px-3 text-right tabular-nums">{stats.requests.toLocaleString()}</td>
                   <td className="py-3 px-3 text-right tabular-nums text-[var(--danger)]">
@@ -119,7 +119,7 @@ export function UsageView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                 <th className="py-3 px-3 font-semibold">Upstream name</th>
                 <th className="py-3 px-3 font-semibold text-right">Requests</th>
                 <th className="py-3 px-3 font-semibold text-right">Errors</th>
@@ -129,7 +129,7 @@ export function UsageView() {
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
               {Object.entries(byUpstream).map(([name, stats]: [string, any]) => (
-                <tr key={name} className="hover:bg-[var(--surface-2)] transition-colors">
+                <tr key={name} className="hover:bg-[var(--hover-fill)] transition-colors">
                   <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
                   <td className="py-3 px-3 text-right tabular-nums">{stats.requests.toLocaleString()}</td>
                   <td className="py-3 px-3 text-right tabular-nums text-[var(--danger)]">

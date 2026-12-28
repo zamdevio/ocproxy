@@ -74,7 +74,7 @@ export function ContextOverrides({ global, onChanged }: { global: ContextBudget;
       ) : (
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+            <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
               <th className="py-2 px-2 font-semibold">Token</th>
               <th className="py-2 px-2 font-semibold">Overrides</th>
               <th className="py-2 px-2 font-semibold text-right">Actions</th>

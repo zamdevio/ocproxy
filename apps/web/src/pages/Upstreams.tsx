@@ -170,7 +170,7 @@ export function UpstreamsView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                 <th className="py-3 px-3 font-semibold">Name</th>
                 <th className="py-3 px-3 font-semibold">ID</th>
                 <th className="py-3 px-3 font-semibold">Type</th>
@@ -185,11 +185,11 @@ export function UpstreamsView() {
               {upstreams.map((u: any) => {
                 const isEnabled = u.cfg?.enabled !== false;
                 return (
-                  <tr key={u.name} className="hover:bg-[var(--surface-2)] transition-colors">
+                  <tr key={u.name} className="hover:bg-[var(--hover-fill)] transition-colors">
                     <td className="py-3 px-3 font-semibold text-[var(--ink)] flex items-center gap-2">
                       <span>{u.name}</span>
                       {u.default && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)] text-white">default</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">default</span>
                       )}
                     </td>
                     <td className="py-3 px-3 font-mono-data text-[var(--muted)]">

@@ -280,7 +280,7 @@ export function TokensView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                 <th className="py-3 px-3 font-semibold">Name</th>
                 <th className="py-3 px-3 font-semibold">Prefix</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
@@ -292,7 +292,7 @@ export function TokensView() {
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
               {tokenEntries.map((view) => (
-                <tr key={view.name} className="hover:bg-[var(--surface-2)] transition-colors">
+                <tr key={view.name} className="hover:bg-[var(--hover-fill)] transition-colors">
                   <td className="py-3 px-3 font-semibold text-[var(--ink)]">{view.name}</td>
                   <td className="py-3 px-3 text-[var(--muted)]">{view.prefix ?? '—'}…</td>
                   <td

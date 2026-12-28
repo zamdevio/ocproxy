@@ -399,7 +399,7 @@ export function NodesView() {
           <div className="overflow-x-auto border border-[var(--rule)] rounded-md">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
+                <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                   <th className="py-2 px-3">Name</th>
                   <th className="py-2 px-3">Prefix</th>
                   <th className="py-2 px-3">Allowlist</th>
@@ -455,7 +455,7 @@ export function NodesView() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                 <th className="py-3 px-3 font-semibold">Node</th>
                 <th className="py-3 px-3 font-semibold">Host</th>
                 <th className="py-3 px-3 font-semibold">URL</th>

@@ -466,7 +466,7 @@ export function ModelsView() {
 
               {(selected.model.pricing_in !== undefined || selected.model.pricing_out !== undefined) && (
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Pricing</h3>
+                  <h3 className="text-xs font-medium text-[var(--muted)]">Pricing</h3>
                   <div className="grid grid-cols-3 gap-4 font-mono-data text-sm">
                     <div>
                       <div className="text-[10px] text-[var(--muted)] uppercase">Input</div>

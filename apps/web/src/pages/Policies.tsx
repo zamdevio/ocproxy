@@ -429,7 +429,7 @@ export function PoliciesView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+                  <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                     <th className="py-3 px-3 font-semibold">Token</th>
                     <th className="py-3 px-3 font-semibold text-right">RPM</th>
                     <th className="py-3 px-3 font-semibold">Allow / Deny</th>
@@ -498,7 +498,7 @@ export function PoliciesView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+                  <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                     <th className="py-3 px-3 font-semibold">Upstream</th>
                     <th className="py-3 px-3 font-semibold text-right">RPM</th>
                     <th className="py-3 px-3 font-semibold text-right">Concurrency</th>
@@ -581,7 +581,7 @@ export function PoliciesView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
+                  <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
                     <th className="py-3 px-3 font-semibold">Node</th>
                     <th className="py-3 px-3 font-semibold text-right">Soft cap</th>
                     <th className="py-3 px-3 font-semibold text-right">Used today</th>
