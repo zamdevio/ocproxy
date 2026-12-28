@@ -2,20 +2,34 @@ import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
-import {
-  isRunning,
-  liveTunnelUrl,
-  readService,
-  rotateQuickTunnelWait,
-  startService,
-  stopService,
-  waitForLiveTunnel,
-} from '../services';
+import { isRunning, liveTunnelUrl, readService, startService, stopService } from '../services';
 import { report } from '../style';
+import { type TunnelMode, type TunnelStart, ensureTunnel, tunnelState } from '../tunnel-control';
 import type { CliContext } from '../types';
 import { ensureWebAssets, pairAssetsCommand } from '../web-assets';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from './tailscale';
+import { controlOrFail } from './tunnel';
 import { uiCommand } from './ui';
+
+function flagOn(ctx: CliContext, name: string): boolean {
+  return ctx.flags[name] === true || ctx.flags[name] === 'true';
+}
+
+/**
+ * Bring up the tunnel pairing should use. A configured named tunnel is kept
+ * (started if stopped, never replaced); quick tunnels rotate on `--tunnel`
+ * so the printed link is fresh. `--quick` forces a quick tunnel.
+ */
+async function pairTunnel(ctx: CliContext, port: number, rotate: boolean): Promise<TunnelStart> {
+  const forceQuick = flagOn(ctx, 'quick');
+  return controlOrFail(ctx, () => ensureTunnel(ctx, { port, rotate, forceQuick, waitPublished: rotate }));
+}
+
+function modeNote(mode: TunnelMode | null): string {
+  if (mode === 'named') return 'named, stable';
+  if (mode === 'quick') return 'quick, changes on restart';
+  return '';
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -84,9 +98,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
 
   const port = record?.port ?? 7410;
   let tunnelWaitMs = 0;
-  if (ctx.flags.tunnel === true || ctx.flags.tunnel === 'true') {
-    tunnelWaitMs = (await rotateQuickTunnelWait(ctx, port)).elapsed_ms;
-  }
+  if (flagOn(ctx, 'tunnel')) tunnelWaitMs = (await pairTunnel(ctx, port, true)).elapsed_ms;
   let serveWaitMs = 0;
   if (ctx.flags.serve === true || ctx.flags.serve === 'true') {
     const served = await ensureTailscaleServe(ctx, port);
@@ -95,6 +107,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
   }
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
   const tunnelUrl = liveTunnelUrl(ctx);
+  const tunnelMode = tunnelState(ctx).mode;
   let serveUrl = await tailscaleServeUrl(ctx.runtime.process);
   let servePort = serveUrl ? await tailscaleServeTargetPort(ctx.runtime.process) : null;
   if (serveUrl && servePort && servePort !== port && !(ctx.flags.serve === true || ctx.flags.serve === 'true')) {
@@ -113,6 +126,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
         serve_port: servePort,
         serve_stale: serveStale,
         tunnel: tunnelUrl,
+        tunnel_mode: tunnelMode,
         port,
         tunnel_wait_ms: tunnelWaitMs,
         serve_wait_ms: serveWaitMs,
@@ -131,7 +145,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
             [string, string]
           >)
         : []),
-      ['tunnel', tunnelUrl ?? '-'],
+      ['tunnel', tunnelUrl ? `${tunnelUrl}  (${modeNote(tunnelMode)})` : '-'],
       ['port', String(port)],
       ['next', 'ocproxy pair rotate'],
     ]),
@@ -215,7 +229,11 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);
   let tunnelWaitMs = 0;
   let serveWaitMs = 0;
-  if (wantTunnel) tunnelWaitMs = (await rotateQuickTunnelWait(ctx, port)).elapsed_ms;
+  let tunnelStart: TunnelStart | null = null;
+  if (wantTunnel || remote === 'cloudflared') {
+    tunnelStart = await pairTunnel(ctx, port, wantTunnel);
+    tunnelWaitMs = tunnelStart.elapsed_ms;
+  }
   if (wantServe) {
     const served = await ensureTailscaleServe(ctx, port);
     serveWaitMs = served.elapsed_ms;
@@ -247,26 +265,8 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   const serveStale = Boolean(serveUrl && servePort && servePort !== port);
   const tailnetServe = serveUrl ? `${serveUrl}/?pair=${pair}` : null;
 
-  let tunnelBase = liveTunnelUrl(ctx);
-  if (!wantTunnel && remote === 'cloudflared') {
-    const running = readService(ctx, 'cloudflared');
-    if (!isRunning(ctx, running)) {
-      if (!ctx.opts.json && !ctx.opts.quiet) {
-        process.stderr.write('[ocproxy] [ok] starting quick tunnel; this usually takes about 12 seconds\n');
-      }
-      await startService(ctx, 'cloudflared', {
-        entryArgs: [],
-        preferredPort: port,
-        host: '127.0.0.1',
-        command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
-      });
-    }
-    if (!tunnelBase) {
-      const waited = await waitForLiveTunnel(ctx);
-      tunnelWaitMs = waited.elapsed_ms;
-      tunnelBase = waited.url || liveTunnelUrl(ctx);
-    }
-  }
+  const tunnelBase = tunnelStart?.url ?? liveTunnelUrl(ctx);
+  const tunnelMode = tunnelStart?.mode ?? tunnelState(ctx).mode;
   const tunnel = tunnelBase ? `${tunnelBase}/?pair=${pair}` : null;
 
   if (ctx.opts.json) {
@@ -279,6 +279,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
         serve_port: servePort,
         serve_stale: serveStale,
         tunnel,
+        tunnel_mode: tunnel ? tunnelMode : null,
         expires_at: minted.expires_at,
         port,
         tunnel_wait_ms: tunnelWaitMs,
@@ -305,7 +306,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
             [string, string]
           >)
         : []),
-      ['tunnel', tunnel ?? '-'],
+      ['tunnel', tunnel ? `${tunnel}  (${modeNote(tunnelMode)})` : '-'],
       ...(tunnelWaitMs
         ? ([['tunnel ready', `${Math.max(1, Math.round(tunnelWaitMs / 1000))}s`]] as Array<[string, string]>)
         : []),

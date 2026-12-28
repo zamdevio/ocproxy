@@ -4,10 +4,12 @@ Usage:
 Create a tunnel
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --use             Select the new tunnel as the configured one
+  --hostname <url>  Public hostname (implies --use)
+  -j, --json        Machine-readable output
+  -v, --verbose     Extra detail on stderr
+  -q, --quiet       Suppress success lines
+  -h, --help        Show help
 
 Examples:
   ocproxy tunnel create

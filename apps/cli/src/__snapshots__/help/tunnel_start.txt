@@ -4,7 +4,7 @@ Usage:
 Start the tunnel
 
 Options:
-  --quick           Anonymous quick tunnel
+  --quick           Anonymous quick tunnel even when a named one is configured
   --fg              Run in the foreground
   --proxy-port <n>  Local proxy port (default: 7410)
   -j, --json        Machine-readable output

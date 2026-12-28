@@ -42,7 +42,11 @@ const REMOTE = {
   default: 'auto',
 };
 const DASH_PORT = { flags: '--port <n>', summary: 'Server port', default: '7410' };
-const TUNNEL_ROTATE = { flags: '--tunnel', summary: 'Restart the quick tunnel and use the new URL' };
+const TUNNEL_ROTATE = {
+  flags: '--tunnel',
+  summary: 'Use the configured tunnel (named: keep it; quick: restart for a new URL)',
+};
+const PAIR_QUICK = { flags: '--quick', summary: 'Force a quick tunnel even when a named one is configured' };
 const SERVE_START = { flags: '--serve', summary: 'Point tailscale serve at this port and use the HTTPS URL' };
 
 export function buildRegistry(): CommandSpec {
@@ -226,7 +230,10 @@ export function buildRegistry(): CommandSpec {
           leaf('use', 'Use a tunnel', undefined, [
             { flags: '--hostname <url>', summary: 'Public hostname for this tunnel' },
           ]),
-          leaf('create', 'Create a tunnel'),
+          leaf('create', 'Create a tunnel', undefined, [
+            { flags: '--use', summary: 'Select the new tunnel as the configured one' },
+            { flags: '--hostname <url>', summary: 'Public hostname (implies --use)' },
+          ]),
           leaf('set', 'Set tunnel options'),
           leaf('clear', 'Clear the tunnel setting'),
           leaf('status', 'Show tunnel status'),
@@ -237,12 +244,13 @@ export function buildRegistry(): CommandSpec {
             { flags: '--force, -f', summary: 'Overwrite an existing DNS record for this hostname' },
           ]),
           leaf('start', 'Start the tunnel', undefined, [
-            { flags: '--quick', summary: 'Anonymous quick tunnel' },
+            { flags: '--quick', summary: 'Anonymous quick tunnel even when a named one is configured' },
             { flags: '--fg', summary: 'Run in the foreground' },
             { flags: '--proxy-port <n>', summary: 'Local proxy port', default: '7410' },
           ]),
           leaf('stop', 'Stop the tunnel'),
           leaf('rotate', 'Restart the quick tunnel and print the new URL', undefined, [
+            { flags: '--quick', summary: 'Replace a configured named tunnel with a quick one' },
             { flags: '--proxy-port <n>', summary: 'Local proxy port', default: '7410' },
           ]),
           leaf('url', 'Print the current tunnel URL'),
@@ -317,6 +325,7 @@ export function buildRegistry(): CommandSpec {
             DASH_PORT,
             HOST,
             TUNNEL_ROTATE,
+            PAIR_QUICK,
             SERVE_START,
             YES,
           ]),
@@ -328,6 +337,7 @@ export function buildRegistry(): CommandSpec {
             DASH_PORT,
             HOST,
             TUNNEL_ROTATE,
+            PAIR_QUICK,
             SERVE_START,
             YES,
           ]),
@@ -336,6 +346,7 @@ export function buildRegistry(): CommandSpec {
             DASH_PORT,
             HOST,
             TUNNEL_ROTATE,
+            PAIR_QUICK,
             SERVE_START,
             YES,
           ]),
@@ -343,7 +354,7 @@ export function buildRegistry(): CommandSpec {
             { flags: '--new [token]', summary: 'Mint (or set) a fresh dashboard token; shown once' },
             { flags: '--remove', summary: 'Clear the dashboard token' },
           ]),
-          leaf('url', 'Print the dashboard URLs', undefined, [TUNNEL_ROTATE, SERVE_START]),
+          leaf('url', 'Print the dashboard URLs', undefined, [TUNNEL_ROTATE, PAIR_QUICK, SERVE_START]),
           leaf('assets', 'Check or reinstall the dashboard files', undefined, [
             { flags: '--install', summary: 'Reinstall the dashboard files' },
           ]),

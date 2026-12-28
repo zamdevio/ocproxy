@@ -126,7 +126,14 @@ interface MockDb {
       mode: 'local' | 'tailscale' | 'cloudflared';
       tailscale: string | null;
       cloudflared: boolean;
-      tunnel: { running: boolean; url: string | null };
+      tunnel: {
+        running: boolean;
+        url: string | null;
+        mode?: 'quick' | 'named' | null;
+        configured_mode?: 'quick' | 'named';
+        connections?: number;
+        logged_in?: boolean;
+      };
     };
     logs: Record<string, string[]>;
   };
@@ -837,10 +844,15 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     return mockDb.config.expose.tunnel as unknown as T;
   }
   if (path === '/api/tunnel' && method === 'POST') {
-    const running = body.action === 'start';
+    const running = body.action === 'start' || body.action === 'rotate';
+    const quick = body.quick === true || body.action === 'rotate';
     mockDb.config.expose.tunnel = {
-      running,
+      running: body.action === 'stop' ? false : running || mockDb.config.expose.tunnel.running,
       url: running ? 'https://ocproxy-tunnel-demo.trycloudflare.com' : null,
+      mode: running ? (quick ? 'quick' : 'named') : null,
+      configured_mode: 'quick',
+      connections: running ? 4 : 0,
+      logged_in: true,
     };
     const cf = mockDb.status.services.find((s) => s.name === 'cloudflared');
     if (cf) {
@@ -1078,7 +1090,7 @@ export const api = {
   getExpose: () => apiFetch<any>('/api/expose'),
   setExposeMode: (mode: string) => apiFetch<any>('/api/expose', { method: 'POST', body: JSON.stringify({ mode }) }),
   getTunnel: () => apiFetch<any>('/api/tunnel'),
-  controlTunnel: (action: string, extra: Record<string, string> = {}) =>
+  controlTunnel: (action: string, extra: Record<string, string | boolean> = {}) =>
     apiFetch<any>('/api/tunnel', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
   getTailscale: () => apiFetch<any>('/api/tailscale'),
   controlTailscale: (action: string) =>

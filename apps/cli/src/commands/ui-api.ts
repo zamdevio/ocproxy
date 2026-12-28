@@ -22,17 +22,18 @@ import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
 import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../node-rotate';
+import { type ServiceName, isRunning, readService } from '../services';
 import {
-  type ServiceName,
-  isRunning,
-  liveTunnelUrl,
-  quickTunnelUrl,
-  readService,
-  rotateQuickTunnelWait,
-  startService,
-  stopService,
-  waitForLiveTunnel,
-} from '../services';
+  ControlError,
+  certPath,
+  ensureTunnel,
+  routeTunnelDns,
+  saveTunnelConfig,
+  stopTunnel,
+  tunnelConfig,
+  tunnelState,
+  useTunnel,
+} from '../tunnel-control';
 import type { CliContext } from '../types';
 import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
 import {
@@ -71,7 +72,7 @@ export async function handleApi(
     const proxyRunning = isRunning(ctx, proxy);
     const tunnel = readService(ctx, 'cloudflared');
     const tunnelRunning = isRunning(ctx, tunnel);
-    const tunnelUrl = tunnelRunning ? (liveTunnelUrl(ctx) ?? quickTunnelUrl(ctx)) : null;
+    const tunnelUrl = tunnelRunning ? tunnelState(ctx).url : null;
     const services = [
       {
         name: 'proxy' as const,
@@ -880,12 +881,12 @@ export async function handleApi(
       const mode = store.read().expose?.mode ?? 'local';
       const tailscale = await tailscaleIp(ctx.runtime.process);
       const cloudflared = await cloudflaredAvailable(ctx.runtime.process);
-      const tunnelRecord = readService(ctx, 'cloudflared');
+      const state = tunnelState(ctx);
       return json(200, {
         mode,
         tailscale,
         cloudflared,
-        tunnel: { running: isRunning(ctx, tunnelRecord), url: quickTunnelUrl(ctx) },
+        tunnel: { running: state.running, url: state.running ? state.url : null, mode: state.mode },
       });
     }
     if (req.method === 'POST') {
@@ -896,8 +897,6 @@ export async function handleApi(
 
   if (url.pathname === '/api/tunnel') {
     if (req.method === 'GET') {
-      const record = readService(ctx, 'cloudflared');
-      const cfg = createConfigStore(ctx.configFile, ctx.runtime).read().cloudflared ?? {};
       let tunnels: Array<{ id: string | null; name: string | null }> = [];
       try {
         const listed = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
@@ -915,13 +914,11 @@ export async function handleApi(
       } catch {
         tunnels = [];
       }
-      const running = isRunning(ctx, record);
+      const state = tunnelState(ctx);
       return json(200, {
-        running,
-        url: running ? (liveTunnelUrl(ctx) ?? cfg.hostname ?? null) : null,
-        tunnel: cfg.tunnel ?? null,
-        hostname: cfg.hostname ?? null,
-        id: cfg.id ?? null,
+        ...state,
+        url: state.running ? state.url : null,
+        logged_in: ctx.runtime.fs.statKind(certPath(ctx)) === 'file',
         tunnels,
       });
     }
@@ -930,113 +927,53 @@ export async function handleApi(
         action?: string;
         name?: string;
         hostname?: string;
-        id?: string;
+        quick?: boolean;
+        force?: boolean;
       };
-      const store = createConfigStore(ctx.configFile, ctx.runtime);
-      if (body.action === 'use' || body.action === 'set') {
-        if (!body.name) return json(400, { error: 'name is required' });
-        store.update((draft) => {
-          draft.cloudflared = {
-            ...draft.cloudflared,
-            tunnel: body.name,
-            ...(body.hostname ? { hostname: body.hostname } : {}),
-            ...(body.id ? { id: body.id } : {}),
-          };
-        });
-        return json(200, { ok: true, cloudflared: store.read().cloudflared ?? null });
-      }
-      if (body.action === 'clear') {
-        store.update((draft) => {
-          draft.cloudflared = undefined;
-        });
-        return json(200, { ok: true });
-      }
-      if (body.action === 'create') {
-        if (!body.name) return json(400, { error: 'name is required' });
-        const created = await ctx.runtime.process.run('cloudflared', ['tunnel', 'create', body.name], {
-          timeoutMs: 20_000,
-        });
-        if (created.exitCode !== 0) return json(400, { error: created.stderr.trim() || 'create failed' });
-        return json(200, { ok: true, detail: created.stdout.trim() });
-      }
-      if (body.action === 'dns' || body.action === 'route') {
-        const cfg = store.read().cloudflared;
-        if (!cfg?.tunnel || !cfg.hostname) return json(400, { error: 'set a tunnel and hostname first' });
-        let host = cfg.hostname;
-        try {
-          host = new URL(cfg.hostname.includes('://') ? cfg.hostname : `https://${cfg.hostname}`).host;
-        } catch {
-          return json(400, { error: 'hostname is not valid' });
+      try {
+        switch (body.action) {
+          case 'use':
+          case 'set': {
+            if (!body.name) return json(400, { error: 'name is required' });
+            const saved = await useTunnel(ctx, body.name, body.hostname || undefined);
+            return json(200, { ok: true, cloudflared: saved });
+          }
+          case 'clear':
+            saveTunnelConfig(ctx, null);
+            return json(200, { ok: true });
+          case 'create': {
+            if (!body.name) return json(400, { error: 'name is required' });
+            const created = await ctx.runtime.process.run('cloudflared', ['tunnel', 'create', body.name], {
+              timeoutMs: 20_000,
+            });
+            if (created.exitCode !== 0) return json(400, { error: created.stderr.trim() || 'create failed' });
+            return json(200, { ok: true, detail: created.stdout.trim() });
+          }
+          case 'dns':
+          case 'route': {
+            const routed = await routeTunnelDns(ctx, { force: body.force === true });
+            return json(200, { ok: true, ...routed });
+          }
+          case 'start': {
+            const started = await ensureTunnel(ctx, { forceQuick: body.quick === true });
+            return json(200, { ok: true, ...started });
+          }
+          case 'rotate': {
+            if (tunnelConfig(ctx).tunnel && body.quick !== true) {
+              return json(400, { error: 'named tunnels keep their hostname; rotate applies to quick tunnels' });
+            }
+            const rotated = await ensureTunnel(ctx, { forceQuick: true, rotate: true });
+            return json(200, { ok: true, ...rotated });
+          }
+          case 'stop':
+            return json(200, { ok: true, stopped: await stopTunnel(ctx) });
+          default:
+            return json(400, { error: 'action must be use, set, clear, create, route, start, rotate, or stop' });
         }
-        const routed = await ctx.runtime.process.run('cloudflared', ['tunnel', 'route', 'dns', cfg.tunnel, host], {
-          timeoutMs: 20_000,
-        });
-        if (routed.exitCode !== 0) return json(400, { error: routed.stderr.trim() || 'DNS route failed' });
-        return json(200, { ok: true, hostname: host });
+      } catch (e) {
+        if (e instanceof ControlError) return json(400, { error: e.message });
+        throw e;
       }
-      if (body.action === 'rotate') {
-        const named = store.read().cloudflared?.tunnel;
-        if (isRunning(ctx, readService(ctx, 'cloudflared'))) await stopService(ctx, 'cloudflared');
-        if (!named) {
-          const proxy = readService(ctx, 'proxy');
-          const port =
-            (isRunning(ctx, proxy) ? proxy?.port : undefined) ?? loadConfig(ctx.configFile, ctx.runtime).port;
-          const waited = await rotateQuickTunnelWait(ctx, port);
-          return json(200, { ok: true, url: waited.url });
-        }
-        body.action = 'start';
-      }
-      if (body.action === 'start' && store.read().cloudflared?.tunnel) {
-        const cfg = store.read().cloudflared ?? {};
-        const proxy = readService(ctx, 'proxy');
-        const port = (isRunning(ctx, proxy) ? proxy?.port : undefined) ?? loadConfig(ctx.configFile, ctx.runtime).port;
-        let host = cfg.hostname ?? '';
-        try {
-          host = new URL(host.includes('://') ? host : `https://${host}`).host;
-        } catch {
-          return json(400, { error: 'hostname missing: set a hostname before starting a named tunnel' });
-        }
-        if (!host) return json(400, { error: 'hostname missing: set a hostname before starting a named tunnel' });
-        const ymlPath = ctx.runtime.path.join(ctx.paths.runtime, 'cloudflared.yml');
-        const credentials = cfg.id
-          ? ctx.runtime.path.join(ctx.runtime.system.homedir(), '.cloudflared', `${cfg.id}.json`)
-          : null;
-        const yml = [
-          `tunnel: ${cfg.id ?? cfg.tunnel}`,
-          ...(credentials ? [`credentials-file: ${credentials}`] : []),
-          'ingress:',
-          `  - hostname: ${host}`,
-          `    service: http://127.0.0.1:${port}`,
-          '  - service: http_status:404',
-          '',
-        ].join('\n');
-        ctx.runtime.fs.mkdirp(ctx.paths.runtime);
-        ctx.runtime.fs.writeText(ymlPath, yml);
-        await startService(ctx, 'cloudflared', {
-          entryArgs: [],
-          preferredPort: port,
-          host: '127.0.0.1',
-          command: { exec: 'cloudflared', args: ['tunnel', '--config', ymlPath, 'run'] },
-        });
-        return json(200, { ok: true, url: cfg.hostname ?? host });
-      }
-      if (body.action === 'start') {
-        const proxy = readService(ctx, 'proxy');
-        const port = (isRunning(ctx, proxy) ? proxy?.port : undefined) ?? loadConfig(ctx.configFile, ctx.runtime).port;
-        await startService(ctx, 'cloudflared', {
-          entryArgs: [],
-          preferredPort: port,
-          host: '127.0.0.1',
-          command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
-        });
-        const waited = await waitForLiveTunnel(ctx);
-        return json(200, { ok: true, url: waited.url || liveTunnelUrl(ctx) });
-      }
-      if (body.action === 'stop') {
-        await stopService(ctx, 'cloudflared');
-        return json(200, { ok: true });
-      }
-      return json(400, { error: 'action must be start or stop' });
     }
     return json(405, { error: 'method not allowed' });
   }

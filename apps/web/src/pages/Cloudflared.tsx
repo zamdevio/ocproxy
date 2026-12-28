@@ -13,7 +13,8 @@ export function CloudflaredView() {
   const [name, setName] = useState('');
   const [hostname, setHostname] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ action: string; extra: Record<string, string> } | null>(null);
+  const [overwriteDns, setOverwriteDns] = useState(false);
+  const [pending, setPending] = useState<{ action: string; extra: Record<string, string | boolean> } | null>(null);
   const { showToast } = useToast();
 
   const load = async () => {
@@ -44,29 +45,26 @@ export function CloudflaredView() {
     return [current, named].some((value) => value && host && value.includes(host));
   };
 
-  const requestRun = (action: string, extra: Record<string, string> = {}) => {
-    if (action === 'stop' || action === 'rotate' || action === 'clear') {
+  const replacesNamed = (action: string, extra: Record<string, string | boolean>) =>
+    action === 'start' && extra.quick === true && data?.running && data?.mode === 'named';
+
+  const requestRun = (action: string, extra: Record<string, string | boolean> = {}) => {
+    if (action === 'stop' || action === 'rotate' || action === 'clear' || replacesNamed(action, extra)) {
       setPending({ action, extra });
       return;
     }
     void run(action, extra);
   };
 
-  const run = async (action: string, extra: Record<string, string> = {}) => {
+  const run = async (action: string, extra: Record<string, string | boolean> = {}) => {
     if (busy) return;
-    setBusy(action);
+    const key = action === 'start' && extra.quick === true ? 'start-quick' : action;
+    setBusy(key);
     try {
-      if (action === 'rotate') {
-        try {
-          await api.controlTunnel('rotate', extra);
-        } catch {
-          await api.controlTunnel('stop');
-          await api.controlTunnel('start');
-        }
-      } else {
-        await api.controlTunnel(action, extra);
-      }
-      showToast(`Tunnel ${action} finished`, 'success');
+      const res = await api.controlTunnel(action, extra);
+      const detail =
+        action === 'dns' && res?.overwritten ? ' (replaced the existing DNS record)' : res?.url ? ` · ${res.url}` : '';
+      showToast(`Tunnel ${action} finished${detail}`, 'success');
       await load();
     } catch (err: any) {
       showToast(err.message || `Tunnel ${action} failed`, 'error');
@@ -89,7 +87,10 @@ export function CloudflaredView() {
           <div>
             <h2 className="font-semibold text-sm">Tunnel status</h2>
             <p className="text-xs text-[var(--muted)] font-mono-data">
-              {data?.running ? 'running' : 'stopped'} · {data?.tunnel ? `named ${data.tunnel}` : 'quick tunnel'}
+              {data?.running ? `running · ${data.mode ?? 'unknown'}` : 'stopped'} · configured{' '}
+              {data?.configured_mode === 'named' ? `named ${data?.tunnel ?? ''}` : 'quick'}
+              {data?.running ? ` · ${data?.connections ?? 0} connector${data?.connections === 1 ? '' : 's'}` : ''}
+              {data?.logged_in === false ? ' · not logged in to Cloudflare' : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -100,7 +101,7 @@ export function CloudflaredView() {
                 disabled={busy !== null}
                 onClick={() => void requestRun('start')}
               >
-                {busy === 'start' ? 'Starting…' : 'Start'}
+                {busy === 'start' ? 'Starting…' : data?.configured_mode === 'named' ? 'Start named' : 'Start'}
               </button>
             ) : (
               <button
@@ -112,16 +113,41 @@ export function CloudflaredView() {
                 {busy === 'stop' ? 'Stopping…' : 'Stop'}
               </button>
             )}
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={busy !== null || !data?.running}
-              onClick={() => void requestRun('rotate')}
-            >
-              {busy === 'rotate' ? 'Rotating…' : 'Rotate'}
-            </button>
+            {data?.configured_mode === 'named' && data?.mode !== 'quick' ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy !== null}
+                onClick={() => void requestRun('start', { quick: true })}
+              >
+                {busy === 'start-quick' ? 'Starting…' : 'Start quick instead'}
+              </button>
+            ) : null}
+            {data?.running && data?.mode === 'quick' ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy !== null}
+                onClick={() => void requestRun('rotate', data?.configured_mode === 'named' ? { quick: true } : {})}
+              >
+                {busy === 'rotate' ? 'Rotating…' : 'Rotate URL'}
+              </button>
+            ) : null}
+            {data?.running && data?.mode === 'quick' && data?.configured_mode === 'named' ? (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy !== null}
+                onClick={() => void requestRun('start')}
+              >
+                Switch to named
+              </button>
+            ) : null}
           </div>
         </div>
+        {data?.running && data?.mode === 'quick' ? (
+          <p className="text-xs text-[var(--muted)]">Quick tunnel URLs change every time the tunnel restarts.</p>
+        ) : null}
         {data?.running && data?.url ? (
           <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-xs flex items-center justify-between gap-3">
             <span className="text-[var(--live)] break-all">{data.url}</span>
@@ -184,10 +210,14 @@ export function CloudflaredView() {
             type="button"
             className="btn-secondary"
             disabled={busy !== null || !data?.tunnel}
-            onClick={() => void requestRun('dns')}
+            onClick={() => void requestRun('dns', overwriteDns ? { force: true } : {})}
           >
             {busy === 'dns' ? 'Routing…' : 'Route DNS'}
           </button>
+          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <input type="checkbox" checked={overwriteDns} onChange={(e) => setOverwriteDns(e.target.checked)} />
+            Overwrite an existing record
+          </label>
           <button
             type="button"
             className="btn-secondary"
@@ -227,7 +257,9 @@ export function CloudflaredView() {
             ? 'Clear named tunnel'
             : pending?.action === 'rotate'
               ? 'Rotate tunnel'
-              : 'Stop tunnel'
+              : pending?.action === 'start'
+                ? 'Replace named tunnel'
+                : 'Stop tunnel'
         }
         message={
           pending?.action === 'clear'
@@ -236,9 +268,19 @@ export function CloudflaredView() {
               ? 'This browser is using the Cloudflare tunnel. Stopping or rotating it disconnects this page. Start the tunnel again to get a working URL.'
               : pending?.action === 'rotate'
                 ? 'Rotate the tunnel and replace the current public URL?'
-                : 'Stop the Cloudflare tunnel?'
+                : pending?.action === 'start'
+                  ? `Stop the named tunnel${data?.hostname ? ` (${data.hostname})` : ''} and run a quick tunnel instead?`
+                  : 'Stop the Cloudflare tunnel?'
         }
-        confirmText={pending?.action === 'clear' ? 'Clear' : pending?.action === 'rotate' ? 'Rotate' : 'Stop'}
+        confirmText={
+          pending?.action === 'clear'
+            ? 'Clear'
+            : pending?.action === 'rotate'
+              ? 'Rotate'
+              : pending?.action === 'start'
+                ? 'Replace'
+                : 'Stop'
+        }
         isDanger
       />
     </div>

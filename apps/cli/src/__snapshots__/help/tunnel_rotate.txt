@@ -4,6 +4,7 @@ Usage:
 Restart the quick tunnel and print the new URL
 
 Options:
+  --quick           Replace a configured named tunnel with a quick one
   --proxy-port <n>  Local proxy port (default: 7410)
   -j, --json        Machine-readable output
   -v, --verbose     Extra detail on stderr
