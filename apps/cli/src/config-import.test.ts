@@ -55,8 +55,8 @@ describe('config import', () => {
       expect(plan.kept).toContain('ui.token_hash');
       const after = loadConfig(ctx.configFile, ctx.runtime);
       expect(after.port).toBe(7411);
-      expect(after.clients.alice.token_hash).toBe('alice-hash');
-      expect(after.clients.bob.token_hash).toBe('bob-hash');
+      expect(after.clients.alice?.token_hash).toBe('alice-hash');
+      expect(after.clients.bob?.token_hash).toBe('bob-hash');
       expect(after.ui?.token_hash).toBe('ui-hash');
     }
   });
@@ -69,13 +69,13 @@ describe('config import', () => {
     importConfig(ctx, partial, { merge: false });
     const after = loadConfig(ctx.configFile, ctx.runtime);
     expect(Object.keys(after.clients)).toEqual(['alice']);
-    expect(after.clients.alice.token_hash).toBe('alice-hash');
+    expect(after.clients.alice?.token_hash).toBe('alice-hash');
   });
 
   test('a real value in the file replaces the current one', () => {
     const ctx = home();
     importConfig(ctx, { clients: { alice: { token_hash: 'new-hash' } } }, { merge: true });
-    expect(loadConfig(ctx.configFile, ctx.runtime).clients.alice.token_hash).toBe('new-hash');
+    expect(loadConfig(ctx.configFile, ctx.runtime).clients.alice?.token_hash).toBe('new-hash');
   });
 
   test('a redacted value with nothing to keep is refused and nothing is written', () => {

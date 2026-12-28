@@ -125,6 +125,14 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     examples: ['ocproxy tunnel route --dry-run', 'ocproxy tunnel route', 'ocproxy tunnel route --force'],
     related: ['tunnel use', 'tunnel start'],
   },
+  'context set': {
+    examples: [
+      'ocproxy context set --on --strategy trim-oldest',
+      'ocproxy context set --max-tokens 64000',
+      'ocproxy context set --max-tokens auto',
+    ],
+    related: ['context show', 'context reset'],
+  },
   'tunnel use': {
     examples: ['ocproxy tunnel use home --hostname proxy.example.com', 'ocproxy tunnel use home'],
     related: ['tunnel route', 'sessions list'],

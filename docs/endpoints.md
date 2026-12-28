@@ -100,7 +100,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. Loopback without a session, or a paired session |
 | GET/POST/DELETE | `/api/clients` | Client tokens |
 | POST | `/api/clients/:name/rotate` | Rotate a client token |
-| GET/POST/DELETE | `/api/context` | Context settings (defaults, patch, reset) |
+| GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured` and `strategies`; POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets |
 | GET/POST | `/api/policies` | Ordered rules list / add |
 | DELETE | `/api/policies/:id` | Remove a rule |
 | GET/POST | `/api/expose` | Live tailscale and tunnel state |

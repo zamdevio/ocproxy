@@ -160,7 +160,18 @@ export function buildRegistry(): CommandSpec {
         'Context budgets and trimming',
         [
           leaf('show', 'Show context settings'),
-          leaf('set', 'Update context settings'),
+          leaf('set', 'Update context settings', undefined, [
+            { flags: '--on | --off', summary: 'Turn trimming on or off' },
+            {
+              flags: '--strategy <name>',
+              summary: 'passthrough, drop-tool-results, trim-oldest, or truncate-middle',
+            },
+            { flags: '--max-tokens <n|auto>', summary: 'Token budget; auto uses the upstream context window' },
+            { flags: '--reserve-output <n>', summary: 'Tokens kept free for the reply' },
+            { flags: '--safety-margin <n>', summary: 'Extra tokens kept free for estimate error' },
+            { flags: '--keep-turns <n>', summary: 'Recent turns truncate-middle always keeps' },
+            { flags: '--keep-tail <n>', summary: 'Newest messages never dropped' },
+          ]),
           leaf('reset', 'Reset context settings'),
         ],
         contextCommand,

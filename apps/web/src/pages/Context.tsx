@@ -1,39 +1,47 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { api } from '../api';
+import { type ContextBudget, api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
+const STRATEGY_LABELS: Record<string, string> = {
+  passthrough: 'passthrough (never trim)',
+  'drop-tool-results': 'drop-tool-results (oldest tool results first)',
+  'trim-oldest': 'trim-oldest (oldest non-system messages first)',
+  'truncate-middle': 'truncate-middle (keep first and newest turns)',
+};
+
 export function ContextView() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<ContextBudget | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [enabled, setEnabled] = useState(true);
-  const [strategy, setStrategy] = useState('smart_truncate');
-  const [maxTokens, setMaxTokens] = useState(128000);
-  const [reserveOutput, setReserveOutput] = useState(4096);
-  const [safetyMargin, setSafetyMargin] = useState(0.1);
-  const [keepTurns, setKeepTurns] = useState(8);
-  const [keepTail, setKeepTail] = useState(4);
+  const [strategy, setStrategy] = useState<string>('passthrough');
+  const [maxTokens, setMaxTokens] = useState('');
+  const [reserveOutput, setReserveOutput] = useState(1024);
+  const [safetyMargin, setSafetyMargin] = useState(256);
+  const [keepTurns, setKeepTurns] = useState(3);
+  const [keepTail, setKeepTail] = useState(8);
   const [resetOpen, setResetOpen] = useState(false);
 
   const { showToast } = useToast();
 
+  const apply = (res: ContextBudget) => {
+    setData(res);
+    setEnabled(res.configured ? res.enabled : true);
+    setStrategy(res.strategy);
+    setMaxTokens(res.max_tokens == null ? '' : String(res.max_tokens));
+    setReserveOutput(res.reserve_output);
+    setSafetyMargin(res.safety_margin);
+    setKeepTurns(res.keep_turns);
+    setKeepTail(res.keep_tail);
+  };
+
   const loadContext = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const res = await api.getContextBudget();
-      setData(res);
-      if (res) {
-        setEnabled(res.enabled ?? true);
-        setStrategy(res.strategy || 'smart_truncate');
-        setMaxTokens(res.max_tokens || 128000);
-        setReserveOutput(res.reserve_output || 4096);
-        setSafetyMargin(res.safety_margin || 0.1);
-        setKeepTurns(res.keep_turns || 8);
-        setKeepTail(res.keep_tail || 4);
-      }
+      apply(await api.getContextBudget());
     } catch (err: any) {
       showToast(err.message || 'Failed to load context budgeting', 'error');
     } finally {
@@ -50,18 +58,18 @@ export function ContextView() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api.saveContextBudget({
-        configured: true,
-        enabled,
-        strategy,
-        max_tokens: Number(maxTokens),
-        reserve_output: Number(reserveOutput),
-        safety_margin: Number(safetyMargin),
-        keep_turns: Number(keepTurns),
-        keep_tail: Number(keepTail),
-      });
-      showToast('Context budgeting settings saved', 'success');
-      loadContext();
+      apply(
+        await api.saveContextBudget({
+          enabled,
+          strategy,
+          max_tokens: maxTokens.trim() === '' ? null : Number(maxTokens),
+          reserve_output: reserveOutput,
+          safety_margin: safetyMargin,
+          keep_turns: keepTurns,
+          keep_tail: keepTail,
+        }),
+      );
+      showToast('Context settings saved', 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to save context settings', 'error');
     }
@@ -69,9 +77,8 @@ export function ContextView() {
 
   const handleReset = async () => {
     try {
-      await api.resetContextBudget();
-      showToast('Context budgeting reset to defaults', 'success');
-      loadContext();
+      apply(await api.resetContextBudget());
+      showToast('Context settings reset (trimming off)', 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to reset context settings', 'error');
     }
@@ -91,9 +98,11 @@ export function ContextView() {
       </div>
 
       <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)] leading-relaxed">
-        Context budgeting monitors incoming message lengths against upstream token windows. When a conversation exceeds
-        limits, trimming algorithms selectively prune older turns or summarize intermediate messages while preserving
-        the system prompt and recent tail messages for continuity.
+        Before a chat request goes upstream, ocproxy estimates its size against the budget (max tokens, or the
+        upstream's context window, minus the reply reserve and safety margin). Over budget, the strategy trims messages;
+        system prompts and the newest messages are kept. Same settings as{' '}
+        <span className="font-mono-data text-[var(--ink)]">ocproxy context set</span>.
+        {data && !data.configured && ' Not configured yet: trimming is off until you save.'}
       </div>
 
       <form onSubmit={handleSave} className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
@@ -120,10 +129,11 @@ export function ContextView() {
             onChange={(e) => setStrategy(e.target.value)}
             className="w-full font-mono-data cursor-pointer"
           >
-            <option value="smart_truncate">Smart Truncate (Prune older turns)</option>
-            <option value="sliding_window">Sliding Window (Keep fixed tail)</option>
-            <option value="summarize">Summarize Intermediate (LLM distillation)</option>
-            <option value="strict_reject">Strict Reject (Return 400 error)</option>
+            {(data?.strategies ?? Object.keys(STRATEGY_LABELS)).map((name) => (
+              <option key={name} value={name}>
+                {STRATEGY_LABELS[name] ?? name}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -135,8 +145,11 @@ export function ContextView() {
             <input
               id="Context-field-1"
               type="number"
+              min={1}
+              step={1}
+              placeholder="upstream window"
               value={maxTokens}
-              onChange={(e) => setMaxTokens(Number(e.target.value))}
+              onChange={(e) => setMaxTokens(e.target.value)}
               className="w-full font-mono-data"
             />
           </div>
@@ -157,12 +170,13 @@ export function ContextView() {
         <div className="grid grid-cols-3 gap-4">
           <div>
             <label htmlFor="Context-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Safety Margin
+              Safety Margin (tokens)
             </label>
             <input
               id="Context-field-3"
               type="number"
-              step="0.05"
+              min={0}
+              step={1}
               value={safetyMargin}
               onChange={(e) => setSafetyMargin(Number(e.target.value))}
               className="w-full font-mono-data"

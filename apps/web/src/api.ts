@@ -4,6 +4,22 @@
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'; // Set VITE_USE_MOCK=true for preview without daemon
 
+const CONTEXT_STRATEGIES = ['passthrough', 'drop-tool-results', 'trim-oldest', 'truncate-middle'];
+
+/** `/api/context`: the same fields as `ocproxy context show`. */
+export interface ContextBudget {
+  configured: boolean;
+  enabled: boolean;
+  strategy: string;
+  /** null: use the upstream's context window. */
+  max_tokens: number | null;
+  reserve_output: number;
+  safety_margin: number;
+  keep_turns: number;
+  keep_tail: number;
+  strategies: string[];
+}
+
 export interface OcproxyEvent {
   type: 'log' | 'request' | 'health';
   name?: string;
@@ -274,12 +290,13 @@ const mockDb: MockDb = {
     contextBudget: {
       configured: true,
       enabled: true,
-      strategy: 'smart_truncate',
-      max_tokens: 128000,
-      reserve_output: 4096,
-      safety_margin: 0.1,
-      keep_turns: 8,
-      keep_tail: 4,
+      strategy: 'trim-oldest',
+      max_tokens: null,
+      reserve_output: 1024,
+      safety_margin: 256,
+      keep_turns: 3,
+      keep_tail: 8,
+      strategies: CONTEXT_STRATEGIES,
     },
     failover: {
       enabled: true,
@@ -746,21 +763,25 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     return mockDb.config.contextBudget as unknown as T;
   }
   if (path === '/api/context' && method === 'POST') {
-    Object.assign(mockDb.config.contextBudget, body);
-    return { ok: true } as unknown as T;
+    if (body.strategy !== undefined && !CONTEXT_STRATEGIES.includes(body.strategy)) {
+      throw new Error(`strategy must be ${CONTEXT_STRATEGIES.join(', ')}`);
+    }
+    Object.assign(mockDb.config.contextBudget, body, { configured: true });
+    return { ok: true, ...mockDb.config.contextBudget } as unknown as T;
   }
   if (path === '/api/context' && method === 'DELETE') {
     mockDb.config.contextBudget = {
       configured: false,
       enabled: false,
-      strategy: 'smart_truncate',
-      max_tokens: 128000,
-      reserve_output: 4096,
-      safety_margin: 0.1,
-      keep_turns: 8,
-      keep_tail: 4,
+      strategy: 'passthrough',
+      max_tokens: null,
+      reserve_output: 1024,
+      safety_margin: 256,
+      keep_turns: 3,
+      keep_tail: 8,
+      strategies: CONTEXT_STRATEGIES,
     };
-    return { ok: true } as unknown as T;
+    return { ok: true, ...mockDb.config.contextBudget } as unknown as T;
   }
 
   if (path === '/api/policies' && method === 'GET') {
@@ -1183,9 +1204,10 @@ export const api = {
   getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
   controlService: (name: string, action: 'start' | 'stop' | 'restart') =>
     apiFetch<any>('/api/service', { method: 'POST', body: JSON.stringify({ name, action }) }),
-  getContextBudget: () => apiFetch<any>('/api/context'),
-  saveContextBudget: (data: any) => apiFetch<any>('/api/context', { method: 'POST', body: JSON.stringify(data) }),
-  resetContextBudget: () => apiFetch<any>('/api/context', { method: 'DELETE' }),
+  getContextBudget: () => apiFetch<ContextBudget>('/api/context'),
+  saveContextBudget: (data: Partial<Omit<ContextBudget, 'configured' | 'strategies'>>) =>
+    apiFetch<ContextBudget>('/api/context', { method: 'POST', body: JSON.stringify(data) }),
+  resetContextBudget: () => apiFetch<ContextBudget>('/api/context', { method: 'DELETE' }),
   getPolicies: () => apiFetch<any>('/api/policies'),
   savePolicy: (data: any) => apiFetch<any>('/api/policies', { method: 'POST', body: JSON.stringify(data) }),
   deletePolicy: (id: string) => apiFetch<any>(`/api/policies/${id}`, { method: 'DELETE' }),
