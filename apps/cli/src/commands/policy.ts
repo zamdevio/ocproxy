@@ -11,6 +11,18 @@ function csv(value: string | boolean | undefined): string[] | undefined {
     .filter(Boolean);
 }
 
+const TOOLS_MODES = ['merge', 'template', 'client'] as const;
+
+/** `--tools-mode default` clears the override (follow the global tools_mode). */
+function toolsModeFlag(ctx: CliContext): (typeof TOOLS_MODES)[number] | null | undefined {
+  const value = ctx.flags['tools-mode'];
+  if (value === undefined) return undefined;
+  if (value === 'default') return null;
+  if (typeof value !== 'string' || !(TOOLS_MODES as readonly string[]).includes(value))
+    fail('--tools-mode must be merge, template, client, or default', ctx.opts);
+  return value as (typeof TOOLS_MODES)[number];
+}
+
 function num(value: string | boolean | undefined): number | undefined {
   // A bare flag (--rpm with no value) is boolean true: never read it as 1.
   if (value === undefined) return undefined;
@@ -34,7 +46,9 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     const cfg = store.read();
     const client = cfg.clients[name];
     if (!client) fail(`client '${name}' not found`, ctx.opts);
-    const hasFlags = ['rpm', 'allow', 'deny', 'max-body', 'expires', 'upstreams'].some(
+    const toolsMode = toolsModeFlag(ctx);
+    const globalToolsMode = cfg.tools_mode ?? 'merge';
+    const hasFlags = ['rpm', 'allow', 'deny', 'max-body', 'expires', 'upstreams', 'tools-mode'].some(
       (key) => ctx.flags[key] !== undefined,
     );
     if (!hasFlags) {
@@ -47,6 +61,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
           ['allow', (client.allowed_models ?? []).join(', ') || '-'],
           ['deny', (client.denied_models ?? []).join(', ') || '-'],
           ['max body', String(client.max_body_bytes ?? '-')],
+          ['tools mode', client.tools_mode ?? `default (${globalToolsMode})`],
           ['expires', client.expires_at ?? 'never'],
         ],
         ctx.opts,
@@ -57,6 +72,8 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
           allowed_models: client.allowed_models ?? [],
           denied_models: client.denied_models ?? [],
           max_body_bytes: client.max_body_bytes ?? null,
+          tools_mode: client.tools_mode ?? null,
+          effective_tools_mode: client.tools_mode ?? globalToolsMode,
           expires_at: client.expires_at ?? 'never',
         },
       );
@@ -74,6 +91,8 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       if (deny) target.denied_models = deny;
       if (ctx.flags['max-body'] !== undefined) target.max_body_bytes = num(ctx.flags['max-body']);
       if (ctx.flags.expires !== undefined) target.expires_at = String(ctx.flags.expires);
+      if (toolsMode === null) target.tools_mode = undefined;
+      else if (toolsMode) target.tools_mode = toolsMode;
       if (upstreams) draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };
     });
     const after = store.read().clients[name];
@@ -85,6 +104,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
         ['after rpm', String(after?.rate_limit?.requests_per_minute ?? '-')],
         ['before upstreams', (client.upstreams ?? []).join(', ') || '-'],
         ['after upstreams', (after?.upstreams ?? []).join(', ') || '-'],
+        ['tools mode', after?.tools_mode ?? `default (${globalToolsMode})`],
         ['expires', after?.expires_at ?? 'never'],
       ],
       ctx.opts,
@@ -101,6 +121,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
           upstreams: after?.upstreams ?? [],
           allowed_models: after?.allowed_models ?? [],
           denied_models: after?.denied_models ?? [],
+          tools_mode: after?.tools_mode ?? null,
           expires_at: after?.expires_at ?? 'never',
         },
       },

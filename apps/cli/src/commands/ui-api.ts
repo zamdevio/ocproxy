@@ -153,6 +153,7 @@ export async function handleApi(
           allowed_models: client.allowed_models ?? [],
           denied_models: client.denied_models ?? [],
           max_body_bytes: client.max_body_bytes ?? null,
+          tools_mode: client.tools_mode ?? null,
           expires_at: client.expires_at ?? 'never',
           upstreams: client.upstreams ?? (client.upstream ? [client.upstream] : []),
           scopes: client.scopes ?? ['proxy'],
@@ -171,6 +172,7 @@ export async function handleApi(
           default: cfg.defaults?.upstream === view.name,
         })),
         nodes,
+        tools_mode: cfg.tools_mode ?? 'merge',
       });
     }
     if (url.pathname === '/api/policies' && req.method === 'POST') {
@@ -239,6 +241,9 @@ export async function handleApi(
         if (typeof body.expires_at === 'string') {
           target.expires_at = body.expires_at.trim() || 'never';
         }
+        if (body.tools_mode === null || body.tools_mode === '') target.tools_mode = undefined;
+        else if (body.tools_mode === 'merge' || body.tools_mode === 'template' || body.tools_mode === 'client')
+          target.tools_mode = body.tools_mode;
         if (Array.isArray(body.upstreams)) {
           const upstreams = body.upstreams.map(String).filter(Boolean);
           draft.clients[name] = { ...target, upstreams, upstream: upstreams[0] };
@@ -253,6 +258,7 @@ export async function handleApi(
           allowed_models: after?.allowed_models ?? [],
           denied_models: after?.denied_models ?? [],
           max_body_bytes: after?.max_body_bytes ?? null,
+          tools_mode: after?.tools_mode ?? null,
           expires_at: after?.expires_at ?? 'never',
           upstreams: after?.upstreams ?? (after?.upstream ? [after.upstream] : []),
         },

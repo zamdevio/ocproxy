@@ -25,6 +25,7 @@ import {
   sanitizeMessages,
 } from './free-lane/body';
 import { freeCatalogEntries } from './free-lane/catalog';
+import { FREE_GATE_REASON, REASON_HEADER, isFreeGateRejection } from './free-lane/gate';
 
 import { FREE_TEMPLATE } from './free-lane/template';
 import { checkUpstreamUrl } from './guards';
@@ -631,7 +632,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
               signal: AbortSignal.timeout(60_000),
             });
             const key = meshBackendKey('node', nb.node, nb.upstreamLabel);
-            if (hop.status === 429 || hop.status >= 500) {
+            // A node's gate rejection is about this body, not the node: pass it on uncooled.
+            const hopGate = hop.headers.get(REASON_HEADER) === FREE_GATE_REASON;
+            if (!hopGate && (hop.status === 429 || hop.status >= 500)) {
               markMeshInstanceCooldown(meshInstanceCooldown, key, system.now());
               continue;
             }
@@ -643,7 +646,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
               model: bareModel,
               status: hop.status,
               ms: system.now() - startedAt,
-              detail: `via ${nb.upstreamLabel}`,
+              detail: hopGate ? 'free gate rejected the client tool roster' : `via ${nb.upstreamLabel}`,
             });
             const out = new Headers(hop.headers);
             out.delete('content-length');
@@ -754,6 +757,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       // aggregated back into one completion.
       let freeLaneAggregate = false;
       let freeLaneMergedTools = false;
+      let freeLaneTools: { total: number; client: number } | undefined;
       if (upstreamCfg.type === 'opencode-free' && json && Array.isArray(json.messages)) {
         const clientWantsStream = json.stream === true;
         const sanitized = sanitizeMessages(json.messages);
@@ -762,8 +766,12 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           sanitized,
           json.tools,
           Number(json.max_completion_tokens ?? json.max_tokens) || undefined,
-          config.tools_mode ?? 'merge',
+          client.tools_mode ?? config.tools_mode ?? 'merge',
         );
+        freeLaneTools = {
+          total: freeBody.tools.length,
+          client: Array.isArray(json.tools) ? json.tools.length : 0,
+        };
         json = { ...json, ...freeBody } as typeof json;
         freeLaneAggregate = !clientWantsStream;
         freeLaneMergedTools = merged;
@@ -803,6 +811,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         usedEgress: string;
         timedOut: boolean;
         networkError: boolean;
+        gateRejected: boolean;
         release: () => void;
       }> => {
         const candAdapter = getUpstreamAdapter(candCfg.type ?? 'openai-compatible');
@@ -810,7 +819,14 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const inFlight = upstreamInflight.get(candName) ?? 0;
         const releaseNoop = (): void => {};
         if (concurrency && inFlight >= concurrency) {
-          return { res: null, usedEgress: 'direct', timedOut: false, networkError: false, release: releaseNoop };
+          return {
+            res: null,
+            usedEgress: 'direct',
+            timedOut: false,
+            networkError: false,
+            gateRejected: false,
+            release: releaseNoop,
+          };
         }
         if (concurrency) upstreamInflight.set(candName, inFlight + 1);
         let released = false;
@@ -831,7 +847,14 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           candUrl = urlOverride ?? candAdapter.buildUrl(candCtx);
         } catch {
           releaseCand();
-          return { res: null, usedEgress: 'direct', timedOut: false, networkError: false, release: releaseCand };
+          return {
+            res: null,
+            usedEgress: 'direct',
+            timedOut: false,
+            networkError: false,
+            gateRejected: false,
+            release: releaseCand,
+          };
         }
         const candHeaders = new Headers();
         req.headers.forEach((value, key) => {
@@ -862,6 +885,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         let usedEgress = 'direct';
         let timedOut = false;
         let networkError = false;
+        let gateRejected = false;
+        const candIsFree = (candCfg.type ?? 'openai-compatible') === 'opencode-free';
         for (const egress of egressSeq) {
           const state = eg(egress);
           try {
@@ -871,6 +896,12 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
                 : await network.fetch(candUrl, candInit);
             usedEgress = egress;
             state.lastUsed = system.now();
+            // The body decided this one: no cooldown, and another exit would get the same verdict.
+            if (candIsFree && (await isFreeGateRejection(res, freeLaneMergedTools))) {
+              gateRejected = true;
+              state.lastErr = FREE_GATE_REASON;
+              break;
+            }
             if (res.status === 429) {
               state.coolingUntil = system.now() + egressCooldownMs;
               state.n429++;
@@ -886,7 +917,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             state.lastErr = String((e as Error).message);
           }
         }
-        return { res, usedEgress, timedOut, networkError, release: releaseCand };
+        return { res, usedEgress, timedOut, networkError, gateRejected, release: releaseCand };
       };
 
       // Failover: walk the client's remaining same-type upstreams when the
@@ -914,6 +945,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       let usedEgress = 'direct';
       let timedOut = false;
       let failoverFrom: string | undefined;
+      let gateRejected = false;
       let release: () => void = (): void => {};
       // The last real upstream response is kept even when every candidate
       // fails: the client should see the gate's own 429/5xx, not a generic
@@ -933,6 +965,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         if (upstreamName !== candName && upstreamRes) failoverFrom = failoverFrom ?? upstreamName;
         upstreamName = candName;
         upstreamCfg = candCfg as UpstreamConfig;
+        // Same-type candidates would rebuild the same roster and get the same verdict.
+        if (attempt.gateRejected) {
+          gateRejected = true;
+          break;
+        }
         if (upstreamRes && !shouldFailOver(upstreamRes.status, attempt.networkError, failoverCfg)) break;
         if (upstreamRes) {
           audit(runtime, {
@@ -987,7 +1024,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
               signal: AbortSignal.timeout(60_000),
             });
             const key = meshBackendKey('node', nb.node, nb.upstreamLabel);
-            if (hop.status === 429 || hop.status >= 500) {
+            const hopGate = hop.headers.get(REASON_HEADER) === FREE_GATE_REASON;
+            if (!hopGate && (hop.status === 429 || hop.status >= 500)) {
               markMeshInstanceCooldown(meshInstanceCooldown, key, system.now());
               audit(runtime, {
                 id,
@@ -1010,7 +1048,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
               model: resolvedModel,
               status: hop.status,
               ms: system.now() - startedAt,
-              detail: `failover via ${nb.upstreamLabel}`,
+              detail: hopGate ? 'free gate rejected the client tool roster' : `failover via ${nb.upstreamLabel}`,
             });
             const out = new Headers(hop.headers);
             out.delete('content-length');
@@ -1173,8 +1211,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       for (const key of ['content-encoding', 'content-length', 'transfer-encoding', 'connection']) {
         outHeaders.delete(key);
       }
+      const reason = gateRejected ? FREE_GATE_REASON : undefined;
+      if (reason) outHeaders.set(REASON_HEADER, reason);
       audit(runtime, {
         id,
+        ...(reason ? { level: 'warn' as const } : {}),
         event: 'request',
         status: upstreamRes.status,
         ms: system.now() - startedAt,
@@ -1183,6 +1224,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         model: resolvedModel,
         bytes: body.length,
         egress: usedEgress,
+        ...(reason
+          ? {
+              detail: `free gate rejected the tool roster (${freeLaneTools?.client ?? 0} client tools merged into ${freeLaneTools?.total ?? 0}); try tools_mode template for this client`,
+            }
+          : {}),
       });
       recordUsage(runtime, resolvePathSet(runtime), {
         ts: system.now(),
@@ -1193,6 +1239,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         ms: system.now() - startedAt,
         bytesIn: body.length,
         bytesOut: Number(upstreamRes.headers.get('content-length') ?? 0) || 0,
+        ...(reason ? { reason } : {}),
       });
       const ttfbMs = system.now() - startedAt;
       const baseTrace: BaseTrace = {
@@ -1212,6 +1259,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         streaming: json?.stream === true,
         protocol: route.protocol,
         media: captureRequestMedia(runtime, id, json),
+        reason,
+        tools: freeLaneTools,
       };
 
       if (upstreamType === 'opencode-free' && freeLaneAggregate && upstreamRes.ok && upstreamRes.body) {
@@ -1291,7 +1340,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key, X-Requested-With, Accept, Origin',
       'Access-Control-Max-Age': '86400',
-      'Access-Control-Expose-Headers': 'retry-after, Retry-After',
+      'Access-Control-Expose-Headers': 'retry-after, Retry-After, x-ocproxy-reason',
     };
     let allowOrigin = '';
     if (allowed.length === 0) {

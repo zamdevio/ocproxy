@@ -130,6 +130,10 @@ export function buildRegistry(): CommandSpec {
         [
           leaf('client', 'Client policy: show or update one client', undefined, [
             { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+            {
+              flags: '--tools-mode <m>',
+              summary: 'Free-lane tool roster: merge, template (chat-only clients), client, or default',
+            },
           ]),
           leaf('upstream', 'Upstream policy: show or update one upstream'),
           group('rule', 'Ordered rules (first match wins)', [

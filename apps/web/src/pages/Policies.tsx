@@ -131,6 +131,7 @@ export function PoliciesView() {
   const [clientMaxBody, setClientMaxBody] = useState('');
   const [clientExpires, setClientExpires] = useState('');
   const [clientUpstreams, setClientUpstreams] = useState('');
+  const [clientToolsMode, setClientToolsMode] = useState('');
 
   const [upstreamName, setUpstreamName] = useState('');
   const [upstreamRpm, setUpstreamRpm] = useState('');
@@ -228,6 +229,7 @@ export function PoliciesView() {
       setClientMaxBody('');
       setClientExpires('');
       setClientUpstreams('');
+      setClientToolsMode('');
       const existing = (data?.clients ?? []).find((c: any) => c.name === name);
       if (existing) fillClientForm(existing);
       else setClientName(name);
@@ -261,6 +263,7 @@ export function PoliciesView() {
     setClientMaxBody(client.max_body_bytes != null ? String(client.max_body_bytes) : '');
     setClientExpires(client.expires_at && client.expires_at !== 'never' ? String(client.expires_at) : '');
     setClientUpstreams((client.upstreams ?? []).join(', '));
+    setClientToolsMode(client.tools_mode ?? '');
   };
 
   const fillUpstreamForm = (upstream: any) => {
@@ -320,6 +323,7 @@ export function PoliciesView() {
         max_body_bytes: clientMaxBody.trim() ? Number(clientMaxBody) : null,
         expires_at: clientExpires.trim() || 'never',
         upstreams: csvList(clientUpstreams),
+        tools_mode: clientToolsMode || null,
       });
       setCreateOpen(false);
       setEditClient(null);
@@ -878,6 +882,26 @@ export function PoliciesView() {
               onChange={(e) => setClientMaxBody(e.target.value)}
               className="w-full font-mono-data"
             />
+          </div>
+          <div>
+            <label htmlFor="Policies-client-tools" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Free-lane tools mode
+            </label>
+            <select
+              id="Policies-client-tools"
+              value={clientToolsMode}
+              onChange={(e) => setClientToolsMode(e.target.value)}
+              className="w-full font-mono-data"
+            >
+              <option value="">default ({data?.tools_mode ?? 'merge'})</option>
+              <option value="merge">merge (CLI roster + client tools)</option>
+              <option value="template">template (CLI roster only; chat clients)</option>
+              <option value="client">client (client tools only)</option>
+            </select>
+            <p className="text-[11px] text-[var(--muted)] mt-1">
+              If the free gate rejects this client's tools (inspector "gate" badge), template avoids it but the client's
+              own tools can't be called.
+            </p>
           </div>
           <div>
             <label htmlFor="Policies-client-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">

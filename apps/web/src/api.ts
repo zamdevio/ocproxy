@@ -760,9 +760,11 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
         allowed_models: client.allowed_models ?? [],
         denied_models: client.denied_models ?? [],
         max_body_bytes: client.max_body_bytes ?? null,
+        tools_mode: client.tools_mode ?? null,
         expires_at: client.expires_at ?? 'never',
         upstreams: client.upstreams ?? (client.upstream ? [client.upstream] : []),
       })),
+      tools_mode: 'merge',
       upstreams: (mockDb.config.upstreams ?? []).map((u: any) => ({
         name: u.name,
         rpm: u.cfg?.rate_limit?.requests_per_minute ?? null,
@@ -800,6 +802,8 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     if (body.max_body_bytes === null || body.max_body_bytes === '') client.max_body_bytes = undefined;
     else if (typeof body.max_body_bytes === 'number') client.max_body_bytes = body.max_body_bytes;
     if (typeof body.expires_at === 'string') client.expires_at = body.expires_at;
+    if (body.tools_mode === null || typeof body.tools_mode === 'string')
+      (client as any).tools_mode = body.tools_mode ?? undefined;
     if (Array.isArray(body.upstreams)) {
       client.upstreams = body.upstreams;
       client.upstream = body.upstreams[0];

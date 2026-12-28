@@ -17,6 +17,17 @@ tighten the gate at any time.
   on 400/403 with `x-opencode-retry: 1`), `stream: true` +
   `stream_options.include_usage` + 32k default completion cap; stream:false
   callers get the SSE aggregated into one completion (`aggregate.ts`).
+- The gate also scores the **merged tool roster** (measured 2026-12-28): a roster that
+  looks like another agent's (15+ Cursor tool names appended in `merge`) gets
+  `429 FreeUsageLimitError` ("Free models work in OpenCode…"), deterministically per
+  body; size, system prompt, and generic tool names alone pass. Handling
+  (`free-lane/gate.ts`): with client tools merged, that 429 is labelled
+  `free-gate-tools` (response header `x-ocproxy-reason`, audit, usage `reason`,
+  trace `reason`/`tools`), never cools an egress or mesh node, and is not re-walked
+  across egresses or same-type upstreams. Without client tools it may be real quota
+  and keeps the normal walk. Per-client `tools_mode` (`policy client NAME
+  --tools-mode template`) is the fix for chat-only clients. We do not rename or
+  launder tool names to get past it.
 - Header fingerprint: `authorization` from the device's anonymous `st_…`
   credential, `opencode/latest/<v>/cli` UA, client/org/project headers,
   session in `x-opencode-session` + `x-opencode-session-id` +

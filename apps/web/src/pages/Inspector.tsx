@@ -37,6 +37,21 @@ interface Trace {
   latency_ms: number;
   ttfb_ms?: number;
   prompt?: string;
+  reason?: string;
+  tools?: { total: number; client: number };
+}
+
+const GATE_REASON = 'free-gate-tools';
+
+function GateBadge() {
+  return (
+    <span
+      className="font-mono-data px-1.5 py-0.5 rounded bg-[var(--danger)]/10 text-[var(--danger)] text-[10px] font-semibold"
+      title="The free gate refused the merged client tool roster (not a rate limit)"
+    >
+      gate
+    </span>
+  );
 }
 
 type Tab = 'timeline' | 'request' | 'response' | 'media';
@@ -195,6 +210,7 @@ export function InspectorView() {
   const [replaying, setReplaying] = useState(false);
   const [replayResult, setReplayResult] = useState<any>(null);
   const [filter, setFilter] = useState('');
+  const [gateOnly, setGateOnly] = useState(false);
   const [responseMode, setResponseMode] = useState<ResponseMode>('raw');
   const [copyOpen, setCopyOpen] = useState(false);
   const { showToast } = useToast();
@@ -238,16 +254,19 @@ export function InspectorView() {
 
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    if (!q) return traces;
-    return traces.filter(
+    const pool = gateOnly ? traces.filter((t) => t.reason === GATE_REASON) : traces;
+    if (!q) return pool;
+    return pool.filter(
       (t) =>
         t.client.toLowerCase().includes(q) ||
         t.model.toLowerCase().includes(q) ||
         t.upstream.toLowerCase().includes(q) ||
         (t.path ?? '').toLowerCase().includes(q) ||
+        (t.reason ?? '').includes(q) ||
         String(t.status).includes(q),
     );
-  }, [traces, filter]);
+  }, [traces, filter, gateOnly]);
+  const gateCount = useMemo(() => traces.filter((t) => t.reason === GATE_REASON).length, [traces]);
 
   const handleReplay = async (id: string) => {
     try {
@@ -294,6 +313,12 @@ export function InspectorView() {
             placeholder="Filter by client, model, status…"
             className="w-64 font-mono-data"
           />
+          {gateCount > 0 && (
+            <label className="flex items-center gap-1.5 text-xs text-[var(--muted)] whitespace-nowrap">
+              <input type="checkbox" checked={gateOnly} onChange={(e) => setGateOnly(e.target.checked)} />
+              Gate rejected ({gateCount})
+            </label>
+          )}
           <button type="button" onClick={() => void loadTraces()} className="btn-secondary">
             Refresh
           </button>
@@ -302,7 +327,7 @@ export function InspectorView() {
 
       {visible.length === 0 ? (
         <EmptyState
-          title={filter ? 'No traces match your filter' : 'No inspection traces captured'}
+          title={filter || gateOnly ? 'No traces match your filter' : 'No inspection traces captured'}
           description="Proxy request transactions appear here as they flow through the data plane."
         />
       ) : (
@@ -329,8 +354,11 @@ export function InspectorView() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[var(--ink)] truncate">{t.client}</span>
-                      <span className={`font-mono-data px-2 py-0.5 rounded font-semibold ${statusTone(t.status)}`}>
-                        {t.status}
+                      <span className="flex items-center gap-1">
+                        {t.reason === GATE_REASON && <GateBadge />}
+                        <span className={`font-mono-data px-2 py-0.5 rounded font-semibold ${statusTone(t.status)}`}>
+                          {t.status}
+                        </span>
                       </span>
                     </div>
                     <div className="text-[11px] text-[var(--muted)] truncate mt-0.5">
@@ -367,7 +395,17 @@ export function InspectorView() {
                         {selected.client} → {selected.upstream}
                         {selected.egress ? ` · egress ${selected.egress}` : ''}
                         {selected.protocol ? ` · ${selected.protocol}` : ''}
+                        {selected.tools
+                          ? ` · tools ${selected.tools.total} (${selected.tools.client} from client)`
+                          : ''}
                       </div>
+                      {selected.reason === GATE_REASON && (
+                        <p className="text-[11px] text-[var(--danger)] mt-1">
+                          The free gate refused this request's tool roster ({selected.tools?.client ?? '?'} client tools
+                          merged). Not a rate limit; retrying the same body gets the same answer. For chat-only clients
+                          set tools mode to template on the Policies page.
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"

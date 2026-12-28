@@ -164,6 +164,79 @@ describe('integration: fake upstream', () => {
     expect(upstream.calls.length).toBe(1);
   });
 
+  describe('free gate rejections', () => {
+    const refusal = () =>
+      new Response(
+        JSON.stringify({
+          type: 'error',
+          error: { type: 'FreeUsageLimitError', message: 'Free usage limit reached. Free models work in OpenCode' },
+        }),
+        { status: 429, headers: { 'content-type': 'application/json' } },
+      );
+    const FOREIGN_TOOL = { type: 'function', function: { name: 'codebase_search', parameters: { type: 'object' } } };
+    const twoFreeUpstreams = (base: string, client: Record<string, unknown> = {}) =>
+      setup({
+        upstreams: {
+          'opencode-free': { type: 'opencode-free', base_url: `${base}/v1`, enabled: true },
+          'opencode-free-b': { type: 'opencode-free', base_url: `${base}/v1`, enabled: true },
+        },
+        clients: {
+          test: {
+            token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+            upstreams: ['opencode-free', 'opencode-free-b'],
+            scopes: ['proxy'],
+            ...client,
+          },
+        },
+      });
+
+    test('with client tools merged: labelled, passed through, no failover walk', async () => {
+      const upstream = fakeUpstream(refusal);
+      const { configPath, token } = twoFreeUpstreams(upstream.base);
+      const res = await chat(
+        createProxyHandler({ configPath, runtime }),
+        'http://127.0.0.1:7410/openai/v1/chat/completions',
+        token,
+        { ...CHAT, tools: [FOREIGN_TOOL] },
+      );
+      expect(res.status).toBe(429);
+      expect(res.headers.get('x-ocproxy-reason')).toBe('free-gate-tools');
+      const errBody = (await res.json()) as { error?: { type?: string } };
+      expect(errBody.error?.type).toBe('FreeUsageLimitError');
+      expect(upstream.calls.length).toBe(1);
+    });
+
+    test('without client tools: may be real quota, so failover still walks', async () => {
+      const upstream = fakeUpstream(refusal);
+      const { configPath, token } = twoFreeUpstreams(upstream.base);
+      const res = await chat(
+        createProxyHandler({ configPath, runtime }),
+        'http://127.0.0.1:7410/openai/v1/chat/completions',
+        token,
+        CHAT,
+      );
+      expect(res.status).toBe(429);
+      expect(res.headers.get('x-ocproxy-reason')).toBeNull();
+      expect(upstream.calls.length).toBe(2);
+    });
+
+    test('per-client tools_mode template keeps client tools out of the roster', async () => {
+      const upstream = fakeUpstream(refusal);
+      const { configPath, token } = twoFreeUpstreams(upstream.base, { tools_mode: 'template' });
+      await chat(
+        createProxyHandler({ configPath, runtime }),
+        'http://127.0.0.1:7410/openai/v1/chat/completions',
+        token,
+        { ...CHAT, tools: [FOREIGN_TOOL] },
+      );
+      const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}') as {
+        tools?: Array<{ function?: { name?: string } }>;
+      };
+      expect(forwarded.tools?.length).toBeGreaterThan(0);
+      expect(forwarded.tools?.some((t) => t.function?.name === 'codebase_search')).toBe(false);
+    });
+  });
+
   test('expiry: an expired client token is rejected with 401', async () => {
     const { configPath, token } = setup({
       clients: { test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), expires_at: '2000-01-01T00:00:00Z' } },

@@ -1,6 +1,28 @@
 # Phase — Free-lane gate rejections (open)
 
-**Status: OPEN (doc only).** Measured 2026-12-28; no code changed.
+**Status: OPEN — scope 1, 2, 4, 5, 6 done; cross-type fallback (3) waits on a decision.**
+
+## Done (2026-12-28)
+
+- `packages/proxy/src/free-lane/gate.ts`: a `429 FreeUsageLimitError` on a request with
+  client tools merged is a gate rejection (`free-gate-tools`). Without client tools it
+  keeps today's meaning (may be real per-IP quota, so egress/failover still walk).
+- Gate rejections stop the egress walk and same-type failover, set no egress cooldown,
+  and mesh hops honor a node's `x-ocproxy-reason` (no node cooldown).
+- Client sees the upstream body unchanged plus `x-ocproxy-reason: free-gate-tools`
+  (exposed via CORS). Audit `warn` with the merged counts; usage `reason` +
+  `rejected` totals (`ocproxy usage` "gate" column); trace `reason` + `tools`
+  {total, client}; inspector "gate" badge, filter, and hint.
+- Per-client `tools_mode` (`ocproxy policy client NAME --tools-mode
+  merge|template|client|default`, Policies page select).
+- Live probe through the repo build: plain 200; 18 Cursor tools in merge → 429
+  labelled; same tools with client `tools_mode: template` → 200.
+
+Remaining: scope 3 (cross-type fallback; open question 1), open questions 2–3.
+
+---
+
+Original plan (measured 2026-12-28):
 
 Durable map: [`../systems/impersonation.md`](../systems/impersonation.md). Receipt for the
 current lane: [`../shipped/free-lane.md`](../shipped/free-lane.md).

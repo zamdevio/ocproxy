@@ -11,6 +11,7 @@ function rows(label: string, map: Record<string, UsageTotals>): string[][] {
     name,
     String(totals.requests),
     String(totals.errors),
+    String(totals.rejected ?? 0),
     `${Math.round(totals.ms / Math.max(1, totals.requests))}ms`,
     mib(totals.bytesIn),
     mib(totals.bytesOut),
@@ -31,12 +32,20 @@ export async function usageCommand(ctx: CliContext): Promise<void> {
       ['window', window],
       ['requests', String(summary.totals.requests)],
       ['errors', String(summary.totals.errors)],
+      ...(summary.totals.rejected > 0
+        ? ([
+            [
+              'gate rejected',
+              `${summary.totals.rejected} (free gate refused client tools; try ocproxy policy client NAME --tools-mode template)`,
+            ],
+          ] as Array<[string, string]>)
+        : []),
       ['in', mib(summary.totals.bytesIn)],
       ['out', mib(summary.totals.bytesOut)],
     ],
     ctx.opts,
   );
-  const headerRow = ['name', 'reqs', 'errs', 'avg', 'in', 'out'];
+  const headerRow = ['name', 'reqs', 'errs', 'gate', 'avg', 'in', 'out'];
   if (Object.keys(summary.byClient).length) {
     showTable('clients', headerRow, rows('client', summary.byClient), ctx.opts);
   }

@@ -67,6 +67,8 @@ export const ClientSchema = z
     /** ISO time when this credential was minted (node session tokens). */
     issued_at: z.string().optional(),
     context: ContextSchema.partial().optional(),
+    /** Free-lane tool roster for this client; unset follows the global `tools_mode`. */
+    tools_mode: z.enum(['merge', 'template', 'client']).optional(),
     /**
      * Worker-minted node-session credential (`nodes rotate` / Sessions → Nodes).
      * Field name is stable in config.json.

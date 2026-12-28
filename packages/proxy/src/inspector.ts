@@ -42,6 +42,10 @@ export interface TraceRecord {
   latency_ms: number;
   ttfb_ms?: number;
   prompt?: string;
+  /** Classified failure, e.g. `free-gate-tools` (free gate rejected the merged tool roster). */
+  reason?: string;
+  /** Tools merged into a free-lane request: total roster and the client's own. */
+  tools?: { total: number; client: number };
 }
 
 export const TEXT_PREVIEW_LIMIT = 32 * 1024;
@@ -193,6 +197,8 @@ export interface BaseTrace {
   prompt?: string;
   streaming?: boolean;
   media?: TraceMedia[];
+  reason?: string;
+  tools?: { total: number; client: number };
 }
 
 /**

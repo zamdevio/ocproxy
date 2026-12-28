@@ -5,6 +5,7 @@ Client policy: show or update one client
 
 Options:
   --upstreams <list>  Comma-separated upstream names
+  --tools-mode <m>    Free-lane tool roster: merge, template (chat-only clients), client, or default
   -j, --json          Machine-readable output
   -v, --verbose       Extra detail on stderr
   -q, --quiet         Suppress success lines

@@ -11,11 +11,15 @@ export interface UsageEvent {
   ms?: number;
   bytesIn?: number;
   bytesOut?: number;
+  /** Why a request failed when the status alone is misleading (e.g. `free-gate-tools`). */
+  reason?: string;
 }
 
 export interface UsageTotals {
   requests: number;
   errors: number;
+  /** Free-lane gate rejections (counted in errors, not real rate limits). */
+  rejected: number;
   ms: number;
   bytesIn: number;
   bytesOut: number;
@@ -23,12 +27,13 @@ export interface UsageTotals {
 }
 
 export function emptyTotals(): UsageTotals {
-  return { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0, byStatus: {} };
+  return { requests: 0, errors: 0, rejected: 0, ms: 0, bytesIn: 0, bytesOut: 0, byStatus: {} };
 }
 
 function add(target: UsageTotals, event: UsageEvent): void {
   target.requests++;
   if (event.status >= 400) target.errors++;
+  if (event.reason === 'free-gate-tools') target.rejected++;
   target.ms += event.ms ?? 0;
   target.bytesIn += event.bytesIn ?? 0;
   target.bytesOut += event.bytesOut ?? 0;
