@@ -18,6 +18,7 @@ export interface ServiceRecord {
   entry: string;
   configFile?: string;
   logFile: string;
+  mode?: 'quick' | 'named';
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -41,10 +42,21 @@ export function quickTunnelUrl(ctx: CliContext): string | null {
   }
 }
 
-/** Live quick-tunnel URL. A stopped cloudflared leaves the old hostname in the log. */
+/** Live tunnel URL. Named tunnels report their configured hostname; quick
+ *  tunnels report the trycloudflare.com URL cloudflared printed. */
 export function liveTunnelUrl(ctx: CliContext): string | null {
   const record = readService(ctx, 'cloudflared');
   if (!isRunning(ctx, record)) return null;
+  let cfg: { tunnel?: string; hostname?: string } = {};
+  try {
+    cfg = ((loadConfig(ctx.configFile, ctx.runtime) as { cloudflared?: { tunnel?: string; hostname?: string } })
+      .cloudflared ?? {}) as { tunnel?: string; hostname?: string };
+  } catch {
+    cfg = {};
+  }
+  if (record.mode === 'quick') return quickTunnelUrl(ctx);
+  if (record.mode === 'named') return cfg.hostname ?? null;
+  if (cfg.tunnel) return cfg.hostname ?? null;
   return quickTunnelUrl(ctx);
 }
 
@@ -174,6 +186,7 @@ export async function rotateQuickTunnelWait(ctx: CliContext, port: number): Prom
       entryArgs: [],
       preferredPort: port,
       host: '127.0.0.1',
+      mode: 'quick',
       command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${port}`] },
     });
   } finally {
@@ -372,6 +385,7 @@ export async function startService(
     configFile?: string;
     command?: { exec: string; args: string[] };
     exactPort?: boolean;
+    mode?: 'quick' | 'named';
   },
 ): Promise<void> {
   const existing = readService(ctx, name);
@@ -418,6 +432,7 @@ export async function startService(
       entry,
       configFile: options.configFile,
       logFile: logFile(ctx, name),
+      mode: options.mode,
     };
     writeService(ctx, record);
     const shutdown = () => clearService(ctx, name);
@@ -476,6 +491,7 @@ export async function startService(
     entry,
     configFile: options.configFile,
     logFile: logFile(ctx, name),
+    mode: options.mode,
   };
   writeService(ctx, record);
 

@@ -4,10 +4,11 @@ Usage:
 Use a tunnel
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --hostname <url>  Public hostname for this tunnel
+  -j, --json        Machine-readable output
+  -v, --verbose     Extra detail on stderr
+  -q, --quiet       Suppress success lines
+  -h, --help        Show help
 
 Examples:
   ocproxy tunnel use

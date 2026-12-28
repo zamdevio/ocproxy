@@ -9,6 +9,7 @@ import {
   rotateQuickTunnelWait,
   startService,
   stopService,
+  stopServiceQuiet,
   waitForLiveTunnel,
 } from '../services';
 import type { CliContext } from '../types';
@@ -18,6 +19,29 @@ interface CloudflaredConfig {
   hostname?: string;
   id?: string;
   route?: string;
+}
+
+async function resolveTunnelId(ctx: CliContext, name: string): Promise<string | null> {
+  try {
+    const info = await ctx.runtime.process.run('cloudflared', ['tunnel', 'info', name]);
+    const m = info.stdout.match(/ID:\s*([0-9a-f-]{36})/i);
+    if (m?.[1]) return m[1];
+  } catch {
+    /* fall through */
+  }
+  try {
+    const list = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list']);
+    for (const line of list.stdout.split('\n')) {
+      const parts = line.trim().split(/\s+/);
+      const candidate = parts[0];
+      if (parts.length >= 2 && parts[1] === name && candidate && /^[0-9a-f-]{36}$/i.test(candidate)) {
+        return candidate;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
 }
 
 function hostnameOf(value: string | undefined): string | undefined {
@@ -46,13 +70,23 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
     const cfg = current();
     const record = readService(ctx, 'cloudflared');
     const running = isRunning(ctx, record);
-    const url = quickUrl(ctx) ?? cfg.hostname ?? quickTunnelUrl(ctx) ?? null;
+    const proxyPort = readService(ctx, 'proxy')?.port ?? loadConfig(ctx.configFile, ctx.runtime).port ?? 7410;
+    const port =
+      running && record?.mode === 'quick'
+        ? (record?.port ?? proxyPort)
+        : cfg.tunnel
+          ? proxyPort
+          : (record?.port ?? proxyPort);
+    let url: string | null = null;
+    if (running) url = liveTunnelUrl(ctx);
+    else if (cfg.tunnel) url = cfg.hostname ?? null;
+    else url = quickTunnelUrl(ctx);
     show(
       'tunnel status',
       [
         ['running', running ? 'yes' : 'no'],
         ['pid', running && record ? String(record.pid) : '-'],
-        ['port', String(record?.port ?? readService(ctx, 'proxy')?.port ?? 7410)],
+        ['port', String(port)],
         ['tunnel', cfg.tunnel ?? '(quick)'],
         ['hostname', cfg.hostname ?? '-'],
         ['url', url ?? '-'],
@@ -63,7 +97,7 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
       {
         running,
         pid: running && record ? record.pid : null,
-        port: record?.port ?? readService(ctx, 'proxy')?.port ?? 7410,
+        port,
         tunnel: cfg.tunnel ?? null,
         hostname: cfg.hostname ?? null,
         url,
@@ -76,11 +110,20 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'use' || sub === 'set') {
     const name = args[1];
     if (!name) fail('usage: ocproxy tunnel use NAME [--hostname URL]', ctx.opts);
+    const positionalHost = args[2];
+    const hostFlag =
+      typeof ctx.flags.hostname === 'string'
+        ? ctx.flags.hostname
+        : positionalHost?.includes('.')
+          ? positionalHost
+          : undefined;
+    // Resolve the tunnel id from cloudflared so the named-tunnel config and
+    // credentials file can be written reliably.
+    const id = await resolveTunnelId(ctx, name);
     save({
       tunnel: name,
-      ...(typeof ctx.flags.hostname === 'string'
-        ? { hostname: ctx.flags.hostname, route: hostnameOf(ctx.flags.hostname) }
-        : {}),
+      ...(id ? { id } : {}),
+      ...(hostFlag ? { hostname: hostFlag, route: hostnameOf(hostFlag) } : {}),
     });
     const saved = current();
     show(
@@ -114,9 +157,25 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (sub === 'login') {
+    const cert = ctx.runtime.path.join(ctx.runtime.system.homedir(), '.cloudflared', 'cert.pem');
+    let backup: string | null = null;
+    if (ctx.runtime.fs.statKind(cert) === 'file') {
+      backup = `${cert}.bak`;
+      if (ctx.runtime.fs.statKind(backup) === 'file') {
+        backup = `${cert}.bak.${Date.now()}`;
+      }
+      ctx.runtime.fs.rename(cert, backup);
+    }
     if (!ctx.opts.json) print('starting cloudflared login: pick your zone in the browser (Ctrl-C to abort)…', ctx.opts);
     const code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
     if (code !== 0) {
+      if (backup) {
+        try {
+          ctx.runtime.fs.rename(backup, cert);
+        } catch {
+          /* best effort */
+        }
+      }
       const probe = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
       const explained = formatCliFailure('cloudflared', probe);
       fail(explained ?? `cloudflared tunnel login exited ${code}`, ctx.opts);
@@ -125,10 +184,11 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
       'tunnel login',
       [
         ['result', 'logged in'],
+        ['backup', backup ? backup : '-'],
         ['next', 'ocproxy tunnel check'],
       ],
       ctx.opts,
-      { result: 'logged in' },
+      { result: 'logged in', backup },
     );
     return;
   }
@@ -202,13 +262,17 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
     const host = hostnameOf(cfg.hostname);
     if (!cfg.tunnel || !host)
       fail('set a tunnel and hostname first: ocproxy tunnel use NAME --hostname https://…', ctx.opts);
-    const result = await ctx.runtime.process.run('cloudflared', [
-      'tunnel',
-      'route',
-      'dns',
-      cfg.tunnel as string,
-      host as string,
-    ]);
+    const force = ctx.flags.force === true || ctx.flags.f === true || ctx.flags.force === 'true';
+    const runRoute = async (overwrite: boolean) => {
+      const args = ['tunnel', 'route', 'dns'];
+      if (overwrite) args.push('--overwrite-dns');
+      args.push(cfg.tunnel as string, host as string);
+      return ctx.runtime.process.run('cloudflared', args);
+    };
+    let result = await runRoute(force);
+    if (result.exitCode !== 0 && !force && /already exists|A, AAAA, or CNAME/i.test(result.stderr)) {
+      result = await runRoute(true);
+    }
     if (result.exitCode !== 0) fail(result.stderr.trim() || 'DNS route failed', ctx.opts);
     show(
       sub === 'dns' ? 'tunnel dns' : 'tunnel route',
@@ -230,15 +294,28 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
         loadConfig(ctx.configFile, ctx.runtime).port ??
         7410,
     );
-    const quick = Boolean(ctx.flags.quick) || !current().tunnel;
+    const cfgNow = current();
+    const quick = Boolean(ctx.flags.quick) || !cfgNow.tunnel;
     const foreground = Boolean(ctx.flags.fg ?? ctx.flags.foreground);
+    const desiredMode: 'quick' | 'named' = quick ? 'quick' : 'named';
+    // Switching modes: stop a running tunnel of the other mode first.
+    const existing = readService(ctx, 'cloudflared');
+    if (isRunning(ctx, existing) && existing?.mode && existing.mode !== desiredMode) {
+      await stopServiceQuiet(ctx, 'cloudflared');
+    }
     if (quick) {
+      // Clear stale trycloudflare URLs from a previous run.
+      if (!isRunning(ctx, readService(ctx, 'cloudflared'))) {
+        ctx.runtime.fs.mkdirp(ctx.paths.logs);
+        ctx.runtime.fs.writeText(logFile(ctx, 'cloudflared'), '');
+      }
       const target = `http://127.0.0.1:${proxyPort}`;
       await startService(ctx, 'cloudflared', {
         entryArgs: [],
         preferredPort: proxyPort,
         host: '127.0.0.1',
         foreground,
+        mode: 'quick',
         command: { exec: 'cloudflared', args: ['tunnel', '--url', target] },
         foregroundRun: async () => {
           await ctx.runtime.process.run('cloudflared', ['tunnel', '--url', target]);
@@ -269,12 +346,23 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
       );
       return;
     }
-    const cfg = current();
+    let cfg = current();
+    if (cfg.tunnel && !cfg.id) {
+      const resolved = await resolveTunnelId(ctx, cfg.tunnel);
+      if (resolved) {
+        save({ id: resolved });
+        cfg = current();
+      }
+    }
     const host = hostnameOf(cfg.hostname);
     if (!host) fail('hostname missing: ocproxy tunnel use NAME --hostname https://…', ctx.opts);
     const cert = ctx.runtime.path.join(ctx.runtime.system.homedir(), '.cloudflared', 'cert.pem');
     if (ctx.runtime.fs.statKind(cert) !== 'file') {
       fail('not logged in to Cloudflare: run `ocproxy tunnel login` (or `ocproxy cloudflare login`)', ctx.opts);
+    }
+    if (!isRunning(ctx, readService(ctx, 'cloudflared'))) {
+      ctx.runtime.fs.mkdirp(ctx.paths.logs);
+      ctx.runtime.fs.writeText(logFile(ctx, 'cloudflared'), '');
     }
     const ymlPath = ctx.runtime.path.join(ctx.paths.runtime, 'cloudflared.yml');
     const credentials = cfg.id
@@ -296,6 +384,7 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
       preferredPort: proxyPort,
       host: '127.0.0.1',
       foreground,
+      mode: 'named',
       command: { exec: 'cloudflared', args: ['tunnel', '--config', ymlPath, 'run'] },
       foregroundRun: async () => {
         await ctx.runtime.process.run('cloudflared', ['tunnel', '--config', ymlPath, 'run']);
@@ -323,7 +412,12 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (sub === 'url') {
-    const url = quickUrl(ctx) ?? current().hostname ?? null;
+    const cfg = current();
+    const record = readService(ctx, 'cloudflared');
+    let url: string | null = null;
+    if (isRunning(ctx, record)) url = liveTunnelUrl(ctx);
+    else if (cfg.tunnel) url = cfg.hostname ?? null;
+    else url = quickTunnelUrl(ctx);
     show(
       'tunnel url',
       [

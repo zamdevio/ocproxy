@@ -223,13 +223,19 @@ export function buildRegistry(): CommandSpec {
           leaf('login', 'Log in to Cloudflare'),
           leaf('check', 'Check the login and tunnels'),
           leaf('list', 'List tunnels'),
-          leaf('use', 'Use a tunnel'),
+          leaf('use', 'Use a tunnel', undefined, [
+            { flags: '--hostname <url>', summary: 'Public hostname for this tunnel' },
+          ]),
           leaf('create', 'Create a tunnel'),
           leaf('set', 'Set tunnel options'),
           leaf('clear', 'Clear the tunnel setting'),
           leaf('status', 'Show tunnel status'),
-          leaf('dns', 'Check DNS'),
-          leaf('route', 'Create the DNS route'),
+          leaf('dns', 'Check DNS', undefined, [
+            { flags: '--force, -f', summary: 'Overwrite an existing DNS record for this hostname' },
+          ]),
+          leaf('route', 'Create the DNS route', undefined, [
+            { flags: '--force, -f', summary: 'Overwrite an existing DNS record for this hostname' },
+          ]),
           leaf('start', 'Start the tunnel', undefined, [
             { flags: '--quick', summary: 'Anonymous quick tunnel' },
             { flags: '--fg', summary: 'Run in the foreground' },

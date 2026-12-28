@@ -4,6 +4,7 @@ Usage:
 Create the DNS route
 
 Options:
+  --force, -f    Overwrite an existing DNS record for this hostname
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
