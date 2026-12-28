@@ -7,10 +7,13 @@ import { createBunRuntimeAdapters } from './runtime/bun';
 
 const runtime = createBunRuntimeAdapters();
 const dirs: string[] = [];
+const outerHome = process.env.OCPROXY_HOME;
 
 function setup(): { store: ReturnType<typeof createConfigStore>; file: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-acc-'));
   dirs.push(dir);
+  // Audit lines go under OCPROXY_HOME; give each test its own log.
+  process.env.OCPROXY_HOME = dir;
   const file = path.join(dir, 'config.json');
   fs.writeFileSync(file, JSON.stringify({}));
   fs.chmodSync(file, 0o600);
@@ -19,6 +22,8 @@ function setup(): { store: ReturnType<typeof createConfigStore>; file: string } 
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  if (outerHome === undefined) Reflect.deleteProperty(process.env, 'OCPROXY_HOME');
+  else process.env.OCPROXY_HOME = outerHome;
 });
 
 const FLAGS: UpstreamFlags = { type: 'openai-compatible', baseUrl: 'https://api.example.com/v1/' };
