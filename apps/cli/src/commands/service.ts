@@ -12,6 +12,7 @@ import {
   startService,
   stopService,
 } from '../services';
+import { startTunnelSupervisor } from '../tunnel-supervisor';
 import type { CliContext } from '../types';
 
 /**
@@ -27,7 +28,9 @@ export async function serveCommand(ctx: CliContext): Promise<void> {
   process.stdout.write(
     `[ocproxy] listening on http://${server.host}:${server.port} — dashboard at /, data plane at /v1 (pid ${ctx.runtime.system.pid})\n`,
   );
+  const stopSupervisor = startTunnelSupervisor(ctx);
   const shutdown = () => {
+    stopSupervisor();
     Promise.resolve(server.stop()).finally(() => process.exit(0));
   };
   process.once('SIGTERM', shutdown);

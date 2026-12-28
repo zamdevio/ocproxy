@@ -33,6 +33,10 @@ Named tunnels keep their hostname. `tunnel rotate` refuses them until
 starts the configured mode; `--quick` runs a quick tunnel instead. If the new
 tunnel fails to start, the one it replaced is started again. Quick tunnels that
 Cloudflare rate-limits are retried twice before the command fails.
+
+While the service runs, it restarts a tunnel that exits on its own, in the same
+mode, up to three times in ten minutes. A quick tunnel comes back with a new
+URL. `tunnel stop` is never undone, and a tunnel is not started on boot.
 `ocproxy doctor check` and the Cloudflared page's Run checks verify login,
 credentials, DNS, connectors, and that the public URL answers.
 

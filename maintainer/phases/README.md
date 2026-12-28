@@ -8,10 +8,10 @@ Core slices of the 2026-12-28 batch shipped; receipts
 [`exposure-lifecycle`](../shipped/exposure-lifecycle.md) and
 [`free-lane-gate`](../shipped/free-lane-gate.md). What remains:
 
-1. [`free-lane-gate.md`](./free-lane-gate.md) — opt-in cross-type fallback for gate
-   rejections. Blocked on the model-mapping decision (open question 1).
-2. [`tunnel.md`](./tunnel.md) — supervise cloudflared with the service (needs a decision),
-   DNS route dry-run, zone validation.
+1. [`free-lane-gate.md`](./free-lane-gate.md) — cross-type fallback: decided not to
+   build (2026-12-28); the label and per-client `tools_mode` are the answer.
+2. [`tunnel.md`](./tunnel.md) — DNS route dry-run, zone validation (both need the
+   Cloudflare API).
 3. [`tailscale.md`](./tailscale.md) — follow-ups listed under Open work.
 4. [`dashboard-sessions.md`](./dashboard-sessions.md) — `tunnel use` revoke (housekeeping);
    shorter remote defaults stay opt-in unless decided otherwise.

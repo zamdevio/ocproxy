@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -6,6 +6,13 @@ const root = path.resolve(import.meta.dir, '..');
 const cli = path.join(root, 'apps', 'cli', 'dist', 'cli.js');
 const sandbox = mkdtempSync(path.join(tmpdir(), 'ocproxy-smoke-'));
 const env = { ...process.env, OCPROXY_HOME: sandbox };
+
+// A free port, so a developer's running service on the default port doesn't fail the smoke.
+const probe = Bun.serve({ port: 0, fetch: () => new Response() });
+const port = probe.port;
+probe.stop(true);
+writeFileSync(path.join(sandbox, 'config.json'), `${JSON.stringify({ port })}\n`);
+chmodSync(path.join(sandbox, 'config.json'), 0o600);
 
 let passed = 0;
 let failed = 0;

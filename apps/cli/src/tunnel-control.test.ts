@@ -6,7 +6,8 @@ import type { PathSet, RuntimeAdapters } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { ControlError } from './control';
 import { readService, writeService } from './services';
-import { ensureTunnel, normalizeHostname, routeTunnelDns, tunnelState } from './tunnel-control';
+import { ensureTunnel, normalizeHostname, routeTunnelDns, stopTunnel, tunnelState } from './tunnel-control';
+import { createTunnelSupervisor } from './tunnel-supervisor';
 import type { CliContext } from './types';
 
 const TUNNEL_ID = '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0';
@@ -309,5 +310,85 @@ describe('normalizeHostname', () => {
     expect(normalizeHostname('https://oc.example.com/path')).toBe('https://oc.example.com');
     expect(() => normalizeHostname('10.0.0.1')).toThrow(ControlError);
     expect(() => normalizeHostname('localhost')).toThrow(ControlError);
+  });
+});
+
+describe('tunnel supervisor', () => {
+  const quietLog = () => {};
+
+  test('restarts a tunnel that died while the service runs, after two sightings', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'named');
+    const supervisor = createTunnelSupervisor(fake.ctx, { log: quietLog });
+    expect(await supervisor.tick()).toBe('idle');
+    fake.alive.delete(900);
+    expect(await supervisor.tick()).toBe('suspect');
+    expect(fake.spawned).toHaveLength(0);
+    expect(await supervisor.tick()).toBe('restarted');
+    const record = readService(fake.ctx, 'cloudflared');
+    expect(record?.mode).toBe('named');
+    expect(fake.alive.has(record?.pid ?? -1)).toBe(true);
+  });
+
+  test('a record that was never seen alive is stale and never restarted', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'named');
+    fake.alive.delete(900);
+    const supervisor = createTunnelSupervisor(fake.ctx, { log: quietLog });
+    expect(await supervisor.tick()).toBe('idle');
+    expect(await supervisor.tick()).toBe('idle');
+    expect(fake.spawned).toHaveLength(0);
+  });
+
+  test('a deliberate stop clears the record, so nothing restarts', async () => {
+    const fake = setup();
+    seedRunning(fake, 'quick');
+    const supervisor = createTunnelSupervisor(fake.ctx, { log: quietLog });
+    await stopTunnel(fake.ctx);
+    expect(await supervisor.tick()).toBe('idle');
+    expect(await supervisor.tick()).toBe('idle');
+    expect(fake.spawned).toHaveLength(0);
+  });
+
+  test('keeps the quick mode even when a named tunnel is configured', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'quick');
+    const supervisor = createTunnelSupervisor(fake.ctx, { log: quietLog });
+    await supervisor.tick();
+    fake.alive.delete(900);
+    await supervisor.tick();
+    expect(await supervisor.tick()).toBe('restarted');
+    expect(fake.spawned[0]).toContain('--url');
+  });
+
+  test('gives up after the restart cap', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'named');
+    const lines: string[] = [];
+    const supervisor = createTunnelSupervisor(fake.ctx, { maxRestarts: 1, log: (line) => lines.push(line) });
+    await supervisor.tick();
+    fake.alive.delete(900);
+    await supervisor.tick();
+    expect(await supervisor.tick()).toBe('restarted');
+    await supervisor.tick();
+    fake.alive.delete(readService(fake.ctx, 'cloudflared')?.pid ?? -1);
+    await supervisor.tick();
+    expect(await supervisor.tick()).toBe('capped');
+    expect(readService(fake.ctx, 'cloudflared')).toBeNull();
+    expect(lines.at(-1)).toContain('not restarting');
+  });
+
+  test('a failed restart clears the record and is logged', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'named');
+    const lines: string[] = [];
+    const supervisor = createTunnelSupervisor(fake.ctx, { log: (line) => lines.push(line) });
+    await supervisor.tick();
+    fake.alive.delete(900);
+    fake.failSpawn.push('named');
+    await supervisor.tick();
+    expect(await supervisor.tick()).toBe('failed');
+    expect(readService(fake.ctx, 'cloudflared')).toBeNull();
+    expect(lines.at(-1)).toContain('restart failed');
   });
 });

@@ -51,18 +51,17 @@ three callers (CLI, pair, dashboard) each had their own copy of the start logic:
 
 ## Open work
 
-1. **Supervision.** Restart cloudflared on exit alongside the proxy (autostart),
-   preserving mode. Needs a decision: bringing a tunnel back after a crash or reboot
-   re-exposes the machine without a fresh command.
-2. **DNS route UX.** Show the existing record before overwriting; `--dry-run`.
-3. **Hostname/zone validation.** Check the hostname is in a zone the logged-in
+1. **DNS route UX.** Show the existing record before overwriting; `--dry-run`.
+2. **Hostname/zone validation.** Check the hostname is in a zone the logged-in
    account controls before saving (needs the Cloudflare API, not just cloudflared).
 
 Shipped since: restore the previous tunnel when a replacement fails to start;
 quick 429 retried at 5 s and 15 s before failing (no orphan process); `doctor check`
 tunnel checklist (login, credentials, public DNS, process/mode, connectors, `/health`),
 also on the Cloudflared page as "Run checks" (`GET /api/tunnel/checks`); `service
-status` and Overview show the tunnel mode.
+status` and Overview show the tunnel mode. Crash-only supervision
+(`tunnel-supervisor.ts`, decided 2026-12-28): the service restarts a cloudflared it saw
+alive that then died, same mode, max 3 per 10 min; never on boot, never after a stop.
 
 ## Out of scope
 
@@ -70,6 +69,3 @@ status` and Overview show the tunnel mode.
 - Multi-tunnel / per-client tunnel routing.
 - Automatic certificate renewal beyond the backup-and-relogin flow.
 
-## Done when (remaining)
-
-- cloudflared is supervised with the service.
