@@ -1,22 +1,22 @@
+import { createConfigStore, hasAdminToken, loadConfig, mintAdminToken } from '@ocproxy/core';
+import { autostartEnabled, disableAutostart, enableAutostart } from '../autostart';
 import { type RevokeScope, parseHostPattern, parseRevokeScope } from '../dashboard-sessions';
+import { quickTunnelUrl, readService } from '../services';
 import {
   type SettingsPatch,
-  getCors,
   getConfigKey,
+  getCors,
   getSettings,
   setConfigKey,
   unsetConfigKey,
   updateCors,
   updateSettings,
 } from '../settings-control';
-import { createConfigStore, hasAdminToken, loadConfig, mintAdminToken } from '@ocproxy/core';
-import { quickTunnelUrl, readService } from '../services';
-import { tailscaleServeUrl, tailscaleOn } from '../tailscale-control';
-import { autostartEnabled, disableAutostart, enableAutostart } from '../autostart';
-import { isLocalControl } from './local-control';
+import { tailscaleOn, tailscaleServeUrl } from '../tailscale-control';
 import { tunnelState } from '../tunnel-control';
 import type { CliContext } from '../types';
 import { control, json, readBody } from './api-util';
+import { isLocalControl } from './local-control';
 
 /**
  * `/api/settings`, `/api/cors`, and the dashboard session revocation routes.
@@ -44,9 +44,14 @@ export async function handleSettingsApi(
       path === '/api/service/autostart' ||
       path === '/api/tunnel/login' ||
       path === '/api/tailscale/login' ||
-      (path.startsWith('/api/tunnel') && !['serve', 'serve-start', 'serve-stop'].includes(String(action.action ?? ''))) ||
-      (path.startsWith('/api/tailscale') && !['serve', 'serve-start', 'serve-stop', 'reset'].includes(String(action.action ?? ''))) ||
-      (path === '/api/config/key' && /(?:^|\.)(?:token|token_hash|api_key|session|proxy_token|authorization|password)(?:\.|$)/i.test(String(action.key ?? url.searchParams.get('key') ?? '')));
+      (path.startsWith('/api/tunnel') &&
+        !['serve', 'serve-start', 'serve-stop'].includes(String(action.action ?? ''))) ||
+      (path.startsWith('/api/tailscale') &&
+        !['serve', 'serve-start', 'serve-stop', 'reset'].includes(String(action.action ?? ''))) ||
+      (path === '/api/config/key' &&
+        /(?:^|\.)(?:token|token_hash|api_key|session|proxy_token|authorization|password)(?:\.|$)/i.test(
+          String(action.key ?? url.searchParams.get('key') ?? ''),
+        ));
     if (hostLevel && !isLocalControl(req)) {
       return json(403, { error: 'this control can only be run from this machine (127.0.0.1)' });
     }

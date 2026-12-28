@@ -1,13 +1,13 @@
 import { type Config, createConfigStore, redactConfig } from '@ocproxy/core';
 import { type TraceRecord, readMedia, readTraces } from '@ocproxy/proxy';
-import { clearTraces, replayTrace } from '../inspector-replay';
 import { importConfig } from '../config-import';
 import { ControlError } from '../control';
-import { isLocalControl } from './local-control';
 import { getFailover, setFailover } from '../failover-control';
+import { clearTraces, replayTrace } from '../inspector-replay';
 import { type ServiceName, logFile } from '../services';
 import type { CliContext } from '../types';
 import { control, json, readBody } from './api-util';
+import { isLocalControl } from './local-control';
 
 /**
  * `/api/service`, `/api/failover`, `/api/inspector*`, `/api/logs`, and
@@ -88,7 +88,8 @@ export async function handleDataApi(
   }
 
   if (path === '/api/inspector/replay' && req.method === 'POST') {
-    if (!isLocalControl(req)) return json(403, { error: 'inspector replay uses upstream credentials and is local-only' });
+    if (!isLocalControl(req))
+      return json(403, { error: 'inspector replay uses upstream credentials and is local-only' });
     const body = await readBody(req);
     return control(async () => json(200, await replayTrace(ctx, String(body.id ?? ''))));
   }
