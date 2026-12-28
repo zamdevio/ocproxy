@@ -339,7 +339,8 @@ export function InspectorView() {
         isOpen={clearOpen}
         onClose={() => setClearOpen(false)}
         onConfirm={() => {
-          void api.clearInspector()
+          void api
+            .clearInspector()
             .then(() => {
               setClearOpen(false);
               setTraces([]);

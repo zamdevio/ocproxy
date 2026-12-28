@@ -251,8 +251,14 @@ export function TunnelView() {
               disabled={busy !== null}
               onClick={() => {
                 setBusy('login');
-                void api.tunnelLogin()
-                  .then((res) => showToast(res.ok ? 'Cloudflared login finished' : 'Cloudflared login did not complete', res.ok ? 'success' : 'error'))
+                void api
+                  .tunnelLogin()
+                  .then((res) =>
+                    showToast(
+                      res.ok ? 'Cloudflared login finished' : 'Cloudflared login did not complete',
+                      res.ok ? 'success' : 'error',
+                    ),
+                  )
                   .catch((err: any) => showToast(err.message || 'Could not run cloudflared login', 'error'))
                   .finally(() => setBusy(null));
               }}

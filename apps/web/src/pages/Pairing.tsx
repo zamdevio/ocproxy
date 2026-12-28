@@ -104,7 +104,12 @@ export function PairingView() {
             <h2 className="text-sm font-semibold">Dashboard URLs</h2>
             <p className="text-xs text-[var(--muted)]">Links to hand to a paired browser.</p>
           </div>
-          <button type="button" disabled={busy || !data?.local} onClick={() => void mint()} className="btn-primary text-xs">
+          <button
+            type="button"
+            disabled={busy || !data?.local}
+            onClick={() => void mint()}
+            className="btn-primary text-xs"
+          >
             {busy ? 'Working…' : 'Mint pairing link'}
           </button>
         </div>

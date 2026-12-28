@@ -122,8 +122,8 @@ export function ConfigView() {
       <div className="pb-6 border-b border-[var(--rule)]">
         <h1 className="text-xl font-semibold tracking-tight">Config</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
-          Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff. Secret-bearing
-          keys can only be read or changed from this machine.
+          Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff.
+          Secret-bearing keys can only be read or changed from this machine.
         </p>
       </div>
 
@@ -147,9 +147,10 @@ export function ConfigView() {
           </div>
           <div className="max-h-[560px] overflow-y-auto divide-y divide-[var(--rule)] font-mono-data text-xs">
             {visible.map((row) => (
-              <div
+              <button
+                type="button"
                 key={row.key}
-                className={`flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-[var(--surface-2)] ${
+                className={`w-full text-left flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-[var(--surface-2)] ${
                   selected === row.key ? 'bg-[var(--surface-2)]' : ''
                 }`}
                 onClick={() => select(row.key)}
@@ -158,7 +159,7 @@ export function ConfigView() {
                 <span className="text-[var(--muted)] truncate max-w-[45%]">
                   {isSecretKey(row.key) ? '***' : stringify(row.value)}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -168,7 +169,9 @@ export function ConfigView() {
           {current ? (
             <>
               <p className="text-[11px] text-[var(--muted)]">
-                {isSecretKey(current.key) ? 'Secret value hidden. Type a replacement or leave blank to keep.' : 'Current value'}
+                {isSecretKey(current.key)
+                  ? 'Secret value hidden. Type a replacement or leave blank to keep.'
+                  : 'Current value'}
               </p>
               <form onSubmit={saveKey} className="space-y-3">
                 <textarea
@@ -195,9 +198,12 @@ export function ConfigView() {
             type="button"
             className="btn-secondary text-xs w-full"
             onClick={() =>
-              void api.validateConfig().then((res) =>
-                showToast(res?.valid ? 'Config is valid' : 'Config is invalid', res?.valid ? 'success' : 'error'),
-              ).catch((err: any) => showToast(err.message || 'Validation failed', 'error'))
+              void api
+                .validateConfig()
+                .then((res) =>
+                  showToast(res?.valid ? 'Config is valid' : 'Config is invalid', res?.valid ? 'success' : 'error'),
+                )
+                .catch((err: any) => showToast(err.message || 'Validation failed', 'error'))
             }
           >
             Validate config
@@ -237,12 +243,15 @@ export function ConfigView() {
         onConfirm={() => {
           const key = unsetKey;
           if (!key) return;
-          void api.unsetConfigKey(key).then(() => {
-            setUnsetKey(null);
-            setSelected(null);
-            showToast(`${key} unset`, 'success');
-            return load(true);
-          }).catch((err: any) => showToast(err.message || 'Could not unset key', 'error'));
+          void api
+            .unsetConfigKey(key)
+            .then(() => {
+              setUnsetKey(null);
+              setSelected(null);
+              showToast(`${key} unset`, 'success');
+              return load(true);
+            })
+            .catch((err: any) => showToast(err.message || 'Could not unset key', 'error'));
         }}
         title="Unset config key"
         message={`Remove ${unsetKey ?? 'this key'} from config.json?`}
@@ -259,12 +268,15 @@ export function ConfigView() {
           } catch {
             return;
           }
-          void api.importConfig(parsed?.config ?? parsed, { replace: importReplace }).then((res) => {
-            setImportPlan(null);
-            setImportText('');
-            showToast(`Imported (${res.changed?.length ?? 0} key(s) changed)`, 'success');
-            return load(true);
-          }).catch((err: any) => showToast(err.message || 'Import failed', 'error'));
+          void api
+            .importConfig(parsed?.config ?? parsed, { replace: importReplace })
+            .then((res) => {
+              setImportPlan(null);
+              setImportText('');
+              showToast(`Imported (${res.changed?.length ?? 0} key(s) changed)`, 'success');
+              return load(true);
+            })
+            .catch((err: any) => showToast(err.message || 'Import failed', 'error'));
         }}
         title={importReplace ? 'Replace configuration' : 'Merge configuration'}
         message={
