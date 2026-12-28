@@ -46,7 +46,7 @@ A newly minted token is shown once, including in `data.token`.
 | `token add\|list\|rotate\|remove` | Client tokens, optionally limited with `--upstreams` |
 | `upstream add\|set\|list\|enable\|disable` | Providers. `--header "Name: value"` can be repeated |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
-| `policy client\|upstream\|rule` | Limits and rules. `policy client set` / `policy upstream set` edit in place |
+| `policy token\|upstream\|rule` | Limits and rules. `policy token set` / `policy upstream set` edit in place (`policy client` is the older name) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Scan/paste (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
 | `egress add\|remove\|list\|probe\|reset` | Exit rotation targets |

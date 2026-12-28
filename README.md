@@ -15,9 +15,9 @@
   [![Anthropic](https://img.shields.io/badge/API-Anthropic-D4A27F)](https://docs.anthropic.com/)
   [![Gemini](https://img.shields.io/badge/API-Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 
-  <p><strong>Multi-upstream proxy · provider mesh · client tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
+  <p><strong>Multi-upstream proxy · provider mesh · API tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
   <p>
-    One local CLI puts coding agents behind hashed client tokens and routes
+    One local CLI puts coding agents behind hashed API tokens and routes
     them to OpenCode Go, OpenCode Console, or any OpenAI, Anthropic, or
     Gemini-compatible upstream. Each token can be limited to chosen providers,
     rate limits, and model rules. Registered worker nodes join the same
@@ -41,7 +41,7 @@
 | **Provider-first mesh** | Registered workers are `/v1` backends. Catalog merges by `(providerType, modelId)`. Local first, then node hops with instance cooldown on 429/5xx and whole-node cooldown on unreachable/auth. |
 | **Multi-token node sessions** | `nodes rotate` mints a **new** coexisting worker token (show-once + QR). `nodes enroll` on the primary merges by host fingerprint (`host_id`). Soft caps stay separate from mint. |
 | **Sessions (single page)** | Dashboard browser sessions plus a **Node tokens** tab on workers (list / mint / revoke). Sidebar **Nodes** stays inventory + enroll. |
-| **Playground auto-mesh** | Completions use a primary client token; the primary picks local or node backends. Optional **Backend pin** (`x-ocproxy-pin-node`) for debug. |
+| **Playground auto-mesh** | Completions use a primary API token; the primary picks local or node backends. Optional **Backend pin** (`x-ocproxy-pin-node`) for debug. |
 | **Client tokens & policies** | Hashed secrets, expiry, rotation, upstream allowlists, rate limits, ordered rules. |
 | **OpenCode free lane** | Optional built-in provider that lists only free model ids. |
 | **Exposure** | Tailscale serve and cloudflared quick/named tunnels on the same port. |
@@ -142,7 +142,7 @@ ocproxy service start
 ocproxy completions auto
 ```
 
-Point the client at `http://127.0.0.1:7410/v1` and use the client token as
+Point your app at `http://127.0.0.1:7410/v1` and use the API token as
 the API key.
 
 `ocproxy token add NAME --upstreams a,b` limits a token to those upstreams.
@@ -209,7 +209,7 @@ The dashboard includes:
 - Request inspector with copy actions and parsed stream views
 - Models catalog with refresh, model-id copy, and a side panel
 - Playground that lists models for the token in use, including a default token
-- Clients, upstreams with custom headers, policies, nodes, usage, and logs
+- API tokens, upstreams with custom headers, policies, nodes, usage, and logs
 - Cloudflared and Tailscale pages for tunnel and serve controls
 - Sessions (single page): dashboard browser sessions plus a Node tokens tab on workers
 - Models catalog merged across local + node backends; playground auto-mesh with optional pin

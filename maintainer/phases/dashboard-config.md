@@ -7,7 +7,9 @@ commit, tests, docs, and a line in this status block. Order: slice 0 first, then
 - Slice 0 (broken controls, both parts): **DONE**, receipt
   [`../shipped/dashboard-config-0.md`](../shipped/dashboard-config-0.md). Also found and
   fixed: the rotate grace window was never honoured by the proxy.
-- Slice 1 (naming): next. Needs decision 1 confirmed.
+- Slice 1 (naming, decision 1 as written): **DONE**, receipt
+  [`../shipped/dashboard-config-1.md`](../shipped/dashboard-config-1.md).
+- Slice 2 (tokens): next.
 
 ## Goal
 

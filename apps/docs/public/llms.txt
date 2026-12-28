@@ -22,7 +22,7 @@ Canonical docs: https://theocproxy.pages.dev/
 - [Endpoints](https://theocproxy.pages.dev/content/endpoints): routes on the unified service port
 - [Dashboard](https://theocproxy.pages.dev/content/dashboard): local SPA control surface
 - [Pairing](https://theocproxy.pages.dev/content/guides/pairing): pair links, rotate, logout
-- [Tokens and policies](https://theocproxy.pages.dev/content/guides/tokens): client tokens and rules
+- [Tokens and policies](https://theocproxy.pages.dev/content/guides/tokens): API tokens and rules
 - [Nodes and mesh](https://theocproxy.pages.dev/content/guides/nodes): register workers, catalog merge, failover
 - [Exposure](https://theocproxy.pages.dev/content/guides/exposure): local, tailnet, tunnels
 - [Service](https://theocproxy.pages.dev/content/guides/service): background process, autostart, upgrade

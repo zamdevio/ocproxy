@@ -1,8 +1,8 @@
 # Tokens and policies
 
-## Client tokens (apps / playground)
+## API tokens (apps / playground)
 
-Client tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
+API tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
 only. The plaintext is shown once; stored credentials are hashes.
 
 ```bash
@@ -19,7 +19,7 @@ list` shows `grace` while both work. The dashboard's Rotate uses the same
 24-hour window.
 
 `--expires` takes `never`, an ISO date, or a span such as `30d`, `12h`, or
-`30m`, here, in `policy client`, and in the dashboard.
+`30m`, here, in `policy token`, and in the dashboard.
 
 `token list` prints name, prefix, scopes, expiry, status, and upstreams.
 `--json` returns those same fields in `data.tokens`.
@@ -50,7 +50,7 @@ egress routes or nodes, and marks them "gate" in the inspector and
 `ocproxy usage`. Chat-only clients can use the template roster:
 
 ```bash
-ocproxy policy client set cursor --tools-mode template
+ocproxy policy token set cursor --tools-mode template
 ```
 
 Clients that need their own tools to work should use a paid upstream.
@@ -59,12 +59,13 @@ Policies can set rate limits, body caps, model allow/deny lists, and ordered
 rules:
 
 ```bash
-ocproxy policy client set cursor --rpm 60
+ocproxy policy token set cursor --rpm 60
 ocproxy policy rule add --id deny-demo --action deny --model demo
-ocproxy policy rule add --action limit --client 'ci-*' --rpm 30
+ocproxy policy rule add --action limit --token 'ci-*' --rpm 30
 ```
 
-`--client` and `--model` take globs (`*` matches anything); leaving one out
-matches every token or model. The first matching rule wins.
+`--token` and `--model` take globs (`*` matches anything); leaving one out
+matches every token or model. The first matching rule wins. `policy client`
+and `--client` still work as older names for `policy token` and `--token`.
 
-Failed client-token checks are throttled per caller after repeated failures.
+Failed token checks are throttled per caller after repeated failures.

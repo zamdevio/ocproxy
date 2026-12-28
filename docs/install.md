@@ -94,5 +94,5 @@ ocproxy completions auto
 ocproxy doctor
 ```
 
-Point the client at `http://127.0.0.1:7410/v1` and use the client token as the
+Point your app at `http://127.0.0.1:7410/v1` and use the API token as the
 API key.

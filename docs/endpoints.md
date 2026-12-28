@@ -27,7 +27,7 @@ All JSON errors look like `{ "error": string }`.
 
 ### Data plane
 
-Auth: `Authorization: Bearer <client token>`. Scope is **`proxy`** (the only
+Auth: `Authorization: Bearer <API token>`. Scope is **`proxy`** (the only
 scope). Expiry, allow/deny lists, and rules apply on the machine that receives
 the request.
 
@@ -47,7 +47,7 @@ reflects the request `Origin`, or `*` when the request has no origin.
 the list contains `*`. Reflected origins also set `Vary: Origin`. Credentials
 are not allowed cross-origin.
 
-`POST /api/clients` accepts `{ name, upstreams?, expires? }`. Names are
+`POST /api/tokens` accepts `{ name, upstreams?, expires? }`. Names are
 matched case-insensitively to configured upstreams. An unknown name returns
 `400` with the available upstreams and a close-match suggestion when the
 value looks like a typo. `expires` takes `never`, an ISO date, or `30d` /
@@ -99,8 +99,9 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
 | POST | `/api/sessions/revoke-all` | Loopback-only: revoke every dashboard session |
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. Loopback without a session, or a paired session |
-| GET/POST/DELETE | `/api/clients` | Client tokens |
-| POST | `/api/clients/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate a client token; returns `{ token, prefix, grace_expires_at }` |
+| GET/POST/DELETE | `/api/tokens` | API tokens. `/api/clients` is the older path and still works |
+| POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
+| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, upstreams, tools mode); `/api/policies/clients/:name` still works |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured` and `strategies`; POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets |
 | GET/POST | `/api/policies` | Ordered rules list / add |
 | DELETE | `/api/policies/:id` | Remove a rule |

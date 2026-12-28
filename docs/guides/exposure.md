@@ -37,7 +37,7 @@ Cloudflare rate-limits are retried twice before the command fails.
 While the service runs, it restarts a tunnel that exits on its own, in the same
 mode, up to three times in ten minutes. A quick tunnel comes back with a new
 URL. `tunnel stop` is never undone, and a tunnel is not started on boot.
-`ocproxy doctor check` and the Cloudflared page's Run checks verify login,
+`ocproxy doctor check` and the Tunnel page's Run checks verify login,
 credentials, DNS, connectors, and that the public URL answers.
 
 ## Named tunnel hostnames
@@ -53,7 +53,7 @@ check is skipped and reported as not checked.
 and the action: `create`, `unchanged` (already routes to this tunnel),
 `overwrite`, or `blocked` (outside the zone). `tunnel route` skips a route
 that is already in place, and replaces an A, AAAA, or CNAME record pointing
-elsewhere only with `--force`. The Cloudflared page has the same Preview route
+elsewhere only with `--force`. The Tunnel page has the same Preview route
 button and an overwrite checkbox.
 
 ## Turning Tailscale off and on
@@ -75,7 +75,7 @@ handlers. `tailscale reset` removes every serve handler on the machine.
 point at the wrong port or an old device name.
 
 A public tunnel URL reaches the data plane and, unless `ui.expose` is
-`false`, the dashboard login. Use client tokens on the data plane. Set
+`false`, the dashboard login. Use API tokens on the data plane. Set
 `cors_origins` when browser callers have known origins. `ocproxy doctor`
 warns when any origin is allowed while the proxy is reachable beyond
 loopback or a tunnel is running.

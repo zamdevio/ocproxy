@@ -25,7 +25,7 @@ for long-lived service credentials). Multiple tokens coexist until revoked.
 | Where | Command | What it does |
 |-------|---------|----------------|
 | **Worker** | `ocproxy nodes rotate [FROM]` | Mint a **new** node-session token (optional `FROM` copies allowlist). Prints plaintext **once** + QR. Does **not** replace or revoke older tokens. Does **not** change soft caps. |
-| **Primary** | `ocproxy nodes enroll '<json>'` | Add that token under one node entry in `nodes.json` (same as Nodes → Scan / paste). Same `host_id` merges into the existing node (“already exists as X”); does not create a duplicate. |
+| **Primary** | `ocproxy nodes enroll '<json>'` | Add that token under one node entry in `nodes.json` (same as Nodes → Enroll). Same `host_id` merges into the existing node (“already exists as X”); does not create a duplicate. |
 
 ```bash
 # Worker: mint new session token + QR (default expiry 30d; upstreams: opencode-free)
@@ -54,7 +54,7 @@ Soft cap is a policy knob. Credential mint never clears `usedToday`.
 | Role | Page | Purpose |
 |------|------|---------|
 | **Worker** | **Sessions → Node tokens** | List every node-session token: allowlist, last used, expiry, mint new / revoke |
-| **Primary** | **Nodes → Scan / paste** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
+| **Primary** | **Nodes → Enroll** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
 | **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage |
 | **Primary** | **Models** | Merged catalog with `via local:…` / `via node:…` |
 
