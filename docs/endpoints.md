@@ -47,6 +47,13 @@ reflects the request `Origin`, or `*` when the request has no origin.
 the list contains `*`. Reflected origins also set `Vary: Origin`. Credentials
 are not allowed cross-origin.
 
+Every upstream has a lowercase alphanumeric `id` auto-derived from its name
+(`My OpenAI` → `myopenai`), unique across upstreams. A model field of
+`<id>:<model>` routes to that upstream directly, so clients can distinguish two
+providers offering the same model name when a token can access both. Legacy
+configs get IDs automatically on load; `ocproxy upstream add|set --id <id>`
+overrides the derived value and `upstream list|get` shows it.
+
 `POST /api/tokens` accepts `{ name, upstreams?, expires?, protocol? }`. With
 no upstreams the token gets the default upstream, else every enabled one
 (leaving out `opencode-free` when others exist), the same rule as `token add`;
@@ -64,8 +71,9 @@ value looks like a typo. `expires` takes `never`, an ISO date, or `30d` /
   command; a client whose upstreams are all disabled gets the same on `/models`.
 - Streaming responses are passed through unchanged.
 - **Local failover:** on `429`, `5xx`, network error or timeout, the request walks the
-  client's remaining same-type upstreams (`data/failover.json`:
-  `enabled`, `max_retries`); the upstream's own error response reaches the
+  client's remaining same-type upstreams (`failover.enabled` and
+  `failover.max_retries` in `config.json`; legacy `data/failover.json` is
+  migrated on load); the upstream's own error response reaches the
   client when every candidate fails.
 - **Mesh failover:** after local candidates are exhausted (or none apply), the
   primary may hop to node backends that still advertise the model. Instance
@@ -120,7 +128,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
-| GET/POST | `/api/settings` | Port, host, metrics, session TTL |
+| GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `tools_mode`, `catalog_url` |
 | GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
 | POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
 | POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |
@@ -132,11 +140,19 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/models?mesh=1[&refresh=1]` | Merged catalog: `(providerType, modelId)` → local + node backends; probes workers with stored tokens (TTL ~10m; stale keeps last-known) |
 | GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`). Empty allowlist = direct. `POST { reset: true }` clears to direct; `POST { replace: { from, to } }` edits one URL |
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
-| GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) — the data plane reads this file live |
-| GET | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) |
-| POST | `/api/inspector/replay` | `{ id }` — re-sends the captured body to the recorded upstream with its own auth; returns the upstream's real response |
+| GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
+| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs); `DELETE` clears traces and media (local-only) |
+| POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded upstream with its own auth; returns the upstream's real response |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |
+| GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset; secret-bearing keys are local-only |
+| GET | `/api/config/validate` | Validate `config.json` |
+| GET | `/api/pair/status` | Dashboard URLs, admin token prefix, local-control flag |
+| POST | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once) |
+| GET/POST | `/api/service/autostart` | Local-only autostart toggle |
+| GET/POST | `/api/logs?name=` | Log tail; `DELETE` clears the named log |
+| POST | `/api/sessions/revoke-surface` | `{ surface: "remote"\|"cloudflared"\|"tailscale"\|"outside" }` — revoke sessions by surface |
+| POST | `/api/sessions/revoke-host` | `{ host }` — revoke sessions by hostname or wildcard suffix |
 | POST | `/api/import` | `{ config, replace?, dry_run? }` — merge (default) or replace the config; `***` values keep the current secret at that path. Returns `{ changed, kept }`; a `***` with nothing to keep is a 400 |
 
 `POST /api/pair/mint` is the one unauthenticated admin route (above): it

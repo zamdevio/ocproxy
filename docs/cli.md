@@ -44,14 +44,16 @@ A newly minted token is shown once, including in `data.token`.
 | `service start\|stop\|restart\|status\|logs` | Background service. Start and status always show the local URL |
 | `service enable\|disable` | Start the service at login, or stop doing that |
 | `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | API tokens, optionally limited with `--upstreams` |
-| `upstream add\|set\|get\|list\|enable\|disable\|default\|test\|remove` | Providers. `--header "Name: value"` can be repeated (`set` replaces the set); `none` clears a value (`--rpm none`, `--api-key none`, `--base-url none` for the adapter default); `default --clear` drops the default |
+| `upstream add\|set\|get\|list\|enable\|disable\|default\|test\|remove` | Providers. `--header "Name: value"` can be repeated (`set` replaces the set); `none` clears a value (`--rpm none`, `--api-key none`, `--base-url none` for the adapter default); `default --clear` drops the default; `--id <id>` sets a lowercase alphanumeric model-prefix ID (derived from the name when omitted) |
 | `context show\|set\|reset` | Context budget and trimming. `--token NAME` on any subcommand works on that token's own settings instead of the global ones; a field set to `inherit` drops the token's value, and `reset --token` drops all of them |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
 | `policy token\|upstream\|rule` | Limits and rules. `policy token set` / `policy upstream set` edit in place (`policy client` is the older name). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
+| `failover show\|set` | Failover settings in `config.json` (`--enabled true\|false`, `--max-retries N`); legacy `data/failover.json` migrates on load |
+| `inspector replay <id>` | Re-send a captured trace to its upstream with the upstream's own credentials |
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Scan/paste (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
 | `egress add\|set\|remove\|list\|probe\|reset` | Exit rotation targets. **`set --from URL --to URL`** replaces one target |
-| `sessions list\|revoke` | Dashboard auth sessions (`revoke all` or `revoke <id>`). `pair logout` is revoke-all |
+| `sessions list\|revoke` | Dashboard auth sessions (`revoke all`, `remote`, `cloudflared`, `tailscale`, `outside`, or `<id>`). `pair logout` is revoke-all |
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
 | `tunnel use\|create\|clear\|route --dry-run` | Named tunnels. `use --hostname` is checked against the login zone; `route --dry-run` shows the existing record and the action; `route --force` replaces a record pointing elsewhere. Switching tunnels revokes dashboard sessions on the old hostname. See [Exposure](./guides/exposure.md) |
