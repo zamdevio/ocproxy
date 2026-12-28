@@ -12,7 +12,7 @@ import type { RuntimeAdapters } from './runtime/contracts';
  * One typed accessor for upstreams. Commands and the dashboard API go through
  * this instead of hand-editing raw upstream JSON: built-in rules (cannot
  * remove, cannot add over, never a default), base-URL normalization, duplicate
- * detection, and a cached health result per upstream live here.
+ * normalization, and a cached health result per upstream live here.
  */
 
 export type UpstreamType = UpstreamConfig['type'];
@@ -174,15 +174,6 @@ export function createUpstreamAccessor(
     if (!readAll()[name]) throw new UpstreamError(`upstream '${name}' not found`);
   };
 
-  const findDuplicate = (name: string, baseUrl: string | null): string | null => {
-    if (!baseUrl) return null;
-    for (const [other, cfg] of Object.entries(readAll())) {
-      if (other === name) continue;
-      if (normalizeBaseUrl(cfg.base_url) === baseUrl) return other;
-    }
-    return null;
-  };
-
   const applyFlags = (target: UpstreamConfig, flags: UpstreamFlags): void => {
     if (flags.type !== undefined) {
       if (target.type !== flags.type) {
@@ -249,8 +240,6 @@ export function createUpstreamAccessor(
       }
       if (readAll()[name]) throw new UpstreamError(`upstream '${name}' already exists`);
       const baseUrl = normalizeBaseUrl(flags.baseUrl ?? undefined);
-      const duplicate = findDuplicate(name, baseUrl);
-      if (duplicate) throw new UpstreamError(`base URL already used by upstream '${duplicate}'`);
       if ((!flags.type || flags.type === 'openai-compatible') && !baseUrl) {
         throw new UpstreamError('openai-compatible upstreams need a base URL');
       }
@@ -278,9 +267,6 @@ export function createUpstreamAccessor(
       if (defaults && flags.type !== undefined && flags.type !== defaults.type) {
         throw new UpstreamError(`upstream '${name}' is built in as type '${defaults.type}'; the type cannot change`);
       }
-      const baseUrl = normalizeBaseUrl(flags.baseUrl ?? undefined);
-      const duplicate = findDuplicate(name, baseUrl);
-      if (duplicate) throw new UpstreamError(`base URL already used by upstream '${duplicate}'`);
       if (defaults) {
         // Built-ins persist only the user delta; compiled defaults stay in code.
         store.update((draft) => {

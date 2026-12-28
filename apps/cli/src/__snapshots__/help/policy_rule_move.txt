@@ -1,0 +1,18 @@
+Usage:
+  ocproxy policy rule move [options]
+
+Move a rule to a position (0 = evaluated first)
+
+Options:
+  --to <position>  Target position, as shown by policy rule list
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
+
+Examples:
+  ocproxy policy rule move
+  ocproxy policy rule move --json
+
+Related:
+  policy rule

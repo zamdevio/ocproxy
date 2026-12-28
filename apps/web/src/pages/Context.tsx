@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
+import { ContextOverrides } from './ContextOverrides';
 
 const STRATEGY_LABELS: Record<string, string> = {
   passthrough: 'passthrough (never trim)',
@@ -19,6 +20,7 @@ export function ContextView() {
   const [enabled, setEnabled] = useState(true);
   const [strategy, setStrategy] = useState<string>('passthrough');
   const [maxTokens, setMaxTokens] = useState('');
+  const [useWindow, setUseWindow] = useState(true);
   const [reserveOutput, setReserveOutput] = useState(1024);
   const [safetyMargin, setSafetyMargin] = useState(256);
   const [keepTurns, setKeepTurns] = useState(3);
@@ -32,6 +34,7 @@ export function ContextView() {
     setEnabled(res.configured ? res.enabled : true);
     setStrategy(res.strategy);
     setMaxTokens(res.max_tokens == null ? '' : String(res.max_tokens));
+    setUseWindow(res.max_tokens == null);
     setReserveOutput(res.reserve_output);
     setSafetyMargin(res.safety_margin);
     setKeepTurns(res.keep_turns);
@@ -57,12 +60,16 @@ export function ContextView() {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
+    if (!useWindow && !(Number(maxTokens) > 0)) {
+      showToast("Enter a max token budget, or use the upstream's context window", 'error');
+      return;
+    }
     try {
       apply(
         await api.saveContextBudget({
           enabled,
           strategy,
-          max_tokens: maxTokens.trim() === '' ? null : Number(maxTokens),
+          max_tokens: useWindow ? null : Number(maxTokens),
           reserve_output: reserveOutput,
           safety_margin: safetyMargin,
           keep_turns: keepTurns,
@@ -139,18 +146,30 @@ export function ContextView() {
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label htmlFor="Context-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Max Tokens
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="Context-field-1" className="block text-[12px] font-medium text-[var(--muted)]">
+                Max Tokens
+              </label>
+              <label className="flex items-center gap-1.5 text-[11px] text-[var(--muted)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useWindow}
+                  onChange={(e) => setUseWindow(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                use upstream window
+              </label>
+            </div>
             <input
               id="Context-field-1"
               type="number"
               min={1}
               step={1}
-              placeholder="upstream window"
-              value={maxTokens}
+              disabled={useWindow}
+              placeholder={useWindow ? "each upstream's context window" : 'tokens'}
+              value={useWindow ? '' : maxTokens}
               onChange={(e) => setMaxTokens(e.target.value)}
-              className="w-full font-mono-data"
+              className="w-full font-mono-data disabled:opacity-60"
             />
           </div>
           <div>
@@ -217,6 +236,7 @@ export function ContextView() {
           </button>
         </div>
       </form>
+      {data && <ContextOverrides global={data} onChanged={() => void loadContext(true)} />}
       <ConfirmDialog
         isOpen={resetOpen}
         onClose={() => setResetOpen(false)}
@@ -224,7 +244,7 @@ export function ContextView() {
           void handleReset();
         }}
         title="Reset context defaults"
-        message="Reset context budgeting to the default settings?"
+        message="Reset the global context settings to the defaults (trimming off)? Token overrides stay."
         confirmText="Reset"
         isDanger
       />

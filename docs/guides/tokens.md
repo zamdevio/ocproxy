@@ -80,6 +80,10 @@ ocproxy policy rule add --id deny-demo --action deny --model demo
 ocproxy policy rule add --action limit --token 'ci-*' --rpm 30
 ```
 
+`ocproxy policy rule set deny-demo --model 'demo-*'` edits a rule in place,
+`policy rule move deny-demo --to 0` changes its place, and the dashboard's
+Policies page does the same.
+
 `--token` and `--model` take globs (`*` matches anything); leaving one out
 matches every token or model. The first matching rule wins. `policy client`
 and `--client` still work as older names for `policy token` and `--token`.

@@ -4,10 +4,11 @@ Usage:
 Show context settings
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --token <name>  One API token's override instead of the global settings (a field set to inherit drops it)
+  -j, --json      Machine-readable output
+  -v, --verbose   Extra detail on stderr
+  -q, --quiet     Suppress success lines
+  -h, --help      Show help
 
 Examples:
   ocproxy context show

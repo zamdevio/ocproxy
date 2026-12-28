@@ -1,11 +1,12 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
-import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { type PolicyRule, api } from '../api';
+import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { EntityPicker, isPickedEntity } from '../components/EntityPicker';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { usePageQuery } from '../usePageQuery';
+import { RulesPanel } from './PolicyRules';
 
 type PolicyTab = 'rules' | 'tokens' | 'upstreams' | 'nodes';
 
@@ -126,12 +127,6 @@ export function PoliciesView() {
   const [editUpstream, setEditUpstream] = useState<any | null>(null);
   const [editNode, setEditNode] = useState<any | null>(null);
 
-  const [action, setAction] = useState<'allow' | 'deny' | 'limit'>('allow');
-  const [clientGlob, setClientGlob] = useState('*');
-  const [modelGlob, setModelGlob] = useState('*');
-  const [rpm, setRpm] = useState('');
-  const [maxOutput, setMaxOutput] = useState('');
-
   const [clientName, setClientName] = useState('');
   const [clientRpm, setClientRpm] = useState('');
   const [clientAllow, setClientAllow] = useState('');
@@ -151,7 +146,6 @@ export function PoliciesView() {
   const [nodeCap, setNodeCap] = useState('150');
   const [nodeEnabled, setNodeEnabled] = useState(true);
 
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const { showToast } = useToast();
 
   const reload = () => invalidate();
@@ -193,7 +187,6 @@ export function PoliciesView() {
       })),
     [data],
   );
-  const modelOptions = useMemo(() => models.map((id: string) => ({ value: id, keywords: [id] })), [models]);
 
   const toggleUpstreamEnabled = async (name: string, enabled: boolean) => {
     try {
@@ -222,13 +215,7 @@ export function PoliciesView() {
   };
 
   const openCreate = () => {
-    if (tab === 'rules') {
-      setClientGlob('*');
-      setModelGlob('*');
-      setAction('allow');
-      setRpm('');
-      setMaxOutput('');
-    } else if (tab === 'tokens') {
+    if (tab === 'tokens') {
       const names = (data?.clients ?? []).map((c: any) => String(c.name));
       const name = pickEntityName(focusName, names);
       setClientRpm('');
@@ -286,39 +273,6 @@ export function PoliciesView() {
     setNodeName(node.name);
     setNodeCap(String(node.softCap ?? 150));
     setNodeEnabled(node.enabled !== false);
-  };
-
-  const handleCreateRule = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!isPickedEntity(clientGlob, clientOptions, true) || !isPickedEntity(modelGlob, modelOptions, true)) {
-      showToast('Pick a token and a model from the list (or *)', 'error');
-      return;
-    }
-    if (action === 'limit' && !(Number.parseInt(rpm) > 0) && !(Number.parseInt(maxOutput) > 0)) {
-      showToast('A limit rule needs RPM, max output tokens, or both', 'error');
-      return;
-    }
-    try {
-      await api.savePolicy({
-        action,
-        match: {
-          client: clientGlob.trim() || undefined,
-          model: modelGlob.trim() || undefined,
-        },
-        limit:
-          action === 'limit'
-            ? {
-                ...(Number.parseInt(rpm) > 0 ? { rpm: Number.parseInt(rpm) } : {}),
-                ...(Number.parseInt(maxOutput) > 0 ? { max_output_tokens: Number.parseInt(maxOutput) } : {}),
-              }
-            : undefined,
-      });
-      setCreateOpen(false);
-      reload();
-      showToast('Policy rule added', 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Failed to add policy', 'error');
-    }
   };
 
   const handleSaveClient = async (e: FormEvent) => {
@@ -394,21 +348,11 @@ export function PoliciesView() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    try {
-      await api.deletePolicy(id);
-      reload();
-      showToast('Policy rule removed', 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Failed to remove policy', 'error');
-    }
-  };
-
   if (isLoading && !data) {
     return <LoadingBlock label="Loading policies" />;
   }
 
-  const rules = data?.rules || [];
+  const rules: PolicyRule[] = data?.rules || [];
   const clients = data?.clients || [];
   const upstreams = data?.upstreams || [];
   const nodes = data?.nodes || [];
@@ -454,83 +398,16 @@ export function PoliciesView() {
       </div>
 
       {tab === 'rules' && (
-        <>
-          <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)] flex items-center justify-between gap-4">
-            <span>
-              Order matters: ocproxy evaluates rules top to bottom. First match decides allow, rate-limit, or deny.
-            </span>
-            <span className="font-mono-data shrink-0">{rules.length} active</span>
-          </div>
-          {rules.length === 0 ? (
-            <EmptyState
-              title="No policy rules configured"
-              description="Add routing policies to enforce rate limits, allowlists, or blocklists."
-              actionText="Add Rule"
-              onAction={openCreate}
-            />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
-                    <th className="py-3 px-3 font-semibold">ID</th>
-                    <th className="py-3 px-3 font-semibold">Action</th>
-                    <th className="py-3 px-3 font-semibold">Token</th>
-                    <th className="py-3 px-3 font-semibold">Model</th>
-                    <th className="py-3 px-3 font-semibold">Limits</th>
-                    <th className="py-3 px-3 font-semibold text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-                  {rules.map((r: any) => {
-                    const highlighted =
-                      focusName &&
-                      (r.id === focusName ||
-                        r.match?.model === focusName ||
-                        (focusName !== '*' && String(r.match?.model ?? '').includes(focusName)));
-                    return (
-                      <tr
-                        key={r.id}
-                        className={`hover:bg-[var(--surface-2)] transition-colors ${
-                          highlighted ? 'bg-[var(--accent)]/5' : ''
-                        }`}
-                      >
-                        <td className="py-3 px-3 font-semibold text-[var(--ink)]">{r.id}</td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                              r.action === 'allow'
-                                ? 'bg-[var(--live)]/10 text-[var(--live)]'
-                                : r.action === 'limit'
-                                  ? 'bg-[var(--warn)]/10 text-[var(--warn)]'
-                                  : 'bg-[var(--danger)]/10 text-[var(--danger)]'
-                            }`}
-                          >
-                            {r.action}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-[var(--muted)]">{r.match?.client || '*'}</td>
-                        <td className="py-3 px-3 text-[var(--muted)]">{r.match?.model || '*'}</td>
-                        <td className="py-3 px-3 text-[var(--muted)]">
-                          {r.limit ? `${r.limit.rpm ?? '—'} rpm · ${r.limit.max_output_tokens ?? '—'} tokens` : '—'}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(r.id)}
-                            className="btn-danger text-[11px] py-1 px-2"
-                          >
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
+        <RulesPanel
+          rules={rules}
+          tokenNames={clients.map((c: any) => String(c.name))}
+          models={models}
+          focusName={focusName}
+          adding={createOpen}
+          onAdd={openCreate}
+          onAddClose={() => setCreateOpen(false)}
+          onChanged={reload}
+        />
       )}
 
       {tab === 'tokens' && (
@@ -760,86 +637,6 @@ export function PoliciesView() {
           )}
         </>
       )}
-
-      <Dialog
-        isOpen={createOpen && tab === 'rules'}
-        onClose={() => setCreateOpen(false)}
-        title="Add Routing Policy Rule"
-      >
-        <form onSubmit={handleCreateRule} className="space-y-4">
-          <div>
-            <label htmlFor="Policies-action" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Action
-            </label>
-            <select
-              id="Policies-action"
-              value={action}
-              onChange={(e: any) => setAction(e.target.value)}
-              className="w-full font-mono-data cursor-pointer"
-            >
-              <option value="allow">Allow</option>
-              <option value="limit">Limit (Rate / Tokens)</option>
-              <option value="deny">Deny</option>
-            </select>
-          </div>
-          <EntityPicker
-            label="Token match"
-            options={clientOptions}
-            value={clientGlob}
-            onChange={setClientGlob}
-            allowAny
-            placeholder="Pick token or *"
-          />
-          <EntityPicker
-            label="Model match"
-            options={modelOptions}
-            value={modelGlob}
-            onChange={setModelGlob}
-            allowAny
-            placeholder="Pick model or *"
-          />
-          {action === 'limit' && (
-            <>
-              <div>
-                <label htmlFor="Policies-rpm" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-                  Max Requests Per Minute (RPM)
-                </label>
-                <input
-                  id="Policies-rpm"
-                  type="number"
-                  min={1}
-                  placeholder="no limit"
-                  value={rpm}
-                  onChange={(e) => setRpm(e.target.value)}
-                  className="w-full font-mono-data"
-                />
-              </div>
-              <div>
-                <label htmlFor="Policies-max-out" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-                  Max Output Tokens
-                </label>
-                <input
-                  id="Policies-max-out"
-                  type="number"
-                  min={1}
-                  placeholder="no cap"
-                  value={maxOutput}
-                  onChange={(e) => setMaxOutput(e.target.value)}
-                  className="w-full font-mono-data"
-                />
-              </div>
-            </>
-          )}
-          <div className="flex justify-end gap-3 pt-4">
-            <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">
-              Cancel
-            </button>
-            <button type="submit" className="btn-primary">
-              Add Rule
-            </button>
-          </div>
-        </form>
-      </Dialog>
 
       <Dialog
         isOpen={createOpen && tab === 'tokens'}
@@ -1091,16 +888,6 @@ export function PoliciesView() {
           </div>
         </form>
       </Dialog>
-
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
-        title="Remove Policy Rule"
-        message={`Are you sure you want to remove rule "${deleteTarget}"?`}
-        confirmText="Remove Rule"
-        isDanger
-      />
     </div>
   );
 }

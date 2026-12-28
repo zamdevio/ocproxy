@@ -49,14 +49,16 @@ describe('upstream accessor', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 
-  test('create detects duplicate names and base URLs', () => {
+  test('create refuses duplicate names but allows a shared base URL', () => {
     const { store } = setup();
     const accessor = createUpstreamAccessor(store, runtime);
     accessor.create('a', FLAGS);
     expect(() => accessor.create('a', FLAGS)).toThrow(UpstreamError);
-    expect(() => accessor.create('b', { type: 'openai-compatible', baseUrl: 'https://api.example.com/v1' })).toThrow(
-      /already used by upstream 'a'/,
-    );
+    accessor.create('b', { ...FLAGS, contextWindow: 16_000 });
+    expect(accessor.get('b')?.baseUrl).toBe(accessor.get('a')?.baseUrl);
+    expect(store.read().upstreams.b?.context_window).toBe(16_000);
+    accessor.update('b', { baseUrl: 'https://api.example.com/v1/' });
+    expect(accessor.get('b')?.baseUrl).toBe('https://api.example.com/v1');
   });
 
   test('built-in rules: cannot create over, cannot remove, never a default', () => {

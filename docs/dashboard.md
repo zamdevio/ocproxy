@@ -21,7 +21,9 @@ cookie. Later visits use that cookie until the session expires or is revoked.
 | Backup | Download a backup of chosen bundles and restore one after a dry run. Secrets and nodes only from the local dashboard. |
 | Nodes | Primary remote inventory: Enroll by scan or paste (multi-token per `host_id`), add/edit, probe/wake, soft caps (**150** default), **Reset** usage (not credentials). Worker dual-role: mint node sessions (show once + QR). Stored tokens are write-only (`has_token` / `token_count`). Ongoing worker list lives under **Sessions → Node tokens**. |
 | Egress Endpoints | Add, edit, remove, reset to direct (empty allowlist), and probe. Same store as `ocproxy egress`. |
-| Policies, context, failover, usage, logs | Same controls as the matching CLI. Node soft caps / enable live under Policies as well. |
+| Policies | Rules tab: add, edit (id, action, token and model globs, limits), reorder (one Reorder button opens the order), and remove, first match wins (`ocproxy policy rule`). Token, upstream, and node limits on the other tabs. |
+| Context | Budget and trimming, with "use upstream window" for no fixed budget, plus per-token overrides: each field either follows the global settings or has its own value (`ocproxy context --token`). |
+| Failover, usage, logs | Same controls as the matching CLI. |
 
 Visited pages keep their last state while the dashboard stays open. Refresh
 reloads the current page. The current page also refreshes 30 seconds after

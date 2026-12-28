@@ -4,17 +4,17 @@ Usage:
 Append a rule
 
 Options:
-  --action <a>      allow, deny, or limit (default: deny)
-  --id <id>         Rule id (default: generated)
-  --token <glob>    Match token names (* for all; default all)
-  --client <glob>   Same as --token (older name)
-  --model <glob>    Match a model glob
-  --rpm <n>         Limit: requests per minute
-  --max-output <n>  Limit: max output tokens
-  -j, --json        Machine-readable output
-  -v, --verbose     Extra detail on stderr
-  -q, --quiet       Suppress success lines
-  -h, --help        Show help
+  --action <a>           allow, deny, or limit (default: deny)
+  --id <id>              Rule id (default: generated)
+  --token <glob>         Match token names (* for all; default all)
+  --client <glob>        Same as --token (older name)
+  --model <glob>         Match model names (* for all; default all)
+  --rpm <n|none>         Limit: requests per minute
+  --max-output <n|none>  Limit: max output tokens
+  -j, --json             Machine-readable output
+  -v, --verbose          Extra detail on stderr
+  -q, --quiet            Suppress success lines
+  -h, --help             Show help
 
 Examples:
   ocproxy policy rule add

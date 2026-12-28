@@ -44,15 +44,19 @@ describe('context control', () => {
   test('every strategy saves, and what the dashboard sends is accepted', () => {
     const ctx = home();
     for (const strategy of CONTEXT_STRATEGIES) {
-      const view = setContext(ctx, {
-        enabled: true,
-        strategy,
-        max_tokens: null,
-        reserve_output: 1024,
-        safety_margin: 256,
-        keep_turns: 3,
-        keep_tail: 8,
-      });
+      const view = setContext(
+        ctx,
+        {
+          enabled: true,
+          strategy,
+          max_tokens: null,
+          reserve_output: 1024,
+          safety_margin: 256,
+          keep_turns: 3,
+          keep_tail: 8,
+        },
+        'cli',
+      );
       expect(view.strategy).toBe(strategy);
       expect(loadConfig(ctx.configFile, ctx.runtime).context?.strategy).toBe(strategy);
     }
@@ -60,25 +64,25 @@ describe('context control', () => {
 
   test('max_tokens null goes back to the upstream window', () => {
     const ctx = home();
-    expect(setContext(ctx, { max_tokens: 64000 }).max_tokens).toBe(64000);
-    expect(setContext(ctx, { max_tokens: null }).max_tokens).toBeUndefined();
+    expect(setContext(ctx, { max_tokens: 64000 }, 'cli').max_tokens).toBe(64000);
+    expect(setContext(ctx, { max_tokens: null }, 'cli').max_tokens).toBeUndefined();
   });
 
   test('CLI string values are parsed; bad values are refused before writing', () => {
     const ctx = home();
-    expect(setContext(ctx, { keep_tail: '5' as unknown as number }).keep_tail).toBe(5);
+    expect(setContext(ctx, { keep_tail: '5' as unknown as number }, 'cli').keep_tail).toBe(5);
     const before = fs.readFileSync(ctx.configFile, 'utf8');
-    expect(() => setContext(ctx, { strategy: 'smart_truncate' })).toThrow(ControlError);
-    expect(() => setContext(ctx, { safety_margin: 0.1 })).toThrow(ControlError);
-    expect(() => setContext(ctx, { keep_turns: 'abc' as unknown as number })).toThrow(ControlError);
-    expect(() => setContext(ctx, { max_tokens: 0 })).toThrow(ControlError);
+    expect(() => setContext(ctx, { strategy: 'smart_truncate' }, 'cli')).toThrow(ControlError);
+    expect(() => setContext(ctx, { safety_margin: 0.1 }, 'cli')).toThrow(ControlError);
+    expect(() => setContext(ctx, { keep_turns: 'abc' as unknown as number }, 'cli')).toThrow(ControlError);
+    expect(() => setContext(ctx, { max_tokens: 0 }, 'cli')).toThrow(ControlError);
     expect(fs.readFileSync(ctx.configFile, 'utf8')).toBe(before);
   });
 
   test('reset removes the section', () => {
     const ctx = home();
-    setContext(ctx, { enabled: true });
-    expect(resetContext(ctx).configured).toBe(false);
+    setContext(ctx, { enabled: true }, 'cli');
+    expect(resetContext(ctx, 'cli').configured).toBe(false);
     expect(loadConfig(ctx.configFile, ctx.runtime).context).toBeUndefined();
   });
 });

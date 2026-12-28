@@ -1,17 +1,34 @@
-import { createConfigStore } from '@ocproxy/core';
+import { type RuleConfig, createConfigStore } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { fail, show, showTable } from '../output';
+import { type RulePatch, addRule, listRules, moveRule, removeRule, updateRule } from '../rules-control';
 import { type TokenView, getToken, updateToken } from '../token-control';
 import type { CliContext } from '../types';
 import { type UpstreamInfo, getUpstream, updateUpstream } from '../upstream-control';
 import { tokenPatchFromFlags } from './token';
 import { upstreamFlagsFrom } from './upstream';
 
-function num(value: string | boolean | undefined): number | undefined {
+function limitFlag(value: string | boolean | undefined): number | null | undefined {
   // A bare flag (--rpm with no value) is boolean true: never read it as 1.
   if (value === undefined) return undefined;
-  if (typeof value === 'boolean') return Number.NaN;
-  return Number(value);
+  if (value === 'none' || value === 'off') return null;
+  return typeof value === 'boolean' ? Number.NaN : Number(value);
+}
+
+/** `policy rule add|set` flags. `--token '*'` (or none) matches every token. */
+function rulePatchFromFlags(ctx: CliContext): RulePatch {
+  const patch: RulePatch = {};
+  const text = (value: string | boolean | undefined) => (typeof value === 'string' ? value : undefined);
+  if (ctx.flags.id !== undefined) patch.id = text(ctx.flags.id) ?? '';
+  if (ctx.flags.action !== undefined) patch.action = String(ctx.flags.action);
+  const token = ctx.flags.token ?? ctx.flags.client;
+  if (token !== undefined) patch.token = text(token) ?? null;
+  if (ctx.flags.model !== undefined) patch.model = text(ctx.flags.model) ?? null;
+  const rpm = limitFlag(ctx.flags.rpm);
+  if (rpm !== undefined) patch.rpm = rpm;
+  const maxOutput = limitFlag(ctx.flags['max-output']);
+  if (maxOutput !== undefined) patch.max_output_tokens = maxOutput;
+  return patch;
 }
 
 export async function policyCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -130,25 +147,20 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
 
   if (scope === 'rule') {
     const action = name ?? 'list';
+    const limits = (rule: RuleConfig) =>
+      [
+        rule.limit?.rpm ? `${rule.limit.rpm}rpm` : '',
+        rule.limit?.max_output_tokens ? `${rule.limit.max_output_tokens}out` : '',
+      ]
+        .filter(Boolean)
+        .join(',') || '-';
+    const match = (rule: RuleConfig) => `token=${rule.match.client ?? '*'} model=${rule.match.model ?? '*'}`;
     if (action === 'list') {
-      const rules = store.read().rules;
+      const rules = listRules(ctx);
       showTable(
         'policy rules',
         ['#', 'id', 'action', 'match', 'limits'],
-        rules.map((rule, index) => [
-          String(index),
-          rule.id,
-          rule.action,
-          `token=${rule.match.client ?? '*'} model=${rule.match.model ?? '*'}`,
-          rule.limit
-            ? [
-                rule.limit.rpm ? `${rule.limit.rpm}rpm` : '',
-                rule.limit.max_output_tokens ? `${rule.limit.max_output_tokens}out` : '',
-              ]
-                .filter(Boolean)
-                .join(',')
-            : '-',
-        ]),
+        rules.map((rule, index) => [String(index), rule.id, rule.action, match(rule), limits(rule)]),
         ctx.opts,
         { rules },
         'no rules. first match wins; empty means unrestricted. add one with: ocproxy policy rule add',
@@ -156,62 +168,66 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       return;
     }
     if (action === 'add') {
-      const id = String(ctx.flags.id ?? `rule_${Date.now().toString(36)}`);
-      const matchModel = typeof ctx.flags.model === 'string' ? ctx.flags.model : undefined;
-      const tokenFlag = ctx.flags.token ?? ctx.flags.client;
-      const matchClient = typeof tokenFlag === 'string' ? tokenFlag : undefined;
-      const ruleAction = String(ctx.flags.action ?? 'deny');
-      if (!['allow', 'deny', 'limit'].includes(ruleAction)) fail('--action must be allow, deny, or limit', ctx.opts);
-      const rpm = num(ctx.flags.rpm);
-      const maxOutput = num(ctx.flags['max-output']);
-      for (const [flag, value] of [
-        ['--rpm', rpm],
-        ['--max-output', maxOutput],
-      ] as const) {
-        if (value !== undefined && (!Number.isFinite(value) || value <= 0))
-          fail(`${flag} must be a positive number`, ctx.opts);
-      }
-      if (ruleAction === 'limit' && rpm === undefined && maxOutput === undefined) {
-        fail('a limit rule needs --rpm and/or --max-output', ctx.opts);
-      }
-      if (store.read().rules.some((rule) => rule.id === id)) fail(`rule '${id}' already exists`, ctx.opts);
-      store.update((draft) => {
-        draft.rules.push({
-          id,
-          match: { ...(matchModel ? { model: matchModel } : {}), ...(matchClient ? { client: matchClient } : {}) },
-          action: ruleAction as 'allow' | 'deny' | 'limit',
-          ...(ruleAction === 'limit'
-            ? {
-                limit: {
-                  ...(rpm !== undefined ? { rpm } : {}),
-                  ...(maxOutput !== undefined ? { max_output_tokens: maxOutput } : {}),
-                },
-              }
-            : {}),
-        });
-      });
-      const position = store.read().rules.findIndex((rule) => rule.id === id);
+      const patch = rulePatchFromFlags(ctx);
+      const { rule, position } = await controlOrFail(ctx, () => addRule(ctx, { action: 'deny', ...patch }, 'cli'));
       show(
         'policy rule add',
         [
-          ['id', id],
-          ['action', ruleAction],
-          ['match', `token=${matchClient ?? '*'} model=${matchModel ?? '*'}`],
+          ['id', rule.id],
+          ['action', rule.action],
+          ['match', match(rule)],
+          ['limits', limits(rule)],
           ['position', String(position)],
         ],
         ctx.opts,
-        { id, action: ruleAction, match: { client: matchClient ?? null, model: matchModel ?? null }, position },
+        {
+          id: rule.id,
+          action: rule.action,
+          match: { client: rule.match.client ?? null, model: rule.match.model ?? null },
+          position,
+        },
       );
       return;
     }
-    if (action === 'rm') {
+    if (action === 'set') {
+      const id = rest[0];
+      if (!id)
+        fail('usage: ocproxy policy rule set ID [--action a] [--token g] [--model g] [--rpm n|none] …', ctx.opts);
+      const patch = rulePatchFromFlags(ctx);
+      const { before, after } = await controlOrFail(ctx, () => updateRule(ctx, id, patch, 'cli'));
+      show(
+        'policy rule set',
+        [
+          ['id', after.id],
+          ['before', `${before.action} ${match(before)} ${limits(before)}`],
+          ['after', `${after.action} ${match(after)} ${limits(after)}`],
+        ],
+        ctx.opts,
+        { id: after.id, before, after },
+      );
+      return;
+    }
+    if (action === 'move') {
+      const id = rest[0];
+      const to = ctx.flags.to;
+      if (!id || to === undefined || to === true) fail('usage: ocproxy policy rule move ID --to POSITION', ctx.opts);
+      const moved = await controlOrFail(ctx, () => moveRule(ctx, id, Number(to), 'cli'));
+      show(
+        'policy rule move',
+        [
+          ['id', id],
+          ['from', String(moved.from)],
+          ['to', String(moved.to)],
+        ],
+        ctx.opts,
+        { id, ...moved },
+      );
+      return;
+    }
+    if (action === 'rm' || action === 'remove') {
       const id = rest[0];
       if (!id) fail('usage: ocproxy policy rule rm ID', ctx.opts);
-      if (!store.read().rules.some((rule) => rule.id === id)) fail(`rule '${id}' not found`, ctx.opts);
-      store.update((draft) => {
-        draft.rules = draft.rules.filter((rule) => rule.id !== id);
-      });
-      const remaining = store.read().rules.length;
+      const { remaining } = await controlOrFail(ctx, () => removeRule(ctx, id, 'cli'));
       show(
         'policy rule rm',
         [

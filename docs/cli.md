@@ -45,8 +45,9 @@ A newly minted token is shown once, including in `data.token`.
 | `service enable\|disable` | Start the service at login, or stop doing that |
 | `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | API tokens, optionally limited with `--upstreams` |
 | `upstream add\|set\|get\|list\|enable\|disable\|default\|test\|remove` | Providers. `--header "Name: value"` can be repeated (`set` replaces the set); `none` clears a value (`--rpm none`, `--api-key none`, `--base-url none` for the adapter default); `default --clear` drops the default |
+| `context show\|set\|reset` | Context budget and trimming. `--token NAME` on any subcommand works on that token's own settings instead of the global ones; a field set to `inherit` drops the token's value, and `reset --token` drops all of them |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
-| `policy token\|upstream\|rule` | Limits and rules. `policy token set` / `policy upstream set` edit in place (`policy client` is the older name) |
+| `policy token\|upstream\|rule` | Limits and rules. `policy token set` / `policy upstream set` edit in place (`policy client` is the older name). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Scan/paste (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
 | `egress add\|remove\|list\|probe\|reset` | Exit rotation targets |

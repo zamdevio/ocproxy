@@ -1,6 +1,5 @@
 import {
   type Config,
-  type RuleConfig,
   VERSION,
   appendAudit,
   createConfigStore,
@@ -15,14 +14,6 @@ import {
 import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
 import { importConfig } from '../config-import';
-import {
-  CONTEXT_STRATEGIES,
-  type ContextPatch,
-  type ContextView,
-  getContext,
-  resetContext,
-  setContext,
-} from '../context-control';
 import { ControlError } from '../control';
 import { DEFAULT_TTL_MS, type RevokeScope, type SessionHook, type SessionSurface } from '../dashboard-sessions';
 import { launchArgs } from '../launch';
@@ -51,6 +42,7 @@ import { previewTunnelRoute, replacedTunnelHost, routeTunnelDns, useTunnel } fro
 import type { CliContext } from '../types';
 import { canonicalApiUrl } from './api-aliases';
 import { handleBackupApi } from './backup-api';
+import { handleContextApi } from './context-api';
 import {
   addEnrolledToken,
   nodeBearerTokens,
@@ -60,6 +52,7 @@ import {
   redactNode,
   writeNodeStore,
 } from './nodes';
+import { handleRulesApi } from './rules-api';
 import { handleTokensApi } from './tokens-api';
 import { handleUpstreamsApi } from './upstreams-api';
 
@@ -117,6 +110,14 @@ export async function handleApi(
   }
   if (url.pathname.startsWith('/api/upstreams') || url.pathname.startsWith('/api/policies/upstreams/')) {
     const handled = await handleUpstreamsApi(ctx, req, url);
+    if (handled) return handled;
+  }
+  if (url.pathname.startsWith('/api/rules') || url.pathname.startsWith('/api/policies')) {
+    const handled = await handleRulesApi(ctx, req, url);
+    if (handled) return handled;
+  }
+  if (url.pathname === '/api/context') {
+    const handled = await handleContextApi(ctx, req, url);
     if (handled) return handled;
   }
   // Unexposing a surface ends its sessions when asked (or ui.revoke_on_unexpose);
@@ -237,41 +238,6 @@ export async function handleApi(
         tools_mode: cfg.tools_mode ?? 'merge',
       });
     }
-    if (url.pathname === '/api/policies' && req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-      const match = (body.match ?? {}) as Record<string, unknown>;
-      const action = String(body.action ?? 'deny');
-      if (!['allow', 'deny', 'limit'].includes(action)) {
-        return json(400, { error: 'action must be allow, deny, or limit' });
-      }
-      const id = typeof body.id === 'string' && body.id ? body.id : `rule_${ctx.runtime.crypto.randomToken(4)}`;
-      const rule: RuleConfig = {
-        id,
-        match: {
-          ...(typeof match.client === 'string' && match.client ? { client: match.client } : {}),
-          ...(typeof match.model === 'string' && match.model ? { model: match.model } : {}),
-        },
-        action: action as RuleConfig['action'],
-      };
-      if (action === 'limit') {
-        const limit = (body.limit ?? {}) as Record<string, unknown>;
-        const rpm = Number(limit.rpm);
-        const max = Number(limit.max_output_tokens);
-        rule.limit = {
-          ...(Number.isFinite(rpm) && rpm > 0 ? { rpm } : {}),
-          ...(Number.isFinite(max) && max > 0 ? { max_output_tokens: max } : {}),
-        };
-        if (!rule.limit.rpm && !rule.limit.max_output_tokens) {
-          return json(400, { error: 'a limit rule needs rpm and/or max_output_tokens' });
-        }
-      }
-      store.update((draft) => {
-        if (draft.rules.some((existing) => existing.id === id)) return;
-        draft.rules.push(rule);
-      });
-      return json(200, { ok: true, rule });
-    }
-
     const nodeMatch = url.pathname.match(/^\/api\/policies\/nodes\/([^/]+)$/);
     if (nodeMatch && req.method === 'PATCH') {
       const name = decodeURIComponent(nodeMatch[1] as string);
@@ -296,34 +262,6 @@ export async function handleApi(
       });
     }
 
-    if (url.pathname.startsWith('/api/policies/') && req.method === 'DELETE') {
-      const id = decodeURIComponent(url.pathname.slice('/api/policies/'.length));
-      if (id.includes('/')) return json(404, { error: 'not found' });
-      store.update((draft) => {
-        draft.rules = draft.rules.filter((rule) => rule.id !== id);
-      });
-      return json(200, { ok: true });
-    }
-    return json(405, { error: 'method not allowed' });
-  }
-
-  if (url.pathname === '/api/context') {
-    const view = (value: ContextView) => ({
-      ...value,
-      max_tokens: value.max_tokens ?? null,
-      strategies: CONTEXT_STRATEGIES,
-    });
-    if (req.method === 'GET') return json(200, view(getContext(ctx)));
-    if (req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as ContextPatch;
-      try {
-        return json(200, { ok: true, ...view(setContext(ctx, body)) });
-      } catch (e) {
-        if (e instanceof ControlError) return json(400, { error: e.message });
-        throw e;
-      }
-    }
-    if (req.method === 'DELETE') return json(200, { ok: true, ...view(resetContext(ctx)) });
     return json(405, { error: 'method not allowed' });
   }
 

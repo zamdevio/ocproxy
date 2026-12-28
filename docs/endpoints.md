@@ -110,9 +110,12 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
 | PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, upstreams, tools mode); `/api/policies/clients/:name` still works |
 | PATCH | `/api/policies/upstreams/:name` | Upstream policy (`rpm`, `concurrency`, `weight`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/upstreams/:name` |
-| GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured` and `strategies`; POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets |
-| GET/POST | `/api/policies` | Ordered rules list / add |
-| DELETE | `/api/policies/:id` | Remove a rule |
+| GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
+| GET/POST | `/api/rules` | Ordered rules: list / add (`id`, `action`, `token`, `model`, `rpm`, `max_output_tokens`); a bad or duplicate id is a 400 |
+| PATCH/DELETE | `/api/rules/:id` | Edit a rule in place (any add field, `id` renames; `null` clears a limit or a match; only changed fields are audited) / remove it |
+| POST | `/api/rules/:id/move` | `{ to }` — move a rule to a position (0 = checked first; clamped to the end) |
+| GET/POST | `/api/policies` | Policy board (rules, tokens, upstreams, nodes) / add a rule (older path; `POST /api/rules` is the current one) |
+| DELETE | `/api/policies/:id` | Remove a rule (older path; `DELETE /api/rules/:id` is the current one) |
 | GET/POST | `/api/expose` | Live tailscale and tunnel state |
 | GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |

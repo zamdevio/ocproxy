@@ -6,6 +6,8 @@ Ordered rules (first match wins)
 Commands:
   list  Show the ordered rules
   add   Append a rule
+  set   Edit a rule in place
+  move  Move a rule to a position (0 = evaluated first)
   rm    Remove a rule by id
 
 Options:

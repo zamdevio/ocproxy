@@ -1,0 +1,24 @@
+Usage:
+  ocproxy policy rule set [options]
+
+Edit a rule in place
+
+Options:
+  --action <a>           allow, deny, or limit
+  --id <id>              New id for the rule
+  --token <glob>         Match token names (* for all; default all)
+  --client <glob>        Same as --token (older name)
+  --model <glob>         Match model names (* for all; default all)
+  --rpm <n|none>         Limit: requests per minute
+  --max-output <n|none>  Limit: max output tokens
+  -j, --json             Machine-readable output
+  -v, --verbose          Extra detail on stderr
+  -q, --quiet            Suppress success lines
+  -h, --help             Show help
+
+Examples:
+  ocproxy policy rule set
+  ocproxy policy rule set --json
+
+Related:
+  policy rule

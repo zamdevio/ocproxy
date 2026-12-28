@@ -27,6 +27,41 @@ export interface ContextBudget {
   keep_turns: number;
   keep_tail: number;
   strategies: string[];
+  /** Tokens with their own context settings (GET only). */
+  overrides?: Array<{ token: string; override: ContextOverride }>;
+}
+
+type ContextFields = Omit<ContextBudget, 'configured' | 'strategies' | 'overrides'>;
+
+/** Only the fields a token sets itself; the rest come from the global settings. */
+export type ContextOverride = Partial<ContextFields>;
+
+/** `/api/context?token=NAME`: same as `ocproxy context show --token NAME`. */
+export interface TokenContext {
+  token: string;
+  override: ContextOverride;
+  effective: ContextFields;
+  strategies: string[];
+}
+
+export const RULE_ACTIONS = ['allow', 'deny', 'limit'] as const;
+
+/** One entry of `config.rules` (first match wins), as `ocproxy policy rule list --json` prints it. */
+export interface PolicyRule {
+  id: string;
+  action: (typeof RULE_ACTIONS)[number];
+  match: { client?: string; model?: string };
+  limit?: { rpm?: number; max_output_tokens?: number };
+}
+
+/** Fields for add / edit: globs (`*` or blank = any); null clears a limit. */
+export interface RulePatch {
+  id?: string;
+  action?: string;
+  token?: string | null;
+  model?: string | null;
+  rpm?: number | null;
+  max_output_tokens?: number | null;
 }
 
 export const TOKEN_PROTOCOLS = ['openai', 'anthropic', 'google'] as const;
@@ -566,6 +601,24 @@ function mockUpstreamInfo(u: any) {
   };
 }
 
+function mockRule(rule: PolicyRule, patch: RulePatch): PolicyRule {
+  const glob = (value: string | null | undefined) => (value?.trim() && value.trim() !== '*' ? value.trim() : undefined);
+  const next: PolicyRule = { ...rule, match: { ...rule.match }, limit: { ...rule.limit } };
+  if (patch.id) next.id = patch.id;
+  if (patch.action) next.action = patch.action as PolicyRule['action'];
+  if (patch.token !== undefined) next.match.client = glob(patch.token);
+  if (patch.model !== undefined) next.match.model = glob(patch.model);
+  if (patch.rpm !== undefined) next.limit = { ...next.limit, rpm: patch.rpm ?? undefined };
+  if (patch.max_output_tokens !== undefined) {
+    next.limit = { ...next.limit, max_output_tokens: patch.max_output_tokens ?? undefined };
+  }
+  if (next.action !== 'limit') next.limit = undefined;
+  else if (!next.limit?.rpm && !next.limit?.max_output_tokens) {
+    throw new Error('a limit rule needs rpm and/or max output tokens');
+  }
+  return next;
+}
+
 function mockAuditPush(action: string, subject: string, detail: string): void {
   mockAudit.push({ time: new Date().toISOString(), action, subject, actor: 'dashboard', detail });
 }
@@ -992,15 +1045,42 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     return { exitCode: 0, stdout: `service ${name} ${action}ed successfully`, stderr: '' } as unknown as T;
   }
 
+  if (path.startsWith('/api/context?token=')) {
+    const name = decodeURIComponent(path.slice('/api/context?token='.length));
+    const client = mockDb.config.clients[name] as any;
+    if (!client) throw new Error(`token '${name}' not found`);
+    if (method === 'POST') {
+      const override = { ...(client.context ?? {}) };
+      for (const [key, value] of Object.entries(body)) {
+        if (value === null) delete override[key];
+        else override[key] = value;
+      }
+      client.context = Object.keys(override).length ? override : undefined;
+    }
+    if (method === 'DELETE') client.context = undefined;
+    const { configured: _c, strategies: _s, overrides: _o, ...global } = mockDb.config.contextBudget;
+    const override = client.context ?? {};
+    return {
+      ok: true,
+      token: name,
+      override,
+      effective: { ...global, ...override },
+      strategies: CONTEXT_STRATEGIES,
+    } as T;
+  }
+  const mockOverrides = () =>
+    Object.entries(mockDb.config.clients)
+      .filter(([, client]: [string, any]) => client.context)
+      .map(([token, client]: [string, any]) => ({ token, override: client.context }));
   if (path === '/api/context' && method === 'GET') {
-    return mockDb.config.contextBudget as unknown as T;
+    return { ...mockDb.config.contextBudget, overrides: mockOverrides() } as unknown as T;
   }
   if (path === '/api/context' && method === 'POST') {
     if (body.strategy !== undefined && !CONTEXT_STRATEGIES.includes(body.strategy)) {
       throw new Error(`strategy must be ${CONTEXT_STRATEGIES.join(', ')}`);
     }
     Object.assign(mockDb.config.contextBudget, body, { configured: true });
-    return { ok: true, ...mockDb.config.contextBudget } as unknown as T;
+    return { ok: true, ...mockDb.config.contextBudget, overrides: mockOverrides() } as unknown as T;
   }
   if (path === '/api/context' && method === 'DELETE') {
     mockDb.config.contextBudget = {
@@ -1014,7 +1094,43 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       keep_tail: 8,
       strategies: CONTEXT_STRATEGIES,
     };
-    return { ok: true, ...mockDb.config.contextBudget } as unknown as T;
+    return { ok: true, ...mockDb.config.contextBudget, overrides: mockOverrides() } as unknown as T;
+  }
+
+  if (path === '/api/rules' && method === 'GET') {
+    return { rules: mockDb.config.policies } as unknown as T;
+  }
+  if (path === '/api/rules' && method === 'POST') {
+    const id = body.id || `rule_${Date.now().toString(36)}`;
+    if (mockDb.config.policies.some((rule: any) => rule.id === id)) throw new Error(`rule '${id}' already exists`);
+    const rule = mockRule({ id, match: {}, action: 'deny' }, body);
+    mockDb.config.policies.push(rule);
+    return { ok: true, rule, position: mockDb.config.policies.length - 1 } as unknown as T;
+  }
+  const ruleItem = path.match(/^\/api\/rules\/([^/]+)(\/move)?$/);
+  if (ruleItem) {
+    const id = decodeURIComponent(ruleItem[1] ?? '');
+    const index = mockDb.config.policies.findIndex((rule: any) => rule.id === id);
+    if (index < 0) {
+      if (method === 'DELETE') return { ok: true, missing: true } as unknown as T;
+      throw new Error(`rule '${id}' not found`);
+    }
+    if (ruleItem[2] && method === 'POST') {
+      const [rule] = mockDb.config.policies.splice(index, 1);
+      const to = Math.min(Number(body.to), mockDb.config.policies.length);
+      mockDb.config.policies.splice(to, 0, rule);
+      return { ok: true, id, from: index, to } as unknown as T;
+    }
+    if (method === 'PATCH') {
+      const before = mockDb.config.policies[index];
+      const rule = mockRule(before, body);
+      mockDb.config.policies[index] = rule;
+      return { ok: true, rule, before } as unknown as T;
+    }
+    if (method === 'DELETE') {
+      mockDb.config.policies.splice(index, 1);
+      return { ok: true, remaining: mockDb.config.policies.length } as unknown as T;
+    }
   }
 
   if (path === '/api/policies' && method === 'GET') {
@@ -1047,16 +1163,6 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
         label: n.label ?? null,
       })),
     } as unknown as T;
-  }
-  if (path === '/api/policies' && method === 'POST') {
-    const rule = {
-      id: body.id || `pol_${Date.now()}`,
-      match: body.match || {},
-      action: body.action || 'allow',
-      limit: body.limit,
-    };
-    mockDb.config.policies.push(rule);
-    return { ok: true, rule } as unknown as T;
   }
   if (path.startsWith('/api/policies/tokens/') && method === 'PATCH') {
     const name = decodeURIComponent(path.split('/')[4] ?? '');
@@ -1098,12 +1204,6 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     if (typeof body.enabled === 'boolean') node.enabled = body.enabled;
     return { ok: true, node } as unknown as T;
   }
-  if (path.startsWith('/api/policies/') && method === 'DELETE') {
-    const id = path.split('/')[3];
-    mockDb.config.policies = mockDb.config.policies.filter((p: any) => p.id !== id);
-    return { ok: true } as unknown as T;
-  }
-
   if (path === '/api/expose' && method === 'GET') {
     return mockDb.config.expose as unknown as T;
   }
@@ -1476,9 +1576,32 @@ export const api = {
   saveContextBudget: (data: Partial<Omit<ContextBudget, 'configured' | 'strategies'>>) =>
     apiFetch<ContextBudget>('/api/context', { method: 'POST', body: JSON.stringify(data) }),
   resetContextBudget: () => apiFetch<ContextBudget>('/api/context', { method: 'DELETE' }),
+  getTokenContext: (name: string) => apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`),
+  saveTokenContext: (name: string, patch: { [K in keyof ContextOverride]?: ContextOverride[K] | null }) =>
+    apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    }),
+  resetTokenContext: (name: string) =>
+    apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   getPolicies: () => apiFetch<any>('/api/policies'),
-  savePolicy: (data: any) => apiFetch<any>('/api/policies', { method: 'POST', body: JSON.stringify(data) }),
-  deletePolicy: (id: string) => apiFetch<any>(`/api/policies/${id}`, { method: 'DELETE' }),
+  addRule: (patch: RulePatch) =>
+    apiFetch<{ ok: true; rule: PolicyRule; position: number }>('/api/rules', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    }),
+  updateRule: (id: string, patch: RulePatch) =>
+    apiFetch<{ ok: true; rule: PolicyRule; before: PolicyRule }>(`/api/rules/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  moveRule: (id: string, to: number) =>
+    apiFetch<{ ok: true; from: number; to: number }>(`/api/rules/${encodeURIComponent(id)}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ to }),
+    }),
+  removeRule: (id: string) =>
+    apiFetch<{ ok: true; remaining?: number }>(`/api/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   setTokenPolicy: (name: string, data: Record<string, unknown>) =>
     apiFetch<any>(`/api/policies/tokens/${encodeURIComponent(name)}`, {
       method: 'PATCH',

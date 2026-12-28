@@ -48,6 +48,19 @@ const TUNNEL_ROTATE = {
   summary: 'Use the configured tunnel (named: keep it; quick: restart for a new URL)',
 };
 const PAIR_QUICK = { flags: '--quick', summary: 'Force a quick tunnel even when a named one is configured' };
+const RULE_FIELDS = [
+  { flags: '--token <glob>', summary: 'Match token names (* for all; default all)' },
+  { flags: '--client <glob>', summary: 'Same as --token (older name)' },
+  { flags: '--model <glob>', summary: 'Match model names (* for all; default all)' },
+  { flags: '--rpm <n|none>', summary: 'Limit: requests per minute' },
+  { flags: '--max-output <n|none>', summary: 'Limit: max output tokens' },
+];
+
+const CONTEXT_TOKEN = {
+  flags: '--token <name>',
+  summary: "One API token's override instead of the global settings (a field set to inherit drops it)",
+};
+
 const UPSTREAM_LIMITS = [
   { flags: '--rpm <n|none>', summary: 'Requests per minute; none clears it' },
   { flags: '--concurrency <n|none>', summary: 'Requests in flight at once; none clears it' },
@@ -174,11 +187,15 @@ export function buildRegistry(): CommandSpec {
             leaf('add', 'Append a rule', undefined, [
               { flags: '--action <a>', summary: 'allow, deny, or limit', default: 'deny' },
               { flags: '--id <id>', summary: 'Rule id (default: generated)' },
-              { flags: '--token <glob>', summary: 'Match token names (* for all; default all)' },
-              { flags: '--client <glob>', summary: 'Same as --token (older name)' },
-              { flags: '--model <glob>', summary: 'Match a model glob' },
-              { flags: '--rpm <n>', summary: 'Limit: requests per minute' },
-              { flags: '--max-output <n>', summary: 'Limit: max output tokens' },
+              ...RULE_FIELDS,
+            ]),
+            leaf('set', 'Edit a rule in place', undefined, [
+              { flags: '--action <a>', summary: 'allow, deny, or limit' },
+              { flags: '--id <id>', summary: 'New id for the rule' },
+              ...RULE_FIELDS,
+            ]),
+            leaf('move', 'Move a rule to a position (0 = evaluated first)', undefined, [
+              { flags: '--to <position>', summary: 'Target position, as shown by policy rule list' },
             ]),
             leaf('rm', 'Remove a rule by id'),
           ]),
@@ -192,20 +209,24 @@ export function buildRegistry(): CommandSpec {
         'context',
         'Context budget and trimming',
         [
-          leaf('show', 'Show context settings'),
+          leaf('show', 'Show context settings', undefined, [CONTEXT_TOKEN]),
           leaf('set', 'Update context settings', undefined, [
+            CONTEXT_TOKEN,
             { flags: '--on | --off', summary: 'Turn trimming on or off' },
             {
               flags: '--strategy <name>',
               summary: 'passthrough, drop-tool-results, trim-oldest, or truncate-middle',
             },
-            { flags: '--max-tokens <n|auto>', summary: 'Token budget; auto uses the upstream context window' },
+            {
+              flags: '--max-tokens <n|auto>',
+              summary: 'Token budget; auto uses the upstream window (with --token: inherit the global value)',
+            },
             { flags: '--reserve-output <n>', summary: 'Tokens kept free for the reply' },
             { flags: '--safety-margin <n>', summary: 'Extra tokens kept free for estimate error' },
             { flags: '--keep-turns <n>', summary: 'Recent turns truncate-middle always keeps' },
             { flags: '--keep-tail <n>', summary: 'Newest messages never dropped' },
           ]),
-          leaf('reset', 'Reset context settings'),
+          leaf('reset', 'Reset context settings (with --token: drop that override)', undefined, [CONTEXT_TOKEN]),
         ],
         contextCommand,
       ),

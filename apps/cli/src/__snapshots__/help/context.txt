@@ -6,7 +6,7 @@ Context budget and trimming
 Commands:
   show   Show context settings
   set    Update context settings
-  reset  Reset context settings
+  reset  Reset context settings (with --token: drop that override)
 
 Options:
   -j, --json     Machine-readable output

@@ -14,7 +14,8 @@ commit, tests, docs, and a line in this status block. Order: slice 0 first, then
   test suite wrote inspector, proxy log, usage, and audit rows into the real home.
 - Slice 3 (upstreams): **DONE**, receipt
   [`../shipped/dashboard-config-3.md`](../shipped/dashboard-config-3.md).
-- Slice 4 (policies and context): next.
+- Slice 4 (policies and context): **DONE**, receipt
+  [`../shipped/dashboard-config-4.md`](../shipped/dashboard-config-4.md).
 
 ## Goal
 
@@ -163,9 +164,10 @@ There is no "downstream" entity. The word only appears as a heading in
    dialog, API-key replace (write-only field), headers editor, test button
    (`/api/upstreams/:name/test` = `upstream test`), clear default. Hidden CLI flags
    declared.
-4. **Policies and context.** `rules-control.ts` with add, edit, move, remove (CLI gains
-   `policy rule set|move`), `context-control.ts` including per-token overrides. Rule
-   editor and reorder; context form with "use upstream window".
+4. **Policies and context. DONE.** `rules-control.ts` with add, edit, move, remove (CLI
+   gained `policy rule set|move`), `context-control.ts` including per-token overrides.
+   Rule editor and one Reorder dialog; context form with "use upstream window". Also
+   dropped the duplicate-base-URL check so providers can share one base URL.
 5. **Nodes and egress.** `nodes-control.ts` (one add/enroll/set behaviour: host-id probe,
    name-clash rule, token list), `egress-control.ts` (one probe; `direct` semantics
    fixed). UI: enroll name, bulk reset, mint label; CLI: `egress set` (replace).

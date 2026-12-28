@@ -10,7 +10,7 @@ and pushed together; see the gate below.
 
 0. [`dashboard-config.md`](./dashboard-config.md) — **in progress.** Full CLI parity in
    the dashboard through shared control modules, one name per entity. Slices 0 (broken
-   controls), 1 (naming), 2 (tokens), and 3 (upstreams) done; slice 4 (policies and context) next.
+   controls), 1 (naming), 2 (tokens), 3 (upstreams), and 4 (policies and context) done; slice 5 (nodes and egress) next.
 1. [`protocol-translation.md`](./protocol-translation.md) — after the dashboard phase.
    Anthropic ⇄ OpenAI translation so Claude Code runs on `opencode-free` /
    OpenAI-compatible upstreams and vice versa; slice 0 also fixes a client `x-api-key`

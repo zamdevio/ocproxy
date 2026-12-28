@@ -5,7 +5,8 @@ import type { RuntimeAdapters } from './runtime/contracts';
 import type { StoredTokenFields } from './tokens';
 
 /**
- * Configuration audit trail: one JSONL line per token or upstream mutation.
+ * Configuration audit trail: one JSONL line per token, upstream, rule, or
+ * context mutation.
  * Never carries secrets — credentials appear as prefixes only.
  */
 
@@ -23,7 +24,13 @@ export interface AuditEntry {
     | 'upstream.enabled'
     | 'upstream.disabled'
     | 'upstream.removed'
-    | 'upstream.default';
+    | 'upstream.default'
+    | 'rule.created'
+    | 'rule.updated'
+    | 'rule.moved'
+    | 'rule.removed'
+    | 'context.updated'
+    | 'context.reset';
   name?: string;
   /** Credential prefix (never the secret). */
   prefix?: string;
