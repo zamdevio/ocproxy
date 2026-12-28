@@ -22,6 +22,8 @@ interface Fake {
   spawned: string[][];
   runs: string[][];
   routeErrors: string[];
+  /** Modes whose next spawn exits immediately. */
+  failSpawn: Array<'quick' | 'named'>;
 }
 
 function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean } = {}): Fake {
@@ -50,7 +52,14 @@ function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean
   if (options.cert !== false) fs.writeFileSync(path.join(cfDir, 'cert.pem'), 'cert');
   if (options.credentials !== false) fs.writeFileSync(path.join(cfDir, `${TUNNEL_ID}.json`), '{}');
 
-  const fake: Fake = { ctx: {} as CliContext, alive: new Set(), spawned: [], runs: [], routeErrors: [] };
+  const fake: Fake = {
+    ctx: {} as CliContext,
+    alive: new Set(),
+    spawned: [],
+    runs: [],
+    routeErrors: [],
+    failSpawn: [],
+  };
   let nextPid = 1000;
   let quickSeq = 0;
   const rt = createBunRuntimeAdapters();
@@ -69,9 +78,15 @@ function setup(options: { named?: boolean; cert?: boolean; credentials?: boolean
       },
       spawnDetached: (_exec: string, args: string[], opts: { logFile: string }) => {
         const pid = nextPid++;
-        fake.alive.add(pid);
         fake.spawned.push(args);
         const quick = args.includes('--url');
+        const failAt = fake.failSpawn.indexOf(quick ? 'quick' : 'named');
+        if (failAt >= 0) {
+          fake.failSpawn.splice(failAt, 1);
+          fs.appendFileSync(opts.logFile, 'ERR failed to start\n');
+          return pid;
+        }
+        fake.alive.add(pid);
         quickSeq += quick ? 1 : 0;
         fs.appendFileSync(
           opts.logFile,
@@ -181,6 +196,36 @@ describe('ensureTunnel', () => {
     await expect(ensureTunnel(fake.ctx)).rejects.toBeInstanceOf(ControlError);
     expect(fake.alive.has(900)).toBe(true);
     expect(fake.spawned).toHaveLength(0);
+  });
+
+  test('a failed switch to quick brings the named tunnel back', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'named');
+    fake.failSpawn.push('quick');
+    await expect(ensureTunnel(fake.ctx, { forceQuick: true })).rejects.toThrow(
+      /exited during startup.*restored the previous named tunnel/,
+    );
+    const record = readService(fake.ctx, 'cloudflared');
+    expect(record?.mode).toBe('named');
+    expect(fake.alive.has(record?.pid ?? -1)).toBe(true);
+    expect(fake.spawned.at(-1)).toContain('run');
+  });
+
+  test('reports when the restore fails too', async () => {
+    const fake = setup({ named: true });
+    seedRunning(fake, 'named');
+    fake.failSpawn.push('quick', 'named');
+    await expect(ensureTunnel(fake.ctx, { forceQuick: true })).rejects.toThrow(
+      /restoring the previous named tunnel also failed/,
+    );
+    expect(readService(fake.ctx, 'cloudflared')).toBeNull();
+  });
+
+  test('a failed first start has nothing to restore', async () => {
+    const fake = setup();
+    fake.failSpawn.push('quick');
+    await expect(ensureTunnel(fake.ctx)).rejects.toThrow(/^cloudflared exited during startup: ERR failed to start$/);
+    expect(fake.spawned).toHaveLength(1);
   });
 
   test('missing credentials file is reported, not run blind', async () => {

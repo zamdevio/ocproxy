@@ -419,6 +419,23 @@ async function spawnTunnel(ctx: CliContext, mode: TunnelMode, port: number): Pro
 }
 
 /**
+ * Bring back the tunnel a failed start replaced. A quick tunnel comes back
+ * with a new hostname; a named one keeps its hostname.
+ */
+async function restorePrevious(ctx: CliContext, mode: TunnelMode, port: number): Promise<string> {
+  const current = readService(ctx, 'cloudflared');
+  if (isRunning(ctx, current)) await stopServiceQuiet(ctx, 'cloudflared');
+  try {
+    await spawnTunnel(ctx, mode, port);
+    return mode === 'named'
+      ? 'restored the previous named tunnel'
+      : 'restarted a quick tunnel in its place (new URL: ocproxy tunnel url)';
+  } catch (restoreErr) {
+    return `restoring the previous ${mode} tunnel also failed (${(restoreErr as Error).message})`;
+  }
+}
+
+/**
  * Make sure a tunnel of the right mode serves `port`.
  *
  * - Named configured (and not `forceQuick`): start it if stopped, never
@@ -426,7 +443,8 @@ async function spawnTunnel(ctx: CliContext, mode: TunnelMode, port: number): Pro
  * - Quick: start one if stopped; `rotate` replaces a running one so
  *   Cloudflare issues a new hostname.
  * - A running tunnel of the other mode, or one serving another port, is
- *   replaced only after the new mode's arguments validate.
+ *   replaced only after the new mode's arguments validate, and comes back
+ *   if the replacement fails to start.
  */
 export async function ensureTunnel(
   ctx: CliContext,
@@ -470,22 +488,30 @@ export async function ensureTunnel(
       ? `starting quick tunnel on 127.0.0.1:${port}; this usually takes about ${Math.max(1, Math.round(typical / 1000))} seconds`
       : `starting named tunnel ${cfg.tunnel} on 127.0.0.1:${port}`,
   );
-  const record = await spawnTunnel(ctx, mode, port);
-
+  let record: ServiceRecord;
   let url: string | null;
-  if (mode === 'quick') {
-    url = await waitQuickUrl(ctx, started);
-    if (!url)
-      throw new ControlError('cloudflared started but no quick-tunnel URL appeared yet; try ocproxy tunnel url');
-    if (options.waitPublished) await waitPublished(ctx, url, started);
-  } else {
-    url = cfg.hostname ?? null;
-  }
-  const connected = await waitConnected(ctx, record.pid);
-  if (!ctx.runtime.process.isAlive(record.pid)) {
-    clearService(ctx, 'cloudflared');
-    const tail = readLog(ctx).trim().split('\n').slice(-3).join(' | ');
-    throw new ControlError(`cloudflared exited${tail ? `: ${tail}` : ''}`);
+  let connected: boolean;
+  try {
+    record = await spawnTunnel(ctx, mode, port);
+    if (mode === 'quick') {
+      url = await waitQuickUrl(ctx, started);
+      if (!url)
+        throw new ControlError('cloudflared started but no quick-tunnel URL appeared yet; try ocproxy tunnel url');
+      if (options.waitPublished) await waitPublished(ctx, url, started);
+    } else {
+      url = cfg.hostname ?? null;
+    }
+    connected = await waitConnected(ctx, record.pid);
+    if (!ctx.runtime.process.isAlive(record.pid)) {
+      clearService(ctx, 'cloudflared');
+      const tail = readLog(ctx).trim().split('\n').slice(-3).join(' | ');
+      throw new ControlError(`cloudflared exited${tail ? `: ${tail}` : ''}`);
+    }
+  } catch (err) {
+    if (!running || !runningMode) throw err;
+    throw new ControlError(
+      `${(err as Error).message}; ${await restorePrevious(ctx, runningMode, target ?? existing.port)}`,
+    );
   }
   const elapsed = Date.now() - started;
   if (mode === 'quick') rememberTunnelMs(ctx, elapsed);
