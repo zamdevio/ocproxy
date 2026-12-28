@@ -4,26 +4,19 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
 
 ## Open
 
-### Priority 1 — fix what users hit today
+Core slices of the 2026-12-28 batch shipped; receipts
+[`exposure-lifecycle`](../shipped/exposure-lifecycle.md) and
+[`free-lane-gate`](../shipped/free-lane-gate.md). What remains:
 
-1. [`tunnel.md`](./tunnel.md) — tunnel robustness & lifecycle. **First:** `pair --tunnel` must use the configured named tunnel instead of tearing it down for a quick one. Partial fixes sit uncommitted in the working tree (help snapshots need refreshing).
-2. [`free-lane-gate.md`](./free-lane-gate.md) — classify `FreeUsageLimitError` 429s as gate rejections (merged client tool roster, measured), stop them cooling egress/nodes, opt-in cross-type fallback, inspector visibility.
-3. [`tailscale.md`](./tailscale.md) — `tailscale off` removes ocproxy's serve handler and the tailnet connection; bind returns to `config.host`; scoped serve removal.
-
-### Priority 2 — security posture
-
-4. [`dashboard-sessions.md`](./dashboard-sessions.md) — sessions record their surface, shorter remote lifetime, opt-in revoke on exposure change. Verified **not** an auth bypass; stable named hostnames just keep cookies valid.
-
-### Priority 3 — later
-
-5. [`backup.md`](./backup.md) — first-class zip backup/restore (CLI + web later). Thin `config export` stays redacted-only.
-
-## Dependencies
-
-- `tunnel.md` (pairing item) and `tailscale.md` are independent and can run in parallel; both should share one "ensure exposure" helper style in `services.ts`.
-- `dashboard-sessions.md` hooks into `tunnel stop` / `tailscale off`. Land it after those commands settle (tunnel + tailscale phases).
-- `free-lane-gate.md` is independent of the exposure work. Its cross-type fallback item needs a model-mapping decision first (open question in the doc).
-- `backup.md` should include `sessions.json` only after `dashboard-sessions.md` fixes the session row shape.
+1. [`free-lane-gate.md`](./free-lane-gate.md) — opt-in cross-type fallback for gate
+   rejections. Blocked on the model-mapping decision (open question 1).
+2. [`tunnel.md`](./tunnel.md) — restore the previous tunnel when a mode switch fails,
+   supervise cloudflared with the service, `doctor check` tunnel checklist.
+3. [`tailscale.md`](./tailscale.md) — follow-ups listed under Open work.
+4. [`dashboard-sessions.md`](./dashboard-sessions.md) — `tunnel use` revoke (housekeeping);
+   shorter remote defaults stay opt-in unless decided otherwise.
+5. [`backup.md`](./backup.md) — first-class zip backup/restore (CLI + web). The session row
+   shape is now settled (`surface`, `host`), so `sessions.json` can be included.
 
 Provider-first mesh design lives under [`../systems/provider-mesh.md`](../systems/provider-mesh.md); receipt [`../shipped/provider-mesh.md`](../shipped/provider-mesh.md).
 

@@ -43,6 +43,8 @@ as the map.
 | [config-lifecycle](./config-lifecycle.md) | Schema migrations + hot reload |
 | [test-harness](./test-harness.md) | Integration tests + help snapshots |
 | [hardening](./hardening.md) | Errors, SSRF, timeouts, log retention |
+| [exposure-lifecycle](./exposure-lifecycle.md) | Tunnel/tailscale control modules, pair keeps named tunnel, off removes serve, session surfaces |
+| [free-lane-gate](./free-lane-gate.md) | Gate 429 labelled, no cooldown, per-client `tools_mode` |
 
 ## Provider-first mesh
 

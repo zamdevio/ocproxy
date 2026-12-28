@@ -22,7 +22,11 @@ Useful keys:
 - `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. The data plane stays up.
 - `cors_origins` — browser origins. Empty allows any origin. Set an explicit list when a tunnel or non-loopback bind is in use. `ocproxy cors` edits this list.
 - `ui.expose` — set `false` to hide the dashboard on public tunnel hosts. Pairing from a phone needs the dashboard, so the default keeps it available behind the login and pairing checks.
-- `ui.session_ttl_ms` — dashboard session lifetime.
+- `ui.session_ttl_ms` — dashboard session sliding lifetime. Default 12 hours.
+- `ui.session_ttl_remote_ms` — sliding lifetime for sessions created through a tunnel, the tailnet, or another machine. Defaults to `ui.session_ttl_ms`.
+- `ui.session_max_age_ms` — absolute session cap. Default 8 × the sliding lifetime.
+- `ui.revoke_on_unexpose` — `true` makes `tunnel stop` and `tailscale off` end that surface's sessions. Default `false`.
+- `tools_mode`, `clients.<name>.tools_mode` — how free-lane requests combine the OpenCode tool roster with the caller's tools: `merge` (default), `template`, or `client`. A client value overrides the global one.
 - `ui.session_max` — maximum active dashboard sessions, from 1 to 50. The default is 5. A new session over the limit revokes the oldest idle sessions.
 - `upstreams.<name>.headers` — custom headers sent with that upstream's requests and model fetches. Secret-looking values are redacted in output.
 - `clients`, `upstreams`, `rules`, `context` — tokens, providers, policies, and context budgets.

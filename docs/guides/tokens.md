@@ -33,6 +33,20 @@ tokens). The browser never holds them. See [Nodes and mesh](./nodes.md).
 The built-in `opencode-free` upstream lists only free models: `big-pickle`
 and ids that end in `-free`.
 
+The free gate can reject a request because of the tools it carries. With
+`tools_mode: merge` the caller's tools are added to the OpenCode roster, and a
+roster shaped like another agent's (Cursor, for example) gets
+`429 FreeUsageLimitError` even when the quota is fine. ocproxy labels these
+responses `x-ocproxy-reason: free-gate-tools`, does not retry them on other
+egress routes or nodes, and marks them "gate" in the inspector and
+`ocproxy usage`. Chat-only clients can use the template roster:
+
+```bash
+ocproxy policy client set cursor --tools-mode template
+```
+
+Clients that need their own tools to work should use a paid upstream.
+
 Policies can set rate limits, body caps, model allow/deny lists, and ordered
 rules:
 
