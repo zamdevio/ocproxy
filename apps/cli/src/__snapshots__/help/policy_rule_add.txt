@@ -6,7 +6,8 @@ Append a rule
 Options:
   --action <a>      allow, deny, or limit (default: deny)
   --id <id>         Rule id (default: generated)
-  --client <glob>   Match token names (* for all; default all)
+  --token <glob>    Match token names (* for all; default all)
+  --client <glob>   Same as --token (older name)
   --model <glob>    Match a model glob
   --rpm <n>         Limit: requests per minute
   --max-output <n>  Limit: max output tokens

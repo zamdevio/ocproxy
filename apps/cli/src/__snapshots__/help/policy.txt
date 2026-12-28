@@ -4,7 +4,7 @@ Usage:
 Limits, allowlists, and rules
 
 Commands:
-  client    Client policy: show or update one client
+  token     Token policy: show or update one API token
   upstream  Upstream policy: show or update one upstream
   rule      Ordered rules (first match wins)
 
@@ -16,7 +16,7 @@ Options:
 
 Examples:
   ocproxy policy rule list
-  ocproxy policy client set cursor --rpm 60
+  ocproxy policy token set cursor --rpm 60
   ocproxy policy upstream set openai --concurrency 4
   ocproxy policy rule add --action deny --model demo
 

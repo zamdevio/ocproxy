@@ -48,12 +48,19 @@ const TUNNEL_ROTATE = {
   summary: 'Use the configured tunnel (named: keep it; quick: restart for a new URL)',
 };
 const PAIR_QUICK = { flags: '--quick', summary: 'Force a quick tunnel even when a named one is configured' };
+const TOKEN_POLICY = [
+  { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+  {
+    flags: '--tools-mode <m>',
+    summary: 'Free-lane tool roster: merge, template (chat-only clients), client, or default',
+  },
+];
 const SERVE_START = { flags: '--serve', summary: 'Point tailscale serve at this port and use the HTTPS URL' };
 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
     name: 'ocproxy',
-    summary: 'Local proxy with client tokens, upstreams, policies, tunnels, and a dashboard.',
+    summary: 'Local proxy with API tokens, upstreams, policies, tunnels, and a dashboard.',
     commands: [
       group(
         'service',
@@ -75,7 +82,7 @@ export function buildRegistry(): CommandSpec {
       ),
       group(
         'token',
-        'Manage client tokens',
+        'Manage API tokens',
         [
           leaf('add', 'Create a token', undefined, [
             { flags: '--scopes <list>', summary: 'proxy', default: 'proxy' },
@@ -129,20 +136,16 @@ export function buildRegistry(): CommandSpec {
         'policy',
         'Limits, allowlists, and rules',
         [
-          leaf('client', 'Client policy: show or update one client', undefined, [
-            { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
-            {
-              flags: '--tools-mode <m>',
-              summary: 'Free-lane tool roster: merge, template (chat-only clients), client, or default',
-            },
-          ]),
+          leaf('token', 'Token policy: show or update one API token', undefined, TOKEN_POLICY),
+          { ...leaf('client', 'Same as policy token (older name)', undefined, TOKEN_POLICY), hidden: true },
           leaf('upstream', 'Upstream policy: show or update one upstream'),
           group('rule', 'Ordered rules (first match wins)', [
             leaf('list', 'Show the ordered rules'),
             leaf('add', 'Append a rule', undefined, [
               { flags: '--action <a>', summary: 'allow, deny, or limit', default: 'deny' },
               { flags: '--id <id>', summary: 'Rule id (default: generated)' },
-              { flags: '--client <glob>', summary: 'Match token names (* for all; default all)' },
+              { flags: '--token <glob>', summary: 'Match token names (* for all; default all)' },
+              { flags: '--client <glob>', summary: 'Same as --token (older name)' },
               { flags: '--model <glob>', summary: 'Match a model glob' },
               { flags: '--rpm <n>', summary: 'Limit: requests per minute' },
               { flags: '--max-output <n>', summary: 'Limit: max output tokens' },
@@ -157,7 +160,7 @@ export function buildRegistry(): CommandSpec {
       ]),
       group(
         'context',
-        'Context budgets and trimming',
+        'Context budget and trimming',
         [
           leaf('show', 'Show context settings'),
           leaf('set', 'Update context settings', undefined, [
@@ -321,7 +324,7 @@ export function buildRegistry(): CommandSpec {
       ),
       group(
         'nodes',
-        'Quota-pool nodes',
+        'Proxy nodes (shared quota pool)',
         [
           leaf('list', 'List nodes'),
           leaf('add', 'Add a node', undefined, [
@@ -368,7 +371,7 @@ export function buildRegistry(): CommandSpec {
       ),
       group(
         'egress',
-        'Exit rotation',
+        'Egress endpoints (exit rotation)',
         [
           leaf('list', 'List egresses'),
           leaf('add', 'Add an egress'),
@@ -380,7 +383,7 @@ export function buildRegistry(): CommandSpec {
       ),
       group(
         'pair',
-        'Pair a client with the dashboard',
+        'Pair a browser with the dashboard',
         [
           leaf('start', 'Start the dashboard and print a pairing link', undefined, [
             REMOTE,

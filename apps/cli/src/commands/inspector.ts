@@ -50,7 +50,7 @@ export async function inspectorCommand(ctx: CliContext, args: string[]): Promise
         ['status', String(trace.status)],
         ['latency', `${trace.latency_ms}ms`],
         ['upstream', trace.upstream],
-        ['client', trace.client],
+        ['token', trace.client],
         ['model', trace.model],
         ['preview', preview],
       ],

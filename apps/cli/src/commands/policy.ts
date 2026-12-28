@@ -36,18 +36,20 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   let [scope, name, ...rest] = args;
 
+  // `client` is the older name for `token`.
+  if (scope === 'client') scope = 'token';
   // `set` is the explicit edit verb next to add/rm (same as `nodes set`).
-  // `policy client set NAME …` and legacy `policy client NAME …` both update in place.
-  if ((scope === 'client' || scope === 'upstream') && name === 'set') {
+  // `policy token set NAME …` and legacy `policy token NAME …` both update in place.
+  if ((scope === 'token' || scope === 'upstream') && name === 'set') {
     name = rest[0] ?? '';
     rest = rest.slice(1);
   }
 
-  if (scope === 'client') {
-    if (!name) fail('usage: ocproxy policy client [set] NAME [flags]', ctx.opts);
+  if (scope === 'token') {
+    if (!name) fail('usage: ocproxy policy token [set] NAME [flags]', ctx.opts);
     const cfg = store.read();
     const client = cfg.clients[name];
-    if (!client) fail(`client '${name}' not found`, ctx.opts);
+    if (!client) fail(`token '${name}' not found`, ctx.opts);
     const toolsMode = toolsModeFlag(ctx);
     const globalToolsMode = cfg.tools_mode ?? 'merge';
     const hasFlags = ['rpm', 'allow', 'deny', 'max-body', 'expires', 'upstreams', 'tools-mode'].some(
@@ -55,9 +57,9 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     );
     if (!hasFlags) {
       show(
-        'policy client',
+        'policy token',
         [
-          ['client', name],
+          ['token', name],
           ['upstreams', (client.upstreams ?? []).join(', ') || '-'],
           ['rpm', String(client.rate_limit?.requests_per_minute ?? '-')],
           ['allow', (client.allowed_models ?? []).join(', ') || '-'],
@@ -103,9 +105,9 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     });
     const after = store.read().clients[name];
     show(
-      'policy client',
+      'policy token',
       [
-        ['client', name],
+        ['token', name],
         ['before rpm', String(client.rate_limit?.requests_per_minute ?? '-')],
         ['after rpm', String(after?.rate_limit?.requests_per_minute ?? '-')],
         ['before upstreams', (client.upstreams ?? []).join(', ') || '-'],
@@ -209,7 +211,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
           String(index),
           rule.id,
           rule.action,
-          `client=${rule.match.client ?? '*'} model=${rule.match.model ?? '*'}`,
+          `token=${rule.match.client ?? '*'} model=${rule.match.model ?? '*'}`,
           rule.limit
             ? [
                 rule.limit.rpm ? `${rule.limit.rpm}rpm` : '',
@@ -228,7 +230,8 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     if (action === 'add') {
       const id = String(ctx.flags.id ?? `rule_${Date.now().toString(36)}`);
       const matchModel = typeof ctx.flags.model === 'string' ? ctx.flags.model : undefined;
-      const matchClient = typeof ctx.flags.client === 'string' ? ctx.flags.client : undefined;
+      const tokenFlag = ctx.flags.token ?? ctx.flags.client;
+      const matchClient = typeof tokenFlag === 'string' ? tokenFlag : undefined;
       const ruleAction = String(ctx.flags.action ?? 'deny');
       if (!['allow', 'deny', 'limit'].includes(ruleAction)) fail('--action must be allow, deny, or limit', ctx.opts);
       const rpm = num(ctx.flags.rpm);
@@ -265,7 +268,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
         [
           ['id', id],
           ['action', ruleAction],
-          ['match', `client=${matchClient ?? '*'} model=${matchModel ?? '*'}`],
+          ['match', `token=${matchClient ?? '*'} model=${matchModel ?? '*'}`],
           ['position', String(position)],
         ],
         ctx.opts,
@@ -295,5 +298,5 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     fail(`policy rule ${action}: unknown action`, ctx.opts);
   }
 
-  fail('usage: ocproxy policy client|upstream|rule …  (client/upstream support set)', ctx.opts);
+  fail('usage: ocproxy policy token|upstream|rule …  (token/upstream support set)', ctx.opts);
 }

@@ -1,7 +1,7 @@
 Usage:
   ocproxy pair <command> [options]
 
-Pair a client with the dashboard
+Pair a browser with the dashboard
 
 Commands:
   start    Start the dashboard and print a pairing link

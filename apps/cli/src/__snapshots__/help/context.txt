@@ -1,7 +1,7 @@
 Usage:
   ocproxy context <command> [options]
 
-Context budgets and trimming
+Context budget and trimming
 
 Commands:
   show   Show context settings

@@ -3,7 +3,7 @@ import { ControlError } from './control';
 import type { CliContext } from './types';
 
 /**
- * Client-token operations shared by `ocproxy token` / `policy client` and the
+ * Client-token operations shared by `ocproxy token` / `policy token` and the
  * dashboard API. Nothing here prints or exits.
  */
 
@@ -38,7 +38,7 @@ export function rotateClientToken(
   let rotated: ReturnType<typeof rotateToken> | undefined;
   store.update((draft) => {
     const stored = draft.clients[name];
-    if (!stored) throw new ControlError(`client '${name}' not found`);
+    if (!stored) throw new ControlError(`token '${name}' not found`);
     rotated = rotateToken(ctx.runtime.crypto, stored, now, graceHours * 3_600_000);
     stored.token_hash = rotated.token_hash;
     stored.token_prefix = rotated.token_prefix;

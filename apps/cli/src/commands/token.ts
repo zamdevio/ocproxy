@@ -62,7 +62,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
       rows.map((r) => [r.name, r.prefix, r.scopes.join(','), r.expires, r.status, r.upstreams.join(',')]),
       ctx.opts,
       { tokens: rows },
-      'no client tokens. add one with: ocproxy token add NAME',
+      'no API tokens. add one with: ocproxy token add NAME',
     );
     return;
   }
@@ -72,7 +72,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
     if (!name)
       fail('usage: ocproxy token add NAME [VALUE] [--scopes proxy] [--upstreams a,b] [--expires never|30d]', ctx.opts);
     const cfg = store.read();
-    if (cfg.clients[name]) fail(`client '${name}' already exists`, ctx.opts);
+    if (cfg.clients[name]) fail(`token '${name}' already exists`, ctx.opts);
     const provided = args[2];
     const minted = mintToken(ctx.runtime.crypto);
     const token = provided ?? minted.token;
@@ -152,7 +152,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
     const name = args[1];
     if (!name) fail('usage: ocproxy token get NAME', ctx.opts);
     const client = store.read().clients[name];
-    if (!client) fail(`client '${name}' not found`, ctx.opts);
+    if (!client) fail(`token '${name}' not found`, ctx.opts);
     const expired = isExpired(now, client.expires_at);
     const scopes = client.scopes ?? ['proxy'];
     const upstreams = client.upstreams ?? (client.upstream ? [client.upstream] : []);
@@ -186,7 +186,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
   if (sub === 'remove') {
     const name = args[1];
     if (!name) fail('usage: ocproxy token remove NAME', ctx.opts);
-    if (!store.read().clients[name]) fail(`client '${name}' not found`, ctx.opts);
+    if (!store.read().clients[name]) fail(`token '${name}' not found`, ctx.opts);
     store.update((draft) => {
       delete draft.clients[name];
     });
@@ -208,8 +208,8 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
   if (sub === 'rename') {
     const [from, to] = [args[1], args[2]];
     if (!from || !to) fail('usage: ocproxy token rename OLD NEW', ctx.opts);
-    if (!store.read().clients[from]) fail(`client '${from}' not found`, ctx.opts);
-    if (store.read().clients[to]) fail(`client '${to}' already exists`, ctx.opts);
+    if (!store.read().clients[from]) fail(`token '${from}' not found`, ctx.opts);
+    if (store.read().clients[to]) fail(`token '${to}' already exists`, ctx.opts);
     store.update((draft) => {
       const client = draft.clients[from];
       if (!client) return;
@@ -291,7 +291,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
   if (sub === 'update') {
     const name = args[1];
     if (!name) fail('usage: ocproxy token update NAME [flags]', ctx.opts);
-    if (!store.read().clients[name]) fail(`client '${name}' not found`, ctx.opts);
+    if (!store.read().clients[name]) fail(`token '${name}' not found`, ctx.opts);
     const expires = expiryFlag(ctx, now);
     const scopes = scopesFlag(ctx);
     const upstreams = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams));

@@ -1,7 +1,7 @@
 Usage:
   ocproxy egress <command> [options]
 
-Exit rotation
+Egress endpoints (exit rotation)
 
 Commands:
   list   List egresses

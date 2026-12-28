@@ -1,7 +1,7 @@
 Usage:
   ocproxy token <command> [options]
 
-Manage client tokens
+Manage API tokens
 
 Commands:
   add      Create a token

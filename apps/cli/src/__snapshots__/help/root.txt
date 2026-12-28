@@ -1,15 +1,15 @@
 Usage:
   ocproxy <command> [options]
 
-Local proxy with client tokens, upstreams, policies, tunnels, and a dashboard.
+Local proxy with API tokens, upstreams, policies, tunnels, and a dashboard.
 
 Commands:
   service      The unified background service (dashboard + data plane on one port)
-  token        Manage client tokens
+  token        Manage API tokens
   upstream     Manage upstream providers
   policy       Limits, allowlists, and rules
   models       List model catalogs
-  context      Context budgets and trimming
+  context      Context budget and trimming
   usage        Show counters and quotas
   cors         Manage browser origins allowed to call the data plane
   config       Read and validate configuration
@@ -17,9 +17,9 @@ Commands:
   tailscale    Tailnet access
   cloudflare   cloudflared binary
   tunnel       Manage cloudflared tunnels
-  nodes        Quota-pool nodes
-  egress       Exit rotation
-  pair         Pair a client with the dashboard
+  nodes        Proxy nodes (shared quota pool)
+  egress       Egress endpoints (exit rotation)
+  pair         Pair a browser with the dashboard
   sessions     Dashboard auth sessions
   inspector    Request inspector (traces + replay)
   capture      Refresh the free-lane fingerprint

@@ -14,4 +14,4 @@ Examples:
   ocproxy policy upstream set openai --weight 2
 
 Related:
-  policy client  ·  upstream  ·  policy rule
+  policy token  ·  upstream  ·  policy rule

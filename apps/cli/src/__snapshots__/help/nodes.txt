@@ -1,7 +1,7 @@
 Usage:
   ocproxy nodes <command> [options]
 
-Quota-pool nodes
+Proxy nodes (shared quota pool)
 
 Commands:
   list     List nodes

@@ -1,7 +1,7 @@
 Usage:
-  ocproxy policy client [options]
+  ocproxy policy token [options]
 
-Client policy: show or update one client
+Token policy: show or update one API token
 
 Options:
   --upstreams <list>  Comma-separated upstream names
@@ -12,8 +12,8 @@ Options:
   -h, --help          Show help
 
 Examples:
-  ocproxy policy client cursor
-  ocproxy policy client set cursor --rpm 60 --allow gpt-4o
+  ocproxy policy token cursor
+  ocproxy policy token set cursor --rpm 60 --allow gpt-4o
 
 Related:
   policy upstream  ·  policy rule  ·  token

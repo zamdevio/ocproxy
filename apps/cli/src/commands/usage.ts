@@ -36,7 +36,7 @@ export async function usageCommand(ctx: CliContext): Promise<void> {
         ? ([
             [
               'gate rejected',
-              `${summary.totals.rejected} (free gate refused client tools; try ocproxy policy client NAME --tools-mode template)`,
+              `${summary.totals.rejected} (free gate refused client tools; try ocproxy policy token NAME --tools-mode template)`,
             ],
           ] as Array<[string, string]>)
         : []),
@@ -47,7 +47,7 @@ export async function usageCommand(ctx: CliContext): Promise<void> {
   );
   const headerRow = ['name', 'reqs', 'errs', 'gate', 'avg', 'in', 'out'];
   if (Object.keys(summary.byClient).length) {
-    showTable('clients', headerRow, rows('client', summary.byClient), ctx.opts);
+    showTable('tokens', headerRow, rows('token', summary.byClient), ctx.opts);
   }
   if (Object.keys(summary.byUpstream).length) {
     showTable('upstreams', headerRow, rows('upstream', summary.byUpstream), ctx.opts);

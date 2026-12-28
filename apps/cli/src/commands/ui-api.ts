@@ -56,6 +56,7 @@ import {
 import { previewTunnelRoute, replacedTunnelHost, routeTunnelDns, useTunnel } from '../tunnel-hostname';
 import type { CliContext } from '../types';
 import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
+import { canonicalApiUrl } from './api-aliases';
 import { handleBackupApi } from './backup-api';
 import {
   addEnrolledToken,
@@ -98,7 +99,7 @@ function json(status: number, body: unknown): Response {
 export async function handleApi(
   ctx: CliContext,
   req: Request,
-  url: URL,
+  requestUrl: URL,
   extra: {
     reloadError?: string | null;
     lastGood?: Config | null;
@@ -106,6 +107,7 @@ export async function handleApi(
     surface?: SessionSurface;
   } = {},
 ): Promise<Response> {
+  const url = canonicalApiUrl(requestUrl);
   if (url.pathname.startsWith('/api/backup')) {
     const handled = await handleBackupApi(ctx, req, url, extra.surface ?? 'unknown');
     if (handled) return handled;
@@ -263,11 +265,11 @@ export async function handleApi(
       return json(200, { ok: true, rule });
     }
 
-    const clientMatch = url.pathname.match(/^\/api\/policies\/clients\/([^/]+)$/);
+    const clientMatch = url.pathname.match(/^\/api\/policies\/tokens\/([^/]+)$/);
     if (clientMatch && req.method === 'PATCH') {
       const name = decodeURIComponent(clientMatch[1] as string);
       const cfg = store.read();
-      if (!cfg.clients[name]) return json(404, { error: 'client not found' });
+      if (!cfg.clients[name]) return json(404, { error: 'token not found' });
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       let expiresAt: string | undefined;
       if (typeof body.expires_at === 'string') {
@@ -707,11 +709,11 @@ export async function handleApi(
     return json(200, { name, lines: all.slice(-lines) });
   }
 
-  if (url.pathname === '/api/clients' && req.method === 'POST') {
+  if (url.pathname === '/api/tokens' && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { name?: string; upstreams?: string[]; expires?: string };
     if (!body.name) return json(400, { error: 'name is required' });
     const store = createConfigStore(ctx.configFile, ctx.runtime);
-    if (store.read().clients[body.name]) return json(409, { error: 'client exists' });
+    if (store.read().clients[body.name]) return json(409, { error: 'token exists' });
     const requested = Array.isArray(body.upstreams)
       ? body.upstreams.filter((name) => typeof name === 'string')
       : undefined;
@@ -749,8 +751,8 @@ export async function handleApi(
     return json(200, { name: body.name, token: minted.token, expires: expiresAt });
   }
 
-  if (url.pathname.startsWith('/api/clients/') && req.method === 'DELETE') {
-    const name = decodeURIComponent(url.pathname.slice('/api/clients/'.length));
+  if (url.pathname.startsWith('/api/tokens/') && req.method === 'DELETE') {
+    const name = decodeURIComponent(url.pathname.slice('/api/tokens/'.length));
     const store = createConfigStore(ctx.configFile, ctx.runtime);
     if (!store.read().clients[name]) return json(200, { ok: true, missing: true });
     store.update((draft) => {
@@ -760,11 +762,11 @@ export async function handleApi(
     return json(200, { ok: true });
   }
 
-  if (url.pathname.startsWith('/api/clients/') && url.pathname.endsWith('/rotate') && req.method === 'POST') {
-    const name = decodeURIComponent(url.pathname.slice('/api/clients/'.length, -'/rotate'.length));
+  if (url.pathname.startsWith('/api/tokens/') && url.pathname.endsWith('/rotate') && req.method === 'POST') {
+    const name = decodeURIComponent(url.pathname.slice('/api/tokens/'.length, -'/rotate'.length));
     const body = (await req.json().catch(() => ({}))) as { grace_hours?: number };
     if (!createConfigStore(ctx.configFile, ctx.runtime).read().clients[name]) {
-      return json(404, { error: 'client not found' });
+      return json(404, { error: 'token not found' });
     }
     try {
       const rotated = rotateClientToken(ctx, name, Number(body.grace_hours ?? DEFAULT_GRACE_HOURS), 'dashboard');
@@ -1165,7 +1167,7 @@ export async function handleApi(
     return json(405, { error: 'method not allowed' });
   }
 
-  if (url.pathname === '/api/clients' && req.method === 'GET') {
+  if (url.pathname === '/api/tokens' && req.method === 'GET') {
     const clients = createConfigStore(ctx.configFile, ctx.runtime).read().clients;
     return json(200, {
       clients: Object.entries(clients).map(([name, client]) => ({
