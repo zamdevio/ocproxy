@@ -6,6 +6,7 @@ Egress endpoints (exit rotation)
 Commands:
   list   List egresses
   add    Add an egress
+  set    Replace an egress URL
   rm     Remove an egress
   probe  Probe an egress
   reset  Reset cooldowns

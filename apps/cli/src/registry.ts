@@ -426,6 +426,10 @@ export function buildRegistry(): CommandSpec {
         [
           leaf('list', 'List egresses'),
           leaf('add', 'Add an egress'),
+          leaf('set', 'Replace an egress URL', undefined, [
+            { flags: '--from <url>', summary: 'Existing egress target' },
+            { flags: '--to <url>', summary: 'New egress target' },
+          ]),
           leaf('rm', 'Remove an egress'),
           leaf('probe', 'Probe an egress'),
           leaf('reset', 'Reset cooldowns'),

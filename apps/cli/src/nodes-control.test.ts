@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { PathSet } from '@ocproxy/core';
+import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
+import { handleNodesApi } from './commands/nodes-api';
+import { ControlError } from './control';
+import {
+  addNode,
+  enrollNode,
+  nodeCounts,
+  publicNode,
+  readNodes,
+  removeNode,
+  resetNodes,
+  setNodeEnabled,
+  updateNode,
+} from './nodes-control';
+import type { CliContext } from './types';
+
+const dirs: string[] = [];
+const runtime = createBunRuntimeAdapters();
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function home(): CliContext {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-nodes-'));
+  dirs.push(root);
+  const paths: PathSet = {
+    config: root,
+    data: path.join(root, 'data'),
+    state: path.join(root, 'state'),
+    cache: path.join(root, 'cache'),
+    logs: path.join(root, 'logs'),
+    runtime: path.join(root, 'runtime'),
+  };
+  for (const dir of Object.values(paths)) fs.mkdirSync(dir, { recursive: true });
+  return { runtime, paths, configFile: path.join(root, 'config.json'), flags: {}, opts: { quiet: true } };
+}
+
+const request = (url: string, method: string, body?: unknown) =>
+  new Request(`http://127.0.0.1${url}`, {
+    method,
+    ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }),
+  });
+
+async function api(ctx: CliContext, method: string, url: string, body?: unknown) {
+  const res = (await handleNodesApi(ctx, request(url, method, body), new URL(`http://127.0.0.1${url}`))) as Response;
+  return { status: res.status, body: (await res.json()) as any };
+}
+
+describe('nodes control', () => {
+  test('add validates name and URL, rejects duplicates, hides tokens in public view', async () => {
+    const ctx = home();
+    const node = await addNode(
+      ctx,
+      { name: 'worker1', url: 'http://127.0.0.1:7410/', cap: 200, token: 'secret-token-value', label: 'desk' },
+      'cli',
+    );
+    expect(node.url).toBe('http://127.0.0.1:7410');
+    expect(node.softCap).toBe(200);
+    const view = publicNode(node);
+    expect(view.has_token).toBe(true);
+    expect(view.token_count).toBe(1);
+    expect(view.tokens?.[0]?.prefix).toBe('secret-token');
+    expect(JSON.stringify(view)).not.toContain('secret-token-value');
+    await expect(addNode(ctx, { name: 'worker1', url: 'http://other:7410' }, 'cli')).rejects.toThrow(/already exists/);
+    await expect(addNode(ctx, { name: 'bad name', url: 'http://other:7410' }, 'cli')).rejects.toThrow(ControlError);
+    await expect(addNode(ctx, { name: 'ok', url: 'ftp://other' }, 'cli')).rejects.toThrow(/http/);
+    await expect(addNode(ctx, { name: 'ok', url: 'http://other', cap: 0 }, 'cli')).rejects.toThrow(/cap/);
+  });
+
+  test('enroll merges by host_id and keeps multiple tokens', () => {
+    const ctx = home();
+    const first = enrollNode(
+      ctx,
+      { url: 'http://127.0.0.1:7410', token: 'tok-1', host_id: 'host-abc', label: 'box' },
+      { name: 'from-url', cap: 120 },
+    );
+    expect(first.created).toBe(true);
+    expect(first.node.name).toBe('from-url');
+    const second = enrollNode(
+      ctx,
+      { url: 'http://127.0.0.1:7411', token: 'tok-2', host_id: 'host-abc' },
+      { name: 'different-name' },
+    );
+    expect(second.updated).toBe(true);
+    expect(second.node.name).toBe('from-url');
+    expect(second.token_count).toBe(2);
+    expect(second.node.url).toBe('http://127.0.0.1:7411');
+    expect(() =>
+      enrollNode(ctx, { url: 'http://other', token: 'tok-3', host_id: 'other-host' }, { name: 'from-url' }),
+    ).toThrow(ControlError);
+  });
+
+  test('update, enable, reset, and remove share one code path', async () => {
+    const ctx = home();
+    await addNode(ctx, { name: 'n1', url: 'http://127.0.0.1:7410', token: 'tok-1' }, 'cli');
+    const updated = updateNode(ctx, 'n1', { cap: 30, label: 'new', token: null }, 'cli');
+    expect(updated.softCap).toBe(30);
+    expect(updated.label).toBe('new');
+    expect(updated.token).toBeUndefined();
+    expect(setNodeEnabled(ctx, 'n1', false, 'cli').enabled).toBe(false);
+    expect(nodeCounts(readNodes(ctx)).disabled).toBe(1);
+    expect(() => updateNode(ctx, 'n1', {}, 'cli')).toThrow('nothing to update');
+    expect(() => updateNode(ctx, 'missing', { cap: 10 }, 'cli')).toThrow('not found');
+    resetNodes(ctx, 'n1', 'cli');
+    expect(readNodes(ctx)[0]?.usedToday).toBe(0);
+    expect(removeNode(ctx, 'n1', 'cli')).toEqual({ remaining: 0 });
+    expect(() => removeNode(ctx, 'n1', 'cli')).toThrow('not found');
+  });
+
+  test('API covers add, enroll, actions, patch, and delete', async () => {
+    const ctx = home();
+    const created = await api(ctx, 'POST', '/api/nodes', {
+      name: 'n1',
+      url: 'http://127.0.0.1:7410',
+      cap: 100,
+      token: 'a-secret-token',
+    });
+    expect(created.status).toBe(200);
+    expect(created.body.node.softCap).toBe(100);
+    expect(created.status).toBe(200);
+    expect((await api(ctx, 'POST', '/api/nodes', { name: 'n1', url: 'http://other' })).status).toBe(400);
+    const enrollPayload = JSON.stringify({
+      v: 1,
+      kind: 'ocproxy-node-link',
+      url: 'http://127.0.0.1:7410',
+      token: 'tok-2',
+    });
+    const enrolled = await api(ctx, 'POST', '/api/nodes/enroll', { enrollment: enrollPayload, name: 'n1' });
+    expect(enrolled.status).toBe(200);
+    expect(enrolled.body.already_exists).toBe(true);
+    expect(enrolled.body.node.name).toBe('n1');
+    expect((await api(ctx, 'POST', '/api/nodes/enroll', { enrollment: '{}' })).status).toBe(400);
+    expect((await api(ctx, 'POST', '/api/nodes/n1/disable')).body.node.enabled).toBe(false);
+    expect((await api(ctx, 'POST', '/api/nodes/reset')).body.reset).toBe(1);
+    expect((await api(ctx, 'PATCH', '/api/nodes/n1', { cap: 50, token: null })).body.node.softCap).toBe(50);
+    expect((await api(ctx, 'PATCH', '/api/nodes/n1', { cap: 0 })).status).toBe(400);
+    expect((await api(ctx, 'DELETE', '/api/nodes/n1')).body.nodes).toEqual([]);
+    expect((await api(ctx, 'DELETE', '/api/nodes/n1')).body.missing).toBe(true);
+    expect([400, 404]).toContain((await api(ctx, 'POST', '/api/nodes/probe')).status);
+    expect(await handleNodesApi(ctx, request('/api/other', 'GET'), new URL('http://h/api/other'))).toBeNull();
+  });
+});

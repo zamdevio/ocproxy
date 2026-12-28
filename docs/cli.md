@@ -50,7 +50,7 @@ A newly minted token is shown once, including in `data.token`.
 | `policy token\|upstream\|rule` | Limits and rules. `policy token set` / `policy upstream set` edit in place (`policy client` is the older name). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Scan/paste (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
-| `egress add\|remove\|list\|probe\|reset` | Exit rotation targets |
+| `egress add\|set\|remove\|list\|probe\|reset` | Exit rotation targets. **`set --from URL --to URL`** replaces one target |
 | `sessions list\|revoke` | Dashboard auth sessions (`revoke all` or `revoke <id>`). `pair logout` is revoke-all |
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |

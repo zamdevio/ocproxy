@@ -1,0 +1,19 @@
+Usage:
+  ocproxy egress set [options]
+
+Replace an egress URL
+
+Options:
+  --from <url>   Existing egress target
+  --to <url>     New egress target
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy egress set
+  ocproxy egress set --json
+
+Related:
+  egress

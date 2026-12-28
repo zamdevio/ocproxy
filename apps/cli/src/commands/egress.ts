@@ -1,24 +1,13 @@
-import { createConfigStore } from '@ocproxy/core';
+import { controlOrFail } from '../control';
+import { addEgress, listEgress, probeEgress, removeEgress, replaceEgress, resetEgress } from '../egress-control';
 import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
-const PROBE_URL = 'https://opencode.ai/zen/v1/models';
-
 export async function egressCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? 'list';
-  const store = createConfigStore(ctx.configFile, ctx.runtime);
-  const current = () =>
-    (store.read().egress ?? 'direct')
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-  const save = (list: string[]) =>
-    store.update((draft) => {
-      draft.egress = list.length ? list.join(',') : 'direct';
-    });
 
   if (sub === 'list') {
-    const list = current();
+    const list = listEgress(ctx);
     showTable(
       'egress',
       ['#', 'target', 'cooldown'],
@@ -33,17 +22,33 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'add') {
     const url = args[1];
     if (!url) fail('usage: ocproxy egress add URL', ctx.opts);
-    const list = current();
-    if (list.includes(url)) fail(`already present: ${url}`, ctx.opts);
-    save([...list, url]);
+    const list = await controlOrFail(ctx, () => addEgress(ctx, url, 'cli'));
     show(
       'egress add',
       [
         ['target', url],
-        ['count', String(current().length)],
+        ['count', String(list.length)],
       ],
       ctx.opts,
-      { target: url, egress: current() },
+      { target: url, egress: list },
+    );
+    return;
+  }
+
+  if (sub === 'set') {
+    const from = typeof ctx.flags.from === 'string' ? ctx.flags.from : undefined;
+    const to = typeof ctx.flags.to === 'string' ? ctx.flags.to : undefined;
+    if (!from || !to) fail('usage: ocproxy egress set --from URL --to URL', ctx.opts);
+    const list = await controlOrFail(ctx, () => replaceEgress(ctx, from, to, 'cli'));
+    show(
+      'egress set',
+      [
+        ['from', from],
+        ['to', to],
+        ['count', String(list.length)],
+      ],
+      ctx.opts,
+      { from, to, egress: list },
     );
     return;
   }
@@ -51,21 +56,21 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'remove' || sub === 'rm') {
     const url = args[1];
     if (!url) fail('usage: ocproxy egress remove URL', ctx.opts);
-    save(current().filter((value) => value !== url));
+    const remaining = await controlOrFail(ctx, () => removeEgress(ctx, url, 'cli'));
     show(
       'egress remove',
       [
         ['target', url],
-        ['remaining', String(current().length)],
+        ['remaining', String(remaining.length)],
       ],
       ctx.opts,
-      { target: url, remaining: current().length },
+      { target: url, remaining: remaining.length },
     );
     return;
   }
 
   if (sub === 'reset') {
-    save(['direct']);
+    const list = await controlOrFail(ctx, () => resetEgress(ctx, 'cli'));
     show(
       'egress reset',
       [
@@ -73,43 +78,13 @@ export async function egressCommand(ctx: CliContext, args: string[]): Promise<vo
         ['cooldown', 'cleared'],
       ],
       ctx.opts,
-      { egress: ['direct'], cooldown: 'cleared' },
+      { egress: list, cooldown: 'cleared' },
     );
     return;
   }
 
   if (sub === 'probe') {
-    const targets = args[1] ? [args[1]] : current();
-    const probed: Array<{
-      name: string;
-      reachable: boolean;
-      status: number | null;
-      latency_ms: number;
-      error?: string;
-    }> = [];
-    for (const target of targets) {
-      const started = ctx.runtime.system.now();
-      try {
-        const res =
-          target !== 'direct' && ctx.runtime.network.fetchViaProxy
-            ? await ctx.runtime.network.fetchViaProxy(PROBE_URL, { signal: AbortSignal.timeout(10000) }, target)
-            : await ctx.runtime.network.fetch(PROBE_URL, { signal: AbortSignal.timeout(10000) });
-        probed.push({
-          name: target,
-          reachable: res.ok,
-          status: res.status,
-          latency_ms: ctx.runtime.system.now() - started,
-        });
-      } catch (e) {
-        probed.push({
-          name: target,
-          reachable: false,
-          status: null,
-          latency_ms: ctx.runtime.system.now() - started,
-          error: String((e as Error).message),
-        });
-      }
-    }
+    const probed = await probeEgress(ctx, args[1]);
     showTable(
       'egress probe',
       ['target', 'reachable', 'status', 'latency'],

@@ -16,6 +16,8 @@ commit, tests, docs, and a line in this status block. Order: slice 0 first, then
   [`../shipped/dashboard-config-3.md`](../shipped/dashboard-config-3.md).
 - Slice 4 (policies and context): **DONE**, receipt
   [`../shipped/dashboard-config-4.md`](../shipped/dashboard-config-4.md).
+- Slice 5 (nodes and egress): **DONE**, receipt
+  [`../shipped/dashboard-config-5.md`](../shipped/dashboard-config-5.md).
 
 ## Goal
 
@@ -168,7 +170,7 @@ There is no "downstream" entity. The word only appears as a heading in
    gained `policy rule set|move`), `context-control.ts` including per-token overrides.
    Rule editor and one Reorder dialog; context form with "use upstream window". Also
    dropped the duplicate-base-URL check so providers can share one base URL.
-5. **Nodes and egress.** `nodes-control.ts` (one add/enroll/set behaviour: host-id probe,
+5. **Nodes and egress. DONE.** `nodes-control.ts` (one add/enroll/set behaviour: host-id probe,
    name-clash rule, token list), `egress-control.ts` (one probe; `direct` semantics
    fixed). UI: enroll name, bulk reset, mint label; CLI: `egress set` (replace).
 6. **Settings, sessions, pairing, service, data.** Settings form for every `ui.*` key,

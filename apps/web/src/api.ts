@@ -1,6 +1,7 @@
 /**
  * ocproxy typed fetch layer and in-memory mock data store.
  */
+import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from './nodeToken';
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'; // Set VITE_USE_MOCK=true for preview without daemon
 
@@ -855,6 +856,40 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
         has_token: Boolean(n.has_token ?? n.token),
       })),
     } as unknown as T;
+  }
+  if (path === '/api/nodes/enroll' && method === 'POST') {
+    const parsed = parseNodeTokenEnrollment(body.enrollment || JSON.stringify(body));
+    if (!parsed) throw new Error('invalid enrollment JSON');
+    const name = body.name?.trim() || nodeNameFromEnrollmentUrl(parsed.url);
+    const existing = mockDb.config.nodes.find(
+      (n: any) => n.name === name || ((parsed as any).host_id && n.host_id === (parsed as any).host_id),
+    );
+    const cap = typeof body.cap === 'number' && body.cap > 0 ? body.cap : 150;
+    if (existing) {
+      existing.url = parsed.url;
+      existing.softCap = cap;
+      return {
+        ok: true,
+        updated: true,
+        already_exists: true,
+        node: existing,
+        token_count: (existing.token_count ?? 1) + 1,
+      } as unknown as T;
+    }
+    const created = {
+      name,
+      url: parsed.url,
+      label: parsed.label,
+      host_id: (parsed as any).host_id,
+      enabled: true,
+      softCap: cap,
+      usedToday: 0,
+      cooldownUntil: 0,
+      has_token: true,
+      token_count: 1,
+    };
+    mockDb.config.nodes.push(created);
+    return { ok: true, created: true, node: created, token_count: 1 } as unknown as T;
   }
   if (path.match(/^\/api\/nodes\/[^/]+\/(probe|wake|reset|enable|disable)$/) && method === 'POST') {
     const parts = path.split('/');

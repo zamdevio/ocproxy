@@ -5,9 +5,7 @@ import {
   createConfigStore,
   createUpstreamAccessor,
   loadConfig,
-  nodeNameFromEnrollmentUrl,
   nodesFile,
-  parseNodeTokenEnrollment,
   readUsage,
   redactConfig,
 } from '@ocproxy/core';
@@ -20,6 +18,8 @@ import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
 import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../node-rotate';
+import { updateNode } from '../nodes-control';
+import { nodeCounts, readNodes } from '../nodes-control';
 import { type ServiceName, isRunning, logFile, readService, rebindSuggested } from '../services';
 import {
   ensureTailscaleServe,
@@ -43,15 +43,8 @@ import type { CliContext } from '../types';
 import { canonicalApiUrl } from './api-aliases';
 import { handleBackupApi } from './backup-api';
 import { handleContextApi } from './context-api';
-import {
-  addEnrolledToken,
-  nodeBearerTokens,
-  nodeCounts,
-  probeNode,
-  readNodeStore,
-  redactNode,
-  writeNodeStore,
-} from './nodes';
+import { handleEgressApi } from './egress-api';
+import { handleNodesApi } from './nodes-api';
 import { handleRulesApi } from './rules-api';
 import { handleTokensApi } from './tokens-api';
 import { handleUpstreamsApi } from './upstreams-api';
@@ -172,7 +165,7 @@ export async function handleApi(
       paths: ctx.paths,
       services,
       tunnel: { running: tunnelRunning, url: tunnelUrl },
-      nodes: nodeCounts(readNodeStore(ctx), ctx.runtime.system.now()),
+      nodes: nodeCounts(readNodes(ctx), ctx.runtime.system.now()),
     });
   }
 
@@ -200,7 +193,7 @@ export async function handleApi(
     if (url.pathname === '/api/policies' && req.method === 'GET') {
       const cfg = store.read();
       const accessor = createUpstreamAccessor(store, ctx.runtime, 'dashboard');
-      const nodes = readNodeStore(ctx).nodes.map((node) => ({
+      const nodes = readNodes(ctx).map((node) => ({
         name: node.name,
         softCap: node.softCap,
         enabled: node.enabled !== false,
@@ -241,248 +234,42 @@ export async function handleApi(
     const nodeMatch = url.pathname.match(/^\/api\/policies\/nodes\/([^/]+)$/);
     if (nodeMatch && req.method === 'PATCH') {
       const name = decodeURIComponent(nodeMatch[1] as string);
-      const nodeStore = readNodeStore(ctx);
-      const node = nodeStore.nodes.find((item) => item.name === name);
-      if (!node) return json(404, { error: 'node not found' });
       const body = (await req.json().catch(() => ({}))) as { softCap?: number; enabled?: boolean };
-      if (typeof body.softCap === 'number' && Number.isFinite(body.softCap) && body.softCap > 0) {
-        node.softCap = body.softCap;
+      try {
+        const node = updateNode(ctx, name, { cap: body.softCap, enabled: body.enabled }, 'dashboard');
+        return json(200, {
+          ok: true,
+          node: {
+            name: node.name,
+            softCap: node.softCap,
+            enabled: node.enabled !== false,
+            usedToday: node.usedToday,
+            label: node.label ?? null,
+          },
+        });
+      } catch (e) {
+        if (e instanceof ControlError) return json(400, { error: e.message });
+        throw e;
       }
-      if (typeof body.enabled === 'boolean') node.enabled = body.enabled;
-      writeNodeStore(ctx, nodeStore);
-      return json(200, {
-        ok: true,
-        node: {
-          name: node.name,
-          softCap: node.softCap,
-          enabled: node.enabled !== false,
-          usedToday: node.usedToday,
-          label: node.label ?? null,
-        },
-      });
     }
 
     return json(405, { error: 'method not allowed' });
   }
 
   if (url.pathname === '/api/nodes' || url.pathname.startsWith('/api/nodes/')) {
-    const store = readNodeStore(ctx);
-    const publicNodes = () => store.nodes.map(redactNode);
-    const findByName = (name: string) => store.nodes.find((node) => node.name === name);
-
-    if (url.pathname === '/api/nodes' && req.method === 'GET') {
-      return json(200, { nodes: publicNodes() });
-    }
-
-    if (url.pathname === '/api/nodes' && req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as {
-        name?: string;
-        url?: string;
-        token?: string;
-        label?: string;
-        cap?: number;
-      };
-      if (!body.name || !body.url) return json(400, { error: 'name and url are required' });
-      if (store.nodes.some((node) => node.name === body.name)) return json(409, { error: 'node exists' });
-      const created = {
-        name: body.name,
-        url: body.url,
-        label: typeof body.label === 'string' && body.label ? body.label : undefined,
-        enabled: true,
-        softCap: typeof body.cap === 'number' && Number.isFinite(body.cap) ? body.cap : 150,
-        usedToday: 0,
-        cooldownUntil: 0,
-      };
-      if (typeof body.token === 'string' && body.token) {
-        addEnrolledToken(created, {
-          token: body.token,
-          prefix: body.token.slice(0, 12),
-          enrolled_at: new Date().toISOString(),
-        });
-      }
-      store.nodes.push(created);
-      writeNodeStore(ctx, store);
-      return json(200, { nodes: publicNodes() });
-    }
-
-    if (url.pathname === '/api/nodes/enroll' && req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as {
-        enrollment?: string;
-        cap?: number;
-        name?: string;
-      };
-      const raw =
-        typeof body.enrollment === 'string'
-          ? body.enrollment
-          : typeof (body as { payload?: unknown }).payload === 'object'
-            ? JSON.stringify((body as { payload: unknown }).payload)
-            : '';
-      const parsed = parseNodeTokenEnrollment(raw || JSON.stringify(body));
-      if (!parsed) return json(400, { error: 'invalid enrollment JSON' });
-      const host_id = parsed.host_id;
-      const byHost = host_id ? store.nodes.find((n) => n.host_id === host_id) : undefined;
-      const name = (
-        typeof body.name === 'string' && body.name.trim() ? body.name.trim() : nodeNameFromEnrollmentUrl(parsed.url)
-      ) as string;
-      const entry = {
-        token: parsed.token,
-        prefix: parsed.token.slice(0, 12),
-        enrolled_at: new Date().toISOString(),
-        expires_at: parsed.expires_at,
-      };
-      if (byHost) {
-        byHost.url = parsed.url;
-        if (parsed.label) byHost.label = parsed.label;
-        if (typeof body.cap === 'number' && Number.isFinite(body.cap) && body.cap > 0) byHost.softCap = body.cap;
-        addEnrolledToken(byHost, entry);
-        writeNodeStore(ctx, store);
-        return json(200, {
-          ok: true,
-          updated: true,
-          already_exists: true,
-          message: `node already exists as '${byHost.name}'`,
-          node: redactNode(byHost),
-          token_count: nodeBearerTokens(byHost).length,
-        });
-      }
-      const existing = findByName(name);
-      if (existing) {
-        if (host_id && existing.host_id && existing.host_id !== host_id) {
-          return json(409, {
-            error: `node '${name}' already exists (different host_id); pick another name`,
-          });
-        }
-        existing.url = parsed.url;
-        if (host_id) existing.host_id = host_id;
-        if (parsed.label) existing.label = parsed.label;
-        if (typeof body.cap === 'number' && Number.isFinite(body.cap) && body.cap > 0) existing.softCap = body.cap;
-        addEnrolledToken(existing, entry);
-        writeNodeStore(ctx, store);
-        return json(200, {
-          ok: true,
-          updated: true,
-          already_exists: true,
-          message: `node already exists as '${existing.name}'`,
-          node: redactNode(existing),
-          token_count: nodeBearerTokens(existing).length,
-        });
-      }
-      const created = {
-        name,
-        url: parsed.url,
-        host_id,
-        label: parsed.label,
-        enabled: true,
-        softCap: typeof body.cap === 'number' && Number.isFinite(body.cap) ? body.cap : 150,
-        usedToday: 0,
-        cooldownUntil: 0,
-      };
-      addEnrolledToken(created, entry);
-      store.nodes.push(created);
-      writeNodeStore(ctx, store);
-      return json(200, {
-        ok: true,
-        created: true,
-        node: redactNode(created),
-        token_count: 1,
-      });
-    }
-
-    const nodeActionMatch = url.pathname.match(/^\/api\/nodes\/([^/]+)\/(probe|wake|reset|enable|disable)$/);
-    if (nodeActionMatch && req.method === 'POST') {
-      const name = decodeURIComponent(nodeActionMatch[1] as string);
-      const action = nodeActionMatch[2] as 'probe' | 'wake' | 'reset' | 'enable' | 'disable';
-      const node = findByName(name);
-      if (!node) return json(404, { error: 'node not found' });
-      if (action === 'enable' || action === 'disable') {
-        node.enabled = action === 'enable';
-        writeNodeStore(ctx, store);
-        return json(200, { ok: true, node: redactNode(node) });
-      }
-      if (action === 'reset') {
-        node.usedToday = 0;
-        node.cooldownUntil = 0;
-        node.lastError = undefined;
-        writeNodeStore(ctx, store);
-        return json(200, { ok: true, node: redactNode(node), counters: 'reset', cooldown: 'cleared' });
-      }
-      // probe and wake share the same health check
-      await probeNode(ctx, node);
-      writeNodeStore(ctx, store);
-      return json(200, {
-        ok: true,
-        action,
-        node: redactNode(node),
-        reachable: Boolean(node.lastProbe?.ok),
-        detail: node.lastProbe?.detail ?? 'failed',
-        latency_ms: node.lastProbe ? Math.max(0, ctx.runtime.system.now() - node.lastProbe.at) : null,
-      });
-    }
-
-    const bulkActionMatch = url.pathname.match(/^\/api\/nodes\/(probe|wake|reset)$/);
-    if (bulkActionMatch && req.method === 'POST') {
-      const action = bulkActionMatch[1] as 'probe' | 'wake' | 'reset';
-      if (store.nodes.length === 0) return json(404, { error: 'no nodes registered' });
-      if (action === 'reset') {
-        for (const node of store.nodes) {
-          node.usedToday = 0;
-          node.cooldownUntil = 0;
-          node.lastError = undefined;
-        }
-        writeNodeStore(ctx, store);
-        return json(200, { ok: true, reset: store.nodes.length, counters: 'reset', cooldown: 'cleared' });
-      }
-      for (const node of store.nodes) {
-        await probeNode(ctx, node);
-      }
-      writeNodeStore(ctx, store);
-      const probed = store.nodes.map((node) => ({
-        name: node.name,
-        reachable: Boolean(node.lastProbe?.ok),
-        detail: node.lastProbe?.detail ?? 'failed',
-        latency_ms: node.lastProbe ? Math.max(0, ctx.runtime.system.now() - node.lastProbe.at) : null,
-      }));
-      return json(200, { ok: true, action, nodes: probed });
-    }
-
-    if (url.pathname.startsWith('/api/nodes/') && req.method === 'PATCH') {
-      const name = decodeURIComponent(url.pathname.slice('/api/nodes/'.length));
-      if (name.includes('/')) return json(404, { error: 'not found' });
-      const node = findByName(name);
-      if (!node) return json(404, { error: 'node not found' });
-      const body = (await req.json().catch(() => ({}))) as {
-        url?: string;
-        label?: string | null;
-        cap?: number;
-        token?: string | null;
-        enabled?: boolean;
-      };
-      if (typeof body.url === 'string' && body.url.trim()) node.url = body.url.trim();
-      if (body.label === null || body.label === '') node.label = undefined;
-      else if (typeof body.label === 'string') node.label = body.label;
-      if (typeof body.cap === 'number' && Number.isFinite(body.cap) && body.cap > 0) node.softCap = body.cap;
-      if (body.token === null || body.token === '') node.token = undefined;
-      else if (typeof body.token === 'string') node.token = body.token;
-      if (typeof body.enabled === 'boolean') node.enabled = body.enabled;
-      writeNodeStore(ctx, store);
-      return json(200, { ok: true, node: redactNode(node) });
-    }
-
-    if (url.pathname.startsWith('/api/nodes/') && req.method === 'DELETE') {
-      const name = decodeURIComponent(url.pathname.slice('/api/nodes/'.length));
-      if (name.includes('/')) return json(404, { error: 'not found' });
-      const next = store.nodes.filter((node) => node.name !== name);
-      if (next.length === store.nodes.length) return json(404, { error: 'node not found' });
-      writeNodeStore(ctx, { nodes: next });
-      return json(200, { nodes: next.map(redactNode) });
-    }
-
+    const handled = await handleNodesApi(ctx, req, url);
+    if (handled) return handled;
     return json(405, { error: 'method not allowed' });
   }
 
+  if (url.pathname === '/api/egress' || url.pathname === '/api/egress/probe') {
+    const handled = await handleEgressApi(ctx, req, url);
+    if (handled) return handled;
+  }
+
   if (url.pathname === '/api/models' && url.searchParams.has('mesh')) {
-    const store = readNodeStore(ctx);
-    const mesh = await fetchMeshCatalog(ctx, store.nodes, url.searchParams.has('refresh'));
+    const nodes = readNodes(ctx);
+    const mesh = await fetchMeshCatalog(ctx, nodes, url.searchParams.has('refresh'));
     return json(200, {
       at: mesh.at,
       stale: mesh.stale,
@@ -1030,112 +817,6 @@ export async function handleApi(
         reply: String((e as Error).message),
       });
     }
-  }
-
-  // Egress allowlist: same store the `ocproxy egress` CLI writes.
-  // Empty allowlist = direct (config value "direct"); bare "direct" presents as [].
-  if (url.pathname === '/api/egress' || url.pathname === '/api/egress/probe') {
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    const PROBE_URL = 'https://opencode.ai/zen/v1/models';
-    const rawList = (): string[] =>
-      (store.read().egress ?? 'direct')
-        .split(',')
-        .map((value) => value.trim())
-        .filter(Boolean);
-    const current = (): string[] => {
-      const list = rawList();
-      if (list.length === 0 || (list.length === 1 && list[0] === 'direct')) return [];
-      return list;
-    };
-    const save = (list: string[]): void => {
-      store.update((draft) => {
-        // Align with CLI reset: empty allowlist stores "direct".
-        draft.egress = list.length ? list.join(',') : 'direct';
-      });
-    };
-
-    if (url.pathname === '/api/egress/probe' && req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as { url?: string };
-      const allowlist = current();
-      const targets = body.url?.trim() ? [body.url.trim()] : allowlist.length > 0 ? allowlist : ['direct'];
-      const probed: Array<{
-        name: string;
-        reachable: boolean;
-        status: number | null;
-        latency_ms: number;
-        error?: string;
-      }> = [];
-      for (const target of targets) {
-        const started = ctx.runtime.system.now();
-        try {
-          const res =
-            target !== 'direct' && ctx.runtime.network.fetchViaProxy
-              ? await ctx.runtime.network.fetchViaProxy(PROBE_URL, { signal: AbortSignal.timeout(10_000) }, target)
-              : await ctx.runtime.network.fetch(PROBE_URL, { signal: AbortSignal.timeout(10_000) });
-          probed.push({
-            name: target,
-            reachable: res.ok,
-            status: res.status,
-            latency_ms: ctx.runtime.system.now() - started,
-          });
-        } catch (e) {
-          probed.push({
-            name: target,
-            reachable: false,
-            status: null,
-            latency_ms: ctx.runtime.system.now() - started,
-            error: String((e as Error).message),
-          });
-        }
-      }
-      return json(200, { ok: true, probes: probed });
-    }
-
-    if (url.pathname === '/api/egress') {
-      if (req.method === 'GET') {
-        const list = current();
-        return json(200, { egress: list, mode: list.length ? 'allowlist' : 'direct' });
-      }
-      if (req.method === 'POST') {
-        const body = (await req.json().catch(() => ({}))) as {
-          url?: string;
-          reset?: boolean;
-          replace?: { from: string; to: string };
-        };
-        if (body.reset) {
-          save([]);
-          return json(200, { ok: true, egress: [], mode: 'direct' });
-        }
-        if (body.replace?.from && body.replace?.to) {
-          const from = body.replace.from.trim();
-          const to = body.replace.to.trim();
-          if (!from || !to) return json(400, { error: 'replace.from and replace.to required' });
-          const list = current();
-          const idx = list.indexOf(from);
-          if (idx < 0) return json(404, { error: 'url not found' });
-          if (to !== from && list.includes(to)) return json(409, { error: 'already present' });
-          list[idx] = to;
-          save(list);
-          return json(200, { ok: true, egress: current(), mode: current().length ? 'allowlist' : 'direct' });
-        }
-        const added = (body.url ?? '').trim();
-        if (!added) return json(400, { error: 'url required' });
-        const list = current();
-        if (list.includes(added)) return json(409, { error: 'already present' });
-        save([...list, added]);
-        return json(200, { ok: true, egress: current(), mode: 'allowlist' });
-      }
-      if (req.method === 'DELETE') {
-        const removed = url.searchParams.get('url') ?? '';
-        if (!removed) return json(400, { error: 'url query param required' });
-        save(current().filter((value) => value !== removed));
-        const list = current();
-        return json(200, { ok: true, egress: list, mode: list.length ? 'allowlist' : 'direct' });
-      }
-      return json(405, { error: 'method not allowed' });
-    }
-
-    return json(405, { error: 'method not allowed' });
   }
 
   // Media captures for a trace (images/video/audio/pdf, request or response).

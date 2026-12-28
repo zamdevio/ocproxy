@@ -53,7 +53,8 @@ export function NodesView() {
   const [cap, setCap] = useState(DEFAULT_SOFT_CAP);
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [resetTarget, setResetTarget] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetChoice, setResetChoice] = useState('');
 
   const [mintedLinks, setMintedLinks] = useState<
     Array<{
@@ -306,6 +307,19 @@ export function NodesView() {
                 Wake all
               </button>
             </>
+          ) : null}
+          {nodes.length > 0 ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setResetChoice('');
+                setResetOpen(true);
+              }}
+              className="btn-secondary"
+            >
+              Reset
+            </button>
           ) : null}
           <button type="button" onClick={() => setScanOpen(true)} className="btn-secondary">
             Enroll
@@ -571,14 +585,6 @@ export function NodesView() {
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => setResetTarget(n.name)}
-                          className="btn-ghost text-[11px] py-1 px-2"
-                        >
-                          Reset
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
                           onClick={() => setDeleteTarget(n.name)}
                           className="btn-danger text-[11px] py-1 px-2"
                         >
@@ -824,18 +830,49 @@ export function NodesView() {
         confirmText="Remove Node"
         isDanger
       />
-      <ConfirmDialog
-        isOpen={Boolean(resetTarget)}
-        onClose={() => setResetTarget(null)}
-        onConfirm={() => {
-          if (resetTarget) {
-            void mutate(() => api.resetNode(resetTarget), `Reset counters for ${resetTarget}`);
-          }
-        }}
-        title="Reset usage counters"
-        message={`Clear today's soft-cap usage and cooldown for "${resetTarget}"? Soft cap itself is unchanged.`}
-        confirmText="Reset"
-      />
+      <Dialog isOpen={resetOpen} onClose={() => setResetOpen(false)} title="Reset node usage">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void mutate(
+              () => (resetChoice ? api.resetNode(resetChoice) : api.resetNode()),
+              resetChoice ? `Reset counters for ${resetChoice}` : 'Reset counters for all nodes',
+            );
+            setResetOpen(false);
+          }}
+          className="space-y-4"
+        >
+          <p className="text-xs text-[var(--muted)]">
+            Clears today's soft-cap usage and cooldown. The soft cap itself is unchanged.
+          </p>
+          <div>
+            <label htmlFor="reset-choice" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Which node
+            </label>
+            <select
+              id="reset-choice"
+              value={resetChoice}
+              onChange={(e) => setResetChoice(e.target.value)}
+              className="w-full font-mono-data cursor-pointer"
+            >
+              <option value="">All nodes ({nodes.length})</option>
+              {nodes.map((n) => (
+                <option key={n.name} value={n.name}>
+                  {n.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={() => setResetOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" className="btn-danger">
+              Reset
+            </button>
+          </div>
+        </form>
+      </Dialog>
       <ConfirmDialog
         isOpen={Boolean(rotateMintTarget)}
         onClose={() => setRotateMintTarget(null)}

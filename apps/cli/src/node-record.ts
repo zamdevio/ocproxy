@@ -43,10 +43,6 @@ export function nodeBearerTokens(node: NodeRecord): string[] {
   return out;
 }
 
-export function primaryNodeToken(node: NodeRecord): string | undefined {
-  return nodeBearerTokens(node)[0];
-}
-
 export function addEnrolledToken(node: NodeRecord, entry: NodeEnrolledToken): void {
   const tokens = Array.isArray(node.tokens) ? [...node.tokens] : [];
   if (node.token && !tokens.some((t) => t.token === node.token)) {
