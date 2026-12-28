@@ -1,10 +1,10 @@
-# Phase — Console-style dashboard UI (proposed)
+# Phase — Console-style dashboard UI
 
-**Status: IN PROGRESS.** The dashboard is being restyled to match the OpenCode Console
-(`opencode.ai/console`) design language. All work happens on the
-[`web/console-style`](https://github.com/zamdevio/ocproxy/tree/web/console-style) branch,
-in the `/tmp/ocproxy/console-style` worktree — the main checkout and the production
-service stay untouched until the branch merges.
+**Status: MERGED, final pass open.** The core restyle shipped on the
+`web/console-style` branch and landed in `main` on 2026-12-29 via merge `b7544e9`
+(five UI commits plus `fde2bfb`); the worktree and branch were removed after the
+merge. Production `apps/cli/dist` still carries the old bundle until the next
+`cli:build` + `service restart` — timed around the running 7410 service.
 
 This file collects the design decisions shipped so far, the bugs and gaps found along the
 way, and the backlog for the final UI/UX pass. CLI/API findings discovered during the UI
@@ -47,7 +47,9 @@ works offline on Tailscale). Weights 440 regular / 530 medium / 560 semibold / 6
 (Tailwind `@theme` overrides). Console's mono is their own "OpenMono" — we keep ocproxy's
 mono stack for code/IDs only.
 
-## Shipped so far
+## Shipped
+
+Merged to `main` (merge `b7544e9`, 2026-12-29):
 
 - **Commit `4e4cc15`** — token remap + Inter typography: OC-2 color values in both
   themes, `font-weight` scale, heading tracking, primary button inverted (light-on-dark),
@@ -85,12 +87,14 @@ mono stack for code/IDs only.
 - **Commit `257b177` extras** — `public/favicon.svg` (BrandMark mark, works dark and
   light), per-view `document.title` via Shell (one effect, all views), meta description,
   dual `theme-color` metas, stale anti-flash hexes fixed.
+- **Commit `fde2bfb`** — Failover body-row hover fill (found via the leak audit, landed
+  with the merge).
 
-## Bugs and gaps found (not yet fixed)
+## Bugs and gaps found (open)
 
-These were found while testing the worktree build against a live service. They are CLI /
-serving issues, not web-app styling, so they are listed here for triage rather than fixed
-on this branch.
+Found while testing the worktree build against a live service. Items 1–3 and 6 are CLI /
+serving issues, not web-app styling; 4 and 5 are already fixed on `main` and kept here
+only as a record.
 
 1. **Pair subcommands disagree about the port.** `pair url` resolves the port from the
    running service record (`record?.port ?? 7410`), but `pair start` / `pair rotate`
@@ -117,23 +121,12 @@ on this branch.
    but the `pair` command itself never mentions the widening. It should print a line
    ("listening on all interfaces for the tailnet; restart to return to loopback").
 
-4. **Dashboard has no favicon.** `apps/web/public/` has only `robots.txt` and
-   `theme.js`; `index.html` declares no icon. Browsers show the default globe/blank
-   icon. Needed: an SVG favicon (BrandMark mark) + `apple-touch-icon`, referenced from
-   `index.html`; the CLI's static file server then ships them with the SPA. A
-   `?pair=…` login page served separately (server-rendered in the CLI) needs its own
-   link tag.
+4. **Dashboard favicon** — fixed in `257b177`: `public/favicon.svg` (BrandMark mark),
+   linked from `index.html`. Remaining: an `apple-touch-icon`, and the separately
+   served login page needs its own icon link.
 
-5. **HTML head is stale and static.** `apps/web/index.html`:
-   - The inline anti-flash `<style>` still hard-codes the **old** hex values
-     (`#faf9f5` / `#0e0f12`) from before the token remap — update to `#f8f8f8` /
-     `#101010`.
-   - `<title>` is the static string "ocproxy" for every view. The SPA should set
-     `document.title` per active view ("Overview · ocproxy", "API tokens · ocproxy", …)
-     — navigation already funnels through one place (`Shell`), so this is cheap.
-   - No `<meta name="description">` and no `<meta name="theme-color">` for mobile
-     browser chrome. Both belong in `index.html` (theme-color dark/light variants via
-     `media`).
+5. **HTML head** — fixed in `257b177`: per-view `document.title`, meta description,
+   dual `theme-color`, anti-flash hexes updated to the new tokens.
 
 6. **Login/pair page is a separate inline-CSS document.** It renders correctly but uses
    its own hand-rolled palette (`#0b0b0c`, `#141416`, system-ui font) that doesn't match
@@ -142,12 +135,9 @@ on this branch.
 
 ## Backlog for the final console pass
 
-After the worktree branch proves out and merges:
-
-- [ ] Per-view `document.title` (see gap 5) and shared page-header block (H1 20px/670 +
-      one-line muted description) normalized across all 20 views.
-- [ ] Favicon + touch icon + theme-color metas (gap 4–5).
-- [ ] Login/pair page restyle to tokens (gap 6).
+- [ ] Shared page-header block (H1 20px/670 + one-line muted description) normalized
+      across all 20 views.
+- [ ] Login/pair page restyle to tokens (gap 6) + its favicon link.
 - [x] Row hover on list/table stacks (`hover-fill`), consistent row padding (10–12px).
       (Hover done in `0447701`; padding audit still open.)
 - [ ] Focus-visible ring tuning on dark (2px accent ring currently reads bright on
@@ -168,11 +158,18 @@ After the worktree branch proves out and merges:
 ## Verification used during this phase
 
 - `pnpm --filter @ocproxy/web typecheck && pnpm --filter @ocproxy/web build` after every
-  pass.
-- The worktree CLI (`apps/cli/dist/cli.js`) ships the built SPA in
-  `apps/cli/dist/web`; rebuild with `bun run apps/cli/scripts/build.ts`.
-- Live test service isolated via `OCPROXY_HOME=/tmp/ocproxy/home` (snapshot of the real
-  config/secrets/data/state copied in; service on port 7450) so the experiment never
-  writes to the production state dir that the 7410 service is actively using.
-  `service stop`/`status`/`pair` for the experiment **must** carry the env var, or they
-  act on the production runtime record instead.
+  pass; the merged tree was verified again in `main` after `b7544e9`.
+- The worktree CLI shipped the built SPA in `apps/cli/dist/web`; rebuild with
+  `bun run apps/cli/scripts/build.ts`. Production 7410 was never restarted onto the new
+  bundle — that is a deliberate later step.
+- The live experiment ran in an isolated home via `OCPROXY_HOME=/tmp/ocproxy/home`
+  (snapshot of the real config/secrets/data/state; service on port 7450) so it never
+  wrote to the production state dir. The snapshot, service, and worktree were removed
+  after the merge. Durable lesson for any future experiment: `service stop`/`status`/
+  `pair` **must** carry the same `OCPROXY_HOME` as the service, or they act on the
+  production runtime record instead.
+- Process note: one `sed` batch in this phase ran with the wrong working directory and
+  edited `apps/web` in the main checkout directly (caught by a second agent's timestamp
+  audit). The leaked hunks were discarded via `git restore -- apps/web` and superseded by
+  the branch merge. Lesson: batch edits over file globs must pin their working directory,
+  and multi-file sweeps are safer through the file-edit tool with explicit paths.

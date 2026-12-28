@@ -20,6 +20,12 @@ and pushed together; see the gate below.
    and name the occupant when it is another ocproxy ("from WSL" / "from Windows").
 3. [`tailscale.md`](./tailscale.md) — one follow-up: bind to the tailnet IP only. Still
    not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
+4. [`console-ui.md`](./console-ui.md) — final console-UI pass after port-conflict (or in
+   any batch gap): shared page headers, login-page restyle, light-mode and focus audit,
+   status-chip vocabulary. Its three CLI fixes (pair port inheritance, `pair rotate`
+   help text and bind notice) are small and can ride along with any batch. The core
+   restyle merged 2026-12-29 (`b7544e9`); production serves the new UI after the next
+   `cli:build` + `service restart`.
 
 ## Gate between pieces of work
 
