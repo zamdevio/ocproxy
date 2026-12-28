@@ -147,7 +147,7 @@ export function TunnelView() {
         <p className="text-xs text-[var(--muted)] mt-0.5">Quick tunnels, named tunnels, hostnames, and DNS routes.</p>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-sm">Tunnel status</h2>
@@ -236,7 +236,7 @@ export function TunnelView() {
         ) : null}
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-sm">Checks</h2>
@@ -265,7 +265,7 @@ export function TunnelView() {
           </div>
         </div>
         {checks ? (
-          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md text-xs">
+          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg text-xs">
             {checks.map((check) => (
               <div key={check.name} className="flex gap-3 px-3 py-2">
                 <span className={check.ok ? 'text-[var(--live)]' : 'text-[var(--warn)]'}>
@@ -279,7 +279,7 @@ export function TunnelView() {
         ) : null}
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <h2 className="font-semibold text-sm">Named tunnel</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <input
@@ -389,7 +389,7 @@ export function TunnelView() {
           </div>
         ) : null}
         {(data?.tunnels?.length ?? 0) > 0 ? (
-          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
+          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg">
             {data.tunnels.map((tunnel: { id: string | null; name: string | null }) => (
               <button
                 type="button"

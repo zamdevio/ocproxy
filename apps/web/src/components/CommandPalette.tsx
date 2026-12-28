@@ -105,7 +105,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
           if (e.key === 'Escape') onClose?.();
         }}
         role="presentation"
-        className="bg-[var(--surface)] border border-[var(--rule-strong)] rounded-lg max-w-lg w-full shadow-[var(--shadow-dialog)] overflow-hidden scale-100 transition-transform duration-150"
+        className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl max-w-lg w-full shadow-[var(--shadow-dialog)] overflow-hidden scale-100 transition-transform duration-150"
       >
         <div className="p-3 border-b border-[var(--rule)]">
           <input
@@ -117,7 +117,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            className="palette-search w-full bg-[var(--surface-2)] text-sm text-[var(--ink)] placeholder-[var(--muted)] outline-none font-mono-data px-3 py-2 rounded-md border border-[var(--rule)]"
+            className="palette-search w-full bg-[var(--surface-2)] text-[13px] text-[var(--ink)] placeholder-[var(--muted)] outline-none px-3 py-2 rounded-lg border border-[var(--rule)]"
           />
         </div>
         <div className="max-h-80 overflow-y-auto p-2 space-y-0.5">
@@ -136,25 +136,25 @@ export function CommandPalette({ isOpen, onClose, onNavigate }: CommandPalettePr
                     onClose();
                   }}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-xs text-[var(--ink)] transition-colors text-left ${
-                    isSelected ? 'bg-[var(--surface-2)] font-semibold' : 'hover:bg-[var(--surface-2)]'
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] text-[var(--ink)] transition-colors text-left ${
+                    isSelected ? 'bg-[var(--hover-fill)]' : 'hover:bg-[var(--hover-fill)]'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5">
                     <Icon className="w-4 h-4 text-[var(--muted)]" />
                     <span>{item.label}</span>
                   </div>
-                  <span className="text-[10px] font-mono-data text-[var(--muted)] bg-[var(--surface)] px-1.5 py-0.5 rounded border border-[var(--rule)]">
-                    ↵
-                  </span>
+                  {isSelected && (
+                    <span className="text-[10px] text-[var(--muted)]">↵</span>
+                  )}
                 </button>
               );
             })
           )}
         </div>
-        <div className="px-4 py-2 bg-[var(--surface-2)] border-t border-[var(--rule)] text-[10px] text-[var(--muted)] flex justify-between font-mono-data">
-          <span>↑↓ to navigate · ↵ to select</span>
-          <span>ESC to close</span>
+        <div className="px-4 py-2 border-t border-[var(--rule)] text-[11px] text-[var(--muted)] flex justify-between">
+          <span>↑↓ navigate · ↵ select</span>
+          <span>Esc to close</span>
         </div>
       </div>
     </div>

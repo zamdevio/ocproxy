@@ -252,7 +252,7 @@ export function SessionsView() {
 
       {tab === 'dashboard' ? (
         <>
-          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-3">
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-3">
             <div className="text-sm font-semibold">Maximum active sessions</div>
             <div className="flex flex-wrap gap-2">
               {presets.map((preset) => (
@@ -381,7 +381,7 @@ export function SessionsView() {
         </>
       ) : (
         <>
-          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-4">
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-4">
             <div>
               <div className="text-sm font-semibold">Mint node session (`nodes rotate`)</div>
               <p className="text-xs text-[var(--muted)] mt-1">

@@ -390,7 +390,7 @@ export function SettingsView() {
             An empty list allows any origin, which is the local default. Add origins to restrict browser callers.
           </p>
         ) : (
-          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
+          <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg">
             {corsOrigins.map((origin) => (
               <div key={origin} className="flex items-center justify-between px-3 py-2 text-xs font-mono-data">
                 <span>{origin}</span>

@@ -129,7 +129,7 @@ export function PlaygroundView() {
         </p>
       </div>
 
-      <form onSubmit={handleSend} className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+      <form onSubmit={handleSend} className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <div>
           <label htmlFor="Playground-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
             API Token (`ocp_…`)
@@ -281,7 +281,7 @@ export function PlaygroundView() {
       </form>
 
       {(reply || errorMsg) && (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-3">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-3">
           <h2 className="font-semibold text-xs text-[var(--muted)] uppercase tracking-wider">
             {errorMsg ? 'Error Response' : 'Assistant Reply'}
           </h2>

@@ -205,7 +205,7 @@ export function ConfigView() {
         </div>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-3 shadow-xs">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-3 shadow-xs">
         <h2 className="text-sm font-semibold">Import with dry-run diff</h2>
         <p className="text-xs text-[var(--muted)]">
           Paste a config to preview which top-level keys would change. <span className="font-mono-data">***</span> keeps

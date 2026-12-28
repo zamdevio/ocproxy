@@ -137,7 +137,7 @@ export function OverviewView() {
       </div>
 
       {pathsOpen && status?.paths && (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 font-mono-data text-xs space-y-2">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 font-mono-data text-xs space-y-2">
           <div className="font-semibold text-[var(--muted)] uppercase tracking-wider text-[10px] mb-3">
             System Runtime Paths
           </div>
@@ -153,8 +153,8 @@ export function OverviewView() {
       {/* Row 1: 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: Requests */}
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] font-mono-data uppercase">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
+          <div className="flex items-center justify-between text-xs text-[var(--muted)]">
             <span>Requests (7d)</span>
             {typeof usage?.totals?.deltaRequests === 'number' ? (
               <span className="text-[var(--live)] font-semibold">
@@ -166,7 +166,7 @@ export function OverviewView() {
             )}
           </div>
           <div className="my-3">
-            <div className="text-2xl font-bold tabular-nums font-mono-data">{totals.requests.toLocaleString()}</div>
+            <div className="text-2xl font-semibold tabular-nums">{totals.requests.toLocaleString()}</div>
           </div>
           {/* Sparkline SVG */}
           <div className="h-8 w-full flex items-end">
@@ -182,13 +182,13 @@ export function OverviewView() {
         </div>
 
         {/* Card 2: Error Rate */}
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] font-mono-data uppercase">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
+          <div className="flex items-center justify-between text-xs text-[var(--muted)]">
             <span>Error Rate</span>
             <span className="text-[var(--muted)]">{totals.errors ? `${totals.errors} errors` : 'none'}</span>
           </div>
           <div className="my-3">
-            <div className="text-2xl font-bold tabular-nums font-mono-data text-[var(--danger)]">{errorRate}%</div>
+            <div className="text-2xl font-semibold tabular-nums text-[var(--danger)]">{errorRate}%</div>
           </div>
           <div className="h-8 w-full flex items-end">
             <svg
@@ -203,13 +203,13 @@ export function OverviewView() {
         </div>
 
         {/* Card 3: Avg Latency */}
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] font-mono-data uppercase">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
+          <div className="flex items-center justify-between text-xs text-[var(--muted)]">
             <span>Avg Latency</span>
             <span className="text-[var(--muted)]">average</span>
           </div>
           <div className="my-3">
-            <div className="text-2xl font-bold tabular-nums font-mono-data">{avgLatency}ms</div>
+            <div className="text-2xl font-semibold tabular-nums">{avgLatency}ms</div>
           </div>
           <div className="h-8 w-full flex items-end">
             <svg
@@ -224,13 +224,13 @@ export function OverviewView() {
         </div>
 
         {/* Card 4: Bytes Transferred */}
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
-          <div className="flex items-center justify-between text-xs text-[var(--muted)] font-mono-data uppercase">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
+          <div className="flex items-center justify-between text-xs text-[var(--muted)]">
             <span>Bandwidth</span>
             <span className="text-[var(--muted)]">In + Out</span>
           </div>
           <div className="my-3">
-            <div className="text-2xl font-bold tabular-nums font-mono-data">
+            <div className="text-2xl font-semibold tabular-nums">
               {((totals.bytesIn + totals.bytesOut) / 1024 / 1024).toFixed(1)} MB
             </div>
           </div>
@@ -250,7 +250,7 @@ export function OverviewView() {
       {/* Row 2: Charts (Bar chart left, Donut chart right) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Bar Chart: Traffic Over Time */}
-        <div className="lg:col-span-2 bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between shadow-xs">
+        <div className="lg:col-span-2 bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between shadow-xs">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-[var(--ink)]">Traffic over time</h2>
@@ -312,7 +312,7 @@ export function OverviewView() {
         </div>
 
         {/* Donut Chart: Upstream Share */}
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 flex flex-col justify-between shadow-xs">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between shadow-xs">
           <div>
             <h2 className="text-sm font-semibold text-[var(--ink)]">Upstream share</h2>
             <p className="text-xs text-[var(--muted)]">Request distribution by provider</p>
@@ -378,7 +378,7 @@ export function OverviewView() {
       {/* Row 3: By Token Table & Managed Services */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* By Token Table (2/3) */}
-        <div className="lg:col-span-2 bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-2 bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 shadow-xs flex flex-col justify-between">
           <div>
             <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Traffic by token</h2>
             <p className="text-xs text-[var(--muted)] mb-4">API tokens and request volume</p>
@@ -419,7 +419,7 @@ export function OverviewView() {
           </div>
         </div>
 
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 shadow-xs space-y-4 flex flex-col">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 shadow-xs space-y-4 flex flex-col">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[var(--ink)] mb-1">Managed services</h2>

@@ -112,7 +112,7 @@ export function ContextView() {
         {data && !data.configured && ' Not configured yet: trimming is off until you save.'}
       </div>
 
-      <form onSubmit={handleSave} className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+      <form onSubmit={handleSave} className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <div className="flex items-center justify-between pb-4 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-sm">Enable Context Trimming</span>

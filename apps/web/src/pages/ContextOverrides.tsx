@@ -52,7 +52,7 @@ export function ContextOverrides({ global, onChanged }: { global: ContextBudget;
   };
 
   return (
-    <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+    <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
           <span className="font-semibold text-sm">Token overrides</span>

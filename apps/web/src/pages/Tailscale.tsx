@@ -148,7 +148,7 @@ export function TailscaleView() {
         </p>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-3 font-mono-data text-xs">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-3 font-mono-data text-xs">
         <Row label="State">{data?.installed === false ? 'not installed' : (data?.state ?? 'unknown')}</Row>
         <Row label="Device">
           {data?.host ?? '—'}

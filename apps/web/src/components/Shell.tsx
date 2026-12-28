@@ -29,28 +29,63 @@ interface ShellProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Overview', icon: IconOverview },
-  { id: 'inspector', label: 'Inspector', icon: IconLogs },
-  { id: 'failover', label: 'Failover', icon: IconPolicies },
-  { id: 'tokens', label: 'API Tokens', icon: IconClients },
-  { id: 'upstreams', label: 'Upstreams', icon: IconUpstreams },
-  { id: 'models', label: 'Models', icon: IconModels },
-  { id: 'nodes', label: 'Nodes', icon: IconNodes },
-  { id: 'policies', label: 'Policies', icon: IconPolicies },
-  { id: 'context', label: 'Context', icon: IconContext },
-  { id: 'tunnel', label: 'Tunnel', icon: IconExpose },
-  { id: 'tailscale', label: 'Tailscale', icon: IconExpose },
-  { id: 'logs', label: 'Logs', icon: IconLogs },
-  { id: 'usage', label: 'Usage', icon: IconUsage },
-  { id: 'sessions', label: 'Sessions', icon: IconClients },
-  { id: 'settings', label: 'Settings', icon: IconSettings },
-  { id: 'config', label: 'Config', icon: IconSettings },
-  { id: 'pairing', label: 'Pairing', icon: IconClients },
-  { id: 'backup', label: 'Backup', icon: IconSettings },
-  { id: 'playground', label: 'Playground', icon: IconPlayground },
-  { id: 'egress', label: 'Egress', icon: IconEgress },
+type NavIcon = (props: { className?: string }) => React.ReactElement;
+
+interface NavItem {
+  id: string;
+  label: string;
+  icon: NavIcon;
+}
+
+const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
+  {
+    label: 'Monitor',
+    items: [
+      { id: 'overview', label: 'Overview', icon: IconOverview },
+      { id: 'inspector', label: 'Inspector', icon: IconLogs },
+      { id: 'logs', label: 'Service logs', icon: IconLogs },
+      { id: 'usage', label: 'Usage', icon: IconUsage },
+    ],
+  },
+  {
+    label: 'Routing',
+    items: [
+      { id: 'tokens', label: 'API tokens', icon: IconClients },
+      { id: 'upstreams', label: 'Upstreams', icon: IconUpstreams },
+      { id: 'models', label: 'Models', icon: IconModels },
+      { id: 'nodes', label: 'Nodes', icon: IconNodes },
+      { id: 'failover', label: 'Failover', icon: IconPolicies },
+      { id: 'policies', label: 'Policies', icon: IconPolicies },
+      { id: 'context', label: 'Context', icon: IconContext },
+      { id: 'egress', label: 'Egress', icon: IconEgress },
+    ],
+  },
+  {
+    label: 'Access',
+    items: [
+      { id: 'sessions', label: 'Sessions', icon: IconClients },
+      { id: 'pairing', label: 'Pairing', icon: IconClients },
+      { id: 'playground', label: 'Playground', icon: IconPlayground },
+    ],
+  },
+  {
+    label: 'Exposure',
+    items: [
+      { id: 'tunnel', label: 'Tunnel', icon: IconExpose },
+      { id: 'tailscale', label: 'Tailscale', icon: IconExpose },
+    ],
+  },
+  {
+    label: 'System',
+    items: [
+      { id: 'settings', label: 'Settings', icon: IconSettings },
+      { id: 'config', label: 'Config', icon: IconSettings },
+      { id: 'backup', label: 'Backup', icon: IconSettings },
+    ],
+  },
 ];
+
+const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 const MOBILE_PRIMARY = ['overview', 'inspector', 'failover', 'tokens', 'upstreams', 'playground'];
 
@@ -101,6 +136,19 @@ function IconCommand({ className = 'w-4 h-4' }: { className?: string }) {
         strokeLinejoin="round"
         strokeWidth={1.75}
         d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+      />
+    </svg>
+  );
+}
+
+function IconSearch({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={1.75}
+        d="M21 21l-4.35-4.35M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z"
       />
     </svg>
   );
@@ -222,8 +270,8 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
         }`}
       >
         <div
-          className={`border-b border-[var(--rule)] flex items-center justify-between shrink-0 bg-[var(--surface)] ${
-            sidebarCollapsed ? 'p-2.5 justify-center' : 'p-4'
+          className={`flex items-center justify-between shrink-0 bg-[var(--bg)] ${
+            sidebarCollapsed ? 'p-2.5 justify-center' : 'px-4 pt-4 pb-2'
           }`}
         >
           <div className={`flex items-center overflow-hidden ${sidebarCollapsed ? '' : 'gap-2.5'}`}>
@@ -239,30 +287,62 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
           </div>
         </div>
 
-        <nav ref={navRef} className={`flex-1 overflow-y-auto space-y-0.5 ${sidebarCollapsed ? 'p-1.5' : 'p-2'}`}>
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = currentView === item.id;
-            return (
-              <button
-                type="button"
-                key={item.id}
-                onClick={() => onNavigate(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                title={item.label}
-                className={`w-full flex items-center rounded-lg text-xs font-medium transition-colors relative group ${
-                  sidebarCollapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-2'
-                } ${
-                  isActive
-                    ? 'text-[var(--ink)] bg-[var(--surface-2)] font-semibold'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)]'
-                }`}
-              >
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}`} />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-              </button>
-            );
-          })}
+        <div className="px-2 pb-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsCmdOpen(true)}
+            title="Search (Ctrl+K)"
+            aria-label="Search"
+            className={`h-8 flex items-center rounded-lg bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors text-xs ${
+              sidebarCollapsed ? 'justify-center w-full px-0' : 'gap-2 w-full px-2.5'
+            }`}
+          >
+            <IconSearch className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && (
+              <>
+                <span>Search</span>
+                <span className="ml-auto font-mono-data text-[10px] text-[var(--muted)]">⌘K</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <nav ref={navRef} className={`flex-1 overflow-y-auto pb-2 ${sidebarCollapsed ? 'px-1.5' : 'px-2'}`}>
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              {!sidebarCollapsed && (
+                <div className="px-2.5 pt-3 pb-1 text-[11px] font-medium text-[var(--muted)] select-none">
+                  {group.label}
+                </div>
+              )}
+              {sidebarCollapsed && <div className="mx-2 my-1.5 border-t border-[var(--rule)]" />}
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = currentView === item.id;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => onNavigate(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                      title={item.label}
+                      className={`h-8 flex items-center rounded-lg text-[13px] transition-colors ${
+                        sidebarCollapsed ? 'justify-center w-full px-0' : 'gap-2.5 px-2.5 w-full'
+                      } ${
+                        isActive
+                          ? 'text-[var(--ink)] bg-[var(--surface-2)]'
+                          : 'text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)]'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}`} />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         <div
@@ -296,7 +376,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
               onClick={() => setLogoutOpen(true)}
               title="Logout"
               aria-label="Logout"
-              className="w-full flex items-center justify-center py-2 text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-md transition-colors"
+              className="w-full h-8 flex items-center justify-center text-[var(--danger)] hover:bg-[var(--danger)]/10 rounded-lg transition-colors"
             >
               <IconLogout />
             </button>
@@ -306,7 +386,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
                 type="button"
                 onClick={() => setIsCmdOpen(true)}
                 title="Command Menu (Ctrl+K)"
-                className="flex items-center justify-center py-1.5 px-2 rounded-md bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors font-mono-data text-[11px]"
+                className="h-8 flex items-center justify-center px-2 rounded-lg bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors text-xs"
               >
                 Cmds
               </button>
@@ -314,7 +394,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
                 type="button"
                 onClick={() => setLogoutOpen(true)}
                 title="Logout"
-                className="flex items-center justify-center py-1.5 px-2 text-[11px] font-medium text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-md transition-colors"
+                className="h-8 flex items-center justify-center px-2 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-lg transition-colors"
               >
                 Logout
               </button>
@@ -325,7 +405,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
             type="button"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
             title="Toggle Sidebar (Ctrl+B)"
-            className="w-full flex items-center justify-center gap-2 py-1.5 px-2 rounded-md border border-[var(--rule)] text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] transition-colors font-mono-data text-[10px]"
+            className="w-full h-8 flex items-center justify-center gap-2 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)] transition-colors text-[11px]"
           >
             <svg
               aria-hidden="true"
@@ -336,7 +416,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
             >
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
             </svg>
-            {!sidebarCollapsed && <span>Collapse (Ctrl+B)</span>}
+            {!sidebarCollapsed && <span>Collapse</span>}
           </button>
         </div>
       </aside>
@@ -427,7 +507,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       <div className="flex-1 flex flex-col md:h-screen md:overflow-y-auto min-w-0 pb-16 md:pb-0">
         <header className="h-14 border-b border-[var(--rule)] bg-[var(--bg)] px-4 md:px-6 flex items-center justify-between shrink-0 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="text-sm font-semibold capitalize text-[var(--ink)] truncate">
+            <span className="text-sm font-medium text-[var(--ink)] truncate">
               {NAV_ITEMS.find((n) => n.id === currentView)?.label || currentView}
             </span>
           </div>

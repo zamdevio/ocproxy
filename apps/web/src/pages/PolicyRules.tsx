@@ -444,7 +444,7 @@ function ReorderDialog({
     <Dialog isOpen={Boolean(rules)} onClose={onClose} title="Reorder rules">
       <form onSubmit={handleSave} className="space-y-4">
         <p className="text-xs text-[var(--muted)]">Top is evaluated first. Same as `ocproxy policy rule move`.</p>
-        <ol className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md font-mono-data text-xs">
+        <ol className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg font-mono-data text-xs">
           {order.map((rule, index) => (
             <li key={rule.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="truncate">

@@ -98,7 +98,7 @@ export function PairingView() {
         </p>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-4 shadow-xs">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-4 shadow-xs">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h2 className="text-sm font-semibold">Dashboard URLs</h2>
@@ -138,7 +138,7 @@ export function PairingView() {
         </div>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-5 space-y-3 shadow-xs">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-3 shadow-xs">
         <h2 className="text-sm font-semibold">Dashboard token</h2>
         <p className="text-xs text-[var(--muted)]">
           Equivalent to <span className="font-mono-data">ocproxy pair token --new</span>. Only its SHA-256 hash is

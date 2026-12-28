@@ -45,7 +45,7 @@ export function UsageView() {
       </div>
 
       {/* Totals Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-5 divide-x divide-y md:divide-y-0 divide-[var(--rule)] border border-[var(--rule)] rounded-md bg-[var(--surface)] font-mono-data">
+      <div className="grid grid-cols-2 md:grid-cols-5 divide-x divide-y md:divide-y-0 divide-[var(--rule)] border border-[var(--rule)] rounded-lg bg-[var(--surface)] font-mono-data">
         <div className="p-4">
           <div className="text-[12px] text-[var(--muted)] mb-1">Total requests</div>
           <div className="text-[28px] font-semibold tabular-nums text-[var(--ink)] leading-none">

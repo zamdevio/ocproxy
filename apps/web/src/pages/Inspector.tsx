@@ -141,7 +141,7 @@ function HeadersTable({ headers }: { headers: Record<string, string> }) {
   const rows = Object.entries(headers);
   if (rows.length === 0) return <div className="text-xs text-[var(--muted)] italic">No headers captured.</div>;
   return (
-    <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md overflow-hidden">
+    <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg overflow-hidden">
       {rows.map(([key, value]) => (
         <div key={key} className="flex text-[11px] font-mono-data hover:bg-[var(--surface-2)]/60">
           <span className="w-56 shrink-0 px-3 py-1.5 text-[var(--muted)] break-all">{key}</span>

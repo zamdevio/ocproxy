@@ -133,7 +133,7 @@ export function BackupView() {
         </div>
       ) : null}
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <h2 className="font-semibold text-sm">Export</h2>
         <div className="space-y-2">
           {info.bundles.map((bundle) => (
@@ -190,7 +190,7 @@ export function BackupView() {
         </button>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-4">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <div>
           <h2 className="font-semibold text-sm">Restore</h2>
           <p className="text-xs text-[var(--muted)]">
@@ -228,7 +228,7 @@ export function BackupView() {
                 </label>
               ))}
             </div>
-            <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md text-xs">
+            <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg text-xs">
               {plan.plan.map((item) => (
                 <div key={item.name} className="flex gap-3 px-3 py-2">
                   <span

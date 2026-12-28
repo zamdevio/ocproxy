@@ -140,7 +140,7 @@ export function EgressView() {
           specific destinations.
         </div>
       ) : (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md overflow-hidden">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
           <div className="p-3 border-b border-[var(--rule)] bg-[var(--surface-2)] font-mono-data text-xs font-semibold text-[var(--muted)] flex items-center justify-between gap-2 flex-wrap">
             <span>Allowed outbound destinations ({list.length})</span>
             <button
@@ -192,7 +192,7 @@ export function EgressView() {
       )}
 
       {lastProbe ? (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md overflow-hidden">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
           <div className="p-3 border-b border-[var(--rule)] bg-[var(--surface-2)] font-mono-data text-xs font-semibold text-[var(--muted)]">
             Last probe
           </div>

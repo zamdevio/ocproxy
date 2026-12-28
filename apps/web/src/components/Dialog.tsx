@@ -29,19 +29,20 @@ export function Dialog({ isOpen, onClose, title, children, wide = false }: Dialo
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      className={`m-auto inset-0 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule-strong)] rounded-lg p-0 ${wide ? 'max-w-[min(520px,calc(100vw-1.5rem))]' : 'max-w-[min(420px,calc(100vw-1.5rem))]'} w-full backdrop:bg-black/50 backdrop-blur-sm shadow-[var(--shadow-dialog)] overflow-hidden`}
+      className={`m-auto inset-0 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule)] rounded-xl p-0 ${wide ? 'max-w-[min(520px,calc(100vw-1.5rem))]' : 'max-w-[min(420px,calc(100vw-1.5rem))]'} w-full backdrop:bg-black/50 backdrop-blur-sm shadow-[var(--shadow-dialog)] overflow-hidden`}
     >
-      <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--rule)] bg-[var(--surface-2)]">
-        <h3 className="font-semibold text-sm text-[var(--ink)]">{title}</h3>
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--rule)]">
+        <h3 className="font-medium text-sm text-[var(--ink)]">{title}</h3>
         <button
           type="button"
           onClick={onClose}
-          className="text-[var(--muted)] hover:text-[var(--ink)] text-xs font-mono-data px-2 py-1 rounded hover:bg-[var(--surface)] transition-colors"
+          aria-label="Close"
+          className="text-[var(--muted)] hover:text-[var(--ink)] text-[11px] px-2 py-1 rounded-md hover:bg-[var(--hover-fill)] transition-colors"
         >
-          [ESC]
+          Esc
         </button>
       </div>
-      <div className="p-6">{children}</div>
+      <div className="p-5">{children}</div>
     </dialog>
   );
 }
@@ -67,7 +68,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog isOpen={isOpen} onClose={onClose} title={title}>
-      <p className="text-xs text-[var(--muted)] mb-6 leading-relaxed">{message}</p>
+      <p className="text-[13px] text-[var(--muted)] mb-5 leading-relaxed">{message}</p>
       <div className="flex justify-end gap-3">
         <button type="button" onClick={onClose} className="btn-secondary text-xs">
           Cancel

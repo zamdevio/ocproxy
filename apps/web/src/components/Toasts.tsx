@@ -39,14 +39,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           return (
             <div
               key={t.id}
-              className="pointer-events-auto bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule)] rounded-[6px] px-4 py-3 text-xs font-medium shadow-lg flex items-center justify-between transition-all duration-160 ease-out relative overflow-hidden"
-              style={{ borderLeft: `3px solid ${borderColor}` }}
+              className="pointer-events-auto flex items-center gap-2.5 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule)] rounded-lg px-3.5 py-2.5 text-[13px] shadow-md"
             >
-              <span>{t.message}</span>
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: borderColor }}
+              />
+              <span className="flex-1">{t.message}</span>
               <button
                 type="button"
                 onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-                className="ml-4 opacity-70 hover:opacity-100 text-[10px] font-mono-data uppercase tracking-wider text-[var(--muted)]"
+                className="ml-2 opacity-70 hover:opacity-100 text-[11px] text-[var(--muted)]"
               >
                 Close
               </button>
