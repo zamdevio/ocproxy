@@ -81,6 +81,7 @@ export default defineConfig({
         'ExposureStatus',
         'ExternalTool',
         'failureEnvelope',
+        'failoverFile',
         'FILES',
         'formatCliFailure',
         'hasAdminToken',

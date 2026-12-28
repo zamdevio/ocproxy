@@ -96,7 +96,12 @@ export function createConfigStore(filePath: string, runtime: RuntimeAdapters): C
 
   const store: ConfigStore = {
     filePath,
-    read: () => loadConfig(filePath, runtime, runtime.path.join(runtime.path.dirname(runtime.path.dirname(filePath)), 'data', 'failover.json')),
+    read: () =>
+      loadConfig(
+        filePath,
+        runtime,
+        runtime.path.join(runtime.path.dirname(runtime.path.dirname(filePath)), 'data', 'failover.json'),
+      ),
     write(cfg) {
       const parsed = ConfigSchema.parse(cfg);
       // Built-ins stay in code: persist only entries that differ from their

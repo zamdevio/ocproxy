@@ -26,7 +26,9 @@ describe('config migrations', () => {
     expect(result.from).toBe(1);
     expect(result.config.schema_version).toBe(CONFIG_SCHEMA_VERSION);
     expect(result.config.upstream_base).toBeUndefined();
-    expect((result.config.upstreams as Record<string, Record<string, unknown>>)['opencode-free']?.id).toBe('opencodefree');
+    expect((result.config.upstreams as Record<string, Record<string, unknown>>)['opencode-free']?.id).toBe(
+      'opencodefree',
+    );
     expect((result.config.upstreams as Record<string, Record<string, unknown>>)['opencode-free']?.base_url).toBe(
       'https://opencode.ai/zen/v1',
     );
@@ -65,7 +67,7 @@ describe('config migrations', () => {
       schema_version: 2,
       upstreams: {
         'My OpenAI': { type: 'openai-compatible' },
-        'OpenAI': { type: 'openai-compatible' },
+        OpenAI: { type: 'openai-compatible' },
         'Open AI': { type: 'openai-compatible' },
         '  ---  ': { type: 'openai-compatible' },
       },
