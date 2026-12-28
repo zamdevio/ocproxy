@@ -1,5 +1,6 @@
 import { createSocket } from 'node:dgram';
 import { createConfigStore, loadConfig, rotateIfNeeded } from '@ocproxy/core';
+import { ControlError } from './control';
 import {
   type ServiceRecord,
   clearService,
@@ -19,8 +20,6 @@ import type { CliContext } from './types';
  * render the outcome, and failures surface as `ControlError` so the
  * long-running service can answer 400 instead of dying.
  */
-
-export class ControlError extends Error {}
 
 export type TunnelMode = 'quick' | 'named';
 

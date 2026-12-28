@@ -1,14 +1,14 @@
 import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
+import { controlOrFail } from '../control';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
-import { isRunning, liveTunnelUrl, readService, startService, stopService } from '../services';
+import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../services';
 import { report } from '../style';
 import { type TunnelMode, type TunnelStart, ensureTunnel, tunnelState } from '../tunnel-control';
 import type { CliContext } from '../types';
 import { ensureWebAssets, pairAssetsCommand } from '../web-assets';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from './tailscale';
-import { controlOrFail } from './tunnel';
 import { uiCommand } from './ui';
 
 function flagOn(ctx: CliContext, name: string): boolean {
@@ -204,27 +204,25 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   // A restart only happens when the bind address must change (tailscale needs
   // all interfaces) — that invalidates links, like any restart.
   const existing = readService(ctx, 'proxy');
+  const configHost = cfg.host ?? '127.0.0.1';
   const desiredHost =
-    remote === 'tailscale' && ctx.flags.host === undefined
-      ? '0.0.0.0'
-      : String(ctx.flags.host ?? cfg.host ?? '127.0.0.1');
-  if (!isRunning(ctx, existing)) {
-    await startService(ctx, 'proxy', {
+    remote === 'tailscale' && ctx.flags.host === undefined ? '0.0.0.0' : String(ctx.flags.host ?? configHost);
+  const bindReason: BindReason | undefined =
+    desiredHost === configHost ? undefined : ctx.flags.host === undefined ? 'tailscale-direct' : 'flag';
+  const start = () =>
+    startService(ctx, 'proxy', {
       entryArgs: ['__serve'],
       preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
       host: desiredHost,
+      bindReason,
       configFile: ctx.configFile,
       exactPort: true,
     });
+  if (!isRunning(ctx, existing)) {
+    await start();
   } else if (existing && existing.host !== desiredHost && existing.host !== '0.0.0.0' && desiredHost === '0.0.0.0') {
     await stopService(ctx, 'proxy');
-    await startService(ctx, 'proxy', {
-      entryArgs: ['__serve'],
-      preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
-      host: desiredHost,
-      configFile: ctx.configFile,
-      exactPort: true,
-    });
+    await start();
   }
   const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);
   let tunnelWaitMs = 0;

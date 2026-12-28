@@ -36,10 +36,12 @@ export async function serveCommand(ctx: CliContext): Promise<void> {
 
 export async function serviceStart(ctx: CliContext): Promise<void> {
   const cfg = loadConfig(ctx.configFile, ctx.runtime);
+  const host = String(ctx.flags.host ?? cfg.host ?? '127.0.0.1');
   await startService(ctx, 'proxy', {
     entryArgs: ['__serve'],
     preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
-    host: String(ctx.flags.host ?? cfg.host ?? '127.0.0.1'),
+    host,
+    bindReason: host !== (cfg.host ?? '127.0.0.1') ? 'flag' : undefined,
     exactPort: true,
     foreground: Boolean(ctx.flags.fg ?? ctx.flags.foreground),
     foregroundRun: () => serveCommand(ctx),

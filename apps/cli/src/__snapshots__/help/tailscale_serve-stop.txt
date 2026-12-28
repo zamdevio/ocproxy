@@ -1,7 +1,7 @@
 Usage:
   ocproxy tailscale serve-stop [options]
 
-Stop tailscale serve
+Remove ocproxy's serve handler (other serve config stays)
 
 Options:
   -j, --json     Machine-readable output

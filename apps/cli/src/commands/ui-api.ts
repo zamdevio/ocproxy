@@ -16,15 +16,16 @@ import {
   readUsage,
   redactConfig,
 } from '@ocproxy/core';
-import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp, tailscaleStatus } from '@ocproxy/core';
+import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
+import { ControlError } from '../control';
 import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
 import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../node-rotate';
-import { type ServiceName, isRunning, readService } from '../services';
+import { type ServiceName, isRunning, logFile, readService } from '../services';
+import { proxyBind, removeOcproxyServe, tailscaleOff, tailscaleOn, tailscaleState } from '../tailscale-control';
 import {
-  ControlError,
   certPath,
   ensureTunnel,
   routeTunnelDns,
@@ -45,7 +46,7 @@ import {
   redactNode,
   writeNodeStore,
 } from './nodes';
-import { ensureTailscaleServe, tailscaleServeUrl } from './tailscale';
+import { ensureTailscaleServe } from './tailscale';
 
 function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): string {
   if (override?.trim()) return override.trim().replace(/\/$/, '');
@@ -55,6 +56,20 @@ function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): s
   const proxy = readService(ctx, 'proxy');
   const port = proxy?.port ?? 7410;
   return `http://127.0.0.1:${port}`;
+}
+
+/**
+ * Restart this service on config.host from a detached child, after the
+ * current response has gone out (the child stops this process).
+ */
+function scheduleServiceRestart(ctx: CliContext): void {
+  const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
+  setTimeout(() => {
+    ctx.runtime.process.spawnDetached(ctx.runtime.system.execPath, launchArgs(entry, ['service', 'restart']), {
+      cwd: ctx.runtime.system.cwd(),
+      logFile: logFile(ctx, 'proxy'),
+    });
+  }, 500);
 }
 
 function json(status: number, body: unknown): Response {
@@ -980,46 +995,64 @@ export async function handleApi(
 
   if (url.pathname === '/api/tailscale') {
     if (req.method === 'GET') {
-      const raw = await tailscaleStatus(ctx.runtime.process);
-      let status: Record<string, unknown> | null = null;
-      try {
-        status = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
-      } catch {
-        status = null;
-      }
-      const self = (status?.Self ?? {}) as { HostName?: string; TailscaleIPs?: string[]; DNSName?: string };
+      const state = await tailscaleState(ctx);
       return json(200, {
-        installed: Boolean(raw),
-        state: status?.BackendState ?? null,
-        ip: await tailscaleIp(ctx.runtime.process),
-        host: self.HostName ?? null,
-        dns: self.DNSName ?? null,
-        serve: await tailscaleServeUrl(ctx.runtime.process),
+        ...state,
+        host: state.device,
+        serve: state.serve_url,
+        serve_handlers: state.serve,
       });
     }
     if (req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as { action?: string };
-      if (body.action === 'serve' || body.action === 'serve-start') {
-        const proxy = readService(ctx, 'proxy');
-        const port = (isRunning(ctx, proxy) ? proxy?.port : undefined) ?? loadConfig(ctx.configFile, ctx.runtime).port;
-        const started = await ensureTailscaleServe(ctx, port);
-        if (!started.url) return json(400, { error: started.detail ?? 'serve URL is not ready yet' });
-        return json(200, { ok: true, url: started.url });
+      const body = (await req.json().catch(() => ({}))) as {
+        action?: string;
+        keep_tailnet?: boolean;
+        rebind?: boolean;
+      };
+      try {
+        switch (body.action) {
+          case 'serve':
+          case 'serve-start': {
+            const proxy = readService(ctx, 'proxy');
+            const port =
+              (isRunning(ctx, proxy) ? proxy?.port : undefined) ?? loadConfig(ctx.configFile, ctx.runtime).port;
+            const started = await ensureTailscaleServe(ctx, port);
+            if (!started.url) return json(400, { error: started.detail ?? 'serve URL is not ready yet' });
+            return json(200, { ok: true, url: started.url });
+          }
+          case 'serve-stop': {
+            const result = await removeOcproxyServe(ctx);
+            if (result.error && result.removed.length === 0) return json(400, { error: result.error });
+            return json(200, { ok: true, ...result });
+          }
+          case 'reset': {
+            const result = await ctx.runtime.process.run('tailscale', ['serve', 'reset'], { timeoutMs: 8000 });
+            if (result.exitCode !== 0) return json(400, { error: result.stderr.trim() || 'serve reset failed' });
+            return json(200, { ok: true, scope: 'all' });
+          }
+          case 'on': {
+            const { login_url, state } = await tailscaleOn(ctx);
+            return json(200, { ok: true, login_url, serve: state.serve_url });
+          }
+          case 'off': {
+            const result = await tailscaleOff(ctx, { keepTailnet: body.keep_tailnet === true });
+            const rebind = result.proxy.rebind_suggested && body.rebind !== false;
+            if (rebind) scheduleServiceRestart(ctx);
+            return json(200, { ok: true, ...result, rebind: rebind ? 'scheduled' : 'none' });
+          }
+          case 'rebind': {
+            const proxy = proxyBind(ctx);
+            if (!proxy.rebind_suggested) return json(400, { error: `proxy is already on ${proxy.configured_host}` });
+            scheduleServiceRestart(ctx);
+            return json(200, { ok: true, rebind: 'scheduled', host: proxy.configured_host });
+          }
+          default:
+            return json(400, { error: 'action must be serve, serve-stop, reset, on, off, or rebind' });
+        }
+      } catch (e) {
+        if (e instanceof ControlError) return json(400, { error: e.message });
+        throw e;
       }
-      if (body.action === 'serve-stop' || body.action === 'reset') {
-        const result = await ctx.runtime.process.run('tailscale', ['serve', 'reset'], { timeoutMs: 8000 });
-        if (result.exitCode !== 0) return json(400, { error: result.stderr.trim() || 'serve stop failed' });
-        return json(200, { ok: true });
-      }
-      if (body.action === 'on' || body.action === 'off') {
-        const result = await ctx.runtime.process.run('tailscale', [body.action === 'on' ? 'up' : 'down'], {
-          timeoutMs: 15_000,
-        });
-        if (result.exitCode !== 0)
-          return json(400, { error: result.stderr.trim() || `tailscale ${body.action} failed` });
-        return json(200, { ok: true });
-      }
-      return json(400, { error: 'action must be serve, serve-stop, reset, on, or off' });
     }
     return json(405, { error: 'method not allowed' });
   }

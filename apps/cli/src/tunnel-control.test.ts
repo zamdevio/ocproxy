@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import type { PathSet, RuntimeAdapters } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
+import { ControlError } from './control';
 import { readService, writeService } from './services';
-import { ControlError, ensureTunnel, normalizeHostname, routeTunnelDns, tunnelState } from './tunnel-control';
+import { ensureTunnel, normalizeHostname, routeTunnelDns, tunnelState } from './tunnel-control';
 import type { CliContext } from './types';
 
 const TUNNEL_ID = '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0';

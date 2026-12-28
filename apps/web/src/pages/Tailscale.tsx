@@ -6,12 +6,32 @@ import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../page-cache';
 import { usePageRefresh } from '../usePageRefresh';
 
+type Action = 'serve-start' | 'serve-stop' | 'reset' | 'on' | 'off' | 'rebind';
+
+const CONFIRM: Partial<Record<Action, { title: string; confirm: string }>> = {
+  'serve-stop': { title: 'Stop Tailscale serve', confirm: 'Stop serve' },
+  reset: { title: 'Reset all serve config', confirm: 'Reset all' },
+  off: { title: 'Turn Tailscale off', confirm: 'Turn off' },
+  rebind: { title: 'Move the proxy back', confirm: 'Restart proxy' },
+};
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4">
+      <span className="text-[var(--muted)] shrink-0">{label}</span>
+      <span className="truncate text-right">{children}</span>
+    </div>
+  );
+}
+
 export function TailscaleView() {
   const cached = recallPage<any>('tailscale');
   const [data, setData] = useState<any>(cached ?? null);
   const [loading, setLoading] = useState(!cached);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [pending, setPending] = useState<Action | null>(null);
+  const [keepTailnet, setKeepTailnet] = useState(false);
+  const [rebindOnOff, setRebindOnOff] = useState(true);
   const { showToast } = useToast();
 
   const load = async () => {
@@ -32,23 +52,60 @@ export function TailscaleView() {
 
   usePageRefresh(() => load(), 'tailscale');
 
-  const onServeOrigin = () => window.location.hostname.endsWith('.ts.net');
-  const onTailnet = () => onServeOrigin() || /^100\./.test(window.location.hostname);
+  const running = data?.state === 'Running';
+  const proxy = data?.proxy ?? {};
+  const rebindSuggested = Boolean(proxy.rebind_suggested);
+  const hostname = window.location.hostname;
+  const onServeOrigin = hostname.endsWith('.ts.net');
+  const onTailnet = onServeOrigin || /^100\./.test(hostname);
+  const onLoopback = hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]';
 
-  const requestRun = (action: string) => {
-    if (action === 'serve-stop' || action === 'reset' || action === 'off') {
-      setPending(action);
-      return;
-    }
-    void run(action);
+  const offMessage = () => {
+    const steps = [
+      "Removes ocproxy's serve handler",
+      keepTailnet ? 'keeps the tailnet connected' : 'disconnects the tailnet',
+    ];
+    if (rebindSuggested && rebindOnOff) steps.push(`restarts the proxy on ${proxy.configured_host}`);
+    const lead = `${steps.join(', ')}.`;
+    if (onTailnet && (!keepTailnet || onServeOrigin))
+      return `${lead} This browser is using Tailscale, so this page disconnects.`;
+    if (rebindSuggested && rebindOnOff && !onLoopback)
+      return `${lead} This page is not on loopback, so it disconnects after the restart.`;
+    return lead;
   };
 
-  const run = async (action: string) => {
+  const message = (action: Action) => {
+    if (action === 'off') return offMessage();
+    if (action === 'serve-stop')
+      return onServeOrigin
+        ? 'This browser is using Tailscale serve. Stopping serve disconnects this page.'
+        : "Remove ocproxy's serve handler? Other serve config on this machine stays.";
+    if (action === 'reset')
+      return 'Wipes ALL tailscale serve config on this machine, not just ocproxy. Prefer Stop serve.';
+    return `Restart the proxy on ${proxy.configured_host}? Pairing links change${onLoopback ? '' : ' and this page disconnects'}.`;
+  };
+
+  const run = async (action: Action) => {
     if (busy) return;
     setBusy(action);
     try {
-      await api.controlTailscale(action);
-      showToast(`Tailscale ${action} finished`, 'success');
+      const extra: Record<string, boolean> =
+        action === 'off' ? { keep_tailnet: keepTailnet, rebind: rebindSuggested && rebindOnOff } : {};
+      const res = await api.controlTailscale(action, extra);
+      if (action === 'off') {
+        const removed = res.serve_removed?.length ?? 0;
+        const parts = [removed ? `serve removed (${removed})` : 'no serve to remove', `tailnet ${res.tailnet}`];
+        if (res.rebind === 'scheduled') parts.push(`proxy restarting on ${proxy.configured_host}`);
+        showToast(parts.join(' · '), res.serve_error ? 'error' : 'success');
+      } else if (action === 'on') {
+        showToast(res.login_url ? `Login needed: ${res.login_url}` : 'Tailnet connected; serve stays off', 'success');
+      } else if (action === 'rebind') {
+        showToast(`Proxy restarting on ${res.host}`, 'success');
+      } else if (action === 'serve-start') {
+        showToast(`Serving ${res.url}`, 'success');
+      } else {
+        showToast(`Tailscale ${action} finished`, 'success');
+      }
       await load();
     } catch (err: any) {
       showToast(err.message || `Tailscale ${action} failed`, 'error');
@@ -57,48 +114,73 @@ export function TailscaleView() {
     }
   };
 
+  const requestRun = (action: Action) => {
+    if (CONFIRM[action]) setPending(action);
+    else void run(action);
+  };
+
   if (loading && !data) return <LoadingBlock label="Loading tailscale" />;
+
+  const serveText = () => {
+    if (!data?.serve) return 'off';
+    const target = data.serve_port ? ` → 127.0.0.1:${data.serve_port}` : '';
+    return `${data.serve}${target}`;
+  };
+
+  const bindText = () => {
+    if (!proxy.running) return `stopped (config ${proxy.configured_host ?? '—'})`;
+    if (proxy.host === proxy.configured_host) return `${proxy.host} (config)`;
+    return `${proxy.host} (config ${proxy.configured_host}${proxy.bind_reason ? `, ${proxy.bind_reason}` : ''})`;
+  };
 
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="pb-6 border-b border-[var(--rule)]">
         <h1 className="text-xl font-semibold tracking-tight">Tailscale</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">Tailnet status, serve start and stop, and on or off.</p>
+        <p className="text-xs text-[var(--muted)] mt-0.5">
+          Tailnet connection, ocproxy's serve handler, and where the proxy listens.
+        </p>
       </div>
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-md p-6 space-y-3 font-mono-data text-xs">
-        <div className="flex justify-between">
-          <span className="text-[var(--muted)]">State</span>
-          <span>{data?.state ?? 'unknown'}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-[var(--muted)]">IP</span>
-          <span>{data?.ip ?? '—'}</span>
-        </div>
-        <div className="flex justify-between gap-4">
-          <span className="text-[var(--muted)]">Host</span>
-          <span className="truncate">{data?.host ?? '—'}</span>
-        </div>
-        {data?.serve ? (
-          <div className="flex justify-between gap-4">
-            <span className="text-[var(--muted)]">Serve</span>
-            <span className="truncate">{data.serve}</span>
-          </div>
-        ) : (
-          <div className="flex justify-between gap-4">
-            <span className="text-[var(--muted)]">Serve</span>
-            <span>off</span>
-          </div>
+        <Row label="State">{data?.installed === false ? 'not installed' : (data?.state ?? 'unknown')}</Row>
+        <Row label="Device">
+          {data?.host ?? '—'}
+          {data?.ip ? ` (${data.ip})` : ''}
+        </Row>
+        <Row label="Tailnet">{data?.tailnet ?? '—'}</Row>
+        <Row label="Serve">{serveText()}</Row>
+        {data?.serve && !running && (
+          <p className="text-[var(--muted)]">
+            Serve is configured but dormant; it comes back when the tailnet connects.
+          </p>
+        )}
+        {data?.serve_matches_port === false && (
+          <p className="text-[var(--warn)]">
+            Serve targets port {data.serve_port} but the proxy runs on {proxy.port}. Start serve again to fix.
+          </p>
+        )}
+        {data?.stale_serve?.length > 0 && (
+          <Row label="Stale serve">
+            {data.stale_serve.map((h: any) => h.url).join(', ')} (old device name; removed by Turn off)
+          </Row>
+        )}
+        <Row label="Proxy bind">{bindText()}</Row>
+        {rebindSuggested && (
+          <p className="text-[var(--muted)]">
+            The proxy listens on all interfaces because pairing opened it for the tailnet. Your config says{' '}
+            {proxy.configured_host}.
+          </p>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {!data?.serve ? (
           <button
             type="button"
             className="btn-primary"
-            disabled={busy !== null || data?.state !== 'Running'}
-            onClick={() => void requestRun('serve-start')}
+            disabled={busy !== null || !running}
+            onClick={() => requestRun('serve-start')}
           >
             {busy === 'serve-start' ? 'Starting…' : 'Start serve'}
           </button>
@@ -106,57 +188,69 @@ export function TailscaleView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null}
-            onClick={() => void requestRun('serve-stop')}
+            disabled={busy !== null || !running}
+            onClick={() => requestRun('serve-stop')}
           >
             {busy === 'serve-stop' ? 'Stopping…' : 'Stop serve'}
           </button>
         )}
-        {data?.state !== 'Running' ? (
+        {!running ? (
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null}
-            onClick={() => void requestRun('on')}
+            disabled={busy !== null || data?.installed === false}
+            onClick={() => requestRun('on')}
           >
-            {busy === 'on' ? 'Turning on…' : 'Turn on'}
+            {busy === 'on' ? 'Connecting…' : 'Turn on'}
           </button>
-        ) : (
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={busy !== null}
-            onClick={() => void requestRun('off')}
-          >
-            {busy === 'off' ? 'Turning off…' : 'Turn off'}
+        ) : null}
+        {running || data?.serve || data?.stale_serve?.length > 0 ? (
+          <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => requestRun('off')}>
+            {busy === 'off' ? 'Turning off…' : running ? 'Turn off' : 'Remove dormant serve'}
+          </button>
+        ) : null}
+        {rebindSuggested && (
+          <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => requestRun('rebind')}>
+            {busy === 'rebind' ? 'Restarting…' : `Move proxy to ${proxy.configured_host}`}
           </button>
         )}
         <button
           type="button"
           className="btn-secondary"
-          disabled={busy !== null || !data?.serve}
-          onClick={() => void requestRun('reset')}
+          disabled={busy !== null || !running || !data?.serve}
+          onClick={() => requestRun('reset')}
         >
-          {busy === 'reset' ? 'Resetting…' : 'Reset serve'}
+          {busy === 'reset' ? 'Resetting…' : 'Reset all serve'}
         </button>
       </div>
+
+      <div className="space-y-2 text-xs text-[var(--muted)]">
+        <p className="font-medium text-[var(--ink)]">Turn off options</p>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={keepTailnet} onChange={(e) => setKeepTailnet(e.target.checked)} />
+          Keep the tailnet connected (only remove ocproxy's exposure)
+        </label>
+        {rebindSuggested && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={rebindOnOff} onChange={(e) => setRebindOnOff(e.target.checked)} />
+            Move the proxy back to {proxy.configured_host}
+          </label>
+        )}
+        <p>
+          Turning on never re-publishes serve. Dashboard sessions stay valid after turning off; revoke them on the
+          Sessions page.
+        </p>
+      </div>
+
       <ConfirmDialog
         isOpen={Boolean(pending)}
         onClose={() => setPending(null)}
         onConfirm={() => {
           if (pending) void run(pending);
         }}
-        title={pending === 'off' ? 'Turn Tailscale off' : 'Stop Tailscale serve'}
-        message={
-          pending === 'off' && onTailnet()
-            ? 'This browser is using Tailscale. Turning it off disconnects this page until Tailscale is on again.'
-            : pending !== 'off' && onServeOrigin()
-              ? 'This browser is using Tailscale serve. Stopping serve disconnects this page until serve is started again.'
-              : pending === 'off'
-                ? 'Turn Tailscale off?'
-                : 'Stop Tailscale serve?'
-        }
-        confirmText={pending === 'off' ? 'Turn off' : 'Stop serve'}
+        title={pending ? (CONFIRM[pending]?.title ?? '') : ''}
+        message={pending ? message(pending) : ''}
+        confirmText={pending ? (CONFIRM[pending]?.confirm ?? 'Confirm') : 'Confirm'}
         isDanger
       />
     </div>

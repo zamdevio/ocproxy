@@ -4,15 +4,15 @@ Usage:
 Tailnet access
 
 Commands:
-  status       Show tailscale status (auto-connects when needed)
+  status       Show tailnet, serve, and proxy bind (read-only)
   login        Interactive tailscale login
   ip           Show the tailnet IPv4
   serve        Serve the proxy on the tailnet
-  serve-stop   Stop tailscale serve
+  serve-stop   Remove ocproxy's serve handler (other serve config stays)
   serve-start  Start tailscale serve
-  reset        Reset the serve config
-  on           Enable tailscale
-  off          Disable tailscale
+  reset        Wipe ALL tailscale serve config on this machine
+  on           Connect the tailnet (does not re-publish serve)
+  off          Remove ocproxy's serve, disconnect, and rebind the proxy
 
 Options:
   -j, --json     Machine-readable output

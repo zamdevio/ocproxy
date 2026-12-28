@@ -1,7 +1,7 @@
 Usage:
   ocproxy tailscale status [options]
 
-Show tailscale status (auto-connects when needed)
+Show tailnet, serve, and proxy bind (read-only)
 
 Options:
   -j, --json     Machine-readable output

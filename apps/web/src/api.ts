@@ -1093,8 +1093,8 @@ export const api = {
   controlTunnel: (action: string, extra: Record<string, string | boolean> = {}) =>
     apiFetch<any>('/api/tunnel', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
   getTailscale: () => apiFetch<any>('/api/tailscale'),
-  controlTailscale: (action: string) =>
-    apiFetch<any>('/api/tailscale', { method: 'POST', body: JSON.stringify({ action }) }),
+  controlTailscale: (action: string, extra: Record<string, string | boolean> = {}) =>
+    apiFetch<any>('/api/tailscale', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
   getCors: () => apiFetch<any>('/api/cors'),
   saveCors: (data: { action?: string; origin?: string; origins?: string[] }) =>
     apiFetch<any>('/api/cors', { method: 'POST', body: JSON.stringify(data) }),

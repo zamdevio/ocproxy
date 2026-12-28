@@ -1,8 +1,8 @@
 import { formatCliFailure } from '@ocproxy/core';
+import { controlOrFail } from '../control';
 import { fail, print, show, showTable } from '../output';
 import { logFile, startService, stopService } from '../services';
 import {
-  ControlError,
   certPath,
   ensureTunnel,
   freshTunnelLog,
@@ -15,16 +15,6 @@ import {
   useTunnel,
 } from '../tunnel-control';
 import type { CliContext } from '../types';
-
-/** Run a tunnel-control step; its `ControlError` becomes a CLI failure. */
-export async function controlOrFail<T>(ctx: CliContext, work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (e) {
-    if (e instanceof ControlError) fail(e.message, ctx.opts);
-    throw e;
-  }
-}
 
 function flag(ctx: CliContext, name: string): boolean {
   return ctx.flags[name] === true || ctx.flags[name] === 'true';

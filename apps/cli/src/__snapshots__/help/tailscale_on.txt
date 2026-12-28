@@ -1,7 +1,7 @@
 Usage:
   ocproxy tailscale on [options]
 
-Enable tailscale
+Connect the tailnet (does not re-publish serve)
 
 Options:
   -j, --json     Machine-readable output

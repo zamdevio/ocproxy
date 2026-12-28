@@ -18,7 +18,15 @@ export interface ServiceRecord {
   configFile?: string;
   logFile: string;
   mode?: 'quick' | 'named';
+  /**
+   * Why the bind differs from `config.host`: `tailscale-direct` (pair opened
+   * all interfaces for the tailnet IP) or `flag` (explicit --host). Absent on
+   * a config-host bind and on records written by older builds.
+   */
+  bindReason?: BindReason;
 }
+
+export type BindReason = 'tailscale-direct' | 'flag';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -161,6 +169,7 @@ export async function startService(
     command?: { exec: string; args: string[] };
     exactPort?: boolean;
     mode?: 'quick' | 'named';
+    bindReason?: BindReason;
   },
 ): Promise<void> {
   const existing = readService(ctx, name);
@@ -208,6 +217,7 @@ export async function startService(
       configFile: options.configFile,
       logFile: logFile(ctx, name),
       mode: options.mode,
+      bindReason: options.bindReason,
     };
     writeService(ctx, record);
     const shutdown = () => clearService(ctx, name);
@@ -267,6 +277,7 @@ export async function startService(
     configFile: options.configFile,
     logFile: logFile(ctx, name),
     mode: options.mode,
+    bindReason: options.bindReason,
   };
   writeService(ctx, record);
 

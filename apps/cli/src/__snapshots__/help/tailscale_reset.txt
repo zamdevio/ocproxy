@@ -1,7 +1,7 @@
 Usage:
   ocproxy tailscale reset [options]
 
-Reset the serve config
+Wipe ALL tailscale serve config on this machine
 
 Options:
   -j, --json     Machine-readable output

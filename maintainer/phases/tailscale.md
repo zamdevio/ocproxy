@@ -1,87 +1,60 @@
 # Phase — Tailscale lifecycle (open)
 
-**Status: OPEN (doc only).** Verified against `apps/cli/src/commands/tailscale.ts` and
-`pair.ts` on 2026-12-28.
+**Status: OPEN — core done on `main`, follow-ups below.** Shared lifecycle lives in
+`apps/cli/src/tailscale-control.ts` (tests: `tailscale-control.test.ts`), used by
+`ocproxy tailscale` and the dashboard `/api/tailscale`.
 
-Related: [`tunnel.md`](./tunnel.md) (cloudflared side of exposure).
+Related: [`tunnel.md`](./tunnel.md) (cloudflared side of exposure),
+[`dashboard-sessions.md`](./dashboard-sessions.md) (sessions outlive exposure).
 
 ## Why
 
-`ocproxy tailscale` wraps the tailscale CLI, but on/off only touch the tailnet
-connection, and pairing leaves exposure behind after you turn it off:
+- `tailscale off` ran `tailscale down` only. Serve config lives in tailscaled and comes
+  back on the next `up`, so `off` → `on` silently re-published `https://<host>.ts.net`.
+- tailscale **refuses serve edits while stopped** (`Tailscale is stopped.`) but still
+  reads and restores the config, so a handler left on a stopped tailnet was dormant,
+  not gone.
+- `pair --remote tailscale` restarted the proxy on `0.0.0.0` and nothing moved it back
+  (observed: bind `0.0.0.0`, `config.host` `127.0.0.1`).
+- `tailscale serve-stop` was an alias for `serve reset`, which wipes **all** serve
+  handlers on the machine.
+- `tailscale status` ran `tailscale up` when the tailnet was down, undoing `off`.
+- Renaming the device left a handler published under the old MagicDNS name.
 
-- `tailscale off` runs `tailscale down` only. The `tailscale serve` config lives in
-  tailscaled and comes back on the next `up`, so `off` → `on` silently re-publishes
-  `https://<host>.ts.net` → `127.0.0.1:<port>`.
-- `pair` with `--remote tailscale` (or `auto` when a tailnet IP exists) restarts the
-  service on `0.0.0.0` so `http://100.x.y.z:<port>` works. Nothing ever moves it back.
-  Observed: `service status` shows `host 0.0.0.0` while `config.host` is `127.0.0.1`.
-  After `tailscale off` the proxy still listens on every interface (LAN included).
-  The data plane still needs tokens and the dashboard still needs a session, but the
-  bind no longer matches the config the user set.
-- `tailscale reset` (alias `serve-stop`) runs `tailscale serve reset`, which wipes **all**
-  serve handlers on the machine, not just ocproxy's.
+## Done
 
-## Scope
+- **`off` = serve removal, then `down`.** Removes only handlers proxying to ocproxy's
+  port (running or configured). When every handler on the machine is ocproxy's, uses
+  `serve reset` (exactly scoped, also clears old device names). `--keep-tailnet` keeps
+  the connection.
+- **Dormant handlers.** If the tailnet is already down but an ocproxy handler is
+  configured, `off` reconnects briefly, removes it, and disconnects again (~1–2 s).
+- **Bind follows exposure.** Service records carry `bindReason` (`tailscale-direct`
+  from pair, `flag` from an explicit `--host`). `off` restarts the proxy on
+  `config.host` when pairing (or an older build without a reason) moved it;
+  `--keep-bind` opts out; an explicit `--host` is never undone.
+- **`on` is `tailscale up` only.** Never re-publishes; says how to re-serve.
+- **`serve-stop` is scoped**; `reset` keeps "wipe everything" and says so.
+- **Read-only status** with the truth: tailnet state, serve URL → target port (and a
+  mismatch with the running port), dormant/stale handlers, proxy bind vs config.
+- **Dashboard parity.** `/api/tailscale` GET returns the same state; POST
+  `serve|serve-stop|reset|on|off|rebind` (`off` takes `keep_tailnet`, `rebind`).
+  The API restarts itself via a detached `service restart` after replying. Tailscale
+  page: dormant/stale/mismatch notices, scoped Stop serve, "Reset all serve" labelled
+  as such, Turn off options, "Move proxy to <config.host>".
 
-1. **`tailscale off` stops ocproxy's exposure, then the tailnet.** Order: remove
-   ocproxy's serve handler → `tailscale down`. Report both steps.
-2. **Scoped serve removal.** Remove only the handler pointing at ocproxy's port
-   (`tailscale serve --https=443 off` or the equivalent for the recorded target), and
-   leave other serve config alone. `reset` keeps the "wipe everything" meaning but says so.
-3. **Bind follows exposure.** Record *why* the service is on `0.0.0.0` (e.g.
-   `bind_reason: tailscale-direct` on the service record). On `tailscale off`, offer to
-   restart on `config.host` (default yes when the reason is tailscale-direct). Make the
-   restart explicit; it invalidates pairing links.
-4. **`tailscale on` stays minimal.** `tailscale up` only; re-serving is `pair --serve`
-   or `tailscale serve`, so turning the tailnet on never re-exposes the dashboard
-   implicitly. Show a hint when a previous ocproxy serve handler was removed.
-5. **Status truth.** `tailscale status` and `service status` show: tailnet state,
-   whether serve targets the *running* port, bind address vs configured host, and
-   whether the dashboard is exposed on that surface (`ui.expose_tailscale`).
+## Open work
+
+1. **Sessions on unexpose.** `off` prints that sessions stay valid; opt-in revoke lives
+   in [`dashboard-sessions.md`](./dashboard-sessions.md).
+2. **`service status`** should show the bind reason and drift too (only `tailscale
+   status` does today).
+3. **Docs.** `docs/guides/exposure.md`, `pairing.md`: off/on semantics, rebind.
+4. **Bind to the tailnet IP only** instead of `0.0.0.0` (Tailscale IPs change on
+   re-auth; WSL2 NAT) — still not doing, revisit later.
 
 ## Not doing
 
 - Managing ACLs, Funnel, or tailnet auth keys.
-- Binding to the tailscale interface IP only (worth considering later; Tailscale IPs
-  change on re-auth and WSL2 has its own NAT quirks).
-
-## Affected
-
-- `apps/cli/src/commands/tailscale.ts` — `on`/`off`/`reset`, scoped serve removal.
-- `apps/cli/src/commands/pair.ts` — record bind reason when switching to `0.0.0.0`.
-- `apps/cli/src/services.ts` — `ServiceRecord` gains an optional bind reason.
-- `apps/cli/src/registry.ts` + help snapshots — `off` flags (`--keep-serve`,
-  `--keep-bind`), updated summaries.
-- Docs: `docs/guides/exposure.md`, `docs/guides/pairing.md`.
-
-## Risks
-
-- `tailscale serve` CLI syntax has changed across versions (`serve --bg`, `serve …
-  off`). Detect the installed version's behavior and fall back to a clear error.
-- `tailscale down` on a shared machine affects other users of the tailnet connection.
-  `off` should say what it is about to do in non-JSON mode.
-- Restarting the service drops in-flight requests and invalidates pairing links.
-
-## Testing
-
-- Unit with a fake `process.run`: `off` issues scoped serve removal then `down`; a
-  failed serve removal still runs `down` and reports a partial result.
-- Bind reason survives a service record round-trip; `off` proposes the restart only
-  when the reason is tailscale-direct.
-- Manual on a real tailnet: pair via serve → `tailscale off` → `.ts.net` URL dead, other
-  serve handlers intact → `tailscale on` → URL still dead until `pair --serve`.
-
-## Done when (implementation)
-
-- `tailscale off` leaves no ocproxy serve handler and (by default) no `0.0.0.0` bind
-  that the user didn't configure.
-- `tailscale on` never re-exposes the dashboard by itself.
-- Status output shows bind vs configured host and serve target vs running port.
-
-## Open questions
-
-1. Should `off` also `tailscale down`, or only remove ocproxy's exposure (serve + bind)
-   and leave the tailnet up for other apps? Current ask: stop both. Proposed default is
-   both, with `--keep-tailnet`.
-2. Auto-restart on `config.host` after `off`, or prompt/flag only?
+- Talking to tailscaled's LocalAPI directly (it can edit serve while stopped, but it is
+  a platform-specific socket with ETag writes; we keep shelling out to the CLI).

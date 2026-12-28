@@ -1,32 +1,28 @@
-import { formatCliFailure, tailscaleIp, tailscaleStatus } from '@ocproxy/core';
+import { formatCliFailure, tailscaleIp } from '@ocproxy/core';
+import { controlOrFail } from '../control';
 import { fail, print, show } from '../output';
-import { readService } from '../services';
+import { readService, stopService } from '../services';
+import {
+  type ProxyBind,
+  type ServeHandler,
+  type TailscaleState,
+  removeOcproxyServe,
+  tailscaleInstalled,
+  tailscaleOff,
+  tailscaleOn,
+  tailscaleState,
+} from '../tailscale-control';
 import type { CliContext } from '../types';
+import { serviceStart } from './service';
 
 /**
  * `ocproxy tailscale` wraps the tailscale CLI (we spawn theirs; we do not
- * reimplement it). `status` detects the binary, brings the tailnet up when it
- * is down, and prints a summary; `login` is interactive.
+ * reimplement it). `status` is read-only; `on` connects without re-publishing
+ * serve; `off` removes ocproxy's serve handler, disconnects, and moves the
+ * proxy back to config.host when pairing had opened it up.
  */
 
-interface TailscaleJson {
-  BackendState?: string;
-  Self?: { HostName?: string; TailscaleIPs?: string[]; DNSName?: string; Online?: boolean };
-  CurrentTailnet?: { MagicDNSName?: string; Name?: string };
-  Peer?: Record<string, unknown>;
-  ExitNodeStatus?: { TailscaleIPs?: string[] };
-}
-
 const INSTALL_HINT = 'install tailscale first: https://tailscale.com/download (or your package manager)';
-
-async function binaryAvailable(ctx: CliContext): Promise<boolean> {
-  try {
-    const result = await ctx.runtime.process.run('tailscale', ['version'], { timeoutMs: 5000 });
-    return result.exitCode === 0;
-  } catch {
-    return false;
-  }
-}
 
 /** Fail with the classified reason when the spawned CLI explains itself. */
 function cliFail(
@@ -38,37 +34,48 @@ function cliFail(
   return fail(explained ?? (result.stderr.trim() || fallback), ctx.opts);
 }
 
-async function readStatus(ctx: CliContext): Promise<TailscaleJson | null> {
-  const raw = await tailscaleStatus(ctx.runtime.process);
-  if (!raw) return null;
+function flagOn(ctx: CliContext, name: string): boolean {
+  return ctx.flags[name] === true || ctx.flags[name] === 'true';
+}
+
+function bindText(proxy: ProxyBind): string {
+  if (!proxy.running) return `stopped (config ${proxy.configured_host})`;
+  if (proxy.host === proxy.configured_host) return `${proxy.host} (config)`;
+  return `${proxy.host} (config ${proxy.configured_host}${proxy.bind_reason ? `, ${proxy.bind_reason}` : ''})`;
+}
+
+function serveText(state: TailscaleState): string {
+  if (!state.serve_url) return 'off';
+  const target = state.serve_port === null ? '' : ` -> 127.0.0.1:${state.serve_port}`;
+  const mismatch = state.serve_matches_port === false ? ` (proxy runs on ${state.proxy.port})` : '';
+  const dormant = state.state === 'Running' ? '' : ' (configured; tailnet down)';
+  return `${state.serve_url}${target}${mismatch}${dormant}`;
+}
+
+function nextStep(state: TailscaleState): string {
+  if (state.state !== 'Running')
+    return state.state === 'NeedsLogin' ? 'ocproxy tailscale login' : 'ocproxy tailscale on';
+  if (state.proxy.rebind_suggested)
+    return `ocproxy service restart (back to ${state.proxy.configured_host}; pairing links change)`;
+  if (state.serve_matches_port === false) return 'ocproxy tailscale serve';
+  return 'ocproxy pair start --remote tailscale';
+}
+
+/** Restart the proxy on config.host (silently); returns the new record. */
+async function rebindProxy(ctx: CliContext) {
+  const silent = ctx.opts.silent;
+  ctx.opts.silent = true;
   try {
-    return JSON.parse(raw) as TailscaleJson;
-  } catch {
-    return null;
+    await stopService(ctx, 'proxy');
+    await serviceStart(ctx);
+  } finally {
+    ctx.opts.silent = silent;
   }
+  return readService(ctx, 'proxy');
 }
 
-function summarizeRows(status: TailscaleJson, serve: string | null, port: number): Array<[string, string]> {
-  const self = status.Self ?? {};
-  const ips = (self.TailscaleIPs ?? []).join(', ');
-  const rows: Array<[string, string]> = [
-    ['installed', 'yes'],
-    ['logged in', status.BackendState === 'Running' ? 'yes' : 'no'],
-    ['state', status.BackendState ?? 'unknown'],
-    ['device', `${self.HostName ?? '-'}${ips ? ` (${ips})` : ''}`],
-    ['tailnet ip', ips || '-'],
-    ['tailnet', status.CurrentTailnet?.MagicDNSName ?? status.CurrentTailnet?.Name ?? '-'],
-    ['peers', String(Object.keys(status.Peer ?? {}).length)],
-    ['serve', serve ?? 'off'],
-    ['port', String(port)],
-  ];
-  if (status.ExitNodeStatus)
-    rows.push(['exit node', (status.ExitNodeStatus.TailscaleIPs ?? []).join(', ') || 'active']);
-  return rows;
-}
-
-function loginUrl(output: string): string | undefined {
-  return output.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0];
+function handlerList(handlers: ServeHandler[]): string {
+  return handlers.map((h) => h.url).join(', ') || '-';
 }
 
 export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise<void> {
@@ -76,46 +83,32 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
   if (sub === 'up') sub = 'on';
   if (sub === 'down') sub = 'off';
   if (sub === 'serve-start') sub = 'serve';
-  if (sub === 'serve-stop') sub = 'reset';
+  if (sub === 'unserve') sub = 'serve-stop';
   const run = ctx.runtime.process;
 
-  if (!(await binaryAvailable(ctx))) {
-    if (sub === 'status' || sub === 'ip' || sub === 'login') fail(INSTALL_HINT, ctx.opts);
-  }
+  if (!(await tailscaleInstalled(run))) fail(INSTALL_HINT, ctx.opts);
 
   if (sub === 'status') {
-    let status = await readStatus(ctx);
-    if (!status || status.BackendState !== 'Running') {
-      // Auto-detect: bring it up once, show the login URL if it asks for one.
-      if (!ctx.opts.quiet) print('tailscale is not connected; bringing it up…', ctx.opts);
-      const up = await run.run('tailscale', ['up'], { timeoutMs: 20_000 });
-      const url = loginUrl(`${up.stdout}\n${up.stderr}`);
-      if (url) print(`login needed: open ${url}`, ctx.opts);
-      else if (up.exitCode !== 0) {
-        const explained = formatCliFailure('tailscale', up);
-        if (explained) print(explained, ctx.opts);
-      }
-      status = await readStatus(ctx);
-    }
-    if (!status) fail('tailscale status unavailable', ctx.opts);
-    const serve = await tailscaleServeUrl(run);
-    const port = readService(ctx, 'proxy')?.port ?? 7410;
-    const self = status.Self ?? {};
-    show('tailscale status', summarizeRows(status, serve, port), ctx.opts, {
-      installed: true,
-      logged_in: status.BackendState === 'Running',
-      state: status.BackendState ?? 'unknown',
-      tailnet_ip: self.TailscaleIPs?.[0] ?? null,
-      ips: self.TailscaleIPs ?? [],
-      serve,
-      port,
-      device: self.HostName ?? null,
-      tailnet: status.CurrentTailnet?.MagicDNSName ?? status.CurrentTailnet?.Name ?? null,
-      peers: Object.keys(status.Peer ?? {}).length,
+    const state = await tailscaleState(ctx);
+    const rows: Array<[string, string]> = [
+      ['state', state.state ?? 'unknown'],
+      ['device', `${state.device ?? '-'}${state.ip ? ` (${state.ip})` : ''}`],
+      ['tailnet', state.tailnet ?? '-'],
+      ['peers', String(state.peers)],
+      ['serve', serveText(state)],
+    ];
+    if (state.stale_serve.length > 0)
+      rows.push([
+        'stale serve',
+        `${handlerList(state.stale_serve)} (old device name; tailscale serve reset clears it)`,
+      ]);
+    rows.push(['proxy bind', bindText(state.proxy)], ['port', String(state.proxy.port)], ['next', nextStep(state)]);
+    show('tailscale status', rows, ctx.opts, {
+      logged_in: state.state === 'Running',
+      ...state,
+      tailnet_ip: state.ip,
+      next: nextStep(state),
     });
-    if (status.BackendState !== 'Running') {
-      fail('tailscale is not running yet; finish login with: ocproxy tailscale login', ctx.opts);
-    }
     return;
   }
   if (sub === 'login') {
@@ -178,32 +171,76 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
     );
     return;
   }
+  if (sub === 'serve-stop') {
+    const result = await removeOcproxyServe(ctx);
+    if (result.error && result.removed.length === 0) fail(result.error, ctx.opts);
+    show(
+      'tailscale serve-stop',
+      [
+        ['removed', handlerList(result.removed)],
+        ['remaining', handlerList(result.remaining)],
+        ['next', 'ocproxy tailscale status'],
+      ],
+      ctx.opts,
+      { removed: result.removed, remaining: result.remaining, error: result.error },
+    );
+    return;
+  }
   if (sub === 'reset') {
     const result = await run.run('tailscale', ['serve', 'reset']);
     if (result.exitCode !== 0) cliFail(ctx, result, 'tailscale serve reset failed');
     show(
       'tailscale reset',
       [
-        ['serve', 'cleared'],
+        ['serve', 'all handlers on this machine cleared'],
         ['next', 'ocproxy tailscale status'],
       ],
       ctx.opts,
-      { serve: 'cleared' },
+      { serve: 'cleared', scope: 'all' },
     );
     return;
   }
-  if (sub === 'on' || sub === 'off') {
-    const result = await run.run('tailscale', [sub === 'on' ? 'up' : 'down']);
-    if (result.exitCode !== 0) cliFail(ctx, result, `tailscale ${sub} failed`);
+  if (sub === 'on') {
+    const { login_url, state } = await controlOrFail(ctx, () => tailscaleOn(ctx));
+    if (login_url) print(`login needed: open ${login_url}`, ctx.opts);
     show(
-      `tailscale ${sub}`,
+      'tailscale on',
       [
-        ['state', sub === 'on' ? 'enabled' : 'disabled'],
-        ['next', 'ocproxy tailscale status'],
+        ['state', state.state ?? 'unknown'],
+        ['serve', serveText(state)],
+        ['next', state.serve_url ? 'ocproxy tailscale status' : 'ocproxy pair start --serve (publishes HTTPS again)'],
       ],
       ctx.opts,
-      { enabled: sub === 'on' },
+      { enabled: true, state: state.state, login_url, serve: state.serve_url },
     );
+    return;
+  }
+  if (sub === 'off') {
+    if (!ctx.opts.json && !ctx.opts.quiet && !flagOn(ctx, 'keep-tailnet'))
+      process.stderr.write("[ocproxy] [ok] removing ocproxy's serve handler, then disconnecting the tailnet\n");
+    const result = await controlOrFail(ctx, () => tailscaleOff(ctx, { keepTailnet: flagOn(ctx, 'keep-tailnet') }));
+    let rebound: string | null = null;
+    if (result.proxy.rebind_suggested && !flagOn(ctx, 'keep-bind')) {
+      const record = await rebindProxy(ctx);
+      rebound = record ? `${record.host}:${record.port}` : null;
+    }
+    const rows: Array<[string, string]> = [
+      ['serve removed', handlerList(result.serve_removed)],
+      ['tailnet', result.reconnected ? `${result.tailnet} (reconnected briefly to remove serve)` : result.tailnet],
+    ];
+    if (result.serve_remaining.length > 0)
+      rows.push(['serve left', `${handlerList(result.serve_remaining)} (tailscale serve reset clears it)`]);
+    if (result.serve_error) rows.push(['serve error', result.serve_error]);
+    rows.push([
+      'proxy bind',
+      rebound
+        ? `rebound to ${rebound} (pairing links reissued: ocproxy pair rotate)`
+        : result.proxy.rebind_suggested
+          ? `${result.proxy.host} kept (--keep-bind)`
+          : bindText(result.proxy),
+    ]);
+    rows.push(['sessions', 'still valid; revoke with ocproxy sessions revoke all']);
+    show('tailscale off', rows, ctx.opts, { enabled: result.tailnet === 'kept', ...result, rebound });
     return;
   }
   fail(`tailscale ${sub}: unknown subcommand`, ctx.opts);
