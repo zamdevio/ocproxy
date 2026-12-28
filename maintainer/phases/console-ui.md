@@ -72,6 +72,19 @@ mono stack for code/IDs only.
     border chips), sans footer hints.
   - Header page title: 14px medium (was semibold ALL-CAPS-ish mono context); nav labels
     sentence-cased ("API tokens", "Service logs").
+- **Commit `0447701`** — table and label polish:
+  - Table header rows: de-monoed, de-uppercased, de-tracked; 11px medium sentence case on
+    the weak hairline (was mono uppercase with tracking and a strong border).
+  - Body-row hovers lightened to the Console's 4% fill (`--hover-fill`), was the heavy
+    `--surface-2` fill.
+  - Accent chips ("default", traffic badges): solid accent bg with white text (broken
+    contrast in dark, where accent is pale `#9dbefe`) → tinted `accent/15` bg + accent
+    text, matching the Console's tinted-chip recipe.
+  - Section labels (Playground, Models): sentence case, medium weight; ALL-CAPS
+    tracking-wider removed.
+- **Commit `257b177` extras** — `public/favicon.svg` (BrandMark mark, works dark and
+  light), per-view `document.title` via Shell (one effect, all views), meta description,
+  dual `theme-color` metas, stale anti-flash hexes fixed.
 
 ## Bugs and gaps found (not yet fixed)
 
@@ -135,7 +148,8 @@ After the worktree branch proves out and merges:
       one-line muted description) normalized across all 20 views.
 - [ ] Favicon + touch icon + theme-color metas (gap 4–5).
 - [ ] Login/pair page restyle to tokens (gap 6).
-- [ ] Row hover on list/table stacks (`hover-fill`), consistent row padding (10–12px).
+- [x] Row hover on list/table stacks (`hover-fill`), consistent row padding (10–12px).
+      (Hover done in `0447701`; padding audit still open.)
 - [ ] Focus-visible ring tuning on dark (2px accent ring currently reads bright on
       near-black; consider 60% mix).
 - [ ] Light-mode audit: every page checked with the new alpha-based tokens (white-alpha
@@ -143,6 +157,7 @@ After the worktree branch proves out and merges:
 - [ ] Scrollbar styling in light mode (currently tuned for dark only).
 - [ ] Status/badge vocabulary: one chip style (11px, hairline, sentence case) reused for
       provider states, node states, tunnel states instead of per-page variants.
+      (Accent chips tinted in `0447701`; per-state semantic chips still vary by page.)
 - [ ] Playground and Inspector get the data-surface treatment (mono only for actual code
       and payloads, Inter + tabular for counts/timings).
 - [ ] Reduced-motion and keyboard-focus audit per component (page-enter animation
