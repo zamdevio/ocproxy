@@ -58,6 +58,6 @@ as the map.
 
 | Receipt | Notes |
 |---------|--------|
-| [dashboard-config-0](./dashboard-config-0.md) | Slice 0 part 1: import keeps secrets, Context page saves, Sign out ends the session, `*` rules fire |
+| [dashboard-config-0](./dashboard-config-0.md) | Slice 0: import keeps secrets, Context saves, sign out ends the session, `*` rules fire, rotate grace works, expiry parsed, valid upstream types, settings/playground/rules fixes |
 
 Durable maps live under [`../systems/`](../systems/).

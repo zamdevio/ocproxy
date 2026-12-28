@@ -1,4 +1,4 @@
-# Dashboard config — slice 0, part 1: four live bugs (2026-12-28)
+# Dashboard config — slice 0: broken controls (2026-12-28)
 
 Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md).
 
@@ -26,6 +26,31 @@ Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md).
 - Rules: `*` and `gi*` returned 403 "Denied by rule"; a rule for another name didn't
   fire.
 
-Still open in slice 0: upstream type list, rotate grace, relative expiry, Settings TTL
-label, Playground default token, `node_link` tokens in the token list, rule model picker
-and limit fields.
+## Part 2
+
+- **Rotate grace never worked.** `findClient` in `handler.ts` only checked `token_hash`.
+  A rotated-out token died at once, from the CLI too. It now also accepts
+  `previous_token_hash` until `grace_expires_at`. `token-control.ts`
+  (`rotateClientToken`, `expiryOrThrow`) is shared by `token rotate`, `policy client
+  --expires`, and the dashboard create/rotate/PATCH routes. Dashboard rotate keeps a 24h
+  grace (`grace_hours`).
+- **Relative expiry** (`30d`) used to be stored raw, which reads as already expired. It is
+  now parsed in every writer; bad values are refused.
+- **Upstream types.** `UPSTREAM_TYPES` comes from `UpstreamSchema` (core export). The
+  accessor refuses unknown types, and the dashboard lists the real ones. `GET
+  /api/upstreams` masks credential-like header values.
+- **Settings.** The dashboard idle timeout is entered in hours, and the real 12h default
+  is shown (`session_ttl_default_ms`); under a minute is refused.
+- **Playground** uses its own `playground` token and re-issues it, instead of deleting
+  whatever was named `default`.
+- **Clients** leaves node tokens to the Nodes page.
+- **Rules.** The model picker reads the per-upstream `/api/models` shape, and limit rules
+  send only the limits you set.
+
+**Verified live (part 2)** with the rebuilt global CLI, isolated home, port 7497:
+- The old token still resolved during grace; `--no-grace` cut it off (401).
+- `--expires 30d` stored a date; `soon` was refused; `--type gemini` was refused.
+- Dashboard API: create with `30d`, rotate returned the grace end, PATCH `12h`, and a 5 ms
+  TTL got a 400.
+- Browser: Playground created `playground`, then re-issued it with no second token. The
+  rule model picker listed cached models. A limit rule saved `{rpm: 30}` only.

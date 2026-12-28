@@ -5,8 +5,8 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
 ## Open
 
 0. [`dashboard-config.md`](./dashboard-config.md) — **in progress.** Full CLI parity in
-   the dashboard through shared control modules, one name per entity. Slice 0 part 1
-   (import keeps secrets, Context saves, sign out, `*` rules) shipped; part 2 next.
+   the dashboard through shared control modules, one name per entity. Slice 0 (broken
+   controls) shipped; slice 1 (naming) next.
 1. [`protocol-translation.md`](./protocol-translation.md) — after the dashboard phase.
    Anthropic ⇄ OpenAI translation so Claude Code runs on `opencode-free` /
    OpenAI-compatible upstreams and vice versa; slice 0 also fixes a client `x-api-key`

@@ -4,9 +4,10 @@
 commit, tests, docs, and a line in this status block. Order: slice 0 first, then slices
 1–7, then [`protocol-translation.md`](./protocol-translation.md).
 
-- Slice 0, part 1 (the four live bugs: import, Context save, sign out, `*` rules):
-  **DONE**, receipt [`../shipped/dashboard-config-0.md`](../shipped/dashboard-config-0.md).
-- Slice 0, part 2 (the other "Broken today" rows): next.
+- Slice 0 (broken controls, both parts): **DONE**, receipt
+  [`../shipped/dashboard-config-0.md`](../shipped/dashboard-config-0.md). Also found and
+  fixed: the rotate grace window was never honoured by the proxy.
+- Slice 1 (naming): next. Needs decision 1 confirmed.
 
 ## Goal
 
