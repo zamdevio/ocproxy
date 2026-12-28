@@ -29,6 +29,11 @@ interface ShellProps {
   children: React.ReactNode;
 }
 
+function pageTitle(view: string): string {
+  const item = NAV_ITEMS.find((n) => n.id === view);
+  return item ? `${item.label} · ocproxy` : 'ocproxy';
+}
+
 type NavIcon = (props: { className?: string }) => React.ReactElement;
 
 interface NavItem {
@@ -198,6 +203,10 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       setRefreshing(false);
     }
   };
+
+  useEffect(() => {
+    document.title = pageTitle(currentView);
+  }, [currentView]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
