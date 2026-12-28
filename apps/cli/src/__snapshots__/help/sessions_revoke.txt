@@ -1,7 +1,7 @@
 Usage:
   ocproxy sessions revoke [options]
 
-Revoke all sessions or one public id
+Revoke all, remote, cloudflared, tailscale, outside, or one public id
 
 Options:
   -j, --json     Machine-readable output

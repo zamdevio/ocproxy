@@ -212,6 +212,7 @@ export function buildRegistry(): CommandSpec {
           leaf('off', "Remove ocproxy's serve, disconnect, and rebind the proxy", undefined, [
             { flags: '--keep-tailnet', summary: "Only remove ocproxy's exposure; leave the tailnet connected" },
             { flags: '--keep-bind', summary: 'Leave the proxy on its current bind address' },
+            { flags: '--revoke-sessions', summary: 'End dashboard sessions created over the tailnet' },
           ]),
         ],
         tailscaleCommand,
@@ -255,7 +256,9 @@ export function buildRegistry(): CommandSpec {
             { flags: '--fg', summary: 'Run in the foreground' },
             { flags: '--proxy-port <n>', summary: 'Local proxy port', default: '7410' },
           ]),
-          leaf('stop', 'Stop the tunnel'),
+          leaf('stop', 'Stop the tunnel', undefined, [
+            { flags: '--revoke-sessions', summary: 'End dashboard sessions created through the tunnel' },
+          ]),
           leaf('rotate', 'Restart the quick tunnel and print the new URL', undefined, [
             { flags: '--quick', summary: 'Replace a configured named tunnel with a quick one' },
             { flags: '--proxy-port <n>', summary: 'Local proxy port', default: '7410' },
@@ -371,7 +374,10 @@ export function buildRegistry(): CommandSpec {
       group(
         'sessions',
         'Dashboard auth sessions',
-        [leaf('list', 'List dashboard sessions'), leaf('revoke', 'Revoke all sessions or one public id')],
+        [
+          leaf('list', 'List dashboard sessions with the surface they came from'),
+          leaf('revoke', 'Revoke all, remote, cloudflared, tailscale, outside, or one public id'),
+        ],
         sessionsCommand,
       ),
       group(

@@ -19,6 +19,7 @@ import {
 import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
 import { ControlError } from '../control';
+import type { RevokeScope, SessionHook } from '../dashboard-sessions';
 import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
@@ -80,8 +81,18 @@ export async function handleApi(
   ctx: CliContext,
   req: Request,
   url: URL,
-  extra: { reloadError?: string | null; lastGood?: Config | null } = {},
+  extra: { reloadError?: string | null; lastGood?: Config | null; sessions?: SessionHook } = {},
 ): Promise<Response> {
+  // Unexposing a surface ends its sessions when asked (or ui.revoke_on_unexpose);
+  // otherwise report how many are still valid.
+  const unexposeSessions = (scope: RevokeScope, requested: unknown) => {
+    const hook = extra.sessions;
+    if (!hook) return null;
+    const revoke =
+      requested === true ||
+      (requested === undefined && loadConfig(ctx.configFile, ctx.runtime).ui?.revoke_on_unexpose === true);
+    return revoke ? { revoked: hook.revoke(scope), still_valid: 0 } : { revoked: 0, still_valid: hook.count(scope) };
+  };
   if (url.pathname === '/api/status') {
     const proxy = readService(ctx, 'proxy');
     const proxyRunning = isRunning(ctx, proxy);
@@ -950,6 +961,7 @@ export async function handleApi(
         hostname?: string;
         quick?: boolean;
         force?: boolean;
+        revoke_sessions?: boolean;
       };
       try {
         switch (body.action) {
@@ -986,8 +998,10 @@ export async function handleApi(
             const rotated = await ensureTunnel(ctx, { forceQuick: true, rotate: true });
             return json(200, { ok: true, ...rotated });
           }
-          case 'stop':
-            return json(200, { ok: true, stopped: await stopTunnel(ctx) });
+          case 'stop': {
+            const stopped = await stopTunnel(ctx);
+            return json(200, { ok: true, stopped, sessions: unexposeSessions('cloudflared', body.revoke_sessions) });
+          }
           default:
             return json(400, { error: 'action must be use, set, clear, create, route, start, rotate, or stop' });
         }
@@ -1014,6 +1028,7 @@ export async function handleApi(
         action?: string;
         keep_tailnet?: boolean;
         rebind?: boolean;
+        revoke_sessions?: boolean;
       };
       try {
         switch (body.action) {
@@ -1043,8 +1058,9 @@ export async function handleApi(
           case 'off': {
             const result = await tailscaleOff(ctx, { keepTailnet: body.keep_tailnet === true });
             const rebind = result.proxy.rebind_suggested && body.rebind !== false;
+            const sessions = unexposeSessions('tailscale', body.revoke_sessions);
             if (rebind) scheduleServiceRestart(ctx);
-            return json(200, { ok: true, ...result, rebind: rebind ? 'scheduled' : 'none' });
+            return json(200, { ok: true, ...result, rebind: rebind ? 'scheduled' : 'none', sessions });
           }
           case 'rebind': {
             const proxy = proxyBind(ctx);

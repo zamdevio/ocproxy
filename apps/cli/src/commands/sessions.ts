@@ -1,6 +1,7 @@
+import { parseRevokeScope } from '../dashboard-sessions';
 import { fail, show, showTable } from '../output';
 import { isRunning, readService } from '../services';
-import { revokeAllDashboardSessions } from '../session-control';
+import { revokeAllDashboardSessions, revokeSessionsInScope } from '../session-control';
 import type { CliContext } from '../types';
 
 interface SessionRow {
@@ -9,6 +10,8 @@ interface SessionRow {
   seen: number;
   requests: number;
   label: string;
+  surface?: string;
+  host?: string;
   current?: boolean;
 }
 
@@ -38,8 +41,16 @@ export async function sessionsCommand(ctx: CliContext, args: string[]): Promise<
         const rows = body.sessions ?? [];
         showTable(
           'sessions list',
-          ['id', 'label', 'created', 'seen', 'requests'],
-          rows.map((row) => [row.id, row.label || '-', when(row.created), when(row.seen), String(row.requests ?? 0)]),
+          ['id', 'surface', 'host', 'label', 'created', 'seen', 'requests'],
+          rows.map((row) => [
+            row.id,
+            row.surface ?? 'unknown',
+            row.host || '-',
+            row.label || '-',
+            when(row.created),
+            when(row.seen),
+            String(row.requests ?? 0),
+          ]),
           ctx.opts,
           { sessions: rows, max: body.max ?? null },
           'no dashboard sessions. pair a client with: ocproxy pair start',
@@ -51,9 +62,30 @@ export async function sessionsCommand(ctx: CliContext, args: string[]): Promise<
     }
     case 'revoke': {
       const target = args[1];
-      if (!target) fail('usage: ocproxy sessions revoke all | ocproxy sessions revoke <id>', ctx.opts);
+      if (!target)
+        fail('usage: ocproxy sessions revoke all | remote | cloudflared | tailscale | outside | <id>', ctx.opts);
       if (target === 'all') {
         await revokeAllDashboardSessions(ctx, 'sessions revoke');
+        return;
+      }
+      const scope = parseRevokeScope(target);
+      if (scope) {
+        let revoked: number | null = null;
+        try {
+          revoked = await revokeSessionsInScope(ctx, scope);
+        } catch (e) {
+          fail(`could not revoke dashboard sessions: ${String((e as Error).message)}`, ctx.opts);
+        }
+        if (revoked === null) fail('server is not running: run `ocproxy service start`', ctx.opts);
+        show(
+          'sessions revoke',
+          [
+            ['scope', `${scope} (plus sessions from before surfaces were recorded)`],
+            ['revoked', String(revoked)],
+          ],
+          ctx.opts,
+          { scope, revoked },
+        );
         return;
       }
       const port = requireProxyPort(ctx);

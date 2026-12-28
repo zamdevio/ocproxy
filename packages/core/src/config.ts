@@ -127,6 +127,12 @@ export const ConfigSchema = z.object({
       expose_tailscale: z.boolean().optional(),
       expose_cloudflared: z.boolean().optional(),
       session_ttl_ms: z.number().optional(),
+      /** Sliding TTL for sessions created on tailscale/cloudflared/outside; unset = session_ttl_ms. */
+      session_ttl_remote_ms: z.number().positive().optional(),
+      /** Absolute session cap; unset = 8 × the sliding TTL. */
+      session_max_age_ms: z.number().positive().optional(),
+      /** End a surface's sessions when it is unexposed (tunnel stop, tailscale off). */
+      revoke_on_unexpose: z.boolean().optional(),
       session_max: z.number().int().min(1).max(50).optional(),
       metrics: z.boolean().optional(),
     })

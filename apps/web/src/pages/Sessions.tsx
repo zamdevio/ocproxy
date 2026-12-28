@@ -21,8 +21,18 @@ interface SessionRow {
   seen: number;
   requests: number;
   label: string;
+  surface?: string;
+  host?: string;
   current: boolean;
 }
+
+const SURFACE_LABEL: Record<string, string> = {
+  local: 'local',
+  tailscale: 'tailnet',
+  cloudflared: 'tunnel',
+  outside: 'outside',
+  unknown: 'unknown',
+};
 
 type NodeTokenRow = {
   name: string;
@@ -78,6 +88,7 @@ export function SessionsView() {
   const [loading, setLoading] = useState(true);
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [revokeOthers, setRevokeOthers] = useState(false);
+  const [revokeRemote, setRevokeRemote] = useState(false);
 
   const [links, setLinks] = useState<NodeTokenRow[]>([]);
   const [linksLoading, setLinksLoading] = useState(false);
@@ -279,19 +290,31 @@ export function SessionsView() {
               <span className="text-xs font-semibold text-[var(--muted)]">
                 {rows.length} active · limit {max}
               </span>
-              <button
-                type="button"
-                className="btn-secondary text-[11px] py-1 px-2"
-                onClick={() => setRevokeOthers(true)}
-              >
-                Revoke others
-              </button>
+              <span className="flex gap-2">
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  disabled={!rows.some((row) => row.surface !== 'local')}
+                  onClick={() => setRevokeRemote(true)}
+                  title="Tunnel, tailnet, outside, and sessions from before surfaces were recorded"
+                >
+                  Revoke remote
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  onClick={() => setRevokeOthers(true)}
+                >
+                  Revoke others
+                </button>
+              </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
                     <th className="py-2.5 px-3">Session</th>
+                    <th className="py-2.5 px-3">Surface</th>
                     <th className="py-2.5 px-3">Last seen</th>
                     <th className="py-2.5 px-3">Created</th>
                     <th className="py-2.5 px-3 text-right">Requests</th>
@@ -305,6 +328,10 @@ export function SessionsView() {
                         <div className="font-mono-data">{row.id}</div>
                         <div className="text-[var(--muted)] truncate max-w-xs">{row.label}</div>
                         {row.current ? <div className="text-[var(--live)]">This session</div> : null}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-mono-data">{SURFACE_LABEL[row.surface ?? 'unknown'] ?? row.surface}</div>
+                        {row.host ? <div className="text-[var(--muted)] truncate max-w-[12rem]">{row.host}</div> : null}
                       </td>
                       <td className="py-3 px-3 font-mono-data">{when(row.seen)}</td>
                       <td className="py-3 px-3 font-mono-data">{when(row.created)}</td>
@@ -467,6 +494,24 @@ export function SessionsView() {
         title="Revoke session"
         message="That browser will need to sign in again."
         confirmText="Revoke"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={revokeRemote}
+        onClose={() => setRevokeRemote(false)}
+        onConfirm={() => {
+          void api.revokeSessionsInScope('remote').then((res) => {
+            if (res.signed_out) window.location.href = '/login';
+            else void loadSessions();
+          });
+        }}
+        title="Revoke remote sessions"
+        message={`Ends every session created through the tunnel, the tailnet, or another machine, plus sessions from before surfaces were recorded (shown as unknown). Local sessions stay.${
+          rows.find((row) => row.current)?.surface !== 'local'
+            ? ' This session is one of them, so you will be signed out.'
+            : ''
+        }`}
+        confirmText="Revoke remote"
         isDanger
       />
       <ConfirmDialog

@@ -4,8 +4,8 @@ Usage:
 Dashboard auth sessions
 
 Commands:
-  list    List dashboard sessions
-  revoke  Revoke all sessions or one public id
+  list    List dashboard sessions with the surface they came from
+  revoke  Revoke all, remote, cloudflared, tailscale, outside, or one public id
 
 Options:
   -j, --json     Machine-readable output

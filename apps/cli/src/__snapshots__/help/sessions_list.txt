@@ -1,7 +1,7 @@
 Usage:
   ocproxy sessions list [options]
 
-List dashboard sessions
+List dashboard sessions with the surface they came from
 
 Options:
   -j, --json     Machine-readable output

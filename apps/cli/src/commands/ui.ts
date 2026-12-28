@@ -18,6 +18,16 @@ import {
   readPairingRecord,
   verifyPairingHash,
 } from '@ocproxy/core';
+import {
+  type DashboardSession,
+  type RevokeScope,
+  type SessionHook,
+  inRevokeScope,
+  parseRevokeScope,
+  sessionExpired,
+  sessionLifetime,
+  storedSurface,
+} from '../dashboard-sessions';
 import { EventHub, sseStream } from '../events';
 import { fail, ok, print, show } from '../output';
 import { quickTunnelUrl } from '../services';
@@ -38,14 +48,7 @@ const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
 };
 
-interface Session {
-  csrf: string;
-  created: number;
-  seen: number;
-  publicId: string;
-  requests: number;
-  label: string;
-}
+type Session = DashboardSession;
 
 interface StoredSession extends Session {
   hash: string;
@@ -314,6 +317,8 @@ export function createDashboardHandler(
           publicId: row.publicId,
           requests: row.requests ?? 0,
           label: row.label ?? 'browser',
+          surface: storedSurface(row.surface),
+          host: typeof row.host === 'string' ? row.host : '',
         });
       }
     } catch {}
@@ -327,6 +332,20 @@ export function createDashboardHandler(
     }
   };
   loadSessions();
+  const revokeScope = (scope: RevokeScope): number => {
+    let revoked = 0;
+    for (const [hash, session] of [...sessions.entries()]) {
+      if (!inRevokeScope(session, scope)) continue;
+      sessions.delete(hash);
+      revoked++;
+    }
+    if (revoked > 0) persistSessions();
+    return revoked;
+  };
+  const sessionHook: SessionHook = {
+    count: (scope) => [...sessions.values()].filter((session) => inRevokeScope(session, scope)).length,
+    revoke: revokeScope,
+  };
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
   const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
 
@@ -366,7 +385,7 @@ export function createDashboardHandler(
       const session = sessions.get(hash);
       if (!session) return null;
       const now = ctx.runtime.system.now();
-      if (now - session.seen > ttlMs || now - session.created > ttlMs * 8) {
+      if (sessionExpired(session, now, config)) {
         sessions.delete(hash);
         persistSessions();
         return null;
@@ -381,6 +400,7 @@ export function createDashboardHandler(
       const id = ctx.runtime.crypto.randomToken(24);
       const now = ctx.runtime.system.now();
       const agent = (req2.headers.get('user-agent') ?? 'browser').replace(/\s+/g, ' ').slice(0, 80);
+      const surface = remoteSurface(req2) ?? 'local';
       sessions.set(ctx.runtime.crypto.sha256(id), {
         csrf: ctx.runtime.crypto.randomToken(18),
         created: now,
@@ -388,10 +408,13 @@ export function createDashboardHandler(
         publicId: ctx.runtime.crypto.randomToken(8),
         requests: 0,
         label: agent,
+        surface,
+        host: requestHost(req2),
       });
       trimSessions(sessionMax(config));
       persistSessions();
-      return cookie(req2, 'ocproxy_session', id, { httpOnly: true });
+      const maxAge = Math.floor(sessionLifetime(config, surface).slidingMs / 1000);
+      return cookie(req2, 'ocproxy_session', id, { httpOnly: true, maxAge });
     }
 
     const url = new URL(req.url);
@@ -502,6 +525,7 @@ export function createDashboardHandler(
     const localSessionApi =
       isLocalControl(req) &&
       ((url.pathname === '/api/sessions' && req.method === 'GET') ||
+        (url.pathname === '/api/sessions/revoke-surface' && req.method === 'POST') ||
         (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE'));
     if (!active) {
       if (!localSessionApi) {
@@ -570,6 +594,8 @@ export function createDashboardHandler(
         seen: session.seen,
         requests: session.requests,
         label: session.label,
+        surface: session.surface,
+        host: session.host,
         current: active ? id === active.id : false,
       }));
       return new Response(JSON.stringify({ sessions: list, max: sessionMax(config), presets: [3, 5, 10, 20] }), {
@@ -604,6 +630,22 @@ export function createDashboardHandler(
       if (sessions.size > max) trimSessions(max);
       persistSessions();
       return new Response(JSON.stringify({ ok: true, max }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+
+    if (url.pathname === '/api/sessions/revoke-surface' && req.method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { surface?: string };
+      const scope = parseRevokeScope(body.surface);
+      if (!scope) {
+        return new Response(JSON.stringify({ error: 'surface must be remote, cloudflared, tailscale, or outside' }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      const signedOut = active ? inRevokeScope(active.session, scope) : false;
+      const revoked = revokeScope(scope);
+      return new Response(JSON.stringify({ ok: true, revoked, scope, signed_out: signedOut }), {
         headers: { 'content-type': 'application/json' },
       });
     }
@@ -669,7 +711,11 @@ export function createDashboardHandler(
     }
 
     if (url.pathname.startsWith('/api/')) {
-      return handleApi(ctx, req, url, { reloadError: configLoader.error(), lastGood: configLoader.lastGood() });
+      return handleApi(ctx, req, url, {
+        reloadError: configLoader.error(),
+        lastGood: configLoader.lastGood(),
+        sessions: sessionHook,
+      });
     }
 
     const root = webDist(ctx);

@@ -1,6 +1,6 @@
-# Phase — Remote dashboard session hygiene (open)
+# Phase — Remote dashboard session hygiene
 
-**Status: OPEN (doc only).** Triggered by a 2026-12-28 report: after `tunnel stop` →
+**Status: DONE (2026-12-28)** except `tunnel use` (see Open work). Triggered by a 2026-12-28 report: after `tunnel stop` →
 `tunnel start`, `https://oc.zamdev.dev` opened the dashboard with no login, token, or
 pairing.
 
@@ -90,9 +90,29 @@ and apply the local TTL so nobody is logged out on upgrade.
 - Turning exposure off can (opt-in) end that surface's sessions, and always says how many
   are still valid.
 
-## Open questions
+## Done
 
-1. Default remote TTL and absolute cap. Keep today's values (opt-in only) or ship
-   shorter defaults?
-2. Should `ui.revoke_on_unexpose` default to true for cloudflared (public internet)
-   but false for tailscale (private tailnet)?
+- `dashboard-sessions.ts` holds policy: surface type, lifetime, expiry, revoke scopes.
+  `ui.ts` keeps the session map and records `surface` + `host` at creation
+  (`remoteSurface(req) ?? 'local'`). Legacy rows load as `unknown`.
+- Lifetime: `ui.session_ttl_ms` (default 12 h sliding), `ui.session_ttl_remote_ms`
+  for tailscale/cloudflared/outside (defaults to the local value — opt-in),
+  `ui.session_max_age_ms` (defaults to sliding × 8, today's behavior). The cookie
+  `maxAge` follows the surface TTL.
+- Revoke scopes: `remote` (tailscale + cloudflared + outside), or one surface.
+  `unknown` rows match every scope, since they may have come from a public host.
+  `local` is never a scope. Loopback route `POST /api/sessions/revoke-surface`.
+- `sessions list` shows surface/host; `sessions revoke all|remote|cloudflared|tailscale|outside|<id>`.
+- `tunnel stop` and `tailscale off` take `--revoke-sessions` (or `ui.revoke_on_unexpose`);
+  without it they print `N sessions still valid` with the revoke command.
+- Dashboard: Sessions page surface column + "Revoke remote"; Cloudflared "End tunnel
+  sessions on stop"; Tailscale off option. The API returns `sessions: {revoked|still_valid}`.
+- Tests: `dashboard-sessions.test.ts`. Live: tunnel-host session got `cloudflared`, a
+  scoped revoke 401'd it while the local session stayed 200.
+
+## Open work
+
+- `tunnel use` (hostname change) does not revoke yet. Sessions on the old hostname are
+  dead anyway (cookie is host-scoped), so this is housekeeping, not exposure.
+- Shorter remote defaults: decided opt-in for now so nobody gets logged out on upgrade.
+- `revoke_on_unexpose` is one switch for both surfaces; per-surface defaults only if asked.

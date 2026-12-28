@@ -2,6 +2,7 @@ import { formatCliFailure, tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { fail, print, show } from '../output';
 import { readService, stopService } from '../services';
+import { unexposeSessionsRow } from '../session-control';
 import {
   type ProxyBind,
   type ServeHandler,
@@ -219,6 +220,8 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
     if (!ctx.opts.json && !ctx.opts.quiet && !flagOn(ctx, 'keep-tailnet'))
       process.stderr.write("[ocproxy] [ok] removing ocproxy's serve handler, then disconnecting the tailnet\n");
     const result = await controlOrFail(ctx, () => tailscaleOff(ctx, { keepTailnet: flagOn(ctx, 'keep-tailnet') }));
+    // Before any rebind: the running service owns the session list.
+    const sessions = await unexposeSessionsRow(ctx, 'tailscale');
     let rebound: string | null = null;
     if (result.proxy.rebind_suggested && !flagOn(ctx, 'keep-bind')) {
       const record = await rebindProxy(ctx);
@@ -239,8 +242,13 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
           ? `${result.proxy.host} kept (--keep-bind)`
           : bindText(result.proxy),
     ]);
-    rows.push(['sessions', 'still valid; revoke with ocproxy sessions revoke all']);
-    show('tailscale off', rows, ctx.opts, { enabled: result.tailnet === 'kept', ...result, rebound });
+    if (sessions) rows.push(sessions);
+    show('tailscale off', rows, ctx.opts, {
+      enabled: result.tailnet === 'kept',
+      ...result,
+      rebound,
+      sessions: sessions?.[1] ?? null,
+    });
     return;
   }
   fail(`tailscale ${sub}: unknown subcommand`, ctx.opts);

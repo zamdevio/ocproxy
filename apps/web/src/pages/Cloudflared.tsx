@@ -14,6 +14,7 @@ export function CloudflaredView() {
   const [hostname, setHostname] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [overwriteDns, setOverwriteDns] = useState(false);
+  const [revokeOnStop, setRevokeOnStop] = useState(false);
   const [pending, setPending] = useState<{ action: string; extra: Record<string, string | boolean> } | null>(null);
   const { showToast } = useToast();
 
@@ -62,8 +63,17 @@ export function CloudflaredView() {
     setBusy(key);
     try {
       const res = await api.controlTunnel(action, extra);
+      const sessions = res?.sessions;
       const detail =
-        action === 'dns' && res?.overwritten ? ' (replaced the existing DNS record)' : res?.url ? ` · ${res.url}` : '';
+        action === 'dns' && res?.overwritten
+          ? ' (replaced the existing DNS record)'
+          : res?.url
+            ? ` · ${res.url}`
+            : sessions?.revoked
+              ? ` · ${sessions.revoked} tunnel sessions revoked`
+              : sessions?.still_valid
+                ? ` · ${sessions.still_valid} tunnel sessions still valid (Sessions page to revoke)`
+                : '';
       showToast(`Tunnel ${action} finished${detail}`, 'success');
       await load();
     } catch (err: any) {
@@ -108,11 +118,17 @@ export function CloudflaredView() {
                 type="button"
                 className="btn-secondary"
                 disabled={busy !== null}
-                onClick={() => void requestRun('stop')}
+                onClick={() => void requestRun('stop', revokeOnStop ? { revoke_sessions: true } : {})}
               >
                 {busy === 'stop' ? 'Stopping…' : 'Stop'}
               </button>
             )}
+            {data?.running ? (
+              <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                <input type="checkbox" checked={revokeOnStop} onChange={(e) => setRevokeOnStop(e.target.checked)} />
+                End tunnel sessions on stop
+              </label>
+            ) : null}
             {data?.configured_mode === 'named' && data?.mode !== 'quick' ? (
               <button
                 type="button"

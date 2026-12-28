@@ -1,7 +1,8 @@
 import { formatCliFailure } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { fail, print, show, showTable } from '../output';
-import { logFile, startService, stopService } from '../services';
+import { logFile, startService } from '../services';
+import { unexposeSessionsRow } from '../session-control';
 import {
   certPath,
   ensureTunnel,
@@ -9,6 +10,7 @@ import {
   proxyPortOf,
   routeTunnelDns,
   saveTunnelConfig,
+  stopTunnel,
   tunnelCommandArgs,
   tunnelConfig,
   tunnelState,
@@ -248,7 +250,22 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (sub === 'stop') {
-    await stopService(ctx, 'cloudflared');
+    const before = tunnelState(ctx);
+    const stopped = await stopTunnel(ctx);
+    const sessions = await unexposeSessionsRow(ctx, 'cloudflared');
+    const rows: Array<[string, string]> = [
+      ['state', stopped ? 'stopped' : 'not running'],
+      ['pid', stopped && before.pid ? String(before.pid) : '-'],
+      ['mode', before.mode ?? '-'],
+    ];
+    if (sessions) rows.push(sessions);
+    rows.push(['next', 'ocproxy tunnel start']);
+    show('tunnel stop', rows, ctx.opts, {
+      stopped,
+      pid: stopped ? before.pid : null,
+      mode: before.mode,
+      sessions: sessions?.[1] ?? null,
+    });
     return;
   }
 

@@ -4,12 +4,13 @@ Usage:
 Remove ocproxy's serve, disconnect, and rebind the proxy
 
 Options:
-  --keep-tailnet  Only remove ocproxy's exposure; leave the tailnet connected
-  --keep-bind     Leave the proxy on its current bind address
-  -j, --json      Machine-readable output
-  -v, --verbose   Extra detail on stderr
-  -q, --quiet     Suppress success lines
-  -h, --help      Show help
+  --keep-tailnet     Only remove ocproxy's exposure; leave the tailnet connected
+  --keep-bind        Leave the proxy on its current bind address
+  --revoke-sessions  End dashboard sessions created over the tailnet
+  -j, --json         Machine-readable output
+  -v, --verbose      Extra detail on stderr
+  -q, --quiet        Suppress success lines
+  -h, --help         Show help
 
 Examples:
   ocproxy tailscale off

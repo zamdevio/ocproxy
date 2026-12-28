@@ -914,6 +914,8 @@ export const api = {
         seen: number;
         requests: number;
         label: string;
+        surface?: string;
+        host?: string;
         current: boolean;
       }>;
       max: number;
@@ -923,6 +925,11 @@ export const api = {
     apiFetch<{ ok: boolean; max: number }>('/api/sessions/limit', { method: 'POST', body: JSON.stringify({ max }) }),
   revokeSession: (id: string) => apiFetch<{ ok: boolean }>(`/api/sessions/${id}`, { method: 'DELETE' }),
   revokeOtherSessions: () => apiFetch<{ ok: boolean }>('/api/sessions/revoke-others', { method: 'POST' }),
+  revokeSessionsInScope: (surface: 'remote' | 'cloudflared' | 'tailscale' | 'outside') =>
+    apiFetch<{ ok: boolean; revoked: number; signed_out: boolean }>('/api/sessions/revoke-surface', {
+      method: 'POST',
+      body: JSON.stringify({ surface }),
+    }),
   getStatus: () => apiFetch<any>('/api/status'),
   getConfig: () => apiFetch<any>('/api/config'),
   createClient: (data: { name: string; upstreams?: string[]; expires?: string; budget_limit_tokens?: number }) =>

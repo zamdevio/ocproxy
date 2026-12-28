@@ -32,6 +32,7 @@ export function TailscaleView() {
   const [pending, setPending] = useState<Action | null>(null);
   const [keepTailnet, setKeepTailnet] = useState(false);
   const [rebindOnOff, setRebindOnOff] = useState(true);
+  const [revokeOnOff, setRevokeOnOff] = useState(false);
   const { showToast } = useToast();
 
   const load = async () => {
@@ -66,6 +67,7 @@ export function TailscaleView() {
       keepTailnet ? 'keeps the tailnet connected' : 'disconnects the tailnet',
     ];
     if (rebindSuggested && rebindOnOff) steps.push(`restarts the proxy on ${proxy.configured_host}`);
+    if (revokeOnOff) steps.push('ends tailnet dashboard sessions');
     const lead = `${steps.join(', ')}.`;
     if (onTailnet && (!keepTailnet || onServeOrigin))
       return `${lead} This browser is using Tailscale, so this page disconnects.`;
@@ -90,12 +92,16 @@ export function TailscaleView() {
     setBusy(action);
     try {
       const extra: Record<string, boolean> =
-        action === 'off' ? { keep_tailnet: keepTailnet, rebind: rebindSuggested && rebindOnOff } : {};
+        action === 'off'
+          ? { keep_tailnet: keepTailnet, rebind: rebindSuggested && rebindOnOff, revoke_sessions: revokeOnOff }
+          : {};
       const res = await api.controlTailscale(action, extra);
       if (action === 'off') {
         const removed = res.serve_removed?.length ?? 0;
         const parts = [removed ? `serve removed (${removed})` : 'no serve to remove', `tailnet ${res.tailnet}`];
         if (res.rebind === 'scheduled') parts.push(`proxy restarting on ${proxy.configured_host}`);
+        if (res.sessions?.revoked) parts.push(`${res.sessions.revoked} tailnet sessions revoked`);
+        else if (res.sessions?.still_valid) parts.push(`${res.sessions.still_valid} tailnet sessions still valid`);
         showToast(parts.join(' · '), res.serve_error ? 'error' : 'success');
       } else if (action === 'on') {
         showToast(res.login_url ? `Login needed: ${res.login_url}` : 'Tailnet connected; serve stays off', 'success');
@@ -236,10 +242,11 @@ export function TailscaleView() {
             Move the proxy back to {proxy.configured_host}
           </label>
         )}
-        <p>
-          Turning on never re-publishes serve. Dashboard sessions stay valid after turning off; revoke them on the
-          Sessions page.
-        </p>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={revokeOnOff} onChange={(e) => setRevokeOnOff(e.target.checked)} />
+          End dashboard sessions created over the tailnet
+        </label>
+        <p>Turning on never re-publishes serve.</p>
       </div>
 
       <ConfirmDialog

@@ -4,10 +4,11 @@ Usage:
 Stop the tunnel
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --revoke-sessions  End dashboard sessions created through the tunnel
+  -j, --json         Machine-readable output
+  -v, --verbose      Extra detail on stderr
+  -q, --quiet        Suppress success lines
+  -h, --help         Show help
 
 Examples:
   ocproxy tunnel stop
