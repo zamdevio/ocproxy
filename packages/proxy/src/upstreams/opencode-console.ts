@@ -5,6 +5,7 @@ const DEFAULT = 'https://opencode.ai/inference';
 
 export const opencodeConsoleAdapter: UpstreamAdapter = {
   type: 'opencode-console',
+  wire: 'openai',
   defaultBaseUrl: DEFAULT,
   buildUrl(ctx) {
     const root = baseUrl(ctx, DEFAULT) as string;

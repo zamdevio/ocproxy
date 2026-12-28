@@ -5,6 +5,7 @@ const DEFAULT = 'https://generativelanguage.googleapis.com/v1beta';
 
 export const googleAdapter: UpstreamAdapter = {
   type: 'google',
+  wire: 'google',
   defaultBaseUrl: DEFAULT,
   buildUrl: (ctx) => genericUrl(ctx, DEFAULT),
   applyAuth(ctx, headers) {

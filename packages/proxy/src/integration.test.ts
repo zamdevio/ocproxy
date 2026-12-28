@@ -375,4 +375,48 @@ describe('integration: fake upstream', () => {
       else process.env.UPSTREAM_TIMEOUT_MS = prev;
     }
   });
+
+  test('header hygiene: client credential headers never reach an Anthropic upstream', async () => {
+    const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const { configPath, token } = setup({
+      upstreams: {
+        anthropic: { type: 'anthropic', base_url: `${upstream.base}/v1`, api_key: 'sk-upstream-key', enabled: true },
+      },
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['anthropic'], scopes: ['proxy'] },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/anthropic/v1/messages',
+      token,
+      { model: 'anthropic:claude-test', messages: [{ role: 'user', content: 'hi' }], max_tokens: 8 },
+      { 'x-api-key': token },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls.length).toBe(1);
+    const headers = upstream.calls[0]?.headers ?? {};
+    expect(headers.authorization).toBeUndefined();
+    expect(headers['x-api-key']).toBe('sk-upstream-key');
+    expect(headers['x-goog-api-key']).toBeUndefined();
+    expect(headers['anthropic-version']).toBe('2023-06-01');
+  });
+
+  test('wire routing: /v1/messages is anthropic and a non-Anthropic wire returns a mismatch', async () => {
+    const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
+    const { configPath, token } = setup({
+      upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+    });
+    const res = await chat(createProxyHandler({ configPath, runtime }), 'http://127.0.0.1:7410/v1/messages', token, {
+      model: 'opencode-free:test-model',
+      messages: [{ role: 'user', content: 'hi' }],
+      max_tokens: 8,
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.error).toBe('protocol mismatch');
+    expect(body.client).toBe('anthropic');
+    expect(body.upstream_wire).toBe('openai');
+    expect(upstream.calls.length).toBe(0);
+  });
 });

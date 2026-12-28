@@ -64,3 +64,9 @@ as the map.
 | [dashboard-config-3](./dashboard-config-3.md) | Slice 3: upstream writes all through the accessor; dashboard edit, test, clear default; CLI `upstream get`, `default --clear`, `none` clears |
 
 Durable maps live under [`../systems/`](../systems/).
+
+## Protocol translation
+
+| Receipt | Notes |
+|---------|--------|
+| [protocol-translation-0](./protocol-translation-0.md) | Slice 0: `wire` on adapters, one `forwardHeaders` across four sites, `/v1/messages` routing, protocol mismatch guard |
