@@ -275,7 +275,7 @@ function paint(text: string): string {
         const term = row[2] ?? '';
         const gap = row[3] ?? '  ';
         const desc = row[4] ?? '';
-        const colored = term.startsWith('-') ? style.cyan(term) : style.bold(style.cyan(term));
+        const colored = term.startsWith('-') ? style.cyan(term) : style.bold(term);
         return `${indent}${colored}${gap}${style.dim(desc)}`;
       }
       if (line.startsWith('ocproxy')) return `${style.bold(style.cyan(line))}`;
