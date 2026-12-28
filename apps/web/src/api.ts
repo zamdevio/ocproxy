@@ -4,6 +4,15 @@
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'; // Set VITE_USE_MOCK=true for preview without daemon
 
+const UPSTREAM_TYPES = [
+  'opencode-free',
+  'opencode-go',
+  'opencode-console',
+  'openai',
+  'anthropic',
+  'google',
+  'openai-compatible',
+];
 const CONTEXT_STRATEGIES = ['passthrough', 'drop-tool-results', 'trim-oldest', 'truncate-middle'];
 
 /** `/api/context`: the same fields as `ocproxy context show`. */
@@ -223,7 +232,7 @@ const mockDb: MockDb = {
       {
         name: 'gemini',
         cfg: {
-          type: 'gemini',
+          type: 'google',
           base_url: 'https://generativelanguage.googleapis.com/v1beta',
           enabled: true,
           context_window: 1048576,
@@ -234,7 +243,7 @@ const mockDb: MockDb = {
       },
       {
         name: 'local-ollama',
-        cfg: { type: 'ollama', base_url: 'http://127.0.0.1:11434', enabled: true, context_window: 32768 },
+        cfg: { type: 'openai-compatible', base_url: 'http://127.0.0.1:11434', enabled: true, context_window: 32768 },
         builtin: false,
         default: false,
         health: { status: 'degraded', latency_ms: 450 },
@@ -502,12 +511,13 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
   }
 
   if (path === '/api/upstreams' && method === 'GET') {
-    return { upstreams: mockDb.config.upstreams } as unknown as T;
+    return { types: UPSTREAM_TYPES, upstreams: mockDb.config.upstreams } as unknown as T;
   }
 
   if (path === '/api/upstreams' && method === 'POST') {
     const { name, type, base_url, api_key } = body;
     if (!name) throw new Error('Upstream name required');
+    if (!UPSTREAM_TYPES.includes(type)) throw new Error(`type must be one of ${UPSTREAM_TYPES.join(', ')}`);
     if (mockDb.config.upstreams.some((u) => u.name === name)) {
       const err = new Error('Upstream already exists');
       (err as any).status = 409;

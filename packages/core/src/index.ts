@@ -211,6 +211,7 @@ export type { SecretsRecord } from './secrets';
 export * as upstreamAccessor from './upstream-accessor';
 export {
   UPSTREAM_HEALTH_TTL_MS,
+  UPSTREAM_TYPES,
   UpstreamError,
   createUpstreamAccessor,
 } from './upstream-accessor';

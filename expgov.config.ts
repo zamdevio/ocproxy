@@ -167,6 +167,7 @@ export default defineConfig({
         'UpstreamConfig',
         'upstreamDetail',
         'UpstreamDraft',
+        'UPSTREAM_TYPES',
         'UpstreamError',
         'UpstreamFlags',
         'UpstreamHealth',

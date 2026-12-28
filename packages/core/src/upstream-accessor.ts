@@ -1,5 +1,11 @@
 import { appendAudit, upstreamDetail } from './audit';
-import { type UpstreamConfig, builtinDefaults, isBuiltinUpstream, stripBuiltinDefaultFields } from './config';
+import {
+  type UpstreamConfig,
+  UpstreamSchema,
+  builtinDefaults,
+  isBuiltinUpstream,
+  stripBuiltinDefaultFields,
+} from './config';
 import type { RuntimeAdapters } from './runtime/contracts';
 
 /**
@@ -10,6 +16,15 @@ import type { RuntimeAdapters } from './runtime/contracts';
  */
 
 export type UpstreamType = UpstreamConfig['type'];
+
+/** Every upstream type the config accepts. */
+export const UPSTREAM_TYPES: readonly UpstreamType[] = UpstreamSchema.shape.type.options;
+
+function assertType(type: string | undefined): void {
+  if (type !== undefined && !(UPSTREAM_TYPES as readonly string[]).includes(type)) {
+    throw new UpstreamError(`type must be one of ${UPSTREAM_TYPES.join(', ')}`);
+  }
+}
 
 export interface UpstreamFlags {
   type?: UpstreamType;
@@ -169,6 +184,7 @@ export function createUpstreamAccessor(
     },
     create(name, flags) {
       if (!name) throw new UpstreamError('a name is required');
+      assertType(flags.type);
       if (isBuiltinUpstream(name)) {
         throw new UpstreamError(`'${name}' is built in and always present; override it with an update instead`);
       }
@@ -194,6 +210,7 @@ export function createUpstreamAccessor(
     },
     update(name, flags) {
       assertKnown(name);
+      assertType(flags.type);
       const defaults = builtinDefaults(name);
       if (defaults && flags.type !== undefined && flags.type !== defaults.type) {
         throw new UpstreamError(`upstream '${name}' is built in as type '${defaults.type}'; the type cannot change`);

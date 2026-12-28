@@ -1,6 +1,7 @@
 import {
   type Config,
   type RuleConfig,
+  UPSTREAM_TYPES,
   UpstreamError,
   type UpstreamType,
   VERSION,
@@ -846,10 +847,15 @@ export async function handleApi(
   }
 
   if (url.pathname === '/api/upstreams' && req.method === 'GET') {
+    const masked = (cfg: { api_key?: string; session?: string; headers?: Record<string, string> }) => {
+      const { upstreams } = redactConfig({ upstreams: { cfg } }) as { upstreams: { cfg: typeof cfg } };
+      return { ...upstreams.cfg, api_key: undefined, session: undefined };
+    };
     return json(200, {
+      types: UPSTREAM_TYPES,
       upstreams: createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard')
         .list()
-        .map((view) => ({ ...view, cfg: { ...view.cfg, api_key: undefined, session: undefined } })),
+        .map((view) => ({ ...view, cfg: masked(view.cfg) })),
     });
   }
 
@@ -864,6 +870,9 @@ export async function handleApi(
       headers?: Record<string, string>;
     };
     if (!body.name || !body.type) return json(400, { error: 'name and type are required' });
+    if (!(UPSTREAM_TYPES as readonly string[]).includes(body.type)) {
+      return json(400, { error: `type must be one of ${UPSTREAM_TYPES.join(', ')}` });
+    }
     try {
       createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard').create(
         body.name,

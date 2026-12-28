@@ -1,4 +1,5 @@
 import {
+  UPSTREAM_TYPES,
   UpstreamError,
   type UpstreamFlags,
   type UpstreamType,
@@ -9,22 +10,12 @@ import { getUpstreamAdapter } from '@ocproxy/proxy';
 import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
-const TYPES: UpstreamType[] = [
-  'opencode-free',
-  'opencode-go',
-  'opencode-console',
-  'openai',
-  'anthropic',
-  'google',
-  'openai-compatible',
-];
-
 /** Typed flags: raw argv strings parsed once, then handed to the accessor. */
 function parseFlags(ctx: CliContext): UpstreamFlags {
   const flags: UpstreamFlags = {};
   if (ctx.flags.type !== undefined) {
     const type = String(ctx.flags.type) as UpstreamType;
-    if (!TYPES.includes(type)) fail(`--type must be one of ${TYPES.join(', ')}`, ctx.opts);
+    if (!UPSTREAM_TYPES.includes(type)) fail(`--type must be one of ${UPSTREAM_TYPES.join(', ')}`, ctx.opts);
     flags.type = type;
   }
   if (ctx.flags['base-url'] !== undefined) flags.baseUrl = String(ctx.flags['base-url']);

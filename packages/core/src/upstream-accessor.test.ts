@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { UpstreamError, type UpstreamFlags, createConfigStore, createUpstreamAccessor } from './index';
+import { UPSTREAM_TYPES, UpstreamError, type UpstreamFlags, createConfigStore, createUpstreamAccessor } from './index';
 import { createBunRuntimeAdapters } from './runtime/bun';
 
 const runtime = createBunRuntimeAdapters();
@@ -30,6 +30,18 @@ describe('upstream accessor', () => {
     expect(accessor.normalizeBaseUrl('https://x.example/v1/')).toBe('https://x.example/v1');
     expect(accessor.normalizeBaseUrl(undefined)).toBeNull();
     expect(() => accessor.normalizeBaseUrl('ftp://x.example')).toThrow(UpstreamError);
+  });
+
+  test('types come from the schema; unknown types are refused before writing', () => {
+    const { store, file } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    expect(UPSTREAM_TYPES).toContain('openai-compatible');
+    expect(UPSTREAM_TYPES).not.toContain('gemini');
+    const before = fs.readFileSync(file, 'utf8');
+    for (const type of ['gemini', 'ollama']) {
+      expect(() => accessor.create('x', { ...FLAGS, type } as unknown as UpstreamFlags)).toThrow(/type must be one of/);
+    }
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 
   test('create detects duplicate names and base URLs', () => {

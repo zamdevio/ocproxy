@@ -7,13 +7,23 @@ import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
+const TYPE_LABELS: Record<string, string> = {
+  'openai-compatible': 'openai-compatible (any OpenAI-style API: Ollama, vLLM, gateways)',
+  openai: 'openai',
+  anthropic: 'anthropic',
+  google: 'google (Gemini)',
+  'opencode-go': 'opencode-go',
+  'opencode-console': 'opencode-console',
+  'opencode-free': 'opencode-free',
+};
+
 export function UpstreamsView() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
 
   const [name, setName] = useState('');
-  const [type, setType] = useState('openai');
+  const [type, setType] = useState('openai-compatible');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([
@@ -225,10 +235,11 @@ export function UpstreamsView() {
               onChange={(e) => setType(e.target.value)}
               className="w-full font-mono-data cursor-pointer"
             >
-              <option value="openai">OpenAI</option>
-              <option value="anthropic">Anthropic</option>
-              <option value="gemini">Gemini</option>
-              <option value="ollama">Ollama (Local)</option>
+              {(data?.types ?? Object.keys(TYPE_LABELS)).map((name: string) => (
+                <option key={name} value={name}>
+                  {TYPE_LABELS[name] ?? name}
+                </option>
+              ))}
             </select>
           </div>
           <div>
