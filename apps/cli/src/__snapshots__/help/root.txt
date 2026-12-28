@@ -13,6 +13,7 @@ Commands:
   usage        Show counters and quotas
   cors         Manage browser origins allowed to call the data plane
   config       Read and validate configuration
+  backup       Back up and restore config, secrets, nodes, and state
   tailscale    Tailnet access
   cloudflare   cloudflared binary
   tunnel       Manage cloudflared tunnels

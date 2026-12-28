@@ -54,6 +54,7 @@ A newly minted token is shown once, including in `data.token`.
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
 | `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
 | `tailscale status\|serve\|serve-start\|serve-stop` | Tailnet access and HTTPS serve |
+| `backup bundles\|export\|import` | Archive config, secrets, nodes, state, and logs; restore selected bundles with `--dry-run` and a safety copy. See [Backup and restore](./guides/backup.md) |
 | `completions auto` | Detect the shell, then install completions and the man page |
 | `doctor check` | Environment checks; creates missing directories on first run. Warns when the proxy bind drifted from config, and runs the tunnel checklist (login, credentials, DNS, process, connectors, `/health`) when cloudflared is installed |
 | `doctor install` | Create the platform directories explicitly |

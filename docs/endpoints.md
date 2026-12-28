@@ -107,6 +107,9 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
 | GET/POST | `/api/settings` | Port, host, metrics, session TTL |
+| GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
+| POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
+| POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |
 | GET | `/api/usage` | 7-day rollups |
 | GET | `/api/logs?name=&lines=` | Log tail (`proxy`, `cloudflared`) |
 | POST | `/api/service` | `{ name: "proxy", action: "start"\|"stop"\|"restart" }` |

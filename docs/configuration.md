@@ -42,5 +42,5 @@ ocproxy config export --save-to ./ocproxy-config.json
 ```
 
 `config export` always omits secrets (same as the Settings export on the
-dashboard). Use a future `backup` archive when you need secrets, nodes,
-or state.
+dashboard). Use `ocproxy backup export` when you need secrets, nodes, or
+state; see [Backup and restore](./guides/backup.md).

@@ -1,0 +1,24 @@
+Usage:
+  ocproxy backup export [options]
+
+Write a backup archive
+
+Options:
+  --include <list>        Bundles: config, secrets, nodes, state, logs, or all (default: config,state)
+  --all                   Every bundle (same as --include all)
+  --save-to <path>        Archive path (default: ocproxy-backup-<time> in the current directory)
+  --encrypt               Password-protect even without secrets or nodes
+  --plaintext             Write secrets or nodes without a password
+  --password-file <path>  Read the password from a file (else $OCPROXY_BACKUP_PASSWORD or a prompt)
+  -j, --json              Machine-readable output
+  -v, --verbose           Extra detail on stderr
+  -q, --quiet             Suppress success lines
+  -h, --help              Show help
+
+Examples:
+  ocproxy backup export
+  ocproxy backup export --include config,secrets,nodes
+  ocproxy backup export --all --save-to ~/ocproxy.ocbackup
+
+Related:
+  backup bundles  ·  backup import

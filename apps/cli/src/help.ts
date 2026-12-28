@@ -137,6 +137,25 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     ],
     related: ['config import', 'config path'],
   },
+  backup: {
+    examples: ['ocproxy backup export', 'ocproxy backup import ./ocproxy-backup.zip --dry-run'],
+    related: ['backup bundles', 'config export'],
+  },
+  'backup export': {
+    examples: [
+      'ocproxy backup export',
+      'ocproxy backup export --include config,secrets,nodes',
+      'ocproxy backup export --all --save-to ~/ocproxy.ocbackup',
+    ],
+    related: ['backup bundles', 'backup import'],
+  },
+  'backup import': {
+    examples: [
+      'ocproxy backup import ~/ocproxy.ocbackup --dry-run',
+      'ocproxy backup import ~/ocproxy.ocbackup --only config,secrets --yes',
+    ],
+    related: ['backup export', 'service restart'],
+  },
   doctor: {
     examples: ['ocproxy doctor check', 'ocproxy doctor install'],
     related: ['service status', 'completions auto'],

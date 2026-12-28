@@ -9,7 +9,7 @@ import type { CliContext } from './types';
 export class ControlError extends Error {}
 
 /** Run a control step; its `ControlError` becomes a CLI failure. */
-export async function controlOrFail<T>(ctx: CliContext, work: () => Promise<T>): Promise<T> {
+export async function controlOrFail<T>(ctx: CliContext, work: () => T | Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (e) {

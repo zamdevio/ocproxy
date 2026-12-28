@@ -37,6 +37,7 @@ const VIEWS = [
   { id: 'usage', label: 'Usage & Quotas', icon: IconUsage },
   { id: 'sessions', label: 'Sessions', icon: IconClients },
   { id: 'settings', label: 'Settings', icon: IconSettings },
+  { id: 'backup', label: 'Backup & Restore', icon: IconSettings },
   { id: 'playground', label: 'Playground', icon: IconPlayground },
   { id: 'egress', label: 'Egress Endpoints', icon: IconEgress },
 ];

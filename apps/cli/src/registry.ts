@@ -1,3 +1,4 @@
+import { backupCommand } from './commands/backup';
 import { captureCommand } from './commands/capture';
 import { cloudflareCommand } from './commands/cloudflare';
 import { completionsCommand } from './commands/completions';
@@ -196,6 +197,41 @@ export function buildRegistry(): CommandSpec {
           leaf('import', 'Import a redacted config'),
         ],
         configCommand,
+      ),
+      group(
+        'backup',
+        'Back up and restore config, secrets, nodes, and state',
+        [
+          leaf('bundles', 'List the bundles a backup can hold'),
+          leaf('export', 'Write a backup archive', undefined, [
+            {
+              flags: '--include <list>',
+              summary: 'Bundles: config, secrets, nodes, state, logs, or all',
+              default: 'config,state',
+            },
+            { flags: '--all', summary: 'Every bundle (same as --include all)' },
+            {
+              flags: '--save-to <path>',
+              summary: 'Archive path (default: ocproxy-backup-<time> in the current directory)',
+            },
+            { flags: '--encrypt', summary: 'Password-protect even without secrets or nodes' },
+            { flags: '--plaintext', summary: 'Write secrets or nodes without a password' },
+            {
+              flags: '--password-file <path>',
+              summary: 'Read the password from a file (else $OCPROXY_BACKUP_PASSWORD or a prompt)',
+            },
+          ]),
+          leaf('import', 'Restore selected bundles from a backup archive', undefined, [
+            { flags: '--only <list>', summary: 'Restore only these bundles (default: every bundle in the archive)' },
+            { flags: '--dry-run', summary: 'Show what would be created or overwritten' },
+            { flags: '--yes, -y', summary: 'Apply without asking' },
+            {
+              flags: '--password-file <path>',
+              summary: 'Read the password from a file (else $OCPROXY_BACKUP_PASSWORD or a prompt)',
+            },
+          ]),
+        ],
+        backupCommand,
       ),
       group(
         'tailscale',

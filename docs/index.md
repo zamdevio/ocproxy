@@ -20,6 +20,7 @@ lists only the free models.
 - [Nodes and mesh](./guides/nodes.md)
 - [Playground and auto mesh](./guides/playground.md)
 - [Exposure](./guides/exposure.md)
+- [Backup and restore](./guides/backup.md)
 - [Service, reboot, and updates](./guides/service.md)
 
 ## Local request path

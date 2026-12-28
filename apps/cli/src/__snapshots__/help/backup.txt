@@ -1,0 +1,22 @@
+Usage:
+  ocproxy backup <command> [options]
+
+Back up and restore config, secrets, nodes, and state
+
+Commands:
+  bundles  List the bundles a backup can hold
+  export   Write a backup archive
+  import   Restore selected bundles from a backup archive
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy backup export
+  ocproxy backup import ./ocproxy-backup.zip --dry-run
+
+Related:
+  backup bundles  ·  config export

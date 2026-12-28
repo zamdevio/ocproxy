@@ -377,7 +377,11 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     await new Promise((r) => setTimeout(r, 150));
     return handleMockRequest<T>(path, options);
   }
+  return (await apiRequest(path, options)).json();
+}
 
+/** Authenticated request with CSRF and error handling; the caller reads the body. */
+async function apiRequest(path: string, options?: RequestInit): Promise<Response> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options?.headers as Record<string, string>) || {}),
@@ -420,7 +424,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(message);
   }
 
-  return res.json();
+  return res;
 }
 
 function handleMockRequest<T>(path: string, options?: RequestInit): T {
@@ -847,6 +851,34 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
   if (path === '/api/tunnel' && method === 'GET') {
     return mockDb.config.expose.tunnel as unknown as T;
   }
+  if (path === '/api/backup' && method === 'GET') {
+    return {
+      local: true,
+      bundles: [
+        { name: 'config', default: true, sensitive: false, available: true, summary: 'config.json' },
+        { name: 'secrets', default: false, sensitive: true, available: true, summary: 'secrets.json' },
+        { name: 'nodes', default: false, sensitive: true, available: true, summary: 'nodes.json' },
+        { name: 'state', default: true, sensitive: false, available: true, summary: 'usage, sessions' },
+        { name: 'logs', default: false, sensitive: false, available: true, summary: 'logs, inspector' },
+      ],
+    } as unknown as T;
+  }
+  if (path === '/api/backup/import' && method === 'POST') {
+    return {
+      created: new Date().toISOString(),
+      ocproxy: 'mock',
+      bundles: ['config', 'state'],
+      encrypted: false,
+      plan: [
+        { name: 'config/config.json', bundle: 'config', action: 'overwrite', size: 812 },
+        { name: 'state/sessions.json', bundle: 'state', action: 'unchanged', size: 120 },
+      ],
+      applied: Boolean(body?.apply),
+      ...(body?.apply
+        ? { written: 1, unchanged: 1, safety: '/mock/state/backups/pre-import.zip', restart_suggested: true }
+        : {}),
+    } as unknown as T;
+  }
   if (path === '/api/tunnel/checks' && method === 'GET') {
     const running = Boolean(mockDb.config.expose.tunnel.running);
     return {
@@ -1086,6 +1118,39 @@ export const api = {
   replayInspectorTrace: (id: string) =>
     apiFetch<any>('/api/inspector/replay', { method: 'POST', body: JSON.stringify({ id }) }),
   exportConfig: () => apiFetch<any>('/api/export'),
+  getBackupBundles: () =>
+    apiFetch<{
+      local: boolean;
+      bundles: Array<{ name: string; default: boolean; sensitive: boolean; available: boolean; summary: string }>;
+    }>('/api/backup'),
+  exportBackup: async (bundles: string[], password?: string) => {
+    if (USE_MOCK) {
+      return { blob: new Blob(['mock backup']), filename: 'ocproxy-backup-mock.zip', encrypted: Boolean(password) };
+    }
+    const res = await apiRequest('/api/backup/export', {
+      method: 'POST',
+      body: JSON.stringify({ bundles, password: password || undefined }),
+    });
+    const disposition = res.headers.get('content-disposition') ?? '';
+    return {
+      blob: await res.blob(),
+      filename: disposition.match(/filename="([^"]+)"/)?.[1] ?? 'ocproxy-backup.zip',
+      encrypted: res.headers.get('x-ocproxy-backup-encrypted') === '1',
+    };
+  },
+  importBackup: (body: { data: string; password?: string; only?: string[]; apply: boolean }) =>
+    apiFetch<{
+      created: string;
+      ocproxy: string;
+      bundles: string[];
+      encrypted: boolean;
+      plan: Array<{ name: string; bundle: string; action: 'create' | 'overwrite' | 'unchanged'; size: number }>;
+      applied: boolean;
+      written?: number;
+      unchanged?: number;
+      safety?: string | null;
+      restart_suggested?: boolean;
+    }>('/api/backup/import', { method: 'POST', body: JSON.stringify(body) }),
   importConfig: (config: any) => apiFetch<any>('/api/import', { method: 'POST', body: JSON.stringify({ config }) }),
   getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
   controlService: (name: string, action: 'start' | 'stop' | 'restart') =>

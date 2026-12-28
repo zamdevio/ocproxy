@@ -6,6 +6,7 @@ import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toasts';
 import { queryClient } from './page-cache';
 
+import { BackupView } from './pages/Backup';
 import { ClientsView } from './pages/Clients';
 import { CloudflaredView } from './pages/Cloudflared';
 import { ContextView } from './pages/Context';
@@ -64,6 +65,8 @@ function renderNamed(view: string) {
       return <UsageView />;
     case 'settings':
       return <SettingsView />;
+    case 'backup':
+      return <BackupView />;
     case 'sessions':
       return <SessionsView />;
     case 'playground':

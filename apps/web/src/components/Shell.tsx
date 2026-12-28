@@ -45,6 +45,7 @@ const NAV_ITEMS = [
   { id: 'usage', label: 'Usage', icon: IconUsage },
   { id: 'sessions', label: 'Sessions', icon: IconClients },
   { id: 'settings', label: 'Settings', icon: IconSettings },
+  { id: 'backup', label: 'Backup', icon: IconSettings },
   { id: 'playground', label: 'Playground', icon: IconPlayground },
   { id: 'egress', label: 'Egress', icon: IconEgress },
 ];

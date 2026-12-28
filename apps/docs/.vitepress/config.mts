@@ -33,6 +33,7 @@ function contentSidebar() {
         page('guides/pairing.md', 'Pairing'),
         page('guides/tokens.md', 'Tokens and policies'),
         page('guides/exposure.md', 'Exposure'),
+        page('guides/backup.md', 'Backup and restore'),
         page('guides/service.md', 'Service'),
       ],
     },

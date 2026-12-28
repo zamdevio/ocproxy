@@ -19,7 +19,7 @@ import {
 import { cloudflaredAvailable, normalizeCorsOrigin, tailscaleIp } from '@ocproxy/core';
 import { type TraceRecord, getUpstreamAdapter, readMedia, readTraces } from '@ocproxy/proxy';
 import { ControlError } from '../control';
-import type { RevokeScope, SessionHook } from '../dashboard-sessions';
+import type { RevokeScope, SessionHook, SessionSurface } from '../dashboard-sessions';
 import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
@@ -46,6 +46,7 @@ import {
 } from '../tunnel-control';
 import type { CliContext } from '../types';
 import { resolveUpstreamNames, unknownUpstreamError } from '../upstream-names';
+import { handleBackupApi } from './backup-api';
 import {
   addEnrolledToken,
   nodeBearerTokens,
@@ -88,8 +89,17 @@ export async function handleApi(
   ctx: CliContext,
   req: Request,
   url: URL,
-  extra: { reloadError?: string | null; lastGood?: Config | null; sessions?: SessionHook } = {},
+  extra: {
+    reloadError?: string | null;
+    lastGood?: Config | null;
+    sessions?: SessionHook;
+    surface?: SessionSurface;
+  } = {},
 ): Promise<Response> {
+  if (url.pathname.startsWith('/api/backup')) {
+    const handled = await handleBackupApi(ctx, req, url, extra.surface ?? 'unknown');
+    if (handled) return handled;
+  }
   // Unexposing a surface ends its sessions when asked (or ui.revoke_on_unexpose);
   // otherwise report how many are still valid.
   const unexposeSessions = (scope: RevokeScope, requested: unknown) => {

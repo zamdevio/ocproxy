@@ -18,6 +18,7 @@ cookie. Later visits use that cookie until the session expires or is revoked.
 | Tailscale | Tailnet state, serve URL and target, dormant or stale handlers, and the proxy bind. Start or stop serve, turn the tailnet on or off (off removes serve first), move the proxy back to the configured host, and reset all serve. Stopping asks for confirmation and warns when this browser is using the serve address. |
 | Sessions | **Dashboard** tab: browser sessions with the surface each was created on (limit presets 3/5/10/20 or custom 1–50), revoke one, others, or all remote. **Node tokens** tab (worker): node-session tokens — allowlist, last used, expiry, mint new / revoke. Distinct from sidebar **Nodes** inventory. |
 | Settings | Port, host, metrics, dashboard exposure, and CORS origins. |
+| Backup | Download a backup of chosen bundles and restore one after a dry run. Secrets and nodes only from the local dashboard. |
 | Nodes | Primary remote inventory: Scan/paste enroll (multi-token per `host_id`), add/edit, probe/wake, soft caps (**150** default), **Reset** usage (not credentials). Worker dual-role: mint node sessions (show once + QR). Stored tokens are write-only (`has_token` / `token_count`). Ongoing worker list lives under **Sessions → Node tokens**. |
 | Egress | Add, edit, remove, reset to direct (empty allowlist), and probe. Same store as `ocproxy egress`. |
 | Policies, context, failover, usage, logs | Same controls as the matching CLI. Node soft caps / enable live under Policies as well. |

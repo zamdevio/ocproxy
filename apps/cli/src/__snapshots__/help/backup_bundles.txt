@@ -1,0 +1,17 @@
+Usage:
+  ocproxy backup bundles [options]
+
+List the bundles a backup can hold
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy backup bundles
+  ocproxy backup bundles --json
+
+Related:
+  backup

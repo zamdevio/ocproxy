@@ -1,0 +1,21 @@
+Usage:
+  ocproxy backup import [options]
+
+Restore selected bundles from a backup archive
+
+Options:
+  --only <list>           Restore only these bundles (default: every bundle in the archive)
+  --dry-run               Show what would be created or overwritten
+  --yes, -y               Apply without asking
+  --password-file <path>  Read the password from a file (else $OCPROXY_BACKUP_PASSWORD or a prompt)
+  -j, --json              Machine-readable output
+  -v, --verbose           Extra detail on stderr
+  -q, --quiet             Suppress success lines
+  -h, --help              Show help
+
+Examples:
+  ocproxy backup import ~/ocproxy.ocbackup --dry-run
+  ocproxy backup import ~/ocproxy.ocbackup --only config,secrets --yes
+
+Related:
+  backup export  ·  service restart

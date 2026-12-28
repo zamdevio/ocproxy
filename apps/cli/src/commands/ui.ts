@@ -715,6 +715,7 @@ export function createDashboardHandler(
         reloadError: configLoader.error(),
         lastGood: configLoader.lastGood(),
         sessions: sessionHook,
+        surface: remoteSurface(req) ?? 'local',
       });
     }
 
