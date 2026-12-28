@@ -32,6 +32,13 @@ and pushed together; see the gate below.
    contract tests, and per-page intended-behavior fixes. Starts with the Tunnel page
    reproduction (frontend posts `action: "…"`; backend fails live despite static shapes
    matching). See its parallel-safety rules before touching shared files.
+6. [`storage.md`](./storage.md) — centralized state storage: usage, audit, and inspector
+   metadata move into one `bun:sqlite` database (`state/ocproxy.db`, WAL); config,
+   secrets, logs, small state files, and inspector media bodies stay as files; config
+   `storage.retention_days` caps growth for good. One-time auto-import with
+   `.migrated` renames; backup gains a portable export. **Sequence after the current
+   `protocol-translation` batch lands** (shared `packages/proxy` write hooks); slices 0–5
+   each end green per the gate.
 
 ## Gate between pieces of work
 
