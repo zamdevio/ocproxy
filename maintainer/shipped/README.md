@@ -54,4 +54,10 @@ as the map.
 |---------|--------|
 | [provider-mesh](./provider-mesh.md) | `/v1` mesh, nodes rotate/enroll, Sessions Nodes tab, catalog merge, `/gateway` removed |
 
+## Dashboard configuration management
+
+| Receipt | Notes |
+|---------|--------|
+| [dashboard-config-0](./dashboard-config-0.md) | Slice 0 part 1: import keeps secrets, Context page saves, Sign out ends the session, `*` rules fire |
+
 Durable maps live under [`../systems/`](../systems/).

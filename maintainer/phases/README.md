@@ -4,13 +4,13 @@ Open work only. Shipped receipts live in [`../shipped/README.md`](../shipped/REA
 
 ## Open
 
-0. [`protocol-translation.md`](./protocol-translation.md) — **next release.** Anthropic ⇄
-   OpenAI translation so Claude Code runs on `opencode-free` / OpenAI-compatible upstreams
-   and vice versa; slice 0 also fixes a client `x-api-key` leak to upstreams.
-1. [`dashboard-config.md`](./dashboard-config.md) — **proposed, after protocol
-   translation.** Full CLI parity in the dashboard through shared control modules, one
-   name per entity; slice 0 fixes broken dashboard controls (config import kills token
-   hashes, Context page cannot save, invalid upstream types, `*` rules, logout).
+0. [`dashboard-config.md`](./dashboard-config.md) — **in progress.** Full CLI parity in
+   the dashboard through shared control modules, one name per entity. Slice 0 part 1
+   (import keeps secrets, Context saves, sign out, `*` rules) shipped; part 2 next.
+1. [`protocol-translation.md`](./protocol-translation.md) — after the dashboard phase.
+   Anthropic ⇄ OpenAI translation so Claude Code runs on `opencode-free` /
+   OpenAI-compatible upstreams and vice versa; slice 0 also fixes a client `x-api-key`
+   leak to upstreams.
 2. [`tailscale.md`](./tailscale.md) — one follow-up: bind to the tailnet IP only. Still
    not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 

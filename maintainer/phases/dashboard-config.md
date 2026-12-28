@@ -1,8 +1,12 @@
 # Phase — Dashboard configuration management (proposed)
 
-**Status: PROPOSED 2026-12-28 — review before any slice starts.** Runs after
-[`protocol-translation.md`](./protocol-translation.md). Slices ship one at a time, each
-with its own commit, tests, docs, and a line in this status block.
+**Status: IN PROGRESS (agreed 2026-12-28).** Slices ship one at a time, each with its own
+commit, tests, docs, and a line in this status block. Order: slice 0 first, then slices
+1–7, then [`protocol-translation.md`](./protocol-translation.md).
+
+- Slice 0, part 1 (the four live bugs: import, Context save, sign out, `*` rules):
+  **DONE**, receipt [`../shipped/dashboard-config-0.md`](../shipped/dashboard-config-0.md).
+- Slice 0, part 2 (the other "Broken today" rows): next.
 
 ## Goal
 
