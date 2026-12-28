@@ -26,6 +26,12 @@ and pushed together; see the gate below.
    help text and bind notice) are small and can ride along with any batch. The core
    restyle merged 2026-12-29 (`b7544e9`); production serves the new UI after the next
    `cli:build` + `service restart`.
+5. [`sweep.md`](./sweep.md) — **parallel-safe, can start immediately** and run alongside
+   dashboard-config / protocol-translation / port-conflict. Route-by-route and
+   page-by-page sweep of the whole dashboard contract: typed API layer, handler-level
+   contract tests, and per-page intended-behavior fixes. Starts with the Tunnel page
+   reproduction (frontend posts `action: "…"`; backend fails live despite static shapes
+   matching). See its parallel-safety rules before touching shared files.
 
 ## Gate between pieces of work
 
