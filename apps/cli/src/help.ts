@@ -153,6 +153,14 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     ],
     related: ['config import', 'config path'],
   },
+  'config import': {
+    examples: [
+      'ocproxy config import ./ocproxy-config.json --dry-run',
+      'ocproxy config import ./ocproxy-config.json',
+      'ocproxy config import ./partial.json --merge',
+    ],
+    related: ['config export', 'backup import'],
+  },
   backup: {
     examples: ['ocproxy backup export', 'ocproxy backup import ./ocproxy-backup.zip --dry-run'],
     related: ['backup bundles', 'config export'],

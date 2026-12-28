@@ -205,7 +205,10 @@ export function buildRegistry(): CommandSpec {
           leaf('export', 'Print a redacted config (no secrets)', undefined, [
             { flags: '--save-to <path>', summary: 'Write the JSON to a file instead of stdout' },
           ]),
-          leaf('import', 'Import a redacted config'),
+          leaf('import', 'Import a config file; *** keeps the current secret', undefined, [
+            { flags: '--merge', summary: 'Merge into the current config instead of replacing it' },
+            { flags: '--dry-run', summary: 'Show which keys would change; write nothing' },
+          ]),
         ],
         configCommand,
       ),

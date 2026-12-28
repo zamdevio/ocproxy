@@ -13,7 +13,7 @@ Commands:
   validate  Validate the config
   migrate   Migrate an old config
   export    Print a redacted config (no secrets)
-  import    Import a redacted config
+  import    Import a config file; *** keeps the current secret
 
 Options:
   -j, --json     Machine-readable output

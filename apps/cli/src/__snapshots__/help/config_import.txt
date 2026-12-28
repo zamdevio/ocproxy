@@ -1,17 +1,20 @@
 Usage:
   ocproxy config import [options]
 
-Import a redacted config
+Import a config file; *** keeps the current secret
 
 Options:
+  --merge        Merge into the current config instead of replacing it
+  --dry-run      Show which keys would change; write nothing
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines
   -h, --help     Show help
 
 Examples:
-  ocproxy config import
-  ocproxy config import --json
+  ocproxy config import ./ocproxy-config.json --dry-run
+  ocproxy config import ./ocproxy-config.json
+  ocproxy config import ./partial.json --merge
 
 Related:
-  config
+  config export  ·  backup import
