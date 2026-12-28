@@ -76,3 +76,38 @@ describe('disabled built-in upstream', () => {
     expect(res.status).toBe(502);
   });
 });
+
+describe('rule client match', () => {
+  async function status(client: string): Promise<number> {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-rules-'));
+    dirs.push(dir);
+    const token = 'ocp_rule_token_123';
+    const configPath = path.join(dir, 'config.json');
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        upstreams: { 'opencode-free': { type: 'opencode-free', base_url: 'https://mirror.example/v1', enabled: true } },
+        clients: { 'team-a': { token_hash: runtime.crypto.sha256(token), upstreams: ['opencode-free'] } },
+        rules: [{ id: 'r1', match: { client }, action: 'deny' }],
+      }),
+    );
+    fs.chmodSync(configPath, 0o600);
+    const res = await createProxyHandler({ configPath, runtime })(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', token, {
+        model: 'test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    return res.status;
+  }
+
+  test('* and globs match any token name; exact names still work', async () => {
+    expect(await status('*')).toBe(403);
+    expect(await status('team-*')).toBe(403);
+    expect(await status('team-a')).toBe(403);
+  });
+
+  test('a rule for another token does not fire', async () => {
+    expect(await status('team-b')).toBe(502);
+  });
+});

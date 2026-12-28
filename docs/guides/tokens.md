@@ -53,6 +53,10 @@ rules:
 ```bash
 ocproxy policy client set cursor --rpm 60
 ocproxy policy rule add --id deny-demo --action deny --model demo
+ocproxy policy rule add --action limit --client 'ci-*' --rpm 30
 ```
+
+`--client` and `--model` take globs (`*` matches anything); leaving one out
+matches every token or model. The first matching rule wins.
 
 Failed client-token checks are throttled per caller after repeated failures.

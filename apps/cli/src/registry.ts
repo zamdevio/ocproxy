@@ -142,7 +142,7 @@ export function buildRegistry(): CommandSpec {
             leaf('add', 'Append a rule', undefined, [
               { flags: '--action <a>', summary: 'allow, deny, or limit', default: 'deny' },
               { flags: '--id <id>', summary: 'Rule id (default: generated)' },
-              { flags: '--client <name>', summary: 'Match one client' },
+              { flags: '--client <glob>', summary: 'Match token names (* for all; default all)' },
               { flags: '--model <glob>', summary: 'Match a model glob' },
               { flags: '--rpm <n>', summary: 'Limit: requests per minute' },
               { flags: '--max-output <n>', summary: 'Limit: max output tokens' },

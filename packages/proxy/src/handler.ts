@@ -691,7 +691,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       // Ordered rules: first match wins.
       let rulesChangedBody = false;
       for (const rule of config.rules) {
-        if (rule.match.client && rule.match.client !== client.name) continue;
+        if (rule.match.client && !globMatch(rule.match.client, client.name)) continue;
         if (rule.match.model && !globMatch(rule.match.model, bareModel)) continue;
         if (rule.action === 'deny') return sendJson(403, { error: 'Denied by rule', rule: rule.id });
         if (rule.action === 'limit') {
