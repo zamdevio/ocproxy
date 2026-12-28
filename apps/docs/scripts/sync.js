@@ -9,7 +9,7 @@ const docsDir = path.join(repoRoot, 'docs');
 const outDir = path.resolve(import.meta.dirname, '..', 'content');
 
 function fixLinks(text, fileRel) {
-  // Resolve links relative to the file they appear in, then map to /content/...
+  // Resolve links relative to the file they appear in, then map to clean site URLs.
   const dir = path.posix.dirname(fileRel.replace(/\\/g, '/'));
   return text.replace(/\]\((?!https?:\/\/|#|\/)([^)#\s]+)\.md(#?[^)\s]*)\)/g, (_, target, hash = '') => {
     const joined = dir === '.' ? target : path.posix.join(dir, target);
@@ -17,7 +17,7 @@ function fixLinks(text, fileRel) {
       .normalize(joined)
       .replace(/^\.\//, '')
       .replace(/^(\.\.\/)+/, '');
-    return `](/content/${resolved}${hash})`;
+    return `](/${resolved}${hash})`;
   });
 }
 
@@ -33,7 +33,8 @@ function syncDir(source, relative = '') {
       syncDir(path.join(source, entry.name), next);
       continue;
     }
-    if (!entry.name.endsWith('.md')) continue;
+    // The home page (apps/docs/index.md) is the site overview; skip docs/index.md.
+    if (!entry.name.endsWith('.md') || next === 'index.md') continue;
     const fileRel = next.replace(/\\/g, '/');
     write(path.join(outDir, next), fs.readFileSync(path.join(source, entry.name), 'utf8'), fileRel);
   }
@@ -43,18 +44,4 @@ fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 syncDir(docsDir);
 
-const githubUrl = (rel) =>
-  `https://github.com/zamdevio/ocproxy/${rel.endsWith('/') ? 'tree' : 'blob'}/main/${rel.replace(/\/$/, '')}`;
-const readme = path.join(repoRoot, 'README.md');
-if (fs.existsSync(readme)) {
-  const text = fs
-    .readFileSync(readme, 'utf8')
-    // Repo-only files are not on the site: point them at GitHub instead.
-    .replace(/\]\(\.\/(LICENSE|maintainer\/[^)]*)\)/g, (_, rel) => `](${githubUrl(rel)})`)
-    .replace(/\]\(\.\/docs\/([^)#\s]+)\.md(#?[^)\s]*)\)/g, '](/content/$1$2)')
-    .replace(/src="\.\/apps\/docs\/public\/opencode\.svg"/g, 'src="/opencode.svg"')
-    .replace(/src="https:\/\/theocproxy\.pages\.dev\/opencode\.svg"/g, 'src="/opencode.svg"');
-  write(path.join(outDir, 'readme.md'), text, 'readme.md');
-}
-
-console.log(`synced ${fs.readdirSync(outDir).length} pages into apps/docs/content`);
+console.log('synced files into apps/docs/content');

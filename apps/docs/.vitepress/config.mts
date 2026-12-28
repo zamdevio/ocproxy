@@ -11,12 +11,12 @@ function contentSidebar() {
   const dir = path.resolve(import.meta.dirname, '..', 'content');
   const page = (rel: string, fallback: string) => ({
     text: titleOf(path.join(dir, rel), fallback),
-    link: `/content/${rel.replace(/\.md$/, '')}`,
+    link: `/${rel.replace(/\.md$/, '')}`,
   });
   return [
     {
       text: 'Start',
-      items: [page('index.md', 'Overview'), page('install.md', 'Install'), page('readme.md', 'README')],
+      items: [page('install.md', 'Install')],
     },
     {
       text: 'Reference',
@@ -49,6 +49,9 @@ export default defineConfig({
   description: siteDescription,
   cleanUrls: true,
   lastUpdated: false,
+  // Generated content/*.md live under a build-artifact directory; publish them at root URLs.
+  // content/index.md is skipped by sync.js so it cannot collide with the home page.
+  rewrites: (page: string) => (page.startsWith('content/') ? page.slice('content/'.length) : page),
   appearance: true,
   sitemap: {
     hostname: siteUrl,
@@ -70,10 +73,10 @@ export default defineConfig({
   themeConfig: {
     logo: '/opencode.svg',
     nav: [
-      { text: 'Install', link: '/content/install' },
-      { text: 'CLI', link: '/content/cli' },
-      { text: 'Dashboard', link: '/content/dashboard' },
-      { text: 'Endpoints', link: '/content/endpoints' },
+      { text: 'Install', link: '/install' },
+      { text: 'CLI', link: '/cli' },
+      { text: 'Dashboard', link: '/dashboard' },
+      { text: 'Endpoints', link: '/endpoints' },
       { text: 'GitHub', link: 'https://github.com/zamdevio/ocproxy' },
     ],
     sidebar: contentSidebar(),
