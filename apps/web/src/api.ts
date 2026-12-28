@@ -62,6 +62,49 @@ export interface TokenPatch {
   tools_mode?: string | null;
 }
 
+/** `/api/upstreams/:name`: one upstream as `ocproxy upstream get` sees it. Credentials never come back. */
+export interface UpstreamInfo {
+  name: string;
+  type: string;
+  base_url: string | null;
+  enabled: boolean;
+  builtin: boolean;
+  default: boolean;
+  context_window: number | null;
+  requires_session: boolean;
+  has_api_key: boolean;
+  has_session: boolean;
+  /** Secret-looking values read `***`; sending `***` back keeps the stored value. */
+  headers: Record<string, string>;
+  rpm: number | null;
+  concurrency: number | null;
+  weight: number | null;
+}
+
+/**
+ * Fields `PATCH /api/upstreams/:name` accepts. `null` clears; `api_key` and
+ * `session` are write-only (a string replaces, null clears, absent keeps).
+ */
+export interface UpstreamPatch {
+  base_url?: string | null;
+  api_key?: string | null;
+  session?: string | null;
+  requires_session?: boolean;
+  context_window?: number | null;
+  rpm?: number | null;
+  concurrency?: number | null;
+  headers?: Record<string, string> | null;
+  enabled?: boolean;
+}
+
+export interface UpstreamHealth {
+  ok: boolean;
+  status: number | null;
+  ms: number | null;
+  checkedAt: number;
+  error?: string;
+}
+
 export interface AuditRow {
   time: string;
   action: string;
@@ -498,6 +541,31 @@ const mockAudit: AuditRow[] = [
   { time: '2026-12-01T10:00:00.000Z', action: 'token.created', subject: 'cursor-agent', actor: 'cli', detail: '' },
 ];
 
+function mockUpstreamInfo(u: any) {
+  const cfg = u.cfg ?? {};
+  const headers: Record<string, string> = {};
+  for (const [name, value] of Object.entries((cfg.headers ?? {}) as Record<string, string>)) {
+    headers[name] = /authorization|api-key|token|secret|cookie/i.test(name) ? '***' : value;
+  }
+  return {
+    name: u.name,
+    type: cfg.type,
+    base_url: cfg.base_url || null,
+    enabled: cfg.enabled !== false,
+    builtin: Boolean(u.builtin),
+    default: Boolean(u.default),
+    context_window: cfg.context_window ?? null,
+    requires_session: cfg.requires_session === true,
+    has_api_key: Boolean(cfg.api_key),
+    has_session: Boolean(cfg.session),
+    headers,
+    rpm: cfg.rate_limit?.requests_per_minute ?? null,
+    concurrency: cfg.concurrency ?? null,
+    weight: cfg.weight ?? null,
+    cfg: { ...cfg, api_key: undefined, session: undefined, headers },
+  };
+}
+
 function mockAuditPush(action: string, subject: string, detail: string): void {
   mockAudit.push({ time: new Date().toISOString(), action, subject, actor: 'dashboard', detail });
 }
@@ -633,7 +701,40 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
   }
 
   if (path === '/api/upstreams' && method === 'GET') {
-    return { types: UPSTREAM_TYPES, upstreams: mockDb.config.upstreams } as unknown as T;
+    return { types: UPSTREAM_TYPES, upstreams: mockDb.config.upstreams.map(mockUpstreamInfo) } as unknown as T;
+  }
+
+  const upstreamItem = path.match(/^\/api\/upstreams\/([^/]+)(?:\/(default|test))?$/);
+  if (upstreamItem && !(upstreamItem[2] === 'default' && method === 'POST') && method !== 'DELETE') {
+    const u = mockDb.config.upstreams.find((x) => x.name === decodeURIComponent(upstreamItem[1] as string));
+    if (!u) throw new Error('upstream not found');
+    if (upstreamItem[2] === 'test') {
+      return { ok: true, status: 200, ms: u.health?.latency_ms ?? 100, checkedAt: Date.now() } as unknown as T;
+    }
+    if (method === 'PATCH') {
+      const cfg = u.cfg as Record<string, any>;
+      if (body.base_url !== undefined) cfg.base_url = body.base_url ?? '';
+      if (body.api_key !== undefined) cfg.api_key = body.api_key ?? undefined;
+      if (body.session !== undefined) cfg.session = body.session ?? undefined;
+      if (typeof body.requires_session === 'boolean') cfg.requires_session = body.requires_session;
+      if (body.context_window !== undefined) cfg.context_window = body.context_window ?? undefined;
+      if (body.rpm !== undefined) cfg.rate_limit = body.rpm ? { requests_per_minute: body.rpm } : undefined;
+      if (body.concurrency !== undefined) cfg.concurrency = body.concurrency ?? undefined;
+      if (body.headers !== undefined) {
+        const next: Record<string, string> = {};
+        for (const [name, value] of Object.entries((body.headers ?? {}) as Record<string, string>)) {
+          next[name] = value === '***' ? (cfg.headers?.[name] ?? value) : value;
+        }
+        cfg.headers = next;
+      }
+      if (typeof body.enabled === 'boolean') cfg.enabled = body.enabled;
+      mockAuditPush('upstream.updated', u.name, Object.keys(body).join(' '));
+    }
+    return { ok: true, upstream: mockUpstreamInfo(u), ...mockUpstreamInfo(u) } as unknown as T;
+  }
+  if (upstreamItem?.[2] === 'default' && method === 'DELETE') {
+    for (const u of mockDb.config.upstreams) u.default = false;
+    return { ok: true } as unknown as T;
   }
 
   if (path === '/api/upstreams' && method === 'POST') {
@@ -1187,9 +1288,20 @@ export const api = {
       { method: 'POST', body: JSON.stringify({ grace_hours: graceHours }) },
     ),
   getUpstreams: () => apiFetch<any>('/api/upstreams'),
+  getUpstream: (name: string) => apiFetch<UpstreamInfo>(`/api/upstreams/${encodeURIComponent(name)}`),
   createUpstream: (data: any) => apiFetch<any>('/api/upstreams', { method: 'POST', body: JSON.stringify(data) }),
-  deleteUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${name}`, { method: 'DELETE' }),
-  setDefaultUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${name}/default`, { method: 'POST' }),
+  updateUpstream: (name: string, patch: UpstreamPatch) =>
+    apiFetch<{ ok: boolean; upstream: UpstreamInfo }>(`/api/upstreams/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  setDefaultUpstream: (name: string) =>
+    apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}/default`, { method: 'POST' }),
+  clearDefaultUpstream: (name: string) =>
+    apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}/default`, { method: 'DELETE' }),
+  testUpstream: (name: string) =>
+    apiFetch<UpstreamHealth>(`/api/upstreams/${encodeURIComponent(name)}/test`, { method: 'POST' }),
   getNodes: () => apiFetch<any>('/api/nodes'),
   createNode: (data: {
     name: string;

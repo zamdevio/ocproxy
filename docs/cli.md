@@ -43,8 +43,8 @@ A newly minted token is shown once, including in `data.token`.
 |---------|---------|
 | `service start\|stop\|restart\|status\|logs` | Background service. Start and status always show the local URL |
 | `service enable\|disable` | Start the service at login, or stop doing that |
-| `token add\|list\|rotate\|remove` | Client tokens, optionally limited with `--upstreams` |
-| `upstream add\|set\|list\|enable\|disable` | Providers. `--header "Name: value"` can be repeated |
+| `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | API tokens, optionally limited with `--upstreams` |
+| `upstream add\|set\|get\|list\|enable\|disable\|default\|test\|remove` | Providers. `--header "Name: value"` can be repeated (`set` replaces the set); `none` clears a value (`--rpm none`, `--api-key none`, `--base-url none` for the adapter default); `default --clear` drops the default |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
 | `policy token\|upstream\|rule` | Limits and rules. `policy token set` / `policy upstream set` edit in place (`policy client` is the older name) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |

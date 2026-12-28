@@ -26,18 +26,27 @@ function assertType(type: string | undefined): void {
   }
 }
 
+/**
+ * Fields to change. `undefined` leaves a field alone; `null` clears it (a
+ * cleared base URL falls back to the adapter default). `headers` replaces the
+ * whole set; a value equal to `KEEP_SECRET` keeps the stored value for that
+ * header, so a masked read can be edited and saved back.
+ */
 export interface UpstreamFlags {
   type?: UpstreamType;
-  baseUrl?: string;
-  apiKey?: string;
-  session?: string;
+  baseUrl?: string | null;
+  apiKey?: string | null;
+  session?: string | null;
   requiresSession?: boolean;
-  contextWindow?: number;
-  requestsPerMinute?: number;
-  concurrency?: number;
-  weight?: number;
-  headers?: Record<string, string>;
+  contextWindow?: number | null;
+  requestsPerMinute?: number | null;
+  concurrency?: number | null;
+  weight?: number | null;
+  headers?: Record<string, string> | null;
 }
+
+/** The mask `redactConfig` writes; sent back unchanged it means "keep". */
+const KEEP_SECRET = '***';
 
 export interface UpstreamView {
   name: string;
@@ -79,7 +88,8 @@ export interface UpstreamMutations {
   remove(name: string): void;
   setEnabled(name: string, enabled: boolean): void;
   setDefault(name: string): void;
-  clearDefault(name: string): void;
+  /** Clears the default upstream; returns the one that was cleared, if any. */
+  clearDefault(): string | null;
 }
 
 export interface UpstreamAccessor extends UpstreamMutations {
@@ -103,6 +113,41 @@ function normalizeBaseUrl(raw: string | undefined): string | null {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!/^https?:\/\//.test(trimmed)) throw new UpstreamError(`base URL must be http(s): ${raw}`);
   return trimmed;
+}
+
+function checkWhole(label: string, value: number | null | undefined): void {
+  if (value === undefined || value === null) return;
+  if (!Number.isInteger(value) || value <= 0) throw new UpstreamError(`${label} must be a whole number above 0`);
+}
+
+function checkFlags(flags: UpstreamFlags): void {
+  checkWhole('context window', flags.contextWindow);
+  checkWhole('rpm', flags.requestsPerMinute);
+  checkWhole('concurrency', flags.concurrency);
+  if (flags.weight !== undefined && flags.weight !== null && !(Number.isFinite(flags.weight) && flags.weight > 0)) {
+    throw new UpstreamError('weight must be a number above 0');
+  }
+  for (const [header, value] of Object.entries(flags.headers ?? {})) {
+    if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(header)) throw new UpstreamError(`invalid header name: ${header}`);
+    if (/[\r\n]/.test(value)) throw new UpstreamError(`header ${header} has a line break in its value`);
+  }
+}
+
+/** What an update changed, for the audit log. Secrets read as set/cleared only. */
+function changeDetail(flags: UpstreamFlags): string {
+  const secret = (value: string | null) => (value ? 'replaced' : 'cleared');
+  const plain = (value: unknown) => (value === null ? 'none' : String(value));
+  const parts: string[] = [];
+  if (flags.baseUrl !== undefined) parts.push(`base_url=${flags.baseUrl === null ? 'default' : flags.baseUrl}`);
+  if (flags.apiKey !== undefined) parts.push(`api_key=${secret(flags.apiKey)}`);
+  if (flags.session !== undefined) parts.push(`session=${secret(flags.session)}`);
+  if (flags.requiresSession !== undefined) parts.push(`requires_session=${flags.requiresSession}`);
+  if (flags.contextWindow !== undefined) parts.push(`context_window=${plain(flags.contextWindow)}`);
+  if (flags.requestsPerMinute !== undefined) parts.push(`rpm=${plain(flags.requestsPerMinute)}`);
+  if (flags.concurrency !== undefined) parts.push(`concurrency=${plain(flags.concurrency)}`);
+  if (flags.weight !== undefined) parts.push(`weight=${plain(flags.weight)}`);
+  if (flags.headers !== undefined) parts.push(`headers=${Object.keys(flags.headers ?? {}).join(',') || 'none'}`);
+  return parts.join(' ');
 }
 
 export function createUpstreamAccessor(
@@ -144,16 +189,28 @@ export function createUpstreamAccessor(
         throw new UpstreamError(`type mismatch: '${target.type}' cannot become '${flags.type}'`);
       }
     }
-    if (flags.baseUrl !== undefined) target.base_url = normalizeBaseUrl(flags.baseUrl) ?? undefined;
-    if (flags.apiKey !== undefined) target.api_key = flags.apiKey;
-    if (flags.session !== undefined) target.session = flags.session;
+    if (flags.baseUrl !== undefined) target.base_url = normalizeBaseUrl(flags.baseUrl ?? undefined) ?? undefined;
+    if (flags.apiKey !== undefined) target.api_key = flags.apiKey || undefined;
+    if (flags.session !== undefined) target.session = flags.session || undefined;
     if (flags.requiresSession !== undefined) target.requires_session = flags.requiresSession;
-    if (flags.contextWindow !== undefined) target.context_window = flags.contextWindow;
-    if (flags.requestsPerMinute !== undefined)
-      target.rate_limit = { ...target.rate_limit, requests_per_minute: flags.requestsPerMinute };
-    if (flags.concurrency !== undefined) target.concurrency = flags.concurrency;
-    if (flags.weight !== undefined) target.weight = flags.weight;
-    if (flags.headers !== undefined) target.headers = flags.headers;
+    if (flags.contextWindow !== undefined) target.context_window = flags.contextWindow ?? undefined;
+    if (flags.requestsPerMinute !== undefined) {
+      const rest = { ...target.rate_limit, requests_per_minute: flags.requestsPerMinute ?? undefined };
+      target.rate_limit = Object.values(rest).some((value) => value !== undefined) ? rest : undefined;
+    }
+    if (flags.concurrency !== undefined) target.concurrency = flags.concurrency ?? undefined;
+    if (flags.weight !== undefined) target.weight = flags.weight ?? undefined;
+    if (flags.headers !== undefined) {
+      const next: Record<string, string> = {};
+      for (const [header, value] of Object.entries(flags.headers ?? {})) {
+        const kept = value === KEEP_SECRET ? target.headers?.[header] : value;
+        if (kept !== undefined) next[header] = kept;
+      }
+      target.headers = Object.keys(next).length ? next : undefined;
+    }
+    if (flags.baseUrl === null && target.type === 'openai-compatible') {
+      throw new UpstreamError('openai-compatible upstreams need a base URL');
+    }
   };
 
   return {
@@ -184,16 +241,18 @@ export function createUpstreamAccessor(
     },
     create(name, flags) {
       if (!name) throw new UpstreamError('a name is required');
+      if (/[\s/]/.test(name)) throw new UpstreamError('upstream names cannot contain spaces or /');
       assertType(flags.type);
+      checkFlags(flags);
       if (isBuiltinUpstream(name)) {
         throw new UpstreamError(`'${name}' is built in and always present; override it with an update instead`);
       }
       if (readAll()[name]) throw new UpstreamError(`upstream '${name}' already exists`);
-      const baseUrl = normalizeBaseUrl(flags.baseUrl);
+      const baseUrl = normalizeBaseUrl(flags.baseUrl ?? undefined);
       const duplicate = findDuplicate(name, baseUrl);
       if (duplicate) throw new UpstreamError(`base URL already used by upstream '${duplicate}'`);
-      if (!flags.type && !baseUrl) {
-        throw new UpstreamError('openai-compatible upstreams need a --base-url (or pass --type)');
+      if ((!flags.type || flags.type === 'openai-compatible') && !baseUrl) {
+        throw new UpstreamError('openai-compatible upstreams need a base URL');
       }
       let created: UpstreamConfig | null = null;
       store.update((draft) => {
@@ -211,14 +270,17 @@ export function createUpstreamAccessor(
     update(name, flags) {
       assertKnown(name);
       assertType(flags.type);
+      checkFlags(flags);
+      if (!Object.values(flags).some((value) => value !== undefined)) {
+        throw new UpstreamError('nothing to update');
+      }
       const defaults = builtinDefaults(name);
       if (defaults && flags.type !== undefined && flags.type !== defaults.type) {
         throw new UpstreamError(`upstream '${name}' is built in as type '${defaults.type}'; the type cannot change`);
       }
-      const baseUrl = normalizeBaseUrl(flags.baseUrl);
+      const baseUrl = normalizeBaseUrl(flags.baseUrl ?? undefined);
       const duplicate = findDuplicate(name, baseUrl);
       if (duplicate) throw new UpstreamError(`base URL already used by upstream '${duplicate}'`);
-      let updated: UpstreamConfig | null = null;
       if (defaults) {
         // Built-ins persist only the user delta; compiled defaults stay in code.
         store.update((draft) => {
@@ -226,21 +288,14 @@ export function createUpstreamAccessor(
           const delta = stripBuiltinDefaultFields(name, existing);
           applyFlags(delta, flags);
           draft.upstreams[name] = delta;
-          updated = delta;
         });
       } else {
         store.update((draft) => {
           const existing = draft.upstreams[name];
           if (existing) applyFlags(existing, flags);
-          updated = existing ?? null;
         });
       }
-      appendAudit(runtime, {
-        actor,
-        event: 'upstream.updated',
-        name,
-        detail: updated ? upstreamDetail(updated) : undefined,
-      });
+      appendAudit(runtime, { actor, event: 'upstream.updated', name, detail: changeDetail(flags) });
     },
     remove(name) {
       if (isBuiltinUpstream(name)) {
@@ -284,10 +339,14 @@ export function createUpstreamAccessor(
       });
       appendAudit(runtime, { actor, event: 'upstream.default', name });
     },
-    clearDefault(name) {
+    clearDefault() {
+      const previous = store.read().defaults?.upstream ?? null;
+      if (!previous) return null;
       store.update((draft) => {
-        if (draft.defaults?.upstream === name && draft.defaults) draft.defaults.upstream = undefined;
+        if (draft.defaults) draft.defaults.upstream = undefined;
       });
+      appendAudit(runtime, { actor, event: 'upstream.default', name: previous, detail: 'cleared' });
+      return previous;
     },
   };
 }

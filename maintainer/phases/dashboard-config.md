@@ -12,7 +12,9 @@ commit, tests, docs, and a line in this status block. Order: slice 0 first, then
 - Slice 2 (tokens): **DONE**, receipt
   [`../shipped/dashboard-config-2.md`](../shipped/dashboard-config-2.md). Also fixed: the
   test suite wrote inspector, proxy log, usage, and audit rows into the real home.
-- Slice 3 (upstreams): next.
+- Slice 3 (upstreams): **DONE**, receipt
+  [`../shipped/dashboard-config-3.md`](../shipped/dashboard-config-3.md).
+- Slice 4 (policies and context): next.
 
 ## Goal
 

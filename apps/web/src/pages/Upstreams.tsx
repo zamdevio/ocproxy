@@ -1,11 +1,12 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { api } from '../api';
+import { type UpstreamHealth, api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
+import { UpstreamEditDialog } from './UpstreamEdit';
 
 const TYPE_LABELS: Record<string, string> = {
   'openai-compatible': 'openai-compatible (any OpenAI-style API: Ollama, vLLM, gateways)',
@@ -31,6 +32,9 @@ export function UpstreamsView() {
   ]);
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [editTarget, setEditTarget] = useState<string | null>(null);
+  const [testing, setTesting] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, UpstreamHealth>>({});
   const { showToast } = useToast();
 
   const loadUpstreams = async (soft = false) => {
@@ -85,6 +89,30 @@ export function UpstreamsView() {
       showToast(`Default upstream set to ${upstreamName}`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to set default upstream', 'error');
+    }
+  };
+
+  const handleClearDefault = async (upstreamName: string) => {
+    try {
+      await api.clearDefaultUpstream(upstreamName);
+      loadUpstreams();
+      showToast('No default upstream: new tokens without upstreams get every enabled one', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to clear the default upstream', 'error');
+    }
+  };
+
+  const handleTest = async (upstreamName: string) => {
+    setTesting(upstreamName);
+    try {
+      const health = await api.testUpstream(upstreamName);
+      setResults((prev) => ({ ...prev, [upstreamName]: health }));
+      if (health.ok) showToast(`${upstreamName}: reachable, HTTP ${health.status} in ${health.ms}ms`, 'success');
+      else showToast(`${upstreamName}: ${health.error ?? 'unreachable'} in ${health.ms}ms`, 'error');
+    } catch (err: any) {
+      showToast(err.message || 'Test failed', 'error');
+    } finally {
+      setTesting(null);
     }
   };
 
@@ -151,10 +179,10 @@ export function UpstreamsView() {
                       )}
                     </td>
                     <td className="py-3 px-3 text-[var(--muted)]">{u.cfg?.type}</td>
-                    <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={u.cfg?.base_url}>
-                      {u.cfg?.base_url || '—'}
+                    <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={u.base_url ?? ''}>
+                      {u.base_url || '—'}
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="py-3 px-3" title={results[u.name]?.error ?? ''}>
                       <span className="inline-flex items-center gap-2">
                         <span className="relative flex h-2.5 w-2.5 items-center justify-center">
                           {isEnabled ? (
@@ -166,13 +194,42 @@ export function UpstreamsView() {
                         <span className={isEnabled ? 'text-[var(--live)]' : 'text-[var(--muted)]'}>
                           {isEnabled ? 'Enabled' : 'Disabled'}
                         </span>
+                        {results[u.name] ? (
+                          <span className={results[u.name]?.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}>
+                            {results[u.name]?.ok ? `${results[u.name]?.ms}ms` : 'unreachable'}
+                          </span>
+                        ) : null}
                       </span>
                     </td>
                     <td className="py-3 px-3">
                       <PolicyChip type="upstreams" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />
                     </td>
                     <td className="py-3 px-3 text-[var(--muted)]">{u.builtin ? 'Built-in' : 'Custom'}</td>
-                    <td className="py-3 px-3 text-right space-x-2">
+                    <td className="py-3 px-3 text-right space-x-2 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setEditTarget(u.name)}
+                        className="btn-secondary text-[11px] py-1 px-2"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={testing === u.name}
+                        onClick={() => handleTest(u.name)}
+                        className="btn-secondary text-[11px] py-1 px-2"
+                      >
+                        {testing === u.name ? 'Testing…' : 'Test'}
+                      </button>
+                      {u.default && (
+                        <button
+                          type="button"
+                          onClick={() => handleClearDefault(u.name)}
+                          className="btn-secondary text-[11px] py-1 px-2"
+                        >
+                          Clear Default
+                        </button>
+                      )}
                       {!u.default && u.name !== 'opencode-free' && (
                         <button
                           type="button"
@@ -316,6 +373,8 @@ export function UpstreamsView() {
           </div>
         </form>
       </Dialog>
+
+      <UpstreamEditDialog name={editTarget} onClose={() => setEditTarget(null)} onSaved={() => loadUpstreams(true)} />
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}

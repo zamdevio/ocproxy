@@ -1,14 +1,10 @@
 import {
   type Config,
   type RuleConfig,
-  UPSTREAM_TYPES,
-  UpstreamError,
-  type UpstreamType,
   VERSION,
   appendAudit,
   createConfigStore,
   createUpstreamAccessor,
-  isBuiltinUpstream,
   loadConfig,
   nodeNameFromEnrollmentUrl,
   nodesFile,
@@ -65,6 +61,7 @@ import {
   writeNodeStore,
 } from './nodes';
 import { handleTokensApi } from './tokens-api';
+import { handleUpstreamsApi } from './upstreams-api';
 
 function advertiseWorkerUrl(ctx: CliContext, req: Request, override?: string): string {
   if (override?.trim()) return override.trim().replace(/\/$/, '');
@@ -116,6 +113,10 @@ export async function handleApi(
     url.pathname === '/api/audit'
   ) {
     const handled = await handleTokensApi(ctx, req, url);
+    if (handled) return handled;
+  }
+  if (url.pathname.startsWith('/api/upstreams') || url.pathname.startsWith('/api/policies/upstreams/')) {
+    const handled = await handleUpstreamsApi(ctx, req, url);
     if (handled) return handled;
   }
   // Unexposing a surface ends its sessions when asked (or ui.revoke_on_unexpose);
@@ -269,60 +270,6 @@ export async function handleApi(
         draft.rules.push(rule);
       });
       return json(200, { ok: true, rule });
-    }
-
-    const upstreamMatch = url.pathname.match(/^\/api\/policies\/upstreams\/([^/]+)$/);
-    if (upstreamMatch && req.method === 'PATCH') {
-      const name = decodeURIComponent(upstreamMatch[1] as string);
-      const accessor = createUpstreamAccessor(store, ctx.runtime, 'dashboard');
-      if (!accessor.get(name)) return json(404, { error: 'upstream not found' });
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-      try {
-        if (typeof body.enabled === 'boolean') accessor.setEnabled(name, body.enabled);
-      } catch (e) {
-        if (e instanceof UpstreamError) return json(400, { error: e.message });
-        throw e;
-      }
-      const known = accessor.get(name);
-      store.update((draft) => {
-        if (!draft.upstreams[name] && known) {
-          draft.upstreams[name] = { type: known.type };
-        }
-        const target = draft.upstreams[name];
-        if (!target) return;
-        if (body.rpm !== undefined) {
-          const rpm = Number(body.rpm);
-          if (Number.isFinite(rpm) && rpm > 0) {
-            target.rate_limit = { ...target.rate_limit, requests_per_minute: rpm };
-          } else if (body.rpm === null || body.rpm === '') {
-            target.rate_limit = undefined;
-          }
-        }
-        if (body.concurrency !== undefined) {
-          const concurrency = Number(body.concurrency);
-          if (Number.isFinite(concurrency) && concurrency > 0) target.concurrency = concurrency;
-          else if (body.concurrency === null || body.concurrency === '') target.concurrency = undefined;
-        }
-        if (body.weight !== undefined) {
-          const weight = Number(body.weight);
-          if (Number.isFinite(weight) && weight > 0) target.weight = weight;
-          else if (body.weight === null || body.weight === '') target.weight = undefined;
-        }
-      });
-      const after = accessor.get(name);
-      return json(200, {
-        ok: true,
-        upstream: {
-          name,
-          type: after?.type,
-          base_url: after?.baseUrl ?? after?.cfg.base_url ?? null,
-          rpm: after?.cfg.rate_limit?.requests_per_minute ?? null,
-          concurrency: after?.cfg.concurrency ?? null,
-          weight: after?.cfg.weight ?? null,
-          enabled: after?.enabled !== false,
-          builtin: after?.builtin,
-        },
-      });
     }
 
     const nodeMatch = url.pathname.match(/^\/api\/policies\/nodes\/([^/]+)$/);
@@ -736,76 +683,6 @@ export async function handleApi(
     } catch (e) {
       return json(400, { error: String((e as Error).message) });
     }
-  }
-
-  if (url.pathname === '/api/upstreams' && req.method === 'GET') {
-    const masked = (cfg: { api_key?: string; session?: string; headers?: Record<string, string> }) => {
-      const { upstreams } = redactConfig({ upstreams: { cfg } }) as { upstreams: { cfg: typeof cfg } };
-      return { ...upstreams.cfg, api_key: undefined, session: undefined };
-    };
-    return json(200, {
-      types: UPSTREAM_TYPES,
-      upstreams: createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard')
-        .list()
-        .map((view) => ({ ...view, cfg: masked(view.cfg) })),
-    });
-  }
-
-  if (url.pathname === '/api/upstreams' && req.method === 'POST') {
-    const body = (await req.json().catch(() => ({}))) as {
-      name?: string;
-      type?: string;
-      base_url?: string;
-      api_key?: string;
-      session?: string;
-      requires_session?: boolean;
-      headers?: Record<string, string>;
-    };
-    if (!body.name || !body.type) return json(400, { error: 'name and type are required' });
-    if (!(UPSTREAM_TYPES as readonly string[]).includes(body.type)) {
-      return json(400, { error: `type must be one of ${UPSTREAM_TYPES.join(', ')}` });
-    }
-    try {
-      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard').create(
-        body.name,
-        {
-          type: body.type as UpstreamType,
-          baseUrl: body.base_url,
-          apiKey: body.api_key,
-          session: body.session,
-          requiresSession: body.requires_session,
-          headers: body.headers,
-        },
-      );
-    } catch (e) {
-      if (e instanceof UpstreamError) return json(409, { error: e.message });
-      throw e;
-    }
-    return json(200, { ok: true });
-  }
-
-  if (url.pathname.startsWith('/api/upstreams/') && req.method === 'DELETE') {
-    const name = decodeURIComponent(url.pathname.slice('/api/upstreams/'.length));
-    try {
-      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard').remove(name);
-    } catch (e) {
-      if (e instanceof UpstreamError) {
-        return json(name && isBuiltinUpstream(name) ? 409 : 404, { error: e.message });
-      }
-      throw e;
-    }
-    return json(200, { ok: true });
-  }
-
-  if (url.pathname.startsWith('/api/upstreams/') && url.pathname.endsWith('/default') && req.method === 'POST') {
-    const name = decodeURIComponent(url.pathname.slice('/api/upstreams/'.length, -'/default'.length));
-    try {
-      createUpstreamAccessor(createConfigStore(ctx.configFile, ctx.runtime), ctx.runtime, 'dashboard').setDefault(name);
-    } catch (e) {
-      if (e instanceof UpstreamError) return json(400, { error: e.message });
-      throw e;
-    }
-    return json(200, { ok: true });
   }
 
   if (url.pathname === '/api/expose') {

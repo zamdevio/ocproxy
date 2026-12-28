@@ -1,0 +1,17 @@
+Usage:
+  ocproxy upstream get [options]
+
+Show one upstream (credentials masked)
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy upstream get
+  ocproxy upstream get --json
+
+Related:
+  upstream

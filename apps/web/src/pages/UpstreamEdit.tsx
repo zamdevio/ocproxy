@@ -1,0 +1,340 @@
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type UpstreamInfo, type UpstreamPatch, api } from '../api';
+import { Dialog } from '../components/Dialog';
+import { useToast } from '../components/Toasts';
+
+const FIELD_LABEL = 'block text-[12px] font-medium text-[var(--muted)] mb-1';
+const MASK = '***';
+
+interface HeaderRow {
+  id: string;
+  name: string;
+  value: string;
+  /** Stored value is hidden; a blank value keeps it. */
+  masked: boolean;
+}
+
+interface EditForm {
+  baseUrl: string;
+  apiKey: string;
+  clearApiKey: boolean;
+  session: string;
+  clearSession: boolean;
+  requiresSession: boolean;
+  contextWindow: string;
+  rpm: string;
+  concurrency: string;
+  enabled: boolean;
+  headers: HeaderRow[];
+}
+
+function text(value: number | null): string {
+  return value === null ? '' : String(value);
+}
+
+function optionalNumber(value: string): number | null {
+  return value.trim() ? Number(value) : null;
+}
+
+function formFor(info: UpstreamInfo): EditForm {
+  return {
+    baseUrl: info.base_url ?? '',
+    apiKey: '',
+    clearApiKey: false,
+    session: '',
+    clearSession: false,
+    requiresSession: info.requires_session,
+    contextWindow: text(info.context_window),
+    rpm: text(info.rpm),
+    concurrency: text(info.concurrency),
+    enabled: info.enabled,
+    headers: Object.entries(info.headers).map(([name, value], index) => ({
+      id: `h-${index}`,
+      name,
+      value: value === MASK ? '' : value,
+      masked: value === MASK,
+    })),
+  };
+}
+
+function headerMap(rows: HeaderRow[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const row of rows) {
+    const name = row.name.trim();
+    if (name) out[name] = row.masked && !row.value ? MASK : row.value;
+  }
+  return out;
+}
+
+/** Only the fields the user changed; secrets are sent only when replaced or cleared. */
+function patchFor(info: UpstreamInfo, form: EditForm): UpstreamPatch {
+  const before = formFor(info);
+  const patch: UpstreamPatch = {};
+  if (form.baseUrl.trim() !== before.baseUrl) patch.base_url = form.baseUrl.trim() || null;
+  if (form.clearApiKey) patch.api_key = null;
+  else if (form.apiKey) patch.api_key = form.apiKey;
+  if (form.clearSession) patch.session = null;
+  else if (form.session) patch.session = form.session;
+  if (form.requiresSession !== before.requiresSession) patch.requires_session = form.requiresSession;
+  if (form.contextWindow.trim() !== before.contextWindow) patch.context_window = optionalNumber(form.contextWindow);
+  if (form.rpm.trim() !== before.rpm) patch.rpm = optionalNumber(form.rpm);
+  if (form.concurrency.trim() !== before.concurrency) patch.concurrency = optionalNumber(form.concurrency);
+  if (form.enabled !== before.enabled) patch.enabled = form.enabled;
+  const headers = headerMap(form.headers);
+  if (JSON.stringify(headers) !== JSON.stringify(headerMap(before.headers))) {
+    patch.headers = Object.keys(headers).length ? headers : null;
+  }
+  return patch;
+}
+
+/** Edit one upstream through `PATCH /api/upstreams/:name` (same rules as `ocproxy upstream set`). */
+export function UpstreamEditDialog({
+  name,
+  onClose,
+  onSaved,
+}: {
+  name: string | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [info, setInfo] = useState<UpstreamInfo | null>(null);
+  const [form, setForm] = useState<EditForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const { showToast } = useToast();
+  // Load once per opened name; callers may pass fresh callbacks every render.
+  const loadFailed = useRef<(message: string) => void>(() => {});
+  loadFailed.current = (message) => {
+    showToast(message, 'error');
+    onClose();
+  };
+
+  useEffect(() => {
+    setInfo(null);
+    setForm(null);
+    if (!name) return;
+    api
+      .getUpstream(name)
+      .then((loaded) => {
+        setInfo(loaded);
+        setForm(formFor(loaded));
+      })
+      .catch((err: Error) => loadFailed.current(err.message || 'Failed to load upstream'));
+  }, [name]);
+
+  const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) =>
+    setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
+
+  const setHeader = (index: number, change: Partial<HeaderRow>) =>
+    setForm((prev) =>
+      prev ? { ...prev, headers: prev.headers.map((row, i) => (i === index ? { ...row, ...change } : row)) } : prev,
+    );
+
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!info || !form) return;
+    const patch = patchFor(info, form);
+    if (!Object.keys(patch).length) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.updateUpstream(info.name, patch);
+      showToast(`Upstream ${info.name} saved`, 'success');
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save upstream', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog isOpen={Boolean(name)} onClose={onClose} title={`Edit upstream · ${name ?? ''}`} wide>
+      {info && form ? (
+        <form onSubmit={handleSave} className="space-y-4">
+          <p className="text-[11px] text-[var(--muted)] font-mono-data">
+            {info.type} · {info.builtin ? 'built-in' : 'custom'}
+            {info.default ? ' · default' : ''}
+          </p>
+          <div>
+            <label htmlFor="Upstreams-edit-base" className={FIELD_LABEL}>
+              Base URL {info.type === 'openai-compatible' ? '' : '(blank: adapter default)'}
+            </label>
+            <input
+              id="Upstreams-edit-base"
+              type="text"
+              value={form.baseUrl}
+              onChange={(e) => setField('baseUrl', e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="Upstreams-edit-key" className={FIELD_LABEL}>
+                API key {info.has_api_key ? '(stored; type to replace)' : '(not set)'}
+              </label>
+              <input
+                id="Upstreams-edit-key"
+                type="password"
+                autoComplete="off"
+                placeholder={info.has_api_key ? 'unchanged' : 'sk-…'}
+                value={form.apiKey}
+                disabled={form.clearApiKey}
+                onChange={(e) => setField('apiKey', e.target.value)}
+                className="w-full font-mono-data"
+              />
+              {info.has_api_key ? (
+                <label className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                  <input
+                    type="checkbox"
+                    checked={form.clearApiKey}
+                    onChange={(e) => setField('clearApiKey', e.target.checked)}
+                  />
+                  Remove the stored key
+                </label>
+              ) : null}
+            </div>
+            <div>
+              <label htmlFor="Upstreams-edit-session" className={FIELD_LABEL}>
+                Session {info.has_session ? '(stored; type to replace)' : '(not set)'}
+              </label>
+              <input
+                id="Upstreams-edit-session"
+                type="password"
+                autoComplete="off"
+                placeholder={info.has_session ? 'unchanged' : 'only for session-based upstreams'}
+                value={form.session}
+                disabled={form.clearSession}
+                onChange={(e) => setField('session', e.target.value)}
+                className="w-full font-mono-data"
+              />
+              {info.has_session ? (
+                <label className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                  <input
+                    type="checkbox"
+                    checked={form.clearSession}
+                    onChange={(e) => setField('clearSession', e.target.checked)}
+                  />
+                  Remove the stored session
+                </label>
+              ) : null}
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="Upstreams-edit-context" className={FIELD_LABEL}>
+                Context window
+              </label>
+              <input
+                id="Upstreams-edit-context"
+                type="number"
+                min={1}
+                placeholder="adapter default"
+                value={form.contextWindow}
+                onChange={(e) => setField('contextWindow', e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div>
+              <label htmlFor="Upstreams-edit-rpm" className={FIELD_LABEL}>
+                Requests per minute
+              </label>
+              <input
+                id="Upstreams-edit-rpm"
+                type="number"
+                min={1}
+                placeholder="no limit"
+                value={form.rpm}
+                onChange={(e) => setField('rpm', e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div>
+              <label htmlFor="Upstreams-edit-concurrency" className={FIELD_LABEL}>
+                Concurrency
+              </label>
+              <input
+                id="Upstreams-edit-concurrency"
+                type="number"
+                min={1}
+                placeholder="no limit"
+                value={form.concurrency}
+                onChange={(e) => setField('concurrency', e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-6 text-[12px]">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={form.enabled} onChange={(e) => setField('enabled', e.target.checked)} />
+              Enabled (requests get 403 while disabled)
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.requiresSession}
+                onChange={(e) => setField('requiresSession', e.target.checked)}
+              />
+              Requires a session
+            </label>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="block text-[12px] font-medium text-[var(--muted)]">Custom headers</span>
+              <button
+                type="button"
+                className="btn-secondary text-[11px] py-1 px-2"
+                onClick={() =>
+                  setField('headers', [...form.headers, { id: `h-${Date.now()}`, name: '', value: '', masked: false }])
+                }
+              >
+                Add header
+              </button>
+            </div>
+            {form.headers.length === 0 ? <p className="text-[11px] text-[var(--muted)]">No custom headers.</p> : null}
+            {form.headers.map((row, index) => (
+              <div key={row.id} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                <input
+                  value={row.name}
+                  placeholder="Header name"
+                  aria-label="Header name"
+                  className="font-mono-data"
+                  onChange={(e) => setHeader(index, { name: e.target.value })}
+                />
+                <input
+                  value={row.value}
+                  placeholder={row.masked ? 'unchanged (hidden)' : 'Value'}
+                  aria-label="Header value"
+                  className="font-mono-data"
+                  onChange={(e) => setHeader(index, { value: e.target.value })}
+                />
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  onClick={() =>
+                    setField(
+                      'headers',
+                      form.headers.filter((_, i) => i !== index),
+                    )
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </Dialog>
+  );
+}

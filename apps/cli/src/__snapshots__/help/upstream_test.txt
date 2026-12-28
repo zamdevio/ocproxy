@@ -1,7 +1,7 @@
 Usage:
   ocproxy upstream test [options]
 
-Test an upstream
+Test an upstream (models endpoint, its own credentials)
 
 Options:
   -j, --json     Machine-readable output

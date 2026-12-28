@@ -3,7 +3,9 @@ import { controlOrFail } from '../control';
 import { fail, show, showTable } from '../output';
 import { type TokenView, getToken, updateToken } from '../token-control';
 import type { CliContext } from '../types';
+import { type UpstreamInfo, getUpstream, updateUpstream } from '../upstream-control';
 import { tokenPatchFromFlags } from './token';
+import { upstreamFlagsFrom } from './upstream';
 
 function num(value: string | boolean | undefined): number | undefined {
   // A bare flag (--rpm with no value) is boolean true: never read it as 1.
@@ -88,63 +90,40 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
 
   if (scope === 'upstream') {
     if (!name) fail('usage: ocproxy policy upstream [set] NAME [flags]', ctx.opts);
-    const cfg = store.read();
-    const upstream = cfg.upstreams[name];
-    if (!upstream) fail(`upstream '${name}' not found`, ctx.opts);
+    const shape = (info: UpstreamInfo) => ({ rpm: info.rpm, concurrency: info.concurrency, weight: info.weight });
+    const label = (value: number | null) => (value === null ? '-' : String(value));
     const hasFlags = ['rpm', 'concurrency', 'weight'].some((key) => ctx.flags[key] !== undefined);
     if (!hasFlags) {
+      const info = await controlOrFail(ctx, () => getUpstream(ctx, name));
       show(
         'policy upstream',
         [
           ['upstream', name],
-          ['rpm', String(upstream.rate_limit?.requests_per_minute ?? '-')],
-          ['concurrency', String(upstream.concurrency ?? '-')],
-          ['weight', String(upstream.weight ?? '-')],
+          ['rpm', label(info.rpm)],
+          ['concurrency', label(info.concurrency)],
+          ['weight', label(info.weight)],
         ],
         ctx.opts,
-        {
-          upstream: name,
-          rpm: upstream.rate_limit?.requests_per_minute ?? null,
-          concurrency: upstream.concurrency ?? null,
-          weight: upstream.weight ?? null,
-        },
+        { upstream: name, ...shape(info) },
       );
       return;
     }
-    store.update((draft) => {
-      const target = draft.upstreams[name];
-      if (!target) return;
-      if (ctx.flags.rpm !== undefined)
-        target.rate_limit = { ...target.rate_limit, requests_per_minute: num(ctx.flags.rpm) };
-      if (ctx.flags.concurrency !== undefined) target.concurrency = num(ctx.flags.concurrency);
-      if (ctx.flags.weight !== undefined) target.weight = num(ctx.flags.weight);
-    });
-    const after = store.read().upstreams[name];
+    const all = upstreamFlagsFrom(ctx);
+    const flags = { requestsPerMinute: all.requestsPerMinute, concurrency: all.concurrency, weight: all.weight };
+    const { before, after } = await controlOrFail(ctx, () => updateUpstream(ctx, name, flags, 'cli'));
     show(
       'policy upstream',
       [
         ['upstream', name],
-        ['before rpm', String(upstream.rate_limit?.requests_per_minute ?? '-')],
-        ['after rpm', String(after?.rate_limit?.requests_per_minute ?? '-')],
-        ['before concurrency', String(upstream.concurrency ?? '-')],
-        ['after concurrency', String(after?.concurrency ?? '-')],
-        ['before weight', String(upstream.weight ?? '-')],
-        ['after weight', String(after?.weight ?? '-')],
+        ['before rpm', label(before.rpm)],
+        ['after rpm', label(after.rpm)],
+        ['before concurrency', label(before.concurrency)],
+        ['after concurrency', label(after.concurrency)],
+        ['before weight', label(before.weight)],
+        ['after weight', label(after.weight)],
       ],
       ctx.opts,
-      {
-        upstream: name,
-        before: {
-          rpm: upstream.rate_limit?.requests_per_minute ?? null,
-          concurrency: upstream.concurrency ?? null,
-          weight: upstream.weight ?? null,
-        },
-        after: {
-          rpm: after?.rate_limit?.requests_per_minute ?? null,
-          concurrency: after?.concurrency ?? null,
-          weight: after?.weight ?? null,
-        },
-      },
+      { upstream: name, before: shape(before), after: shape(after) },
     );
     return;
   }

@@ -48,6 +48,22 @@ const TUNNEL_ROTATE = {
   summary: 'Use the configured tunnel (named: keep it; quick: restart for a new URL)',
 };
 const PAIR_QUICK = { flags: '--quick', summary: 'Force a quick tunnel even when a named one is configured' };
+const UPSTREAM_LIMITS = [
+  { flags: '--rpm <n|none>', summary: 'Requests per minute; none clears it' },
+  { flags: '--concurrency <n|none>', summary: 'Requests in flight at once; none clears it' },
+  { flags: '--weight <n|none>', summary: 'Selection weight; none clears it' },
+];
+
+const UPSTREAM_FIELDS = [
+  { flags: '--base-url <url|none>', summary: 'Base URL; none uses the adapter default' },
+  { flags: '--api-key <key|none>', summary: 'API key (stored in secrets.json); none clears it' },
+  { flags: '--header <pair|none>', summary: 'Custom header as "Name: value"; repeat for more; none drops all' },
+  { flags: '--session <value|none>', summary: 'Session credential; none clears it' },
+  { flags: '--requires-session <true|false>', summary: 'Refuse requests until a session is set (bare = true)' },
+  { flags: '--context-window <n|none>', summary: 'Context window in tokens; none clears it' },
+  ...UPSTREAM_LIMITS,
+];
+
 const TOKEN_LIMITS = [
   { flags: '--rpm <n|none>', summary: 'Requests per minute; none clears it' },
   { flags: '--allow <list>', summary: 'Allowed model globs (comma-separated); bare --allow clears' },
@@ -131,22 +147,18 @@ export function buildRegistry(): CommandSpec {
         [
           leaf('add', 'Add an upstream', undefined, [
             { flags: '--type <type>', summary: 'Upstream type' },
-            { flags: '--base-url <url>', summary: 'Upstream base URL' },
-            { flags: '--api-key <key>', summary: 'Upstream API key' },
-            { flags: '--header <pair>', summary: 'Custom header as Name: value; repeat for more' },
+            ...UPSTREAM_FIELDS,
           ]),
           leaf('list', 'List upstreams'),
-          leaf('set', 'Update an upstream', undefined, [
-            { flags: '--type <type>', summary: 'Upstream type' },
-            { flags: '--base-url <url>', summary: 'Upstream base URL' },
-            { flags: '--api-key <key>', summary: 'Upstream API key' },
-            { flags: '--header <pair>', summary: 'Custom header as Name: value; repeat for more' },
-          ]),
+          leaf('get', 'Show one upstream (credentials masked)'),
+          leaf('set', 'Update an upstream; none clears a value', undefined, UPSTREAM_FIELDS),
           leaf('remove', 'Remove an upstream (built-ins refuse)'),
           leaf('enable', 'Enable an upstream'),
           leaf('disable', 'Disable an upstream (requests get 403)'),
-          leaf('default', 'Set the default upstream'),
-          leaf('test', 'Test an upstream'),
+          leaf('default', 'Set the default upstream, or clear it', undefined, [
+            { flags: '--clear', summary: 'No default: tokens without upstreams get every enabled one' },
+          ]),
+          leaf('test', 'Test an upstream (models endpoint, its own credentials)'),
         ],
         upstreamCommand,
       ),
@@ -156,7 +168,7 @@ export function buildRegistry(): CommandSpec {
         [
           leaf('token', 'Token policy: show or update one API token', undefined, TOKEN_POLICY),
           { ...leaf('client', 'Same as policy token (older name)', undefined, TOKEN_POLICY), hidden: true },
-          leaf('upstream', 'Upstream policy: show or update one upstream'),
+          leaf('upstream', 'Upstream policy: show or update one upstream', undefined, UPSTREAM_LIMITS),
           group('rule', 'Ordered rules (first match wins)', [
             leaf('list', 'Show the ordered rules'),
             leaf('add', 'Append a rule', undefined, [

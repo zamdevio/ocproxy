@@ -13,27 +13,12 @@ import {
   updateToken,
 } from '../token-control';
 import type { CliContext } from '../types';
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}
-
-async function body(req: Request): Promise<Record<string, unknown>> {
-  const parsed = await req.json().catch(() => ({}));
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
-}
+import { control, json, nullableNumber, readBody } from './api-util';
 
 function list(value: unknown): string[] | undefined {
   if (Array.isArray(value)) return value.map(String);
   if (typeof value === 'string') return value.split(',');
   return undefined;
-}
-
-/** A blank field or null clears a limit; anything else must be a number. */
-function limit(value: unknown): number | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null || value === '') return null;
-  return Number(value);
 }
 
 function patchFrom(raw: Record<string, unknown>): TokenPatch {
@@ -43,12 +28,12 @@ function patchFrom(raw: Record<string, unknown>): TokenPatch {
   const expires = raw.expires ?? raw.expires_at;
   if (typeof expires === 'string') patch.expires = expires;
   if (typeof raw.protocol === 'string') patch.protocol = raw.protocol;
-  if (raw.rpm !== undefined) patch.rpm = limit(raw.rpm);
+  if (raw.rpm !== undefined) patch.rpm = nullableNumber(raw.rpm);
   const allow = list(raw.allowed_models);
   if (allow) patch.allowed_models = allow;
   const deny = list(raw.denied_models);
   if (deny) patch.denied_models = deny;
-  if (raw.max_body_bytes !== undefined) patch.max_body_bytes = limit(raw.max_body_bytes);
+  if (raw.max_body_bytes !== undefined) patch.max_body_bytes = nullableNumber(raw.max_body_bytes);
   if (raw.tools_mode !== undefined) patch.tools_mode = raw.tools_mode === '' ? null : (raw.tools_mode as string | null);
   return patch;
 }
@@ -65,15 +50,6 @@ function policyShape(view: TokenView) {
     expires_at: view.expires_at,
     upstreams: view.upstreams,
   };
-}
-
-function control(work: () => Response): Response {
-  try {
-    return work();
-  } catch (e) {
-    if (!(e instanceof ControlError)) throw e;
-    return json(e.message.endsWith('not found') ? 404 : 400, { error: e.message });
-  }
 }
 
 /**
@@ -94,7 +70,7 @@ export async function handleTokensApi(ctx: CliContext, req: Request, url: URL): 
   if (policy) {
     if (req.method !== 'PATCH') return json(405, { error: 'method not allowed' });
     const name = decodeURIComponent(policy[1] as string);
-    const patch = patchFrom(await body(req));
+    const patch = patchFrom(await readBody(req));
     return control(() =>
       json(200, { ok: true, client: policyShape(updateToken(ctx, name, patch, 'dashboard').after) }),
     );
@@ -109,7 +85,7 @@ export async function handleTokensApi(ctx: CliContext, req: Request, url: URL): 
       });
     }
     if (req.method === 'POST') {
-      const raw = await body(req);
+      const raw = await readBody(req);
       const patch = patchFrom(raw);
       return control(() => {
         const added = addToken(ctx, String(raw.name ?? ''), patch, 'dashboard');
@@ -132,19 +108,19 @@ export async function handleTokensApi(ctx: CliContext, req: Request, url: URL): 
   const action = item[2];
 
   if (action === 'rotate' && req.method === 'POST') {
-    const raw = await body(req);
+    const raw = await readBody(req);
     const grace = Number(raw.grace_hours ?? DEFAULT_GRACE_HOURS);
     return control(() => json(200, rotateClientToken(ctx, name, grace, 'dashboard')));
   }
   if (action === 'rename' && req.method === 'POST') {
-    const raw = await body(req);
+    const raw = await readBody(req);
     return control(() => json(200, { ok: true, token: renameToken(ctx, name, String(raw.to ?? ''), 'dashboard') }));
   }
   if (action) return json(405, { error: 'method not allowed' });
 
   if (req.method === 'GET') return control(() => json(200, getToken(ctx, name)));
   if (req.method === 'PATCH') {
-    const patch = patchFrom(await body(req));
+    const patch = patchFrom(await readBody(req));
     return control(() => json(200, { ok: true, token: updateToken(ctx, name, patch, 'dashboard').after }));
   }
   if (req.method === 'DELETE') {

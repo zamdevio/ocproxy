@@ -132,4 +132,69 @@ describe('upstream accessor', () => {
     expect(second.checkedAt).toBe(first.checkedAt);
     expect(accessor.cachedHealth('paid')?.status).toBe(200);
   });
+
+  test('null clears fields; secrets leave secrets.json; audit never carries them', () => {
+    const { store, file } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    accessor.create('paid', {
+      ...FLAGS,
+      apiKey: 'sk-secret-1',
+      requestsPerMinute: 30,
+      concurrency: 2,
+      contextWindow: 100_000,
+      headers: { 'X-Org': 'acme', Authorization: 'Bearer abc' },
+    });
+    // a masked header value round-trips to the stored one
+    accessor.update('paid', { headers: { 'X-Org': 'acme2', Authorization: '***' }, apiKey: 'sk-secret-2' });
+    expect(accessor.get('paid')?.cfg.headers).toEqual({ 'X-Org': 'acme2', Authorization: 'Bearer abc' });
+    expect(accessor.get('paid')?.cfg.api_key).toBe('sk-secret-2');
+    accessor.update('paid', {
+      apiKey: null,
+      requestsPerMinute: null,
+      concurrency: null,
+      contextWindow: null,
+      headers: null,
+    });
+    const cfg = accessor.get('paid')?.cfg;
+    expect(cfg?.api_key).toBeUndefined();
+    expect(cfg?.rate_limit).toBeUndefined();
+    expect(cfg?.concurrency).toBeUndefined();
+    expect(cfg?.context_window).toBeUndefined();
+    expect(cfg?.headers).toBeUndefined();
+    const secretsFile = path.join(path.dirname(file), 'secrets.json');
+    const secrets = fs.existsSync(secretsFile) ? fs.readFileSync(secretsFile, 'utf8') : '';
+    expect(secrets).not.toContain('sk-secret');
+    const audit = fs.readFileSync(path.join(path.dirname(file), 'state', 'audit.jsonl'), 'utf8');
+    expect(audit).not.toContain('sk-secret');
+    expect(audit).not.toContain('Bearer abc');
+    expect(audit).toContain('api_key=replaced');
+    expect(audit).toContain('api_key=cleared context_window=none rpm=none concurrency=none headers=none');
+  });
+
+  test('bad numbers, headers, and empty updates are refused before writing', () => {
+    const { store, file } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    accessor.create('paid', FLAGS);
+    const before = fs.readFileSync(file, 'utf8');
+    expect(() => accessor.update('paid', { requestsPerMinute: 0 })).toThrow(/whole number/);
+    expect(() => accessor.update('paid', { contextWindow: 1.5 })).toThrow(/whole number/);
+    expect(() => accessor.update('paid', { concurrency: Number.NaN })).toThrow(/whole number/);
+    expect(() => accessor.update('paid', { weight: -1 })).toThrow(/above 0/);
+    expect(() => accessor.update('paid', { headers: { 'bad name': 'x' } })).toThrow(/invalid header/);
+    expect(() => accessor.update('paid', { headers: { 'X-A': 'a\r\nb' } })).toThrow(/line break/);
+    expect(() => accessor.update('paid', { baseUrl: null })).toThrow(/need a base URL/);
+    expect(() => accessor.update('paid', {})).toThrow(/nothing to update/);
+    expect(() => accessor.create('two words', FLAGS)).toThrow(/spaces/);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  test('clearDefault drops the default and reports it', () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    expect(accessor.clearDefault()).toBeNull();
+    accessor.create('paid', FLAGS);
+    accessor.setDefault('paid');
+    expect(accessor.clearDefault()).toBe('paid');
+    expect(store.read().defaults?.upstream).toBeUndefined();
+  });
 });

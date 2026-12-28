@@ -84,10 +84,11 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/session` | `{ "csrf": string }` |
 | GET | `/api/status` | version, platform, paths, services |
 | GET | `/api/config` | Redacted config; on a broken edit, the last good config plus `_reload_error` |
-| GET | `/api/upstreams` | Upstream views (credentials stripped) |
-| POST | `/api/upstreams` | Create (built-ins refuse with 409). Accepts `headers` as a name-to-value object |
-| DELETE | `/api/upstreams/:name` | Remove (built-ins refuse with 409) |
-| POST | `/api/upstreams/:name/default` | Set default |
+| GET | `/api/upstreams` | Upstream views: `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
+| POST | `/api/upstreams` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
+| GET/PATCH/DELETE | `/api/upstreams/:name` | One upstream, same rules as `ocproxy upstream get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `enabled` toggles. Built-ins refuse DELETE |
+| POST/DELETE | `/api/upstreams/:name/default` | Set the default upstream / clear it (DELETE refuses when `:name` is not the default) |
+| POST | `/api/upstreams/:name/test` | Probe the models endpoint with the upstream's own credentials, like `upstream test`: `{ ok, status, ms, error? }` |
 | GET/POST | `/api/nodes` | List / create nodes. Soft-cap default **150**. Responses use `has_token`; the token secret is never returned |
 | PATCH | `/api/nodes/:name` | Change URL, label, soft cap, enabled, or replace/clear token |
 | POST | `/api/nodes/:name/enable`, `/disable`, `/probe`, `/wake`, `/reset` | Enable/disable, health probe/wake, reset **usage** counters + cooldown (not enrollment) |
@@ -108,6 +109,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and upstream change log, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
 | PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, upstreams, tools mode); `/api/policies/clients/:name` still works |
+| PATCH | `/api/policies/upstreams/:name` | Upstream policy (`rpm`, `concurrency`, `weight`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/upstreams/:name` |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured` and `strategies`; POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets |
 | GET/POST | `/api/policies` | Ordered rules list / add |
 | DELETE | `/api/policies/:id` | Remove a rule |

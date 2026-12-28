@@ -1,9 +1,10 @@
 Usage:
   ocproxy upstream default [options]
 
-Set the default upstream
+Set the default upstream, or clear it
 
 Options:
+  --clear        No default: tokens without upstreams get every enabled one
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines

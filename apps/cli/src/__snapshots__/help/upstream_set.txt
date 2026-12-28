@@ -1,17 +1,22 @@
 Usage:
   ocproxy upstream set [options]
 
-Update an upstream
+Update an upstream; none clears a value
 
 Options:
-  --type <type>     Upstream type
-  --base-url <url>  Upstream base URL
-  --api-key <key>   Upstream API key
-  --header <pair>   Custom header as Name: value; repeat for more
-  -j, --json        Machine-readable output
-  -v, --verbose     Extra detail on stderr
-  -q, --quiet       Suppress success lines
-  -h, --help        Show help
+  --base-url <url|none>            Base URL; none uses the adapter default
+  --api-key <key|none>             API key (stored in secrets.json); none clears it
+  --header <pair|none>             Custom header as "Name: value"; repeat for more; none drops all
+  --session <value|none>           Session credential; none clears it
+  --requires-session <true|false>  Refuse requests until a session is set (bare = true)
+  --context-window <n|none>        Context window in tokens; none clears it
+  --rpm <n|none>                   Requests per minute; none clears it
+  --concurrency <n|none>           Requests in flight at once; none clears it
+  --weight <n|none>                Selection weight; none clears it
+  -j, --json                       Machine-readable output
+  -v, --verbose                    Extra detail on stderr
+  -q, --quiet                      Suppress success lines
+  -h, --help                       Show help
 
 Examples:
   ocproxy upstream set
