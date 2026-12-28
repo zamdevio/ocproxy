@@ -33,6 +33,10 @@ can run OCProxy end to end.
   inspector replay, rich model catalog), so parity holds both ways.
 - **New API routes go in their own module**, delegated by path prefix from `handleApi`.
   `ui-api.ts` (about 1.5k lines) shrinks as slices move logic out; it does not grow.
+- **Page-level choices get one control, not a button per row.** Picking one item out of
+  a list (the default upstream, and anything like it in later slices) is a single header
+  button next to the page's add button that opens a chooser listing the items. Rows keep
+  only actions that are about that row (edit, test, remove).
 - **Host-level actions stay local-surface only**, like the backup secrets bundles: tunnel
   login, `cloudflare install`, tailscale login, service autostart, pairing-token mint.
   Over a tunnel or tailnet the dashboard shows them disabled with the reason.

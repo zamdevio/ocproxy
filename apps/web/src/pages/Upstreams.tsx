@@ -33,6 +33,7 @@ export function UpstreamsView() {
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<string | null>(null);
+  const [defaultOpen, setDefaultOpen] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, UpstreamHealth>>({});
   const { showToast } = useToast();
@@ -82,23 +83,25 @@ export function UpstreamsView() {
     }
   };
 
-  const handleSetDefault = async (upstreamName: string) => {
-    try {
-      await api.setDefaultUpstream(upstreamName);
-      loadUpstreams();
-      showToast(`Default upstream set to ${upstreamName}`, 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Failed to set default upstream', 'error');
+  const handleDefaultChoice = async (choice: string | null) => {
+    const current = (data?.upstreams ?? []).find((u: any) => u.default)?.name ?? null;
+    if (choice === current) {
+      setDefaultOpen(false);
+      return;
     }
-  };
-
-  const handleClearDefault = async (upstreamName: string) => {
     try {
-      await api.clearDefaultUpstream(upstreamName);
-      loadUpstreams();
-      showToast('No default upstream: new tokens without upstreams get every enabled one', 'success');
+      if (choice) await api.setDefaultUpstream(choice);
+      else if (current) await api.clearDefaultUpstream(current);
+      setDefaultOpen(false);
+      loadUpstreams(true);
+      showToast(
+        choice
+          ? `Default upstream set to ${choice}`
+          : 'No default upstream: new tokens without upstreams get every enabled one',
+        'success',
+      );
     } catch (err: any) {
-      showToast(err.message || 'Failed to clear the default upstream', 'error');
+      showToast(err.message || 'Failed to change the default upstream', 'error');
     }
   };
 
@@ -141,9 +144,19 @@ export function UpstreamsView() {
             Configure upstream AI model providers and route destinations.
           </p>
         </div>
-        <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
-          Add Upstream
-        </button>
+        <div className="flex gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setDefaultOpen(true)}
+            disabled={upstreams.length === 0}
+            className="btn-secondary"
+          >
+            Default
+          </button>
+          <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+            Add Upstream
+          </button>
+        </div>
       </div>
 
       {upstreams.length === 0 ? (
@@ -221,32 +234,6 @@ export function UpstreamsView() {
                       >
                         {testing === u.name ? 'Testing…' : 'Test'}
                       </button>
-                      {u.default && (
-                        <button
-                          type="button"
-                          onClick={() => handleClearDefault(u.name)}
-                          className="btn-secondary text-[11px] py-1 px-2"
-                        >
-                          Clear Default
-                        </button>
-                      )}
-                      {!u.default && u.name !== 'opencode-free' && (
-                        <button
-                          type="button"
-                          onClick={() => handleSetDefault(u.name)}
-                          className="btn-secondary text-[11px] py-1 px-2"
-                        >
-                          Set Default
-                        </button>
-                      )}
-                      {u.name === 'opencode-free' && !u.default ? (
-                        <span
-                          className="text-[10px] font-mono-data text-[var(--muted)]"
-                          title="Free lane is second-class: never a default; point clients at it explicitly"
-                        >
-                          never default
-                        </span>
-                      ) : null}
                       {!u.builtin && (
                         <button
                           type="button"
@@ -374,6 +361,13 @@ export function UpstreamsView() {
         </form>
       </Dialog>
 
+      <DefaultUpstreamDialog
+        isOpen={defaultOpen}
+        upstreams={upstreams}
+        onClose={() => setDefaultOpen(false)}
+        onChoose={handleDefaultChoice}
+      />
+
       <UpstreamEditDialog name={editTarget} onClose={() => setEditTarget(null)} onSaved={() => loadUpstreams(true)} />
 
       <ConfirmDialog
@@ -386,5 +380,95 @@ export function UpstreamsView() {
         isDanger
       />
     </div>
+  );
+}
+
+/**
+ * One "Default" button for the page instead of a button per row: pick the
+ * provider tokens without upstreams fall back to, or none.
+ */
+function DefaultUpstreamDialog({
+  isOpen,
+  upstreams,
+  onClose,
+  onChoose,
+}: {
+  isOpen: boolean;
+  upstreams: any[];
+  onClose: () => void;
+  onChoose: (name: string | null) => Promise<void>;
+}) {
+  const current: string | null = upstreams.find((u) => u.default)?.name ?? null;
+  const [choice, setChoice] = useState<string>('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) setChoice(current ?? '');
+  }, [isOpen, current]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onChoose(choice || null);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const option = (value: string, label: string, hint: string, disabled = false) => (
+    <label
+      key={value || 'none'}
+      className={`flex items-start gap-3 rounded-md border border-[var(--rule)] px-3 py-2 ${
+        disabled ? 'opacity-50' : 'cursor-pointer hover:bg-[var(--surface-2)]'
+      }`}
+    >
+      <input
+        type="radio"
+        name="Upstreams-default"
+        value={value}
+        checked={choice === value}
+        disabled={disabled}
+        onChange={() => setChoice(value)}
+        className="mt-0.5"
+      />
+      <span>
+        <span className="block font-mono-data text-[12px] text-[var(--ink)]">{label}</span>
+        <span className="block text-[11px] text-[var(--muted)]">{hint}</span>
+      </span>
+    </label>
+  );
+
+  return (
+    <Dialog isOpen={isOpen} onClose={onClose} title="Default upstream">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <p className="text-[11px] text-[var(--muted)]">
+          New tokens created without upstreams get the default. Same as{' '}
+          <span className="font-mono-data">ocproxy upstream default</span>.
+        </p>
+        <div className="space-y-2 max-h-80 overflow-y-auto">
+          {upstreams.map((u) =>
+            u.name === 'opencode-free'
+              ? option(u.name, u.name, 'Free lane: never a default; point tokens at it explicitly', true)
+              : option(
+                  u.name,
+                  u.name,
+                  [u.type ?? u.cfg?.type, u.enabled === false ? 'disabled' : null, u.default ? 'current' : null]
+                    .filter(Boolean)
+                    .join(' · '),
+                ),
+          )}
+          {option('', 'No default', 'Tokens without upstreams get every enabled upstream')}
+        </div>
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" onClick={onClose} className="btn-secondary">
+            Cancel
+          </button>
+          <button type="submit" disabled={saving} className="btn-primary">
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

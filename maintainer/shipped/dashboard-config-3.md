@@ -27,8 +27,11 @@ write — CLI, dashboard, and both policy paths — goes through the core upstre
   `tokens-api.ts` uses them too.
 - **Dashboard.** Upstreams gains Edit (base URL, API key replace or remove, session,
   context window, rpm, concurrency, enabled, requires session, header editor where hidden
-  values stay hidden), Test (toast plus latency or "unreachable" in the row), and Clear
-  Default. Also fixed: the `default` badge never showed and Set Default showed on the
+  values stay hidden) and Test (toast plus latency or "unreachable" in the row). The
+  default is chosen with one Default button next to Add Upstream that opens a chooser
+  (every provider, the free lane shown but not selectable, and "No default"), not with
+  per-row Set Default / Clear Default buttons; the phase rules now say the same for later
+  slices. Also fixed: the `default` badge never showed and Set Default showed on the
   default, because the list response had no `default` field.
 
 **Verified live** with the rebuilt global CLI on an isolated home (port 7497):
