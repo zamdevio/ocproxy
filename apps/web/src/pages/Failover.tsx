@@ -113,7 +113,7 @@ export function FailoverView() {
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
               {chain.map((c: any, idx: number) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: positional key is intentional here
-                <tr key={idx} className="hover:bg-[var(--surface-2)] transition-colors">
+                <tr key={idx} className="hover:bg-[var(--hover-fill)] transition-colors">
                   <td className="py-3 px-4 font-semibold text-[var(--ink)]">{c.upstream}</td>
                   <td className="py-3 px-4 text-[var(--accent)] font-semibold">{c.fallback}</td>
                   <td className="py-3 px-4 text-[var(--muted)]">{c.condition}</td>
