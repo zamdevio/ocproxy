@@ -19,8 +19,10 @@ When the primary has registered nodes and a merged catalog:
 
 The Playground model list comes from that client token’s `/v1/models` view. Mesh
 catalog provenance (via local | via node:…) lives on the **Models** page
-(`GET /api/models?mesh=1`). Use **Use default token** to create/replace a
-`default` client with every configured provider when you just want to try mesh.
+(`GET /api/models?mesh=1`). **Use playground token** creates a `playground`
+token with every configured provider (or issues the existing one a new value,
+keeping its settings) when you just want to try mesh. Other tokens are left
+alone.
 
 ## Optional pin (debug)
 

@@ -2,6 +2,8 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { useToast } from '../components/Toasts';
 
+const PLAYGROUND_TOKEN = 'playground';
+
 export function PlaygroundView() {
   const [token, setToken] = useState('');
   const [modelsMap, setModelsMap] = useState<Record<string, string[]>>({});
@@ -150,27 +152,31 @@ export function PlaygroundView() {
                 void (async () => {
                   setPreparingToken(true);
                   try {
-                    const ups = await api.getUpstreams();
-                    const upstreams = (ups.upstreams ?? []).map((item: { name: string }) => item.name);
-                    try {
-                      await api.deleteClient('default');
-                    } catch {}
-                    const created = await api.createClient({ name: 'default', upstreams });
-                    setToken(created.token);
-                    showToast('Ready to use the default token', 'success');
+                    const config = await api.getConfig();
+                    if (config?.clients?.[PLAYGROUND_TOKEN]) {
+                      const rotated = await api.rotateClientToken(PLAYGROUND_TOKEN, 0);
+                      setToken(rotated.token);
+                    } else {
+                      const ups = await api.getUpstreams();
+                      const upstreams = (ups.upstreams ?? []).map((item: { name: string }) => item.name);
+                      const created = await api.createClient({ name: PLAYGROUND_TOKEN, upstreams });
+                      setToken(created.token);
+                    }
+                    showToast(`Using the ${PLAYGROUND_TOKEN} token`, 'success');
                   } catch (err: any) {
-                    showToast(err.message || 'Could not prepare the default token', 'error');
+                    showToast(err.message || `Could not prepare the ${PLAYGROUND_TOKEN} token`, 'error');
                   } finally {
                     setPreparingToken(false);
                   }
                 })();
               }}
             >
-              {preparingToken ? 'Preparing…' : 'Use default token'}
+              {preparingToken ? 'Preparing…' : 'Use playground token'}
             </button>
           </div>
           <p className="text-[10px] text-[var(--muted)] mt-1">
-            Creates or replaces the client named default and fills its token. The token is shown once.
+            Creates a token named <span className="font-mono-data">playground</span> (or issues it a new value, keeping
+            its settings) and fills it in. Other tokens are not touched.
           </p>
         </div>
 

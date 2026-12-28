@@ -15,7 +15,7 @@ export function SettingsView() {
   const [metrics, setMetrics] = useState(true);
   const [exposeTailscale, setExposeTailscale] = useState(true);
   const [exposeCloudflared, setExposeCloudflared] = useState(true);
-  const [sessionTtl, setSessionTtl] = useState(86400000);
+  const [sessionTtlHours, setSessionTtlHours] = useState('');
   const [importText, setImportText] = useState('');
   const [corsOrigins, setCorsOrigins] = useState<string[]>([]);
   const [corsOrigin, setCorsOrigin] = useState('');
@@ -41,7 +41,7 @@ export function SettingsView() {
         setMetrics(s.metrics ?? true);
         setExposeTailscale(s.expose_tailscale !== false);
         setExposeCloudflared(s.expose_cloudflared !== false);
-        setSessionTtl(s.session_ttl_ms || 86400000);
+        setSessionTtlHours(s.session_ttl_ms ? String(s.session_ttl_ms / 3_600_000) : '');
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load settings', 'error');
@@ -65,7 +65,7 @@ export function SettingsView() {
         metrics,
         expose_tailscale: exposeTailscale,
         expose_cloudflared: exposeCloudflared,
-        session_ttl_ms: Number(sessionTtl),
+        session_ttl_ms: sessionTtlHours.trim() === '' ? null : Math.round(Number(sessionTtlHours) * 3_600_000),
       });
       showToast('Settings saved successfully (port/host apply on restart)', 'success');
       loadSettings();
@@ -172,15 +172,22 @@ export function SettingsView() {
 
         <div>
           <label htmlFor="Settings-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-            Session TTL (ms)
+            Dashboard sign-in idle timeout (hours)
           </label>
           <input
             id="Settings-field-2"
             type="number"
-            value={sessionTtl}
-            onChange={(e) => setSessionTtl(Number(e.target.value))}
+            min={0.1}
+            step="any"
+            placeholder={`default ${(settings?.session_ttl_default_ms ?? 43_200_000) / 3_600_000}`}
+            value={sessionTtlHours}
+            onChange={(e) => setSessionTtlHours(e.target.value)}
             className="w-full font-mono-data"
           />
+          <p className="text-xs text-[var(--muted)] mt-1">
+            Idle dashboard sessions sign out after this long (<span className="font-mono-data">ui.session_ttl_ms</span>
+            ). Blank uses the default.
+          </p>
         </div>
 
         <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">

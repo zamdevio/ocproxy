@@ -29,7 +29,7 @@ import {
   setContext,
 } from '../context-control';
 import { ControlError } from '../control';
-import type { RevokeScope, SessionHook, SessionSurface } from '../dashboard-sessions';
+import { DEFAULT_TTL_MS, type RevokeScope, type SessionHook, type SessionSurface } from '../dashboard-sessions';
 import { launchArgs } from '../launch';
 import { fetchMeshCatalog } from '../models-mesh';
 import { fetchRichCatalog } from '../models-rich';
@@ -1184,6 +1184,7 @@ export async function handleApi(
         host: cfg.host,
         metrics: cfg.ui?.metrics === true,
         session_ttl_ms: cfg.ui?.session_ttl_ms ?? null,
+        session_ttl_default_ms: DEFAULT_TTL_MS,
         expose_tailscale: cfg.ui?.expose_tailscale !== false,
         expose_cloudflared: cfg.ui?.expose_cloudflared !== false,
         cors_origins: cfg.cors_origins ?? [],
@@ -1202,9 +1203,11 @@ export async function handleApi(
       if (
         body.session_ttl_ms !== undefined &&
         body.session_ttl_ms !== null &&
-        typeof body.session_ttl_ms !== 'number'
+        (typeof body.session_ttl_ms !== 'number' ||
+          !Number.isFinite(body.session_ttl_ms) ||
+          body.session_ttl_ms < 60_000)
       ) {
-        return json(400, { error: 'session_ttl_ms must be a number or null' });
+        return json(400, { error: 'session_ttl_ms must be at least 60000 (one minute), or null for the default' });
       }
       store.update((draft) => {
         if (typeof body.port === 'number') draft.port = body.port;

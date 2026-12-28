@@ -974,7 +974,8 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       port: mockDb.config.port,
       host: mockDb.config.host,
       metrics: mockDb.config.metrics,
-      session_ttl_ms: mockDb.config.session_ttl_ms,
+      session_ttl_ms: mockDb.config.session_ttl_ms ?? null,
+      session_ttl_default_ms: 43_200_000,
       expose_tailscale: mockDb.config.expose_tailscale !== false,
       expose_cloudflared: mockDb.config.expose_cloudflared !== false,
     } as unknown as T;

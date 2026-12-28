@@ -127,7 +127,9 @@ export function ClientsView() {
   }
 
   const clients = config?.clients || {};
-  const clientEntries = Object.entries(clients);
+  const allEntries = Object.entries(clients) as Array<[string, any]>;
+  const clientEntries = allEntries.filter(([, data]) => !data?.node_link);
+  const nodeTokenCount = allEntries.length - clientEntries.length;
 
   return (
     <div className="space-y-6">
@@ -136,6 +138,8 @@ export function ClientsView() {
           <h1 className="text-xl font-semibold tracking-tight">Clients & Tokens</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
             Manage authenticated `ocp_…` tokens and their upstream permissions.
+            {nodeTokenCount > 0 &&
+              ` ${nodeTokenCount} node token${nodeTokenCount === 1 ? '' : 's'} (mesh workers) are managed on the Nodes page.`}
           </p>
         </div>
         <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">

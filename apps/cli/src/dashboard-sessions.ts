@@ -25,7 +25,8 @@ export interface DashboardSession {
   host: string;
 }
 
-const DEFAULT_TTL_MS = 12 * 60 * 60 * 1000;
+/** Sliding dashboard-session TTL when `ui.session_ttl_ms` is unset. */
+export const DEFAULT_TTL_MS = 12 * 60 * 60 * 1000;
 
 export function isRemoteSurface(surface: SessionSurface): boolean {
   return surface === 'tailscale' || surface === 'cloudflared' || surface === 'outside';

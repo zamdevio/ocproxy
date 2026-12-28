@@ -51,10 +51,18 @@ async function fetchPoliciesBundle() {
     api.getUpstreams().catch(() => null),
     api.getNodes().catch(() => null),
   ]);
-  const list = Array.isArray(modelRes?.models) ? modelRes.models : Array.isArray(modelRes) ? modelRes : [];
-  const models = list
-    .map((item: any) => String(item?.id ?? item?.name ?? item ?? ''))
-    .filter((id: string) => id.length > 0);
+  // `/api/models` is `{ models: { [upstream]: string[] } }`; older servers sent an array.
+  const raw = modelRes?.models ?? modelRes;
+  const list: unknown[] = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object'
+      ? Object.values(raw as Record<string, unknown>).flatMap((ids) => (Array.isArray(ids) ? ids : []))
+      : [];
+  const models = [
+    ...new Set(
+      list.map((item: any) => String(item?.id ?? item?.name ?? item ?? '')).filter((id: string) => id.length > 0),
+    ),
+  ].sort();
 
   // Prefer policy-board payloads; fall back to entity APIs so pickers work on older servers too.
   let upstreams = Array.isArray(res?.upstreams) ? res.upstreams : [];
@@ -121,8 +129,8 @@ export function PoliciesView() {
   const [action, setAction] = useState<'allow' | 'deny' | 'limit'>('allow');
   const [clientGlob, setClientGlob] = useState('*');
   const [modelGlob, setModelGlob] = useState('*');
-  const [rpm, setRpm] = useState('60');
-  const [maxOutput, setMaxOutput] = useState('4096');
+  const [rpm, setRpm] = useState('');
+  const [maxOutput, setMaxOutput] = useState('');
 
   const [clientName, setClientName] = useState('');
   const [clientRpm, setClientRpm] = useState('');
@@ -218,8 +226,8 @@ export function PoliciesView() {
       setClientGlob('*');
       setModelGlob('*');
       setAction('allow');
-      setRpm('60');
-      setMaxOutput('4096');
+      setRpm('');
+      setMaxOutput('');
     } else if (tab === 'clients') {
       const names = (data?.clients ?? []).map((c: any) => String(c.name));
       const name = pickEntityName(focusName, names);
@@ -286,6 +294,10 @@ export function PoliciesView() {
       showToast('Pick client and model from the list (or *)', 'error');
       return;
     }
+    if (action === 'limit' && !(Number.parseInt(rpm) > 0) && !(Number.parseInt(maxOutput) > 0)) {
+      showToast('A limit rule needs RPM, max output tokens, or both', 'error');
+      return;
+    }
     try {
       await api.savePolicy({
         action,
@@ -296,8 +308,8 @@ export function PoliciesView() {
         limit:
           action === 'limit'
             ? {
-                rpm: Number.parseInt(rpm) || 60,
-                max_output_tokens: Number.parseInt(maxOutput) || 4096,
+                ...(Number.parseInt(rpm) > 0 ? { rpm: Number.parseInt(rpm) } : {}),
+                ...(Number.parseInt(maxOutput) > 0 ? { max_output_tokens: Number.parseInt(maxOutput) } : {}),
               }
             : undefined,
       });
@@ -795,6 +807,8 @@ export function PoliciesView() {
                 <input
                   id="Policies-rpm"
                   type="number"
+                  min={1}
+                  placeholder="no limit"
                   value={rpm}
                   onChange={(e) => setRpm(e.target.value)}
                   className="w-full font-mono-data"
@@ -807,6 +821,8 @@ export function PoliciesView() {
                 <input
                   id="Policies-max-out"
                   type="number"
+                  min={1}
+                  placeholder="no cap"
                   value={maxOutput}
                   onChange={(e) => setMaxOutput(e.target.value)}
                   className="w-full font-mono-data"
