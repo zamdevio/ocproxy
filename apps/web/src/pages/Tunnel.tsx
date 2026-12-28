@@ -244,9 +244,25 @@ export function TunnelView() {
               Login, credentials, DNS, process, connectors, and /health through the public URL. Same as doctor check.
             </p>
           </div>
-          <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void runChecks()}>
-            {busy === 'checks' ? 'Checking…' : 'Run checks'}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={busy !== null}
+              onClick={() => {
+                setBusy('login');
+                void api.tunnelLogin()
+                  .then((res) => showToast(res.ok ? 'Cloudflared login finished' : 'Cloudflared login did not complete', res.ok ? 'success' : 'error'))
+                  .catch((err: any) => showToast(err.message || 'Could not run cloudflared login', 'error'))
+                  .finally(() => setBusy(null));
+              }}
+            >
+              {busy === 'login' ? 'Logging in…' : 'Cloudflared login'}
+            </button>
+            <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void runChecks()}>
+              {busy === 'checks' ? 'Checking…' : 'Run checks'}
+            </button>
+          </div>
         </div>
         {checks ? (
           <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md text-xs">

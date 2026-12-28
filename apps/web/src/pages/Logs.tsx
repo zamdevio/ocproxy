@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { ConfirmDialog } from '../components/Dialog';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -9,6 +10,7 @@ export function LogsView() {
   const [logs, setLogs] = useState<string[]>([]);
   const [following, setFollowing] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [clearOpen, setClearOpen] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
@@ -95,6 +97,15 @@ export function LogsView() {
 
           <button
             type="button"
+            disabled={logs.length === 0}
+            onClick={() => setClearOpen(true)}
+            className="btn-secondary text-xs"
+          >
+            Clear log
+          </button>
+
+          <button
+            type="button"
             onClick={() => setFollowing(!following)}
             className={`btn-secondary text-xs flex items-center gap-2 ${
               following ? 'border-[var(--live)] text-[var(--live)]' : ''
@@ -105,6 +116,24 @@ export function LogsView() {
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={clearOpen}
+        onClose={() => setClearOpen(false)}
+        onConfirm={() => {
+          void api.clearLogs(serviceName)
+            .then(() => {
+              setClearOpen(false);
+              setLogs([]);
+              showToast(`${serviceName} log cleared`, 'success');
+            })
+            .catch((err: any) => showToast(err.message || 'Could not clear log', 'error'));
+        }}
+        title="Clear service log"
+        message={`Delete the ${serviceName} log file? New entries will start fresh.`}
+        confirmText="Clear"
+        isDanger
+      />
 
       {/* Monospace log viewer: one scroll container, wrapped lines (no
           horizontal scrollbar), sticky gutter so numbers stay aligned. */}

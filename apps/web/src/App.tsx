@@ -7,6 +7,7 @@ import { ToastProvider } from './components/Toasts';
 import { queryClient } from './page-cache';
 
 import { BackupView } from './pages/Backup';
+import { ConfigView } from './pages/Config';
 import { ContextView } from './pages/Context';
 import { EgressView } from './pages/Egress';
 import { FailoverView } from './pages/Failover';
@@ -15,6 +16,7 @@ import { LogsView } from './pages/Logs';
 import { ModelsView } from './pages/Models';
 import { NodesView } from './pages/Nodes';
 import { OverviewView } from './pages/Overview';
+import { PairingView } from './pages/Pairing';
 import { PlaygroundView } from './pages/Playground';
 import { PoliciesView } from './pages/Policies';
 import { SessionsView } from './pages/Sessions';
@@ -60,6 +62,10 @@ function renderNamed(view: string) {
       return <PoliciesView />;
     case 'context':
       return <ContextView />;
+    case 'config':
+      return <ConfigView />;
+    case 'pairing':
+      return <PairingView />;
     case 'tunnel':
       return <TunnelView />;
     case 'tailscale':

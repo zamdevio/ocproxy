@@ -159,6 +159,22 @@ export function UpstreamEditDialog({
             {info.default ? ' · default' : ''}
           </p>
           <div>
+            <label htmlFor="Upstreams-edit-id" className={FIELD_LABEL}>
+              Model prefix ID (auto-derived from name)
+            </label>
+            <input
+              id="Upstreams-edit-id"
+              type="text"
+              readOnly
+              value={info.id ?? info.name.toLowerCase().replace(/[^a-z0-9]/g, '')}
+              className="w-full font-mono-data opacity-75"
+            />
+            <p className="text-[11px] text-[var(--muted)] mt-1">
+              Send <span className="font-mono-data">{info.id ?? info.name.toLowerCase().replace(/[^a-z0-9]/g, '')}:&lt;model&gt;</span>{' '}
+              to force this upstream when a token can access several providers with the same model name.
+            </p>
+          </div>
+          <div>
             <label htmlFor="Upstreams-edit-base" className={FIELD_LABEL}>
               Base URL {info.type === 'openai-compatible' ? '' : '(blank: adapter default)'}
             </label>

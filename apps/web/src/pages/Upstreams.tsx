@@ -172,6 +172,7 @@ export function UpstreamsView() {
             <thead>
               <tr className="border-b border-[var(--rule-strong)] font-mono-data text-[var(--muted)] text-[11px] tracking-[.04em] uppercase">
                 <th className="py-3 px-3 font-semibold">Name</th>
+                <th className="py-3 px-3 font-semibold">ID</th>
                 <th className="py-3 px-3 font-semibold">Type</th>
                 <th className="py-3 px-3 font-semibold">Base URL</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
@@ -190,6 +191,9 @@ export function UpstreamsView() {
                       {u.default && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)] text-white">default</span>
                       )}
+                    </td>
+                    <td className="py-3 px-3 font-mono-data text-[var(--muted)]">
+                      {u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, '')}
                     </td>
                     <td className="py-3 px-3 text-[var(--muted)]">{u.cfg?.type}</td>
                     <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={u.base_url ?? ''}>
@@ -268,6 +272,23 @@ export function UpstreamsView() {
               onChange={(e) => setName(e.target.value)}
               className="w-full font-mono-data"
             />
+          </div>
+          <div>
+            <label htmlFor="Upstreams-field-id" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Model prefix ID (auto-derived from name)
+            </label>
+            <input
+              id="Upstreams-field-id"
+              type="text"
+              readOnly
+              value={name.toLowerCase().replace(/[^a-z0-9]/g, '')}
+              placeholder="auto-generated"
+              className="w-full font-mono-data opacity-75"
+            />
+            <p className="text-[11px] text-[var(--muted)] mt-1">
+              Lowercase letters and digits only. Use <span className="font-mono-data">id:model</span> to target this
+              upstream when two providers share a model name.
+            </p>
           </div>
           <div>
             <label htmlFor="Upstreams-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">

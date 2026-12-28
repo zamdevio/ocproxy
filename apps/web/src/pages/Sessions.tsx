@@ -89,6 +89,9 @@ export function SessionsView() {
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [revokeOthers, setRevokeOthers] = useState(false);
   const [revokeRemote, setRevokeRemote] = useState(false);
+  const [revokeSurface, setRevokeSurface] = useState<'cloudflared' | 'tailscale' | 'outside' | null>(null);
+  const [revokeHostOpen, setRevokeHostOpen] = useState(false);
+  const [revokeHost, setRevokeHost] = useState('');
 
   const [links, setLinks] = useState<NodeTokenRow[]>([]);
   const [linksLoading, setLinksLoading] = useState(false);
@@ -303,6 +306,29 @@ export function SessionsView() {
                 <button
                   type="button"
                   className="btn-secondary text-[11px] py-1 px-2"
+                  onClick={() => setRevokeHostOpen(true)}
+                >
+                  Revoke host
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  onClick={() => setRevokeSurface('cloudflared')}
+                  title="End sessions created through the quick or named tunnel"
+                >
+                  Revoke tunnel
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  onClick={() => setRevokeSurface('tailscale')}
+                  title="End sessions created on the tailnet"
+                >
+                  Revoke tailnet
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
                   onClick={() => setRevokeOthers(true)}
                 >
                   Revoke others
@@ -512,6 +538,64 @@ export function SessionsView() {
             : ''
         }`}
         confirmText="Revoke remote"
+        isDanger
+      />
+      <Dialog isOpen={revokeHostOpen} onClose={() => setRevokeHostOpen(false)} title="Revoke sessions by host">
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const host = revokeHost.trim();
+            if (!host) return;
+            void api.revokeSessionsByHost(host).then((res) => {
+              setRevokeHostOpen(false);
+              setRevokeHost('');
+              showToast(`${res.revoked} session(s) revoked on ${host}`, 'success');
+              if (res.signed_out) window.location.href = '/login';
+              else void loadSessions();
+            }).catch((err: any) => showToast(err.message || 'Could not revoke host sessions', 'error'));
+          }}
+        >
+          <div>
+            <label htmlFor="sessions-revoke-host" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Hostname or wildcard suffix
+            </label>
+            <input
+              id="sessions-revoke-host"
+              type="text"
+              required
+              placeholder="my-host.trycloudflare.com or *.ts.net"
+              value={revokeHost}
+              onChange={(e) => setRevokeHost(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div className="flex justify-end gap-3">
+            <button type="button" className="btn-secondary" onClick={() => setRevokeHostOpen(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn-danger">
+              Revoke host
+            </button>
+          </div>
+        </form>
+      </Dialog>
+      <ConfirmDialog
+        isOpen={Boolean(revokeSurface)}
+        onClose={() => setRevokeSurface(null)}
+        onConfirm={() => {
+          const surface = revokeSurface;
+          if (!surface) return;
+          void api.revokeSessionsInScope(surface).then((res) => {
+            setRevokeSurface(null);
+            showToast(`${res.revoked} session(s) revoked`, 'success');
+            if (res.signed_out) window.location.href = '/login';
+            else void loadSessions();
+          });
+        }}
+        title={`Revoke ${revokeSurface === 'tailscale' ? 'tailnet' : 'tunnel'} sessions`}
+        message={`End every session created on the ${revokeSurface === 'tailscale' ? 'tailnet' : 'tunnel'} (plus legacy unknown-surface sessions)?`}
+        confirmText="Revoke"
         isDanger
       />
       <ConfirmDialog

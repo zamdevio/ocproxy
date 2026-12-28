@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { ConfirmDialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
@@ -213,6 +214,7 @@ export function InspectorView() {
   const [gateOnly, setGateOnly] = useState(false);
   const [responseMode, setResponseMode] = useState<ResponseMode>('raw');
   const [copyOpen, setCopyOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
   const { showToast } = useToast();
 
   const copyText = (text: string, label: string) => {
@@ -322,9 +324,36 @@ export function InspectorView() {
           <button type="button" onClick={() => void loadTraces()} className="btn-secondary">
             Refresh
           </button>
+          <button
+            type="button"
+            disabled={traces.length === 0}
+            onClick={() => setClearOpen(true)}
+            className="btn-secondary text-xs"
+          >
+            Clear
+          </button>
         </div>
       </div>
 
+      <ConfirmDialog
+        isOpen={clearOpen}
+        onClose={() => setClearOpen(false)}
+        onConfirm={() => {
+          void api.clearInspector()
+            .then(() => {
+              setClearOpen(false);
+              setTraces([]);
+              setSelectedId(null);
+              setReplayResult(null);
+              showToast('Inspector traces cleared', 'success');
+            })
+            .catch((err: any) => showToast(err.message || 'Could not clear traces', 'error'));
+        }}
+        title="Clear inspection traces"
+        message="Delete every captured request trace and its media blobs? This cannot be undone."
+        confirmText="Clear"
+        isDanger
+      />
       {visible.length === 0 ? (
         <EmptyState
           title={filter || gateOnly ? 'No traces match your filter' : 'No inspection traces captured'}

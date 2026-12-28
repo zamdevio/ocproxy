@@ -101,6 +101,8 @@ export interface TokenPatch {
 /** `/api/upstreams/:name`: one upstream as `ocproxy upstream get` sees it. Credentials never come back. */
 export interface UpstreamInfo {
   name: string;
+  /** Lowercase alphanumeric prefix (`id:model`) to disambiguate shared model names. */
+  id: string;
   type: string;
   base_url: string | null;
   enabled: boolean;
@@ -114,7 +116,6 @@ export interface UpstreamInfo {
   headers: Record<string, string>;
   rpm: number | null;
   concurrency: number | null;
-  weight: number | null;
 }
 
 /**
@@ -122,6 +123,7 @@ export interface UpstreamInfo {
  * `session` are write-only (a string replaces, null clears, absent keeps).
  */
 export interface UpstreamPatch {
+  id?: string;
   base_url?: string | null;
   api_key?: string | null;
   session?: string | null;
@@ -585,6 +587,7 @@ function mockUpstreamInfo(u: any) {
   }
   return {
     name: u.name,
+    id: cfg.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, ''),
     type: cfg.type,
     base_url: cfg.base_url || null,
     enabled: cfg.enabled !== false,
@@ -597,7 +600,6 @@ function mockUpstreamInfo(u: any) {
     headers,
     rpm: cfg.rate_limit?.requests_per_minute ?? null,
     concurrency: cfg.concurrency ?? null,
-    weight: cfg.weight ?? null,
     cfg: { ...cfg, api_key: undefined, session: undefined, headers },
   };
 }
@@ -767,6 +769,15 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     }
     if (method === 'PATCH') {
       const cfg = u.cfg as Record<string, any>;
+      if (body.id !== undefined) {
+        if (!/^[a-z0-9]+$/.test(String(body.id))) throw new Error('upstream id must be lowercase letters and digits only');
+        for (const other of mockDb.config.upstreams) {
+          if (other.name !== u.name && (other.cfg?.id ?? other.name.toLowerCase().replace(/[^a-z0-9]/g, '')) === body.id) {
+            throw new Error(`upstream id '${body.id}' already used by '${other.name}'`);
+          }
+        }
+        cfg.id = body.id;
+      }
       if (body.base_url !== undefined) cfg.base_url = body.base_url ?? '';
       if (body.api_key !== undefined) cfg.api_key = body.api_key ?? undefined;
       if (body.session !== undefined) cfg.session = body.session ?? undefined;
@@ -800,9 +811,14 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       (err as any).status = 409;
       throw err;
     }
+    const id = body.id ?? name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!/^[a-z0-9]+$/.test(id)) throw new Error('upstream id must be lowercase letters and digits only');
+    if (mockDb.config.upstreams.some((u) => (u.cfg?.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, '')) === id)) {
+      throw new Error(`upstream id '${id}' already used by another upstream`);
+    }
     mockDb.config.upstreams.push({
       name,
-      cfg: { type, base_url: base_url || '', enabled: true, context_window: 128000, api_key },
+      cfg: { id, type, base_url: base_url || '', enabled: true, context_window: 128000, api_key },
       builtin: false,
       default: false,
       health: { status: 'healthy', latency_ms: 100 },
@@ -1187,7 +1203,6 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
         name: u.name,
         rpm: u.cfg?.rate_limit?.requests_per_minute ?? null,
         concurrency: u.cfg?.concurrency ?? null,
-        weight: u.cfg?.weight ?? null,
         enabled: u.enabled !== false,
       })),
       nodes: (mockDb.config.nodes ?? []).map((n: any) => ({
@@ -1227,8 +1242,6 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     else if (typeof body.rpm === 'number') upstream.cfg.rate_limit = { requests_per_minute: body.rpm };
     if (body.concurrency === null || body.concurrency === '') upstream.cfg.concurrency = undefined;
     else if (typeof body.concurrency === 'number') upstream.cfg.concurrency = body.concurrency;
-    if (body.weight === null || body.weight === '') upstream.cfg.weight = undefined;
-    else if (typeof body.weight === 'number') upstream.cfg.weight = body.weight;
     return { ok: true, upstream: { name } } as unknown as T;
   }
   if (path.startsWith('/api/policies/nodes/') && method === 'PATCH') {
@@ -1325,6 +1338,58 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
     return { ok: true } as unknown as T;
   }
 
+  if (path === '/api/pair/status' && method === 'GET') {
+    return {
+      configured: true,
+      prefix: 'ocproxy-adm',
+      local: true,
+      url: 'http://127.0.0.1:7410',
+      tailscale: null,
+      tunnel: null,
+      pairing_available: true,
+    } as unknown as T;
+  }
+  if (path === '/api/pair/mint' && method === 'POST') {
+    return { nonce: 'mock-nonce', expires_at: new Date(Date.now() + 300_000).toISOString() } as unknown as T;
+  }
+  if (path === '/api/pair/token' && method === 'POST') {
+    return { ok: true, prefix: 'ocproxy-adm', token: body.token || 'mock-admin-token', shown_once: !body.token } as unknown as T;
+  }
+  if (path === '/api/config/validate' && method === 'GET') {
+    return { ok: true, valid: true } as unknown as T;
+  }
+  if (path === '/api/config/key') {
+    const key = String(body.key ?? new URL(`http://localhost${path}`).searchParams.get('key') ?? '');
+    const parts = key.split('.');
+    let cur: any = mockDb.config;
+    for (const part of parts) cur = cur?.[part];
+    if (method === 'GET') return { key, value: cur ?? null } as unknown as T;
+    if (method === 'POST') {
+      let target: any = mockDb.config;
+      for (const part of parts.slice(0, -1)) target = target[part] ??= {};
+      target[parts[parts.length - 1]] = body.value;
+      return { key, value: body.value } as unknown as T;
+    }
+    if (method === 'DELETE') {
+      let target: any = mockDb.config;
+      for (const part of parts.slice(0, -1)) target = target?.[part];
+      if (target) delete target[parts[parts.length - 1]];
+      return { key, present: cur !== undefined } as unknown as T;
+    }
+  }
+  if (path === '/api/failover' && method === 'GET') {
+    return { enabled: true, max_retries: 3, fallback_chain: [], circuit_breakers: [] } as unknown as T;
+  }
+  if (path === '/api/failover' && method === 'POST') {
+    Object.assign(mockDb.config, { failover: body });
+    return { ok: true, failover: body } as unknown as T;
+  }
+  if (path === '/api/service/autostart' && method === 'GET') {
+    return { enabled: false } as unknown as T;
+  }
+  if (path === '/api/service/autostart' && method === 'POST') {
+    return { ok: true, enabled: Boolean(body.enabled) } as unknown as T;
+  }
   if (path === '/api/settings' && method === 'GET') {
     return {
       port: mockDb.config.port,
@@ -1332,8 +1397,15 @@ function handleMockRequest<T>(path: string, options?: RequestInit): T {
       metrics: mockDb.config.metrics,
       session_ttl_ms: mockDb.config.session_ttl_ms ?? null,
       session_ttl_default_ms: 43_200_000,
-      expose_tailscale: mockDb.config.expose_tailscale !== false,
-      expose_cloudflared: mockDb.config.expose_cloudflared !== false,
+      session_ttl_remote_ms: (mockDb.config as any).session_ttl_remote_ms ?? null,
+      session_max_age_ms: (mockDb.config as any).session_max_age_ms ?? null,
+      session_max: (mockDb.config as any).session_max ?? null,
+      revoke_on_unexpose: (mockDb.config as any).revoke_on_unexpose === true,
+      cors_origins: (mockDb.config as any).cors_origins ?? [],
+      tools_mode: (mockDb.config as any).tools_mode ?? 'merge',
+      catalog_url: (mockDb.config as any).catalog_url ?? null,
+      expose_tailscale: (mockDb.config as any).expose_tailscale !== false,
+      expose_cloudflared: (mockDb.config as any).expose_cloudflared !== false,
     } as unknown as T;
   }
   if (path === '/api/settings' && method === 'POST') {
@@ -1389,6 +1461,11 @@ export const api = {
     apiFetch<{ ok: boolean; max: number }>('/api/sessions/limit', { method: 'POST', body: JSON.stringify({ max }) }),
   revokeSession: (id: string) => apiFetch<{ ok: boolean }>(`/api/sessions/${id}`, { method: 'DELETE' }),
   revokeOtherSessions: () => apiFetch<{ ok: boolean }>('/api/sessions/revoke-others', { method: 'POST' }),
+  revokeSessionsByHost: (host: string) =>
+    apiFetch<{ ok: boolean; revoked: number; signed_out: boolean }>('/api/sessions/revoke-host', {
+      method: 'POST',
+      body: JSON.stringify({ host }),
+    }),
   revokeSessionsInScope: (surface: 'remote' | 'cloudflared' | 'tailscale' | 'outside') =>
     apiFetch<{ ok: boolean; revoked: number; signed_out: boolean }>('/api/sessions/revoke-surface', {
       method: 'POST',
@@ -1425,6 +1502,19 @@ export const api = {
   getUpstreams: () => apiFetch<any>('/api/upstreams'),
   getUpstream: (name: string) => apiFetch<UpstreamInfo>(`/api/upstreams/${encodeURIComponent(name)}`),
   createUpstream: (data: any) => apiFetch<any>('/api/upstreams', { method: 'POST', body: JSON.stringify(data) }),
+  clearInspector: () => apiFetch<any>('/api/inspector', { method: 'DELETE' }),
+  clearLogs: (name: string) => apiFetch<any>(`/api/logs?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  getConfigKey: (key: string) => apiFetch<any>(`/api/config/key?key=${encodeURIComponent(key)}`),
+  setConfigKey: (key: string, value: unknown) =>
+    apiFetch<any>('/api/config/key', { method: 'POST', body: JSON.stringify({ key, value }) }),
+  unsetConfigKey: (key: string) =>
+    apiFetch<any>('/api/config/key', { method: 'DELETE', body: JSON.stringify({ key }) }),
+  validateConfig: () => apiFetch<any>('/api/config/validate'),
+  getAutostart: () => apiFetch<any>('/api/service/autostart'),
+  setAutostart: (enabled: boolean) =>
+    apiFetch<any>('/api/service/autostart', { method: 'POST', body: JSON.stringify({ enabled }) }),
+  tunnelLogin: () => apiFetch<any>('/api/tunnel/login', { method: 'POST' }),
+  tailscaleLogin: () => apiFetch<any>('/api/tailscale/login', { method: 'POST' }),
   updateUpstream: (name: string, patch: UpstreamPatch) =>
     apiFetch<{ ok: boolean; upstream: UpstreamInfo }>(`/api/upstreams/${encodeURIComponent(name)}`, {
       method: 'PATCH',
@@ -1666,6 +1756,9 @@ export const api = {
   saveCors: (data: { action?: string; origin?: string; origins?: string[] }) =>
     apiFetch<any>('/api/cors', { method: 'POST', body: JSON.stringify(data) }),
   getSettings: () => apiFetch<any>('/api/settings'),
+  getPairing: () => apiFetch<any>('/api/pair/status'),
+  mintPairing: () => apiFetch<any>('/api/pair/mint', { method: 'POST' }),
+  setPairToken: (token: string) => apiFetch<any>('/api/pair/token', { method: 'POST', body: JSON.stringify({ token }) }),
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
   chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {
     if (USE_MOCK) {

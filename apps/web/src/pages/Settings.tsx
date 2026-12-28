@@ -16,6 +16,12 @@ export function SettingsView() {
   const [exposeTailscale, setExposeTailscale] = useState(true);
   const [exposeCloudflared, setExposeCloudflared] = useState(true);
   const [sessionTtlHours, setSessionTtlHours] = useState('');
+  const [sessionRemoteHours, setSessionRemoteHours] = useState('');
+  const [sessionMaxAgeHours, setSessionMaxAgeHours] = useState('');
+  const [revokeOnUnexpose, setRevokeOnUnexpose] = useState(false);
+  const [toolsMode, setToolsMode] = useState('merge');
+  const [catalogUrl, setCatalogUrl] = useState('');
+  const [autostart, setAutostart] = useState(false);
   const [importText, setImportText] = useState('');
   const [corsOrigins, setCorsOrigins] = useState<string[]>([]);
   const [corsOrigin, setCorsOrigin] = useState('');
@@ -30,10 +36,11 @@ export function SettingsView() {
   const loadSettings = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const [s, st, cors] = await Promise.all([api.getSettings(), api.getStatus(), api.getCors()]);
+      const [s, st, cors, auto] = await Promise.all([api.getSettings(), api.getStatus(), api.getCors(), api.getAutostart()]);
       setCorsOrigins(cors?.origins ?? []);
       setCorsPolicy(cors?.policy ?? 'any');
       setSettings(s);
+      setAutostart(Boolean(auto?.enabled));
       setStatus(st);
       if (s) {
         setPort(s.port || 7410);
@@ -42,6 +49,11 @@ export function SettingsView() {
         setExposeTailscale(s.expose_tailscale !== false);
         setExposeCloudflared(s.expose_cloudflared !== false);
         setSessionTtlHours(s.session_ttl_ms ? String(s.session_ttl_ms / 3_600_000) : '');
+        setSessionRemoteHours(s.session_ttl_remote_ms ? String(s.session_ttl_remote_ms / 3_600_000) : '');
+        setSessionMaxAgeHours(s.session_max_age_ms ? String(s.session_max_age_ms / 3_600_000) : '');
+        setRevokeOnUnexpose(s.revoke_on_unexpose === true);
+        setToolsMode(s.tools_mode ?? 'merge');
+        setCatalogUrl(s.catalog_url ?? '');
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load settings', 'error');
@@ -66,6 +78,13 @@ export function SettingsView() {
         expose_tailscale: exposeTailscale,
         expose_cloudflared: exposeCloudflared,
         session_ttl_ms: sessionTtlHours.trim() === '' ? null : Math.round(Number(sessionTtlHours) * 3_600_000),
+        session_ttl_remote_ms:
+          sessionRemoteHours.trim() === '' ? null : Math.round(Number(sessionRemoteHours) * 3_600_000),
+        session_max_age_ms:
+          sessionMaxAgeHours.trim() === '' ? null : Math.round(Number(sessionMaxAgeHours) * 3_600_000),
+        revoke_on_unexpose: revokeOnUnexpose,
+        tools_mode: toolsMode,
+        catalog_url: catalogUrl.trim() || null,
       });
       showToast('Settings saved successfully (port/host apply on restart)', 'success');
       loadSettings();
@@ -188,6 +207,106 @@ export function SettingsView() {
             Idle dashboard sessions sign out after this long (<span className="font-mono-data">ui.session_ttl_ms</span>
             ). Blank uses the default.
           </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="Settings-remote-ttl" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Remote session idle timeout (hours)
+            </label>
+            <input
+              id="Settings-remote-ttl"
+              type="number"
+              min={0.1}
+              step="any"
+              placeholder="same as local"
+              value={sessionRemoteHours}
+              onChange={(e) => setSessionRemoteHours(e.target.value)}
+              className="w-full font-mono-data"
+            />
+            <p className="text-xs text-[var(--muted)] mt-1">For tunnel, tailnet, and outside sessions.</p>
+          </div>
+          <div>
+            <label htmlFor="Settings-max-age" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Absolute session cap (hours)
+            </label>
+            <input
+              id="Settings-max-age"
+              type="number"
+              min={0.1}
+              step="any"
+              placeholder="8 × idle timeout"
+              value={sessionMaxAgeHours}
+              onChange={(e) => setSessionMaxAgeHours(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="Settings-tools-mode" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Global tools mode
+            </label>
+            <select
+              id="Settings-tools-mode"
+              value={toolsMode}
+              onChange={(e) => setToolsMode(e.target.value)}
+              className="w-full font-mono-data cursor-pointer"
+            >
+              <option value="merge">merge</option>
+              <option value="template">template</option>
+              <option value="client">client</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="Settings-catalog" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Catalog URL
+            </label>
+            <input
+              id="Settings-catalog"
+              type="text"
+              placeholder="adapter default"
+              value={catalogUrl}
+              onChange={(e) => setCatalogUrl(e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+          <div>
+            <span className="font-semibold text-xs">Start ocproxy on login</span>
+            <p className="text-xs text-[var(--muted)]">Local machine only (autostart entry)</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={autostart}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setAutostart(next);
+              void api.setAutostart(next)
+                .then(() => showToast(next ? 'Autostart enabled' : 'Autostart disabled', 'success'))
+                .catch((err: any) => {
+                  setAutostart(!next);
+                  showToast(err.message || 'Could not change autostart', 'error');
+                });
+            }}
+            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+          />
+        </div>
+
+        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+          <div>
+            <span className="font-semibold text-xs">Revoke sessions on unexpose</span>
+            <p className="text-xs text-[var(--muted)]">End a surface's sessions when its tunnel or tailnet is turned off</p>
+          </div>
+          <input
+            type="checkbox"
+            checked={revokeOnUnexpose}
+            onChange={(e) => setRevokeOnUnexpose(e.target.checked)}
+            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+          />
         </div>
 
         <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">

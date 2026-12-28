@@ -45,12 +45,10 @@ export function tokenPolicySummary(data: {
 export function upstreamPolicySummary(cfg: {
   rate_limit?: { requests_per_minute?: number };
   concurrency?: number;
-  weight?: number;
 }): string {
   return [
     cfg.rate_limit?.requests_per_minute != null ? `${cfg.rate_limit.requests_per_minute} rpm` : 'no rpm',
     cfg.concurrency != null ? `c${cfg.concurrency}` : null,
-    cfg.weight != null ? `w${cfg.weight}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
