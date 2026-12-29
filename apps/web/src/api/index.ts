@@ -16,7 +16,6 @@ export {
   type RulePatch,
   type TokenPatch,
   type TokenView,
-  type UpstreamCreate,
   type UpstreamFormat,
   type UpstreamHealth,
   type UpstreamInfo,
