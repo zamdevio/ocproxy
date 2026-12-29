@@ -8,7 +8,14 @@ import { handleUpstreamsApi } from '../api/upstreams';
 import { upstreamFlagsFrom } from '../commands/upstream';
 import { ControlError } from '../control';
 import type { CliContext } from '../types';
-import { clearDefaultUpstream, getUpstream, listUpstreams, setDefaultUpstream, updateUpstream } from './control';
+import {
+  addUpstream,
+  clearDefaultUpstream,
+  getUpstream,
+  listUpstreams,
+  setDefaultUpstream,
+  updateUpstream,
+} from './control';
 
 const dirs: string[] = [];
 const runtime = createBunRuntimeAdapters();
@@ -73,7 +80,9 @@ describe('upstream control', () => {
     expect(flags).toEqual({ requestsPerMinute: null, contextWindow: 64_000, headers: null, apiKey: null });
     const ctx = home();
     expect(() => updateUpstream(ctx, 'paid', upstreamFlagsFrom(home({ rpm: 'lots' })), 'cli')).toThrow(/whole number/);
-    expect(() => upstreamFlagsFrom(home({ type: 'gemini' }))).toThrow(/type must be one of/);
+    expect(() => upstreamFlagsFrom(home({ type: 'unlisted' }))).toThrow(
+      /type must be one of.*format 'gemini' maps to type 'google'/,
+    );
   });
 
   test('clear default round-trips', () => {
@@ -118,7 +127,7 @@ describe('upstreams API', () => {
     expect(paid?.default).toBe(true);
     expect(paid?.cfg.type).toBe('openai-compatible');
     expect(JSON.stringify(list)).not.toContain('sk-live');
-    expect((await call(ctx, 'POST', '/api/upstreams', { name: 'x', type: 'gemini' }))?.status).toBe(400);
+    expect((await call(ctx, 'POST', '/api/upstreams', { name: 'x', type: 'unlisted' }))?.status).toBe(400);
     const created = await call(ctx, 'POST', '/api/upstreams', {
       name: 'local',
       type: 'openai-compatible',
@@ -183,5 +192,24 @@ describe('upstreams API', () => {
     expect(outcome.probe).toBe('failed');
     expect(outcome.model).toBe('m1');
     expect(getUpstream(ctx, 'paid').formats).toEqual([{ type: 'openai', probe: 'failed' }]);
+  });
+});
+
+describe('Bug E/F — upstream type naming and formats pass-through', () => {
+  test('--type gemini aliases to google and the error maps type vs format', () => {
+    expect(upstreamFlagsFrom(home({ type: 'gemini' })).type).toBe('google');
+    expect(upstreamFlagsFrom(home({ type: 'google' })).type).toBe('google');
+    expect(() => upstreamFlagsFrom(home({ type: 'nope' }))).toThrow(/type must be one of/);
+  });
+
+  test('add --formats honors type:probe while set keeps probes untrusted', () => {
+    const ctx = home({ formats: 'openai:passed,anthropic:untested', 'base-url': 'https://api.example.com/v1' });
+    addUpstream(ctx, 'fresh', upstreamFlagsFrom(ctx), 'cli');
+    expect(getUpstream(ctx, 'fresh').formats).toEqual([
+      { type: 'openai', probe: 'passed' },
+      { type: 'anthropic', probe: 'untested' },
+    ]);
+    updateUpstream(ctx, 'fresh', upstreamFlagsFrom(home({ formats: 'gemini:passed' })), 'cli');
+    expect(getUpstream(ctx, 'fresh').formats).toEqual([{ type: 'gemini', probe: 'untested' }]);
   });
 });

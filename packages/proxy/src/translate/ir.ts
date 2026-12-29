@@ -6,6 +6,12 @@ export interface RequestTranslation<T = Record<string, unknown>> {
   dropped: string[];
 }
 
+/** Optional request context carried alongside a decoded body (URL for Gemini model recovery). */
+export interface RequestDecodeOptions {
+  stream?: boolean;
+  url?: string;
+}
+
 /** Provider-neutral request shape. Every client format decodes here, every upstream encodes from here. */
 export interface CanonicalRequest {
   model?: unknown;
@@ -42,7 +48,7 @@ function textOf(content: unknown): string {
 }
 
 /** Decode an Anthropic Messages request body into the canonical request IR. */
-export function decodeAnthropicRequest(body: Record<string, unknown>, opts?: { stream?: boolean }): CanonicalRequest {
+export function decodeAnthropicRequest(body: Record<string, unknown>, opts?: RequestDecodeOptions): CanonicalRequest {
   const { body: openai, dropped } = anthropicToOpenai(body, opts);
   const out = asRecord(openai);
   const messages = Array.isArray(out.messages) ? out.messages : [];
@@ -72,7 +78,7 @@ export function decodeAnthropicRequest(body: Record<string, unknown>, opts?: { s
 }
 
 /** Decode an OpenAI Chat Completions request body into the canonical request IR. */
-export function decodeOpenaiRequest(body: Record<string, unknown>, opts?: { stream?: boolean }): CanonicalRequest {
+export function decodeOpenaiRequest(body: Record<string, unknown>, opts?: RequestDecodeOptions): CanonicalRequest {
   const dropped: string[] = [];
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const system: unknown[] = [];
@@ -104,7 +110,7 @@ export function decodeOpenaiRequest(body: Record<string, unknown>, opts?: { stre
 }
 
 /** Decode a Gemini generateContent request body into the canonical request IR. */
-export function decodeGeminiRequest(body: Record<string, unknown>, opts?: { stream?: boolean }): CanonicalRequest {
+export function decodeGeminiRequest(body: Record<string, unknown>, opts?: RequestDecodeOptions): CanonicalRequest {
   const dropped: string[] = [];
   const messages: unknown[] = [];
   let system: unknown[] | undefined;
@@ -165,8 +171,14 @@ export function decodeGeminiRequest(body: Record<string, unknown>, opts?: { stre
       });
     dropped.push(`gemini:tools (${functions.length} declarations not decoded)`);
   }
+  // Real Gemini SDKs put the model in the URL, not the JSON body.
+  let model = typeof body.model === 'string' ? body.model.split('/').at(-1) : undefined;
+  if (!model && opts?.url) {
+    const match = /\/models\/([^/:]+)(?::[^/?]*)?/.exec(opts.url);
+    if (match?.[1]) model = decodeURIComponent(match[1]).split('/').at(-1);
+  }
   return {
-    model: typeof body.model === 'string' ? body.model.split('/').at(-1) : undefined,
+    model,
     messages,
     system: system?.length ? (system.length === 1 ? system[0] : system) : undefined,
     maxTokens: config.maxOutputTokens,
@@ -192,7 +204,7 @@ function textOfParts(parts: unknown): string {
 export function decodeRequest(
   format: FormatType,
   body: Record<string, unknown>,
-  opts?: { stream?: boolean },
+  opts?: RequestDecodeOptions,
 ): CanonicalRequest {
   switch (format) {
     case 'anthropic':
@@ -277,9 +289,46 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
   return out;
 }
 
+/** Convert a canonical message into Gemini `contents` (system folds into user turns). */
+function geminiContents(ir: CanonicalRequest): unknown[] {
+  const contents: unknown[] = [];
+  const push = (role: 'user' | 'model', text: string) => {
+    if (text) contents.push({ role, parts: [{ text }] });
+  };
+  const system = ir.system !== undefined ? (Array.isArray(ir.system) ? ir.system : [ir.system]) : [];
+  const systemText = system
+    .map((item) => (typeof item === 'string' ? item : textOf(item)))
+    .filter(Boolean)
+    .join('\n');
+  push('user', systemText);
+  for (const raw of ir.messages) {
+    const row = asRecord(raw);
+    const role: 'user' | 'model' = row.role === 'assistant' ? 'model' : 'user';
+    if (typeof row.content === 'string') {
+      push(role, row.content);
+    } else if (Array.isArray(row.content)) {
+      for (const block of row.content) {
+        const b = asRecord(block);
+        if (b.type === 'text' || typeof b.text === 'string') push(role, String(b.text ?? ''));
+      }
+    }
+  }
+  return contents;
+}
+
 function encodeGeminiRequest(ir: CanonicalRequest, dropped: string[]): Record<string, unknown> {
-  dropped.push('gemini:request body (encode not implemented)');
-  return { model: ir.model };
+  const contents = geminiContents(ir);
+  if (!contents.length) dropped.push('gemini:no message content in IR');
+  const out: Record<string, unknown> = { contents };
+  if (ir.model !== undefined) out.model = ir.model;
+  const generationConfig: Record<string, unknown> = {};
+  if (ir.maxTokens !== undefined) generationConfig.maxOutputTokens = ir.maxTokens;
+  if (ir.temperature !== undefined) generationConfig.temperature = ir.temperature;
+  if (ir.topP !== undefined) generationConfig.topP = ir.topP;
+  if (ir.stop?.length) generationConfig.stopSequences = ir.stop;
+  if (Object.keys(generationConfig).length) out.generationConfig = generationConfig;
+  if (ir.tools?.length) dropped.push('gemini:tools (encode not implemented)');
+  return out;
 }
 
 /** Encode the canonical request IR into an upstream format's wire body. */

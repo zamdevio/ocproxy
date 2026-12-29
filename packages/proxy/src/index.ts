@@ -1,5 +1,5 @@
 export { startServer } from './server/main';
-export { createProxyHandler, routeProtocol, routeUpstreamPath } from './handler';
+export { createProxyHandler, presentedClientToken, routeProtocol, routeUpstreamPath } from './handler';
 export {
   listNodeBackendsForModel,
   markMeshInstanceCooldown,

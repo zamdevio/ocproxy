@@ -480,3 +480,145 @@ describe('integration: fake upstream', () => {
     expect(forwarded.max_tokens).toBe(8);
   });
 });
+
+describe('Gemini client auth variants', () => {
+  for (const variant of ['bearer', 'x-goog-api-key', 'query'] as const) {
+    test(`/gemini/v1beta authenticates via ${variant}`, async () => {
+      const upstream = fakeUpstream(
+        () =>
+          new Response(
+            JSON.stringify({
+              candidates: [{ content: { role: 'model', parts: [{ text: 'pong' }] }, finishReason: 'STOP' }],
+            }),
+            { headers: { 'content-type': 'application/json' } },
+          ),
+      );
+      const { configPath, token } = setup({
+        clients: {
+          test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['g'], scopes: ['proxy'] },
+        },
+        upstreams: {
+          g: {
+            type: 'google',
+            base_url: upstream.base,
+            api_key: 'sk-upstream',
+            enabled: true,
+            formats: [{ type: 'gemini', probe: 'passed' }],
+          },
+        },
+      });
+      const base = 'http://127.0.0.1:7410/gemini/v1beta/models/gemini-2.5-flash:generateContent';
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      let url = base;
+      if (variant === 'bearer') headers.authorization = `Bearer ${token}`;
+      else if (variant === 'x-goog-api-key') headers['x-goog-api-key'] = token;
+      else url = `${base}?key=${token}`;
+      const res = await chat(
+        createProxyHandler({ configPath, runtime }),
+        url,
+        token,
+        {
+          contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+        },
+        headers,
+      );
+      expect(res.status).toBe(200);
+      expect(upstream.calls.length).toBe(1);
+      expect(upstream.calls[0]?.headers['x-goog-api-key']).toBe('sk-upstream');
+    });
+  }
+});
+
+describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
+  const openaiSse = [
+    'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"he"},"finish_reason":null}]}',
+    'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"llo"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}',
+    'data: [DONE]',
+    '',
+  ].join('\n');
+  const anthropicSse = [
+    'event: message_start',
+    'data: {"type":"message_start","message":{"id":"m1","type":"message","role":"assistant","content":[],"model":"m","stop_reason":null,"usage":{"input_tokens":3,"output_tokens":0}}}',
+    '',
+    'event: content_block_delta',
+    'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"he"}}',
+    '',
+    'event: content_block_delta',
+    'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"llo"}}',
+    '',
+    'event: message_delta',
+    'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}',
+    '',
+    'event: message_stop',
+    'data: {"type":"message_stop"}',
+    '',
+  ].join('\n');
+  const geminiSse = [
+    'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"he"}]}}]}',
+    'data: {"candidates":[{"content":{"role":"model","parts":[{"text":"llo"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2}}',
+    '',
+  ].join('\n');
+
+  function streamingUpstream(format: 'openai' | 'anthropic' | 'gemini') {
+    const body = format === 'openai' ? openaiSse : format === 'anthropic' ? anthropicSse : geminiSse;
+    return fakeUpstream(() => new Response(body, { headers: { 'content-type': 'text/event-stream' } }));
+  }
+
+  const cases: Array<{
+    name: string;
+    client: 'openai' | 'anthropic' | 'gemini';
+    upstream: 'openai' | 'anthropic' | 'gemini';
+    path: string;
+    body: Record<string, unknown>;
+  }> = [
+    {
+      name: 'Anthropic client → OpenAI-compatible upstream SSE',
+      client: 'anthropic',
+      upstream: 'openai',
+      path: 'http://127.0.0.1:7410/anthropic/v1/messages',
+      body: { model: 'mock:test-model', messages: [{ role: 'user', content: 'hi' }], max_tokens: 16, stream: true },
+    },
+    {
+      name: 'OpenAI client → Gemini upstream SSE',
+      client: 'openai',
+      upstream: 'gemini',
+      path: 'http://127.0.0.1:7410/openai/v1/chat/completions',
+      body: { model: 'mock:test-model', messages: [{ role: 'user', content: 'hi' }], stream: true },
+    },
+    {
+      name: 'Gemini client → Anthropic upstream SSE',
+      client: 'gemini',
+      upstream: 'anthropic',
+      path: 'http://127.0.0.1:7410/gemini/v1beta/models/mock/test-model:streamGenerateContent',
+      body: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+    },
+  ];
+
+  for (const tc of cases) {
+    test(tc.name, async () => {
+      const upstream = streamingUpstream(tc.upstream);
+      const { configPath, token } = setup({
+        clients: {
+          test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
+        },
+        upstreams: {
+          mock: {
+            type: 'openai-compatible',
+            base_url: upstream.base,
+            api_key: 'sk-upstream',
+            enabled: true,
+            formats: [{ type: tc.upstream, probe: 'passed' }],
+          },
+        },
+      });
+      const res = await chat(createProxyHandler({ configPath, runtime }), tc.path, token, tc.body);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('text/event-stream');
+      const sse = await res.text();
+      expect(sse).toContain('data:');
+      expect(sse).toContain('he');
+      expect(sse).toContain('llo');
+      expect(upstream.calls.length).toBe(1);
+    });
+  }
+});

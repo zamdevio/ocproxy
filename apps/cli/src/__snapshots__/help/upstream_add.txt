@@ -4,7 +4,6 @@ Usage:
 Add an upstream
 
 Options:
-  --type <type>                    Upstream type
   --id <id>                        Model-prefix id (lowercase letters/digits; derived from name by default)
   --base-url <url|none>            Base URL; none uses the adapter default
   --api-key <key|none>             API key (stored in secrets.json); none clears it
@@ -14,6 +13,8 @@ Options:
   --context-window <n|none>        Context window in tokens; none clears it
   --rpm <n|none>                   Requests per minute; none clears it
   --concurrency <n|none>           Requests in flight at once; none clears it
+  --formats <list>                 Declared wire formats as type:probe (openai|anthropic|gemini:untested|passed|failed; comma-separated; none clears)
+  --type <type>                    Upstream type (gemini maps to google; format is separate from type)
   -j, --json                       Machine-readable output
   -v, --verbose                    Extra detail on stderr
   -q, --quiet                      Suppress success lines

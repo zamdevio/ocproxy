@@ -25,9 +25,9 @@ export interface UpstreamAdapter {
 /** Forced format paths for multi-format upstreams. The `/v1` prefix is owned
  * by `base_url` when configured (e.g. `.../v1`); adapters with a bare root
  * include it here. */
-export const FORMAT_PATHS: Record<Wire, (model?: string, hasVersion?: boolean) => string> = {
-  openai: (_model, hasVersion) => `${hasVersion ? '' : '/v1'}/chat/completions`,
+export const FORMAT_PATHS: Record<Wire, (model?: string, hasVersion?: boolean, stream?: boolean) => string> = {
+  openai: (_model, hasVersion, stream) => `${hasVersion ? '' : '/v1'}/chat/completions${stream ? '?stream=1' : ''}`,
   anthropic: (_model, hasVersion) => `${hasVersion ? '' : '/v1'}/messages`,
-  gemini: (model, hasVersion) =>
-    `${hasVersion ? '' : '/v1beta'}/models/${encodeURIComponent(model ?? '')}:generateContent`,
+  gemini: (model, hasVersion, stream) =>
+    `${hasVersion ? '' : '/v1beta'}/models/${encodeURIComponent(model ?? '')}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
 };

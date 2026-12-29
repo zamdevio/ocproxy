@@ -67,6 +67,16 @@ function errorTextOf(raw: string): string {
   }
 }
 
+/** Extract a client credential from any supported client auth variant. */
+export function presentedClientToken(req: Request, url: URL): string {
+  const auth = req.headers.get('authorization') ?? '';
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  if (match?.[1]) return match[1].trim();
+  const header = req.headers.get('x-api-key') ?? req.headers.get('x-goog-api-key') ?? '';
+  if (header) return header.trim();
+  return url.searchParams.get('key')?.trim() ?? '';
+}
+
 const authFailures = new Map<string, { count: number; since: number; blockedUntil: number }>();
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -548,9 +558,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       .filter(Boolean);
     if (hopIds.includes(instanceId)) return sendJson(508, { error: 'Loop detected' });
 
-    const auth = req.headers.get('authorization') ?? '';
-    const match = auth.match(/^Bearer\s+(.+)$/i);
-    const presented = match?.[1] ?? req.headers.get('x-api-key') ?? '';
+    const presented = presentedClientToken(req, url);
     const peer = req.headers.get('x-ocproxy-peer') ?? 'local';
     const now = system.now();
     const failure = authFailures.get(peer);
@@ -801,6 +809,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
 
       let upstreamType = upstreamCfg.type ?? 'openai-compatible';
       const protocol = route.protocol;
+      const clientRequestUrl = url.toString();
       // Format selection is derived from the route (client format) and the
       // upstream's passed probes — never configured per client-upstream pair.
       const formatSelection = selectFormat(protocol, upstreamCfg);
@@ -817,8 +826,19 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       let translated = false;
       let inputTokens = 0;
       let usedPath: string = route.rest;
+      const clientStream =
+        json?.stream === true || (protocol === 'gemini' && /:streamGenerateContent(?:$|\?)/.test(url.pathname));
       if (formatSelection.kind === 'convert' && json && typeof json === 'object') {
-        const converted = encodeRequest(targetFormat, decodeRequest(protocol, json));
+        const localStream = clientStream;
+        const model = json.model === undefined ? undefined : String(json.model);
+        const targetModel = resolved.model || (model?.includes(':') ? model.split(':').slice(1).join(':') : model);
+        const converted = encodeRequest(
+          targetFormat,
+          decodeRequest(protocol, json, { stream: localStream, url: clientRequestUrl }),
+        );
+        if (targetModel !== undefined && converted.body && typeof converted.body === 'object') {
+          (converted.body as Record<string, unknown>).model = targetModel;
+        }
         translated = true;
         inputTokens = estimateRequestTokens(json, converted.dropped);
         const rewritten = converted.body as Record<string, unknown>;
@@ -830,9 +850,10 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             ? `/v1/chat/completions${suffix}`
             : targetFormat === 'anthropic'
               ? `/v1/messages${suffix}`
-              : `/v1beta/models/${encodeURIComponent(String(rewritten.model ?? ''))}:generateContent${suffix}`;
+              : `/v1beta/models/${encodeURIComponent(String(rewritten.model ?? ''))}:${localStream ? 'streamGenerateContent?alt=sse' : `generateContent${suffix}`}`;
       }
-      const adapter = getUpstreamAdapter(upstreamType, targetFormat);
+
+      const adapter = getUpstreamAdapter(upstreamType, targetFormat, clientStream);
       if (formatSelection.kind === 'native') {
         // Native format: preserve the client's route path (only auth/URL rewrite).
         usedPath = `${route.rest}${url.search}`;
@@ -866,7 +887,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         gateRejected: boolean;
         release: () => void;
       }> => {
-        const candAdapter = getUpstreamAdapter(candCfg.type ?? 'openai-compatible', targetFormat);
+        const candAdapter = getUpstreamAdapter(candCfg.type ?? 'openai-compatible', targetFormat, clientStream);
         const concurrency = candCfg.concurrency;
         const inFlight = upstreamInflight.get(candName) ?? 0;
         const releaseNoop = (): void => {};
@@ -1129,9 +1150,10 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         incomingPath: usedPath,
         now: system.now(),
       };
-      const retryUrl = getUpstreamAdapter(upstreamType, targetFormat).buildUrl(retryCtx);
+      const retryAdapter = getUpstreamAdapter(upstreamType, targetFormat, clientStream);
+      const retryUrl = retryAdapter.buildUrl(retryCtx);
       const baseHeaders = forwardHeaders(req, targetFormat);
-      getUpstreamAdapter(upstreamType, targetFormat).applyAuth(retryCtx, baseHeaders);
+      retryAdapter.applyAuth(retryCtx, baseHeaders);
       for (const [key, value] of Object.entries(upstreamCfg.headers ?? {})) baseHeaders.set(key, value);
       if (!baseHeaders.has('user-agent')) baseHeaders.set('user-agent', 'ocproxy/1.0');
       if (upstreamType === 'opencode-free') {
@@ -1319,7 +1341,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           raw,
           upstreamRes.headers.get('content-type') ?? '',
           {
-            stream: json?.stream === true,
+            stream: clientStream,
             inputTokens,
             includeUsage: true,
           },

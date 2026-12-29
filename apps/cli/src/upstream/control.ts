@@ -100,15 +100,19 @@ export function getUpstream(ctx: CliContext, name: string): UpstreamInfo {
   return infoOf(view, defaultName(ctx));
 }
 
+/** Accept the Gemini wire-format name as an alias for the `google` adapter type. */
+const TYPE_ALIASES: Record<string, UpstreamType> = { gemini: 'google' };
+
 export function upstreamType(raw: string): UpstreamType {
-  if (!(UPSTREAM_TYPES as readonly string[]).includes(raw)) {
-    throw new ControlError(`type must be one of: ${UPSTREAM_TYPES.join(', ')}`);
+  const alias = TYPE_ALIASES[raw] ?? (raw as UpstreamType);
+  if (!(UPSTREAM_TYPES as readonly string[]).includes(alias)) {
+    throw new ControlError(`type must be one of: ${UPSTREAM_TYPES.join(', ')} (format 'gemini' maps to type 'google')`);
   }
-  return raw as UpstreamType;
+  return alias;
 }
 
 export function addUpstream(ctx: CliContext, name: string, flags: UpstreamFlags, actor: Actor): UpstreamInfo {
-  guard(() => accessorFor(ctx, actor).create(name, flags));
+  guard(() => accessorFor(ctx, actor).create(name, flags, actor));
   return getUpstream(ctx, name);
 }
 
@@ -119,7 +123,12 @@ export function updateUpstream(
   actor: Actor,
 ): { before: UpstreamInfo; after: UpstreamInfo } {
   const before = getUpstream(ctx, name);
-  guard(() => accessorFor(ctx, actor).update(name, flags));
+  guard(() =>
+    accessorFor(ctx, actor).update(name, {
+      ...flags,
+      ...(flags.formats ? { formats: flags.formats.map((f) => ({ ...f, probe: 'untested' })) } : {}),
+    }),
+  );
   return { before, after: getUpstream(ctx, name) };
 }
 

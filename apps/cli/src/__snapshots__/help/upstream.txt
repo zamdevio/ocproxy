@@ -5,6 +5,7 @@ Manage upstream providers
 
 Commands:
   add      Add an upstream
+  probe    Prove one wire format with a real 1-token completion
   list     List upstreams
   get      Show one upstream (credentials masked)
   set      Update an upstream; none clears a value

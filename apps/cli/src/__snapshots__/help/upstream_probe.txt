@@ -1,0 +1,19 @@
+Usage:
+  ocproxy upstream probe [options]
+
+Prove one wire format with a real 1-token completion
+
+Options:
+  --format <type>  Wire format: openai, anthropic, or gemini (default: openai)
+  --model <id>     Model id sent by the format probe
+  -j, --json       Machine-readable output
+  -v, --verbose    Extra detail on stderr
+  -q, --quiet      Suppress success lines
+  -h, --help       Show help
+
+Examples:
+  ocproxy upstream probe
+  ocproxy upstream probe --json
+
+Related:
+  upstream

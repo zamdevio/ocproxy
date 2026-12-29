@@ -34,6 +34,11 @@ function assertType(type: string | undefined): void {
  * whole set; a value equal to `KEEP_SECRET` keeps the stored value for that
  * header, so a masked read can be edited and saved back.
  */
+export interface UpstreamCreateFlags extends UpstreamFlags {
+  /** On create, declared probe verdicts are passed through; edits require a real probe. */
+  formats?: UpstreamFlags['formats'];
+}
+
 export interface UpstreamFlags {
   id?: string;
   type?: UpstreamType;
@@ -89,7 +94,7 @@ export interface UpstreamStore {
 }
 
 export interface UpstreamMutations {
-  create(name: string, flags: UpstreamFlags): void;
+  create(name: string, flags: UpstreamFlags, actor?: 'cli' | 'dashboard'): void;
   update(name: string, flags: UpstreamFlags): void;
   remove(name: string): void;
   setEnabled(name: string, enabled: boolean): void;
@@ -264,7 +269,7 @@ export function createUpstreamAccessor(
     cachedHealth(name) {
       return healthCache.get(name) ?? null;
     },
-    create(name, flags) {
+    create(name, flags: UpstreamFlags & { allowPassedFormats?: boolean }, actor: 'cli' | 'dashboard' = 'cli') {
       if (!name) throw new UpstreamError('a name is required');
       if (/[\s/]/.test(name)) throw new UpstreamError('upstream names cannot contain spaces or /');
       assertType(flags.type);
@@ -288,6 +293,11 @@ export function createUpstreamAccessor(
       store.update((draft) => {
         draft.upstreams[name] = { id, type: flags.type ?? 'openai-compatible' };
         applyFlags(draft.upstreams[name] as UpstreamConfig, flags);
+        // CLI `upstream add --formats` passes `type:probe` through verbatim;
+        // dashboard POST and every later update require a real probe for `passed`.
+        if (actor === 'cli' && flags.formats?.length && flags.formats.some((f) => f.probe === 'passed')) {
+          draft.upstreams[name].formats = flags.formats.map((f) => ({ ...f }));
+        }
         created = draft.upstreams[name];
       });
       appendAudit(runtime, {
@@ -297,7 +307,7 @@ export function createUpstreamAccessor(
         detail: created ? upstreamDetail(created) : undefined,
       });
     },
-    update(name, flags) {
+    update(name, flags: UpstreamFlags) {
       assertKnown(name);
       assertType(flags.type);
       checkFlags(flags);

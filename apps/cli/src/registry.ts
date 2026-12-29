@@ -67,6 +67,17 @@ const UPSTREAM_LIMITS = [
   { flags: '--concurrency <n|none>', summary: 'Requests in flight at once; none clears it' },
 ];
 
+const UPSTREAM_FORMATS = {
+  flags: '--formats <list>',
+  summary:
+    'Declared wire formats as type:probe (openai|anthropic|gemini:untested|passed|failed; comma-separated; none clears)',
+};
+
+const UPSTREAM_TYPE = {
+  flags: '--type <type>',
+  summary: 'Upstream type (gemini maps to google; format is separate from type)',
+};
+
 const UPSTREAM_FIELDS = [
   { flags: '--id <id>', summary: 'Model-prefix id (lowercase letters/digits; derived from name by default)' },
   { flags: '--base-url <url|none>', summary: 'Base URL; none uses the adapter default' },
@@ -76,6 +87,8 @@ const UPSTREAM_FIELDS = [
   { flags: '--requires-session <true|false>', summary: 'Refuse requests until a session is set (bare = true)' },
   { flags: '--context-window <n|none>', summary: 'Context window in tokens; none clears it' },
   ...UPSTREAM_LIMITS,
+  UPSTREAM_FORMATS,
+  UPSTREAM_TYPE,
 ];
 
 const TOKEN_LIMITS = [
@@ -159,9 +172,10 @@ export function buildRegistry(): CommandSpec {
         'upstream',
         'Manage upstream providers',
         [
-          leaf('add', 'Add an upstream', undefined, [
-            { flags: '--type <type>', summary: 'Upstream type' },
-            ...UPSTREAM_FIELDS,
+          leaf('add', 'Add an upstream', undefined, UPSTREAM_FIELDS),
+          leaf('probe', 'Prove one wire format with a real 1-token completion', undefined, [
+            { flags: '--format <type>', summary: 'Wire format: openai, anthropic, or gemini', default: 'openai' },
+            { flags: '--model <id>', summary: 'Model id sent by the format probe' },
           ]),
           leaf('list', 'List upstreams'),
           leaf('get', 'Show one upstream (credentials masked)'),

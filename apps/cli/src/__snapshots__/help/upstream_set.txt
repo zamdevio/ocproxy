@@ -13,6 +13,8 @@ Options:
   --context-window <n|none>        Context window in tokens; none clears it
   --rpm <n|none>                   Requests per minute; none clears it
   --concurrency <n|none>           Requests in flight at once; none clears it
+  --formats <list>                 Declared wire formats as type:probe (openai|anthropic|gemini:untested|passed|failed; comma-separated; none clears)
+  --type <type>                    Upstream type (gemini maps to google; format is separate from type)
   -j, --json                       Machine-readable output
   -v, --verbose                    Extra detail on stderr
   -q, --quiet                      Suppress success lines
