@@ -295,7 +295,7 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'start') {
     const port = Number(ctx.flags['proxy-port'] ?? proxyPortOf(ctx));
     const forceQuick = flag(ctx, 'quick');
-    if (ctx.flags.fg ?? ctx.flags.foreground) {
+    if (ctx.flags.fg) {
       const mode = forceQuick || !tunnelConfig(ctx).tunnel ? 'quick' : 'named';
       const commandArgs = await controlOrFail(ctx, () => tunnelCommandArgs(ctx, mode, port));
       freshTunnelLog(ctx);

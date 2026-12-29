@@ -176,6 +176,7 @@ export function buildRegistry(): CommandSpec {
           leaf('probe', 'Prove one wire format with a real 1-token completion', undefined, [
             { flags: '--format <type>', summary: 'Wire format: openai, anthropic, or gemini', default: 'openai' },
             { flags: '--model <id>', summary: 'Model id sent by the format probe' },
+            { flags: '--all', summary: 'Re-probe all stale (untested/failed) formats' },
           ]),
           leaf('list', 'List upstreams'),
           leaf('get', 'Show one upstream (credentials masked)'),
@@ -245,7 +246,9 @@ export function buildRegistry(): CommandSpec {
         ],
         contextCommand,
       ),
-      leaf('usage', 'Show counters and quotas', usageCommand),
+      leaf('usage', 'Show counters and quotas', usageCommand, [
+        { flags: '--since <duration>', summary: 'Time window for counters (e.g. 7d, 24h)' },
+      ]),
       group(
         'cors',
         'Manage browser origins allowed to call the data plane',
@@ -323,7 +326,10 @@ export function buildRegistry(): CommandSpec {
           leaf('status', 'Show tailnet, serve, and proxy bind (read-only)'),
           leaf('login', 'Interactive tailscale login'),
           leaf('ip', 'Show the tailnet IPv4'),
-          leaf('serve', 'Serve the proxy on the tailnet'),
+          leaf('serve', 'Serve the proxy on the tailnet', undefined, [
+            { flags: '--local-port <n>', summary: 'Local proxy port to serve' },
+            { flags: '--http <port>', summary: 'Tailscale serve HTTP port' },
+          ]),
           leaf('serve-stop', "Remove ocproxy's serve handler (other serve config stays)"),
           leaf('serve-start', 'Start tailscale serve'),
           leaf('reset', 'Wipe ALL tailscale serve config on this machine'),
@@ -533,7 +539,12 @@ export function buildRegistry(): CommandSpec {
       group(
         'doctor',
         'Environment checks',
-        [leaf('check', 'Check the environment'), leaf('install', 'Create missing directories')],
+        [
+          leaf('check', 'Check the environment', undefined, [
+            { flags: '--refresh-formats', summary: 'Re-probe stale upstream formats during the check' },
+          ]),
+          leaf('install', 'Create missing directories'),
+        ],
         doctorCommand,
       ),
       group('completions', 'Shell completions and man page', [

@@ -88,22 +88,53 @@ export function decodeGemini(body: string, contentType: string): StreamEvent[] {
   return events;
 }
 
-function decodeGeminiObject(raw: Record<string, unknown>, startEmitted = false): StreamEvent[] {
+/** Decode a Gemini response object into neutral events (text, reasoning, tool calls, usage). */
+export function decodeGeminiObject(raw: Record<string, unknown>, startEmitted = false): StreamEvent[] {
   if (raw.error) return errorEvent(raw, 400);
   const out: StreamEvent[] = [];
   if (!startEmitted) {
     out.push({ type: 'start', id: String(raw.responseId ?? ''), model: String(raw.modelVersion ?? '') });
   }
   const content = candidateOf(raw);
-  const parts = (content?.content as Record<string, unknown> | undefined)?.parts;
-  const text = textOfParts(parts);
-  if (text) out.push({ type: 'text', delta: text });
+  const parts = Array.isArray((content?.content as Record<string, unknown> | undefined)?.parts)
+    ? ((content?.content as Record<string, unknown>).parts as unknown[])
+    : [];
+  let toolIndex = 0;
+  const textParts: string[] = [];
+  for (const rawPart of parts) {
+    const part = asRecord(rawPart);
+    if (typeof part.text === 'string') {
+      textParts.push(part.text);
+    } else if (part.functionCall !== undefined) {
+      const call = asRecord(part.functionCall);
+      const idx = toolIndex++;
+      const id = typeof call.id === 'string' && call.id ? call.id : `call_${String(call.name ?? 'tool')}_${idx}`;
+      out.push({ type: 'tool_start', index: idx, id, name: String(call.name ?? '') });
+      out.push({ type: 'tool_args', index: idx, delta: JSON.stringify(call.args ?? {}) });
+    } else if (part.thought === true || part.thoughtSignature !== undefined) {
+      // Gemini thought parts carry the reasoning summary; expose them as reasoning events.
+      if (typeof part.text === 'string' && part.text) out.push({ type: 'reasoning', delta: part.text });
+      else out.push({ type: 'reasoning', delta: '' });
+    } else if (part.executableCode !== undefined || part.codeExecutionResult !== undefined) {
+      // No neutral event type for code execution; recorded via dropped accounting in higher layers.
+    }
+  }
+  if (textParts.length) out.push({ type: 'text', delta: textParts.join('') });
   const usage = usageEvent(raw);
   if (usage) out.push(usage);
   if (content?.finishReason != null) {
-    out.push({ type: 'finish', reason: finishOf(content.finishReason) });
+    out.push({
+      type: 'finish',
+      reason: toolIndex > 0 ? 'tool_use' : finishOf(content.finishReason),
+    });
+  } else if (toolIndex > 0) {
+    out.push({ type: 'finish', reason: 'tool_use' });
   }
   return out;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
 function geminiError(events: StreamEvent[], stream: boolean): string | null {
@@ -121,19 +152,46 @@ export function encodeGemini(events: StreamEvent[], opts: EncodeOptions): string
   const start = events.find((e): e is Extract<StreamEvent, { type: 'start' }> => e.type === 'start');
   const finish = events.find((e): e is Extract<StreamEvent, { type: 'finish' }> => e.type === 'finish');
   const usage = events.find((e): e is Extract<StreamEvent, { type: 'usage' }> => e.type === 'usage');
-  const text = events
-    .filter((e): e is Extract<StreamEvent, { type: 'text' }> => e.type === 'text')
-    .map((e) => e.delta)
-    .join('');
+  const parts: unknown[] = [];
+  const tools = new Map<number, { id: string; name: string; args: string }>();
+  for (const e of events) {
+    switch (e.type) {
+      case 'text':
+        if (e.delta) parts.push({ text: e.delta });
+        break;
+      case 'reasoning':
+        parts.push({ text: e.delta, thought: true });
+        break;
+      case 'tool_start':
+        tools.set(e.index, { id: e.id, name: e.name, args: '' });
+        break;
+      case 'tool_args': {
+        const t = tools.get(e.index);
+        if (t) t.args += e.delta;
+        break;
+      }
+      case 'start':
+      case 'usage':
+      case 'finish':
+      case 'error':
+        break;
+      default: {
+        const exhaustive: never = e;
+        return exhaustive;
+      }
+    }
+  }
+  for (const t of tools.values()) {
+    let args: unknown = {};
+    try {
+      args = t.args ? JSON.parse(t.args) : {};
+    } catch {
+      args = {};
+    }
+    parts.push({ functionCall: { name: t.name, args } });
+  }
   const finishReason = finish?.reason === 'length' ? 'MAX_TOKENS' : finish?.reason === 'refusal' ? 'SAFETY' : 'STOP';
-
-  const candidate: Record<string, unknown> = {
-    content: { role: 'model', parts: text ? [{ text }] : [] },
-    finishReason,
-    index: 0,
-  };
   const response: Record<string, unknown> = {
-    candidates: [candidate],
     ...(start?.model ? { modelVersion: start.model } : {}),
     ...(start?.id ? { responseId: start.id } : {}),
   };
@@ -144,8 +202,28 @@ export function encodeGemini(events: StreamEvent[], opts: EncodeOptions): string
       ...(usage.cacheRead !== undefined ? { cachedContentTokenCount: usage.cacheRead } : {}),
     };
   }
-  if (!opts.stream) return JSON.stringify(response);
-  return `data: ${JSON.stringify(response)}\n\n`;
+  if (!opts.stream) {
+    response.candidates = [{ content: { role: 'model', parts }, finishReason, index: 0 }];
+    return JSON.stringify(response);
+  }
+  // Always emit at least one chunk with content; one chunk per part for incremental deltas.
+  const chunks = parts.length ? parts.map((part) => [part]) : [[]];
+  let out = '';
+  for (let i = 0; i < chunks.length; i++) {
+    const final = i === chunks.length - 1;
+    const chunk: Record<string, unknown> = { ...response };
+    if (i === 0 || final) {
+      chunk.candidates = [
+        {
+          content: { role: 'model', parts: chunks[i] },
+          ...(final ? { finishReason } : {}),
+          index: 0,
+        },
+      ];
+    }
+    out += `data: ${JSON.stringify(chunk)}\n\n`;
+  }
+  return out;
 }
 
 /** Gemini provider codec entry for the provider-agnostic registry. */

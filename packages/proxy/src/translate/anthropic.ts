@@ -46,7 +46,8 @@ export function encodeAnthropicSse(events: StreamEvent[], inputTokens: number): 
 
   let openBlock: 'text' | 'thinking' | 'tool_use' | null = null;
   let blockIndex = -1;
-  const toolIds = new Map<number, { id: string; name: string }>();
+  const toolIds = new Map<number, { id: string; name: string; blockIndex: number }>();
+  const toolOrder: number[] = [];
   let lastUsage: Extract<StreamEvent, { type: 'usage' }> | undefined;
 
   const closeBlock = () => {
@@ -93,21 +94,37 @@ export function encodeAnthropicSse(events: StreamEvent[], inputTokens: number): 
         });
         break;
       case 'tool_start':
-        toolIds.set(e.index, { id: e.id, name: e.name });
-        startBlock('tool_use', { id: e.id, name: e.name, input: {} });
-        break;
-      case 'tool_args':
-        startBlock('tool_use', {
-          id: toolIds.get(e.index)?.id ?? `toolu_${Date.now().toString(36)}`,
-          name: toolIds.get(e.index)?.name ?? 'unknown',
-          input: {},
+        closeBlock();
+        blockIndex++;
+        openBlock = 'tool_use';
+        toolIds.set(e.index, { id: e.id, name: e.name, blockIndex });
+        toolOrder.push(e.index);
+        out += sseEvent('content_block_start', {
+          type: 'content_block_start',
+          index: blockIndex,
+          content_block: { type: 'tool_use', id: e.id, name: e.name, input: {} },
         });
+        break;
+      case 'tool_args': {
+        const tool = toolIds.get(e.index);
+        if (!tool) break;
+        if (openBlock !== 'tool_use' || blockIndex !== tool.blockIndex) {
+          closeBlock();
+          blockIndex = tool.blockIndex;
+          openBlock = 'tool_use';
+          out += sseEvent('content_block_start', {
+            type: 'content_block_start',
+            index: blockIndex,
+            content_block: { type: 'tool_use', id: tool.id, name: tool.name, input: {} },
+          });
+        }
         out += sseEvent('content_block_delta', {
           type: 'content_block_delta',
           index: blockIndex,
           delta: { type: 'input_json_delta', partial_json: e.delta },
         });
         break;
+      }
       case 'usage':
         lastUsage = e;
         break;
@@ -264,9 +281,17 @@ export function decodeAnthropic(body: string): StreamEvent[] {
       input: typeof usage.input_tokens === 'number' ? usage.input_tokens : undefined,
       output: typeof usage.output_tokens === 'number' ? usage.output_tokens : undefined,
     });
+    const stopReason =
+      obj.stop_reason === 'max_tokens'
+        ? 'length'
+        : obj.stop_reason === 'tool_use'
+          ? 'tool_use'
+          : obj.stop_reason === 'refusal'
+            ? 'refusal'
+            : 'stop';
     ordered.push({
       type: 'finish',
-      reason: 'stop',
+      reason: tools.length > 0 ? 'tool_use' : stopReason,
       stopSequence: typeof obj.stop_sequence === 'string' ? obj.stop_sequence : undefined,
     });
     return ordered;

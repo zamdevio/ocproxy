@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { decodeAnthropic, encodeAnthropic } from './anthropic';
-import { encodeAnthropicSse } from './anthropic';
+import { decodeAnthropic, encodeAnthropic, encodeAnthropicJson, encodeAnthropicSse } from './anthropic';
 import { anthropicErrorBody, errorBodyFor, errorKindForStatus } from './errors';
 import type { StreamEvent } from './events';
+import { encodeGemini } from './gemini';
 import {
   decode,
   encode,
@@ -13,6 +13,7 @@ import {
   translateRequest,
   translateResponse,
 } from './index';
+import { decodeRequest, encodeRequest } from './ir';
 import { decodeOpenai, encodeOpenai } from './openai';
 import { anthropicToOpenai } from './request';
 
@@ -320,5 +321,252 @@ describe('provider registry and two-mode selection', () => {
     expect(events).toContainEqual({ type: 'usage', input: 5, output: 2, cacheRead: undefined });
     const sse = `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'a' }] } }] })}\n\n`;
     expect(decode('gemini', sse, 'text/event-stream').some((e) => e.type === 'text')).toBe(true);
+  });
+});
+
+describe('stream and parameter fidelity', () => {
+  test('encodeAnthropicSse gives parallel tool calls distinct block indices', () => {
+    const sse = encodeAnthropicSse(
+      [
+        { type: 'start', id: 'msg_1', model: 'm' },
+        { type: 'tool_start', index: 0, id: 'toolu_1', name: 'a' },
+        { type: 'tool_args', index: 0, delta: '{"x":1}' },
+        { type: 'tool_start', index: 1, id: 'toolu_2', name: 'b' },
+        { type: 'tool_args', index: 1, delta: '{"y":2}' },
+        { type: 'finish', reason: 'tool_use' },
+      ],
+      5,
+    );
+    const starts = sse
+      .split('\n\n')
+      .filter((line) => line.includes('event: content_block_start'))
+      .map((line) => JSON.parse(line.split('data: ')[1] ?? '{}'));
+    expect(starts.map((s: Record<string, unknown>) => s.index)).toEqual([0, 1]);
+    expect(starts.map((s: Record<string, unknown>) => (s.content_block as Record<string, unknown>).id)).toEqual([
+      'toolu_1',
+      'toolu_2',
+    ]);
+    const events = decodeAnthropic(sse);
+    expect(events.filter((e) => e.type === 'tool_start')).toHaveLength(2);
+    expect(events.find((e) => e.type === 'finish')).toMatchObject({ type: 'finish', reason: 'tool_use' });
+  });
+
+  test('decodeAnthropic maps JSON stop_reason instead of hardcoding stop', () => {
+    const max = JSON.stringify({
+      id: 'm',
+      model: 'c',
+      content: [{ type: 'text', text: 'hi' }],
+      stop_reason: 'max_tokens',
+    });
+    expect(decodeAnthropic(max).find((e) => e.type === 'finish')).toMatchObject({ type: 'finish', reason: 'length' });
+    const tool = JSON.stringify({
+      id: 'm',
+      model: 'c',
+      content: [{ type: 'tool_use', id: 't1', name: 'fn', input: { a: 1 } }],
+      stop_reason: 'tool_use',
+    });
+    expect(decodeAnthropic(tool).find((e) => e.type === 'finish')).toMatchObject({
+      type: 'finish',
+      reason: 'tool_use',
+    });
+    expect(encodeAnthropicJson(decodeAnthropic(tool), 3)).toContain('"stop_reason":"tool_use"');
+  });
+
+  test('encodeGemini emits incremental SSE chunks with usage and parts', () => {
+    const sse = encodeGemini(
+      [
+        { type: 'start', id: 'r1', model: 'gemini' },
+        { type: 'text', delta: 'hel' },
+        { type: 'text', delta: 'lo' },
+        { type: 'tool_start', index: 0, id: 'c1', name: 'fn' },
+        { type: 'tool_args', index: 0, delta: '{"k":1}' },
+        { type: 'usage', input: 7, output: 3 },
+        { type: 'finish', reason: 'tool_use' },
+      ],
+      { stream: true },
+    );
+    const chunks = sse
+      .trim()
+      .split('\n\n')
+      .map((line) => JSON.parse(line.replace(/^data: /, '')));
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.at(-1)?.candidates[0].finishReason).toBe('STOP');
+    expect(chunks.at(-1)?.candidates[0].content.parts).toContainEqual({ functionCall: { name: 'fn', args: { k: 1 } } });
+    expect(chunks.at(-1)?.usageMetadata).toMatchObject({ promptTokenCount: 7, candidatesTokenCount: 3 });
+  });
+
+  test('unmapped provider parameters are recorded in dropped', () => {
+    const ir = decodeRequest('openai', {
+      model: 'm',
+      messages: [{ role: 'user', content: 'hi' }],
+      response_format: { type: 'json_object' },
+      seed: 42,
+    });
+    expect(ir.dropped).toContain('response_format');
+    expect(ir.dropped).toContain('seed');
+    const gemini = decodeRequest(
+      'gemini',
+      {
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+        toolConfig: { functionCallingConfig: { mode: 'ANY' } },
+        cachedContent: 'caches/1',
+      },
+      { url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent' },
+    );
+    expect(gemini.dropped).toContain('gemini:toolConfig');
+    expect(gemini.dropped).toContain('gemini:cachedContent');
+    expect(encodeRequest('gemini', gemini).dropped).toContain('gemini:toolConfig');
+    expect(encodeRequest('gemini', gemini).dropped).toContain('gemini:cachedContent');
+  });
+});
+
+describe('multimodal and rich-block accounting', () => {
+  const base64 = 'data:image/png;base64,iVBORw0KGgo=';
+
+  test('Anthropic image source (base64/url) survives Anthropic → OpenAI → Gemini', () => {
+    const src = {
+      model: 'm',
+      max_tokens: 16,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'what is this' },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } },
+            { type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } },
+            { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERi0=' } },
+          ],
+        },
+      ],
+    };
+    const ir = decodeRequest('anthropic', src);
+    expect(ir.dropped.join(' ')).toContain('document (PDF)');
+    const openai = encodeRequest('openai', ir).body as { messages: Array<{ content: unknown[] }> };
+    expect(openai.messages[0]?.content).toContainEqual({ type: 'image_url', image_url: { url: base64 } });
+    expect(openai.messages[0]?.content).toContainEqual({
+      type: 'image_url',
+      image_url: { url: 'https://example.com/a.png' },
+    });
+    const gemini = encodeRequest('gemini', ir).body as { contents: Array<{ parts: unknown[] }> };
+    expect(gemini.contents[0]?.parts).toContainEqual({ inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' } });
+    expect(gemini.contents[0]?.parts).toContainEqual({
+      fileData: { mimeType: 'image/png', fileUrl: 'https://example.com/a.png' },
+    });
+  });
+
+  test('Gemini inlineData/fileData images survive Gemini → OpenAI/Anthropic', () => {
+    const src = {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: 'describe' },
+            { inlineData: { mimeType: 'image/jpeg', data: 'AAA' } },
+            { fileData: { mimeType: 'image/png', fileUrl: 'https://example.com/b.png' } },
+            { text: 'more', thought: true },
+          ],
+        },
+      ],
+    };
+    const ir = decodeRequest('gemini', src);
+    expect(ir.dropped).toContain('gemini:thought');
+    const openai = encodeRequest('openai', ir).body as { messages: Array<{ content: unknown[] }> };
+    expect(openai.messages[0]?.content).toContainEqual({
+      type: 'image_url',
+      image_url: { url: 'data:image/jpeg;base64,AAA' },
+    });
+    expect(openai.messages[0]?.content).toContainEqual({
+      type: 'image_url',
+      image_url: { url: 'https://example.com/b.png' },
+    });
+    const anthropic = encodeRequest('anthropic', ir).body as { messages: Array<{ content: unknown[] }> };
+    expect(anthropic.messages[0]?.content).toContainEqual({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/jpeg', data: 'AAA' },
+    });
+    expect(anthropic.messages[0]?.content).toContainEqual({
+      type: 'image',
+      source: { type: 'url', url: 'https://example.com/b.png' },
+    });
+  });
+
+  test('unsupported rich blocks are recorded in dropped', () => {
+    const ir = decodeRequest('anthropic', {
+      model: 'm',
+      max_tokens: 16,
+      thinking: { type: 'enabled', budget_tokens: 2048 },
+      messages: [
+        {
+          role: 'assistant',
+          content: [{ type: 'thinking', thinking: 'secret', signature: 'sig' }],
+        },
+        { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+      ],
+    });
+    expect(ir.dropped.join(' ')).toContain('thinking');
+    expect(ir.reasoningEffort).toBe('low');
+    const dropped = encodeRequest('gemini', ir).dropped;
+    expect(dropped.join(' ')).toContain('thinking');
+    const geminiThought = decodeRequest('gemini', {
+      contents: [{ role: 'model', parts: [{ text: 'reasoning', thought: true }, { text: 'answer' }] }],
+    });
+    expect(geminiThought.dropped).toContain('gemini:thought');
+    expect((geminiThought.messages[0] as { content?: unknown })?.content).toBe('answer');
+  });
+});
+
+describe('SSE semantics: heartbeats, final usage chunk, message_delta ordering', () => {
+  test('Gemini SSE ignores comments/heartbeats and keeps usage in the final chunk', () => {
+    const sse = [
+      ': keepalive',
+      '',
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'he' }] } }] })}`,
+      '',
+      ': ping',
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'llo' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 4, candidatesTokenCount: 2 } })}`,
+      '',
+      'data: [DONE]',
+      '',
+    ].join('\n');
+    const events = decode('gemini', sse, 'text/event-stream');
+    expect(events.filter((e) => e.type === 'text').map((e) => (e.type === 'text' ? e.delta : ''))).toEqual([
+      'he',
+      'llo',
+    ]);
+    expect(events.at(-2)).toMatchObject({ type: 'usage', input: 4, output: 2 });
+    expect(events.at(-1)).toMatchObject({ type: 'finish', reason: 'stop' });
+    const encoded = encodeGemini(events, { stream: true });
+    const chunks = encoded
+      .trim()
+      .split('\n\n')
+      .map((l) => JSON.parse(l.replace(/^data: /, '')));
+    expect(chunks.at(-1)?.usageMetadata).toEqual({ promptTokenCount: 4, candidatesTokenCount: 2 });
+    expect(chunks.at(-1)?.candidates[0].finishReason).toBe('STOP');
+  });
+
+  test('Anthropic SSE emits message_delta after content_block_stop, before message_stop', () => {
+    const sse = encodeAnthropicSse(
+      [
+        { type: 'start', id: 'msg_x', model: 'm' },
+        { type: 'text', delta: 'hi' },
+        { type: 'usage', input: 9, output: 2 },
+        { type: 'finish', reason: 'stop' },
+      ],
+      9,
+    );
+    const order = sse
+      .split('\n\n')
+      .map((block) => block.match(/^event: (\S+)/)?.[1])
+      .filter(Boolean);
+    expect(order).toEqual([
+      'message_start',
+      'content_block_start',
+      'content_block_delta',
+      'content_block_stop',
+      'message_delta',
+      'message_stop',
+    ]);
+    expect(sse).toContain('"input_tokens":9');
+    expect(sse).toContain('"output_tokens":2');
   });
 });

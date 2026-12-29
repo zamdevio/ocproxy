@@ -1,6 +1,12 @@
 import type { FormatType, UpstreamFlags } from '@ocproxy/core';
 import { controlOrFail } from '../control';
-import { FORMATS, type FormatEntry, parseFormat, probeUpstreamFormat } from '../control/translation';
+import {
+  FORMATS,
+  type FormatEntry,
+  parseFormat,
+  probeUpstreamFormat,
+  probeUpstreamsForRefresh,
+} from '../control/translation';
 import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 import {
@@ -245,6 +251,22 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
   }
 
   if (sub === 'probe') {
+    if (ctx.flags.all !== undefined || (name === undefined && ctx.flags.format === undefined)) {
+      const outcomes = await controlOrFail(ctx, () => probeUpstreamsForRefresh(ctx));
+      show(
+        'upstream probe --all',
+        [
+          ['re-probed', String(outcomes.length)],
+          ['passed', String(outcomes.filter((o) => o.probe === 'passed').length)],
+          ['failed', String(outcomes.filter((o) => o.probe === 'failed').length)],
+        ],
+        ctx.opts,
+        outcomes,
+      );
+      if (outcomes.some((o) => o.probe !== 'passed'))
+        fail('some format probes failed; inspect the outcome rows', ctx.opts);
+      return;
+    }
     if (!name) fail('usage: ocproxy upstream probe NAME --format openai|anthropic|gemini [--model ID]', ctx.opts);
     const format = ctx.flags.format !== undefined ? String(ctx.flags.format) : '';
     if (!format) fail('usage: ocproxy upstream probe NAME --format openai|anthropic|gemini', ctx.opts);

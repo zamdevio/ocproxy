@@ -614,6 +614,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         try {
           json = JSON.parse(new TextDecoder().decode(bodyBytes)) as Record<string, unknown>;
           requestedModel = typeof json.model === 'string' ? json.model : '';
+          // Gemini SDKs carry the model in the URL; policy checks must see it too.
+          if (!requestedModel && route.protocol === 'gemini') {
+            const match = /\/models\/([^/:]+)(?::[^/?]*)?/.exec(url.pathname);
+            if (match?.[1]) requestedModel = decodeURIComponent(match[1]).split('/').at(-1) ?? '';
+          }
         } catch {
           /* forward as-is */
         }

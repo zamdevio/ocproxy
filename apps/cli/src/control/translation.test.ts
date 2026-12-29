@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import type { RuntimeNetworkPort } from '@ocproxy/core';
+import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { presentedClientToken } from '@ocproxy/proxy/src/handler';
+import { decodeGemini, encodeGemini } from '@ocproxy/proxy/src/translate/gemini';
 import { decodeRequest, encodeRequest } from '@ocproxy/proxy/src/translate/ir';
-import { clientFormats } from './translation';
+import type { CliContext } from '../types';
+import { clientFormats, probeUpstreamsForRefresh } from './translation';
 
 describe('token inherited formats', () => {
   test('tokens inherit only passed formats from their scoped upstreams', () => {
@@ -102,5 +107,378 @@ describe('Bug C — Gemini client auth variants', () => {
       presentedClientToken(new Request(`${base}?key=ocp_tok`, { method: 'POST' }), new URL(`${base}?key=ocp_tok`)),
     ).toBe('ocp_tok');
     expect(presentedClientToken(new Request(base, { method: 'POST' }), new URL(base))).toBe('');
+  });
+});
+
+describe('tool-call fidelity — declarations and 6-cell request IR', () => {
+  const declarations = [
+    {
+      name: 'get_weather',
+      description: 'Look up weather',
+      parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] },
+    },
+  ];
+  const anthropicTools = [
+    { name: 'get_weather', description: 'Look up weather', input_schema: declarations[0]?.parameters },
+  ];
+  const openaiTools = [
+    {
+      type: 'function',
+      function: { name: 'get_weather', description: 'Look up weather', parameters: declarations[0]?.parameters },
+    },
+  ];
+  const geminiTools = [{ functionDeclarations: declarations }];
+
+  test('Gemini functionDeclarations decode into canonical tools', () => {
+    const ir = decodeRequest('gemini', { contents: [], tools: geminiTools });
+    expect(ir.tools).toEqual(openaiTools);
+    expect(ir.dropped.filter((d) => d.startsWith('gemini:tools'))).toEqual([]);
+  });
+
+  test('canonical tools encode to Gemini functionDeclarations', () => {
+    const ir = decodeRequest('openai', { model: 'm', messages: [{ role: 'user', content: 'hi' }], tools: openaiTools });
+    const { body, dropped } = encodeRequest('gemini', ir);
+    expect(body.tools).toEqual(geminiTools);
+    expect(dropped.filter((d) => d.startsWith('gemini:tools'))).toEqual([]);
+  });
+
+  const cells: Array<{
+    name: string;
+    from: 'openai' | 'anthropic' | 'gemini';
+    to: 'openai' | 'anthropic' | 'gemini';
+    body: Record<string, unknown>;
+    url?: string;
+    check: (body: Record<string, unknown>) => void;
+  }> = [
+    {
+      name: 'OpenAI → Anthropic',
+      from: 'openai',
+      to: 'anthropic',
+      body: {
+        model: 'm',
+        tools: openaiTools,
+        messages: [
+          { role: 'user', content: 'weather?' },
+          {
+            role: 'assistant',
+            content: '',
+            tool_calls: [
+              { id: 'call_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"NYC"}' } },
+            ],
+          },
+          { role: 'tool', tool_call_id: 'call_1', content: '{"temp":20}' },
+        ],
+      },
+      check: (b) => {
+        expect(b.tools).toEqual(anthropicTools);
+        const msgs = b.messages as Array<Record<string, unknown>>;
+        expect(JSON.stringify(msgs)).toContain('tool_use');
+        expect(JSON.stringify(msgs)).toContain('call_1');
+        expect(JSON.stringify(msgs)).toContain('get_weather');
+        expect(JSON.stringify(msgs)).toContain('city');
+        expect(JSON.stringify(msgs)).toContain('tool_result');
+        expect(JSON.stringify(msgs)).toContain('temp');
+      },
+    },
+    {
+      name: 'OpenAI → Gemini',
+      from: 'openai',
+      to: 'gemini',
+      body: {
+        model: 'm',
+        tools: openaiTools,
+        messages: [
+          { role: 'user', content: 'weather?' },
+          {
+            role: 'assistant',
+            content: '',
+            tool_calls: [
+              { id: 'call_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"NYC"}' } },
+            ],
+          },
+          { role: 'tool', tool_call_id: 'call_1', content: '{"temp":20}' },
+        ],
+      },
+      check: (b) => {
+        expect(b.tools).toEqual(geminiTools);
+        expect(JSON.stringify(b.contents)).toContain('functionCall');
+        expect(JSON.stringify(b.contents)).toContain('get_weather');
+        expect(JSON.stringify(b.contents)).toContain('"city":"NYC"');
+        expect(JSON.stringify(b.contents)).toContain('functionResponse');
+        expect(JSON.stringify(b.contents)).toContain('{"temp":20}');
+      },
+    },
+    {
+      name: 'Anthropic → OpenAI',
+      from: 'anthropic',
+      to: 'openai',
+      body: {
+        model: 'm',
+        tools: anthropicTools,
+        messages: [
+          { role: 'user', content: 'weather?' },
+          {
+            role: 'assistant',
+            content: [{ type: 'tool_use', id: 'toolu_1', name: 'get_weather', input: { city: 'NYC' } }],
+          },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '{"temp":20}' }] },
+        ],
+      },
+      check: (b) => {
+        expect(b.tools).toEqual(openaiTools);
+        expect(JSON.stringify(b.messages)).toContain('toolu_1');
+        expect(JSON.stringify(b.messages)).toContain('get_weather');
+        expect(JSON.stringify(b.messages)).toContain('city');
+        expect(JSON.stringify(b.messages)).toContain('temp');
+      },
+    },
+    {
+      name: 'Anthropic → Gemini',
+      from: 'anthropic',
+      to: 'gemini',
+      body: {
+        model: 'm',
+        tools: anthropicTools,
+        messages: [
+          { role: 'user', content: 'weather?' },
+          {
+            role: 'assistant',
+            content: [{ type: 'tool_use', id: 'toolu_1', name: 'get_weather', input: { city: 'NYC' } }],
+          },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '{"temp":20}' }] },
+        ],
+      },
+      check: (b) => {
+        expect(b.tools).toEqual(geminiTools);
+        expect(JSON.stringify(b.contents)).toContain('functionCall');
+        expect(JSON.stringify(b.contents)).toContain('get_weather');
+        expect(JSON.stringify(b.contents)).toContain('functionResponse');
+        expect(JSON.stringify(b.contents)).toContain('{"temp":20}');
+      },
+    },
+    {
+      name: 'Gemini → OpenAI',
+      from: 'gemini',
+      to: 'openai',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      body: {
+        tools: geminiTools,
+        contents: [
+          { role: 'user', parts: [{ text: 'weather?' }] },
+          { role: 'model', parts: [{ functionCall: { name: 'get_weather', args: { city: 'NYC' } } }] },
+          { role: 'user', parts: [{ functionResponse: { name: 'get_weather', response: { temp: 20 } } }] },
+        ],
+      },
+      check: (b) => {
+        expect(b.model).toBe('gemini-2.5-flash');
+        expect(b.tools).toEqual(openaiTools);
+        expect(JSON.stringify(b.messages)).toContain('tool_calls');
+        expect(JSON.stringify(b.messages)).toContain('get_weather');
+        expect(JSON.stringify(b.messages)).toContain('city');
+        expect(JSON.stringify(b.messages)).toContain('role":"tool"');
+        expect(JSON.stringify(b.messages)).toContain('temp');
+      },
+    },
+    {
+      name: 'Gemini → Anthropic',
+      from: 'gemini',
+      to: 'anthropic',
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      body: {
+        tools: geminiTools,
+        contents: [
+          { role: 'user', parts: [{ text: 'weather?' }] },
+          { role: 'model', parts: [{ functionCall: { name: 'get_weather', args: { city: 'NYC' } } }] },
+          { role: 'user', parts: [{ functionResponse: { name: 'get_weather', response: { temp: 20 } } }] },
+        ],
+      },
+      check: (b) => {
+        expect(b.model).toBe('gemini-2.5-flash');
+        expect(b.tools).toEqual(anthropicTools);
+        expect(JSON.stringify(b.messages)).toContain('"type":"tool_use"');
+        expect(JSON.stringify(b.messages)).toContain('get_weather');
+        expect(JSON.stringify(b.messages)).toContain('"type":"tool_result"');
+        expect(JSON.stringify(b.messages)).toContain('temp');
+      },
+    },
+  ];
+
+  for (const cell of cells) {
+    test(`${cell.name} preserves tool declarations, calls, and results`, () => {
+      const ir = decodeRequest(cell.from, cell.body, cell.url ? { url: cell.url } : undefined);
+      const { body } = encodeRequest(cell.to, ir);
+      cell.check(body);
+    });
+  }
+});
+
+describe('Gemini response codec tool-call events', () => {
+  test('decode emits tool_start/tool_args for functionCall parts', () => {
+    const events = decodeGemini(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [{ text: 'checking' }, { functionCall: { name: 'get_weather', args: { city: 'NYC' } } }],
+            },
+            finishReason: 'STOP',
+          },
+        ],
+      }),
+      'application/json',
+    );
+    expect(events.some((e) => e.type === 'text' && e.delta === 'checking')).toBe(true);
+    const start = events.find((e) => e.type === 'tool_start');
+    const args = events.find((e) => e.type === 'tool_args');
+    expect(start).toMatchObject({ type: 'tool_start', name: 'get_weather' });
+    expect(args?.type).toBe('tool_args');
+    expect(JSON.parse(args && 'delta' in args ? args.delta : '{}')).toEqual({ city: 'NYC' });
+    expect(events.find((e) => e.type === 'finish')).toMatchObject({ type: 'finish', reason: 'tool_use' });
+  });
+
+  test('encode emits functionCall parts from tool events', () => {
+    const body = JSON.parse(
+      encodeGemini(
+        [
+          { type: 'start', id: '', model: 'm' },
+          { type: 'text', delta: 'checking' },
+          { type: 'tool_start', index: 0, id: 'call_1', name: 'get_weather' },
+          { type: 'tool_args', index: 0, delta: '{"city":"NYC"}' },
+          { type: 'finish', reason: 'tool_use' },
+        ],
+        { stream: false },
+      ),
+    );
+    expect(body.candidates[0].content.parts).toEqual([
+      { text: 'checking' },
+      { functionCall: { name: 'get_weather', args: { city: 'NYC' } } },
+    ]);
+    expect(body.candidates[0].finishReason).toBe('STOP');
+  });
+});
+
+describe('doctor format refresh — re-probe stale formats', () => {
+  test('re-probes only untested/failed formats and preserves passed ones', async () => {
+    const calls: string[] = [];
+    const runtime = createBunRuntimeAdapters();
+    const originalFetch = runtime.network.fetch;
+    const stub: RuntimeNetworkPort['fetch'] = async (input: string | URL | Request) => {
+      const url = String(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      calls.push(url);
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    runtime.network.fetch = stub;
+    try {
+      const ctx = {
+        runtime,
+        configFile: '/tmp/ocproxy-probe-refresh.json',
+        paths: {} as never,
+        opts: {} as never,
+        flags: {} as Record<string, unknown>,
+        args: [],
+      } as unknown as CliContext;
+      fs.writeFileSync(
+        ctx.configFile,
+        JSON.stringify({
+          upstreams: {
+            local: {
+              type: 'openai',
+              base_url: 'http://127.0.0.1:9999/v1',
+              api_key: 'sk-test',
+              enabled: true,
+              formats: [
+                { type: 'openai', probe: 'passed' },
+                { type: 'anthropic', probe: 'untested' },
+                { type: 'gemini', probe: 'failed' },
+              ],
+            },
+          },
+        }),
+      );
+      fs.chmodSync(ctx.configFile, 0o600);
+      const outcomes = await probeUpstreamsForRefresh(ctx);
+      expect(outcomes.map((o) => `${o.format}:${o.probe}`).sort()).toEqual(['anthropic:failed', 'gemini:failed']);
+      expect(calls.length).toBe(2);
+      const cfg = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8'));
+      expect(cfg.upstreams.local.formats.find((f: { type: string }) => f.type === 'openai').probe).toBe('passed');
+      fs.unlinkSync(ctx.configFile);
+    } finally {
+      runtime.network.fetch = originalFetch;
+    }
+  });
+});
+
+describe('tool-call fidelity matrix — extended coverage', () => {
+  const decl = {
+    name: 'lookup',
+    description: 'Lookup a key',
+    parameters: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] },
+  };
+  const calls = [
+    { id: 'call_a', type: 'function', function: { name: 'lookup', arguments: '{"key":"a"}' } },
+    { id: 'call_b', type: 'function', function: { name: 'lookup', arguments: '{"key":"b"}' } },
+  ];
+  const openaiMessages = [
+    { role: 'user', content: 'two lookups' },
+    { role: 'assistant', content: '', tool_calls: calls },
+    { role: 'tool', tool_call_id: 'call_a', content: '{"value":1}' },
+    { role: 'tool', tool_call_id: 'call_b', content: '{"value":2}' },
+  ];
+
+  test('parallel tool calls and ordered results survive OpenAI → Gemini → Anthropic', () => {
+    const first = encodeRequest(
+      'gemini',
+      decodeRequest('openai', { model: 'm', tools: [{ type: 'function', function: decl }], messages: openaiMessages }),
+    );
+    const contents = first.body.contents as Array<{ role: string; parts: Array<Record<string, unknown>> }>;
+    const modelTurn = contents.find((c) => c.role === 'model');
+    const fnCalls = modelTurn?.parts.filter((p) => p.functionCall) ?? [];
+    expect(fnCalls).toHaveLength(2);
+    const responseParts = contents
+      .filter((c) => c.role === 'user')
+      .flatMap((c) => c.parts)
+      .filter((p) => p.functionResponse);
+    expect(responseParts).toHaveLength(2);
+    expect(JSON.stringify(responseParts)).toContain('lookup');
+    expect(JSON.stringify(responseParts)).toContain('"value":1');
+    expect(JSON.stringify(responseParts)).toContain('"value":2');
+    const viaGemini = decodeRequest('gemini', first.body);
+    const anthropic = encodeRequest('anthropic', viaGemini);
+    const msgs = anthropic.body.messages as Array<Record<string, unknown>>;
+    const toolUses = JSON.stringify(msgs).match(/"type":"tool_use"/g) ?? [];
+    const toolResults = JSON.stringify(msgs).match(/"type":"tool_result"/g) ?? [];
+    expect(toolUses).toHaveLength(2);
+    expect(toolResults).toHaveLength(2);
+  });
+
+  test('tool declarations with missing/invalid schemas are recorded in dropped', () => {
+    const ir = decodeRequest('gemini', {
+      contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+      tools: [{ functionDeclarations: [{ name: 'ok', parameters: { type: 'object' } }, { description: 'no name' }] }],
+    });
+    expect(ir.tools).toHaveLength(1);
+    expect(ir.dropped).toContain('gemini:functionDeclaration without name');
+    const encoded = encodeRequest('gemini', ir);
+    expect(encoded.body.tools).toEqual([{ functionDeclarations: [{ name: 'ok', parameters: { type: 'object' } }] }]);
+  });
+
+  test('Gemini response tool calls round-trip through the neutral event union', () => {
+    const events = decodeGemini(
+      JSON.stringify({
+        candidates: [
+          {
+            content: { role: 'model', parts: [{ functionCall: { name: 'lookup', args: { key: 'a' } } }] },
+            finishReason: 'STOP',
+          },
+        ],
+      }),
+      'application/json',
+    );
+    expect(events.filter((e) => e.type === 'tool_start')).toHaveLength(1);
+    expect(events.find((e) => e.type === 'finish')).toMatchObject({ reason: 'tool_use' });
   });
 });

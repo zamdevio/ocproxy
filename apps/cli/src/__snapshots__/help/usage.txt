@@ -4,10 +4,11 @@ Usage:
 Show counters and quotas
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --since <duration>  Time window for counters (e.g. 7d, 24h)
+  -j, --json          Machine-readable output
+  -v, --verbose       Extra detail on stderr
+  -q, --quiet         Suppress success lines
+  -h, --help          Show help
 
 Examples:
   ocproxy usage

@@ -47,6 +47,17 @@ function textOf(content: unknown): string {
     .join('');
 }
 
+function textOfParts(parts: unknown, skipThought = false): string {
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .map((part) => {
+      const p = asRecord(part);
+      if (skipThought && (p.thought === true || p.thoughtSignature !== undefined)) return '';
+      return typeof p.text === 'string' ? p.text : '';
+    })
+    .join('');
+}
+
 /** Decode an Anthropic Messages request body into the canonical request IR. */
 export function decodeAnthropicRequest(body: Record<string, unknown>, opts?: RequestDecodeOptions): CanonicalRequest {
   const { body: openai, dropped } = anthropicToOpenai(body, opts);
@@ -88,8 +99,23 @@ export function decodeOpenaiRequest(body: Record<string, unknown>, opts?: Reques
     if (row.role === 'system' || row.role === 'developer') system.push(row.content);
     else rest.push(msg);
   }
-  for (const key of ['logprobs', 'top_logprobs', 'seed', 'n', 'presence_penalty', 'frequency_penalty']) {
-    if (body[key] !== undefined) dropped.push(key);
+  for (const key of [
+    'logprobs',
+    'top_logprobs',
+    'seed',
+    'n',
+    'presence_penalty',
+    'frequency_penalty',
+    'response_format',
+    'modalities',
+    'audio',
+    'prediction',
+    'store',
+    'service_tier',
+    'metadata',
+    'parallel_tool_calls',
+  ]) {
+    if (body[key] !== undefined && key !== 'parallel_tool_calls') dropped.push(key);
   }
   return {
     model: body.model,
@@ -114,73 +140,139 @@ export function decodeGeminiRequest(body: Record<string, unknown>, opts?: Reques
   const dropped: string[] = [];
   const messages: unknown[] = [];
   let system: unknown[] | undefined;
+  const toolNames = new Map<string, string>();
   const contents = Array.isArray(body.contents) ? body.contents : [];
-  for (const raw of contents) {
-    const row = asRecord(raw);
+  for (let ci = 0; ci < contents.length; ci++) {
+    const row = asRecord(contents[ci]);
     const role: 'user' | 'assistant' | 'system' =
       row.role === 'model' ? 'assistant' : row.role === 'system' ? 'system' : 'user';
     const parts = Array.isArray(row.parts) ? row.parts : [];
-    const text = textOfParts(parts);
+    const text = textOfParts(parts, true);
+    const richParts: unknown[] = [];
+
     const toolCalls = parts
       .filter((p) => asRecord(p).functionCall !== undefined)
-      .map((p) => {
+      .map((p, idx) => {
         const call = asRecord(asRecord(p).functionCall);
+        const name = String(call.name ?? '');
+        const id = typeof call.id === 'string' && call.id ? call.id : `call_${name}_${ci}_${idx}`;
+        if (name) toolNames.set(id, name);
         return {
-          id: String(call.id ?? ''),
+          id,
           type: 'function',
-          function: { name: String(call.name ?? ''), arguments: JSON.stringify(call.args ?? {}) },
+          function: { name, arguments: JSON.stringify(call.args ?? {}) },
         };
       });
     const toolResults = parts
       .filter((p) => asRecord(p).functionResponse !== undefined)
-      .map((p) => {
+      .map((p, idx) => {
         const res = asRecord(asRecord(p).functionResponse);
-        return { role: 'tool', tool_call_id: String(res.id ?? ''), content: JSON.stringify(res.response ?? '') };
+        const name = typeof res.name === 'string' ? res.name : undefined;
+        // Gemini functionResponse has no call id; match by name to the pending call.
+        let id = typeof res.id === 'string' ? res.id : '';
+        if (!id) {
+          for (const [candidateId, candidateName] of [...toolNames.entries()].reverse()) {
+            if (candidateName === name) {
+              id = candidateId;
+              toolNames.delete(candidateId);
+              break;
+            }
+          }
+        }
+        return { role: 'tool', tool_call_id: id, content: JSON.stringify(res.response ?? '') };
       });
     messages.push(...toolResults);
     if (toolCalls.length > 0) {
       messages.push({ role: 'assistant', content: text, tool_calls: toolCalls });
-    } else if (role === 'system') {
+      continue;
+    }
+    if (role === 'system') {
       if (!system) system = [];
-      system.push(text);
-    } else if (text) {
+      if (text) system.push(text);
+    }
+    for (const part of parts) {
+      const p = asRecord(part);
+      if (typeof p.inlineData === 'object' && p.inlineData !== null) {
+        const d = asRecord(p.inlineData);
+        const mime = String(d.mimeType ?? 'image/png');
+        richParts.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${String(d.data ?? '')}` } });
+      } else if (typeof p.fileData === 'object' && p.fileData !== null) {
+        const d = asRecord(p.fileData);
+        if (String(d.mimeType ?? '').startsWith('image/')) {
+          richParts.push({ type: 'image_url', image_url: { url: String(d.fileUrl ?? '') } });
+        } else {
+          dropped.push(`gemini:fileData ${String(d.mimeType ?? 'unknown')}`);
+        }
+      } else if (p.thought === true || p.thoughtSignature !== undefined) {
+        dropped.push('gemini:thought');
+      } else if (p.executableCode !== undefined || p.codeExecutionResult !== undefined) {
+        dropped.push('gemini:codeExecution');
+      }
+    }
+    if (richParts.length) {
+      messages.push({ role, content: text ? [{ type: 'text', text }, ...richParts] : richParts });
+    } else if (role !== 'system' && text) {
       messages.push({ role, content: text });
     }
   }
+
+  let tools: unknown[] | undefined;
+  if (body.tools !== undefined) {
+    const toolList = Array.isArray(body.tools) ? body.tools : [];
+    const functions: unknown[] = [];
+    for (const raw of toolList) {
+      const tool = asRecord(raw);
+      const decls = Array.isArray(tool.functionDeclarations) ? tool.functionDeclarations : [];
+      for (const rawDecl of decls) {
+        const fn = asRecord(rawDecl);
+        if (fn.name === undefined) {
+          dropped.push('gemini:functionDeclaration without name');
+          continue;
+        }
+        functions.push({
+          type: 'function',
+          function: { name: fn.name, description: fn.description, parameters: fn.parameters },
+        });
+      }
+      for (const key of Object.keys(tool)) {
+        if (key !== 'functionDeclarations') dropped.push(`gemini:tool:${key}`);
+      }
+    }
+    if (functions.length) tools = functions;
+  }
   if (body.systemInstruction !== undefined) {
-    const instruction = body.systemInstruction as Record<string, unknown> | undefined;
-    const parts = Array.isArray(instruction?.parts) ? instruction?.parts : [];
+    const instruction = asRecord(body.systemInstruction);
+    const parts = Array.isArray(instruction.parts) ? instruction.parts : [];
     const text = textOfParts(parts);
     if (text) {
       if (!system) system = [];
       system.push(text);
     }
   }
-  const config = asRecord(body.generationConfig);
-  if (body.tools !== undefined) {
-    const tools = Array.isArray(body.tools) ? body.tools : [];
-    const functions = tools
-      .map((tool) => asRecord(tool).functionDeclarations)
-      .flatMap((decls) => (Array.isArray(decls) ? decls : []))
-      .map((decl) => {
-        const fn = asRecord(decl);
-        return {
-          type: 'function',
-          function: { name: fn.name, description: fn.description, parameters: fn.parameters },
-        };
-      });
-    dropped.push(`gemini:tools (${functions.length} declarations not decoded)`);
-  }
+
   // Real Gemini SDKs put the model in the URL, not the JSON body.
   let model = typeof body.model === 'string' ? body.model.split('/').at(-1) : undefined;
   if (!model && opts?.url) {
     const match = /\/models\/([^/:]+)(?::[^/?]*)?/.exec(opts.url);
     if (match?.[1]) model = decodeURIComponent(match[1]).split('/').at(-1);
   }
+  const config = asRecord(body.generationConfig);
+  if (body.generationConfig && typeof body.generationConfig === 'object') {
+    for (const key of Object.keys(config)) {
+      if (!['maxOutputTokens', 'temperature', 'topP', 'stopSequences'].includes(key)) {
+        dropped.push(`gemini:generationConfig.${key}`);
+      }
+    }
+  }
+  for (const key of ['systemInstruction', 'toolConfig', 'cachedContent', 'safetySettings', 'labels']) {
+    if (body[key] !== undefined && key !== 'systemInstruction') dropped.push(`gemini:${key}`);
+  }
   return {
     model,
     messages,
     system: system?.length ? (system.length === 1 ? system[0] : system) : undefined,
+    tools,
+
     maxTokens: config.maxOutputTokens,
     temperature: config.temperature,
     topP: config.topP,
@@ -188,16 +280,6 @@ export function decodeGeminiRequest(body: Record<string, unknown>, opts?: Reques
     stream: opts?.stream === true,
     dropped,
   };
-}
-
-function textOfParts(parts: unknown): string {
-  if (!Array.isArray(parts)) return '';
-  return parts
-    .map((part) => {
-      const p = asRecord(part);
-      return typeof p.text === 'string' ? p.text : '';
-    })
-    .join('');
 }
 
 /** Decode any client format into the canonical request IR. */
@@ -221,7 +303,30 @@ export function decodeRequest(
 }
 
 function encodeOpenaiRequest(ir: CanonicalRequest): Record<string, unknown> {
-  const out: Record<string, unknown> = { messages: [...ir.messages] };
+  const openaiMessages = ir.messages.map((raw) => {
+    const msg = asRecord(raw);
+    if (Array.isArray(msg.content)) {
+      return {
+        ...msg,
+        content: msg.content.map((block) => {
+          const b = asRecord(block);
+          if (b.type === 'image' || b.source !== undefined) {
+            const src = asRecord(b.source);
+            if (src.type === 'base64') {
+              return {
+                type: 'image_url',
+                image_url: { url: `data:${String(src.media_type ?? 'image/png')};base64,${String(src.data ?? '')}` },
+              };
+            }
+            if (src.type === 'url') return { type: 'image_url', image_url: { url: String(src.url ?? '') } };
+          }
+          return block;
+        }),
+      };
+    }
+    return msg;
+  });
+  const out: Record<string, unknown> = { messages: openaiMessages };
   if (ir.model !== undefined) out.model = ir.model;
   if (ir.system !== undefined) {
     const system = Array.isArray(ir.system) ? ir.system : [ir.system];
@@ -263,6 +368,74 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
   if (ir.topP !== undefined) out.top_p = ir.topP;
   if (ir.stop?.length) out.stop_sequences = ir.stop;
   if (ir.stream) out.stream = true;
+  let toolCallsFromOpenai = 0;
+  const messages: unknown[] = [];
+  for (const raw of ir.messages) {
+    const msg = asRecord(raw);
+    if (msg.role === 'tool') {
+      const content = msg.content;
+      messages.push({
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: String(msg.tool_call_id ?? ''),
+            content: typeof content === 'string' ? content : JSON.stringify(content ?? ''),
+          },
+        ],
+      });
+      continue;
+    }
+    if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
+      const blockIdx = messages.length;
+      const content: unknown[] = [];
+      if (typeof msg.content === 'string' && msg.content) content.push({ type: 'text', text: msg.content });
+      const toolUses = msg.tool_calls.map((rawCall, idx) => {
+        const call = asRecord(rawCall);
+        const fn = asRecord(call.function);
+        let input: unknown = {};
+        if (typeof fn.arguments === 'string') {
+          try {
+            input = fn.arguments ? JSON.parse(fn.arguments) : {};
+          } catch {
+            dropped.push(`tool_call:${String(fn.name ?? 'unknown')}: invalid JSON arguments`);
+          }
+        } else if (fn.arguments !== undefined) {
+          input = fn.arguments;
+        }
+        return { type: 'tool_use', id: String(call.id ?? ''), name: String(fn.name ?? ''), input };
+      });
+      toolCallsFromOpenai += toolUses.length;
+      messages.push({ role: 'assistant', content: [...content, ...toolUses] });
+      continue;
+    }
+    if (Array.isArray(msg.content)) {
+      const converted: unknown[] = [];
+      for (const block of msg.content) {
+        const b = asRecord(block);
+        const type = b.type;
+        if (type === 'text' || typeof b.text === 'string') {
+          converted.push({ type: 'text', text: String(b.text ?? '') });
+        } else if (type === 'image_url' || b.image_url !== undefined) {
+          const url = String(asRecord(b.image_url).url ?? '');
+          const match = /^data:([^;,]+);base64,(.*)$/s.exec(url);
+          if (match) {
+            converted.push({ type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } });
+          } else if (url) {
+            converted.push({ type: 'image', source: { type: 'url', url } });
+          } else {
+            dropped.push('anthropic:image_url empty');
+          }
+        } else {
+          dropped.push(`anthropic:content block ${String(type ?? 'unknown')}`);
+        }
+      }
+      messages.push({ role: msg.role === 'assistant' ? 'assistant' : 'user', content: converted });
+      continue;
+    }
+    messages.push(msg);
+  }
+  out.messages = messages;
   if (ir.tools !== undefined) {
     const tools: unknown[] = [];
     for (const raw of ir.tools) {
@@ -276,6 +449,7 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
     }
     out.tools = tools;
   }
+  if (toolCallsFromOpenai && ir.toolChoice === undefined) out.tool_choice = { type: 'auto' };
   if (ir.toolChoice !== undefined && ir.toolChoice !== 'auto') {
     const choice = ir.toolChoice;
     if (choice === 'required') out.tool_choice = { type: 'any' };
@@ -289,35 +463,106 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
   return out;
 }
 
-/** Convert a canonical message into Gemini `contents` (system folds into user turns). */
-function geminiContents(ir: CanonicalRequest): unknown[] {
+/** Convert canonical messages into Gemini `contents`, preserving rich parts and tool turns. */
+function geminiContents(ir: CanonicalRequest, dropped: string[]): unknown[] {
   const contents: unknown[] = [];
-  const push = (role: 'user' | 'model', text: string) => {
-    if (text) contents.push({ role, parts: [{ text }] });
+  const systemParts: unknown[] = [];
+  let lastSystem = true;
+  const push = (role: 'user' | 'model', parts: unknown[], system = false) => {
+    if (!parts.length) return;
+    if (system) {
+      if (lastSystem) systemParts.push(...parts);
+      else {
+        contents.push({ role, parts });
+        lastSystem = true;
+      }
+      return;
+    }
+    const last = contents[contents.length - 1] as { role: string; parts: unknown[] } | undefined;
+    if (last?.role === role) last.parts.push(...parts);
+    else contents.push({ role, parts });
+    lastSystem = false;
   };
   const system = ir.system !== undefined ? (Array.isArray(ir.system) ? ir.system : [ir.system]) : [];
   const systemText = system
     .map((item) => (typeof item === 'string' ? item : textOf(item)))
     .filter(Boolean)
     .join('\n');
-  push('user', systemText);
+  if (systemText) push('user', [{ text: systemText }], true);
+
+  const pendingResults = new Map<string, string>();
+  const callNames = new Map<string, string>();
   for (const raw of ir.messages) {
     const row = asRecord(raw);
     const role: 'user' | 'model' = row.role === 'assistant' ? 'model' : 'user';
+    if (row.role === 'tool') {
+      const callId = String(row.tool_call_id ?? '');
+      const name = pendingResults.get(callId) ?? callNames.get(callId);
+      const content = row.content;
+      let response: unknown = content;
+      if (typeof content === 'string') {
+        try {
+          response = JSON.parse(content);
+        } catch {
+          response = { result: content };
+        }
+      }
+      push('user', [{ functionResponse: { ...(name ? { name } : {}), response } }]);
+      continue;
+    }
+    const parts: unknown[] = [];
     if (typeof row.content === 'string') {
-      push(role, row.content);
+      if (row.content) parts.push({ text: row.content });
     } else if (Array.isArray(row.content)) {
       for (const block of row.content) {
         const b = asRecord(block);
-        if (b.type === 'text' || typeof b.text === 'string') push(role, String(b.text ?? ''));
+        const type = b.type;
+        if (type === 'text' || typeof b.text === 'string') {
+          parts.push({ text: String(b.text ?? '') });
+        } else if (type === 'image_url' || b.image_url !== undefined) {
+          const url = String(asRecord(b.image_url).url ?? '');
+          const match = /^data:([^;,]+);base64,(.*)$/s.exec(url);
+          if (match) {
+            parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+          } else if (url) {
+            parts.push({ fileData: { mimeType: 'image/png', fileUrl: url } });
+          } else {
+            dropped.push('gemini:image_url empty');
+          }
+        } else {
+          dropped.push(`gemini:content block ${String(type ?? 'unknown')}`);
+        }
       }
     }
+    const toolCalls = Array.isArray(row.tool_calls) ? row.tool_calls : [];
+    for (const rawCall of toolCalls) {
+      const call = asRecord(rawCall);
+      const fn = asRecord(call.function);
+      const name = String(fn.name ?? '');
+      const callId = typeof call.id === 'string' ? call.id : '';
+      if (callId && name) {
+        pendingResults.set(callId, name);
+        callNames.set(callId, name);
+      }
+      let args: unknown = {};
+      if (typeof fn.arguments === 'string') {
+        try {
+          args = fn.arguments ? JSON.parse(fn.arguments) : {};
+        } catch {
+          dropped.push(`gemini:functionCall ${name}: invalid JSON arguments`);
+        }
+      } else if (fn.arguments !== undefined) {
+        args = fn.arguments;
+      }
+      parts.push({ functionCall: { name, args } });
+    }
+    push(role, parts);
   }
-  return contents;
+  return systemParts.length ? [{ role: 'user', parts: systemParts }, ...contents] : contents;
 }
 
 function encodeGeminiRequest(ir: CanonicalRequest, dropped: string[]): Record<string, unknown> {
-  const contents = geminiContents(ir);
+  const contents = geminiContents(ir, dropped);
   if (!contents.length) dropped.push('gemini:no message content in IR');
   const out: Record<string, unknown> = { contents };
   if (ir.model !== undefined) out.model = ir.model;
@@ -327,7 +572,34 @@ function encodeGeminiRequest(ir: CanonicalRequest, dropped: string[]): Record<st
   if (ir.topP !== undefined) generationConfig.topP = ir.topP;
   if (ir.stop?.length) generationConfig.stopSequences = ir.stop;
   if (Object.keys(generationConfig).length) out.generationConfig = generationConfig;
-  if (ir.tools?.length) dropped.push('gemini:tools (encode not implemented)');
+  if (ir.tools?.length) {
+    const declarations: unknown[] = [];
+    for (const raw of ir.tools) {
+      const tool = asRecord(raw);
+      const fn = asRecord(tool.function);
+      if (tool.type !== undefined && tool.type !== 'function') {
+        dropped.push(`tool:${String(fn.name ?? tool.type)} (server tool)`);
+        continue;
+      }
+      if (fn.name === undefined) {
+        dropped.push('tool:function without name');
+        continue;
+      }
+      const decl: Record<string, unknown> = { name: fn.name };
+      if (fn.description !== undefined) decl.description = fn.description;
+      if (fn.parameters !== undefined) decl.parameters = fn.parameters;
+      declarations.push(decl);
+    }
+    if (declarations.length) out.tools = [{ functionDeclarations: declarations }];
+  }
+  if (ir.toolChoice !== undefined && ir.toolChoice !== 'auto') {
+    const choice = ir.toolChoice;
+    if (choice === 'required' || (typeof choice === 'object' && asRecord(asRecord(choice).function).name)) {
+      dropped.push('gemini:tool_choice (toolConfig not mapped)');
+    } else if (choice !== 'none') {
+      dropped.push(`gemini:tool_choice:${String(choice)}`);
+    }
+  }
   return out;
 }
 

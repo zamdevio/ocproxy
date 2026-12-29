@@ -48,7 +48,7 @@ export async function serviceStart(ctx: CliContext): Promise<void> {
     host,
     bindReason: host !== (cfg.host ?? '127.0.0.1') ? 'flag' : undefined,
     exactPort: true,
-    foreground: Boolean(ctx.flags.fg ?? ctx.flags.foreground),
+    foreground: Boolean(ctx.flags.fg),
     foregroundRun: () => serveCommand(ctx),
     configFile: ctx.configFile,
   });

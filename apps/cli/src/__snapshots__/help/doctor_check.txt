@@ -4,10 +4,11 @@ Usage:
 Check the environment
 
 Options:
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --refresh-formats  Re-probe stale upstream formats during the check
+  -j, --json         Machine-readable output
+  -v, --verbose      Extra detail on stderr
+  -q, --quiet        Suppress success lines
+  -h, --help         Show help
 
 Examples:
   ocproxy doctor check

@@ -6,6 +6,7 @@ Prove one wire format with a real 1-token completion
 Options:
   --format <type>  Wire format: openai, anthropic, or gemini (default: openai)
   --model <id>     Model id sent by the format probe
+  --all            Re-probe all stale (untested/failed) formats
   -j, --json       Machine-readable output
   -v, --verbose    Extra detail on stderr
   -q, --quiet      Suppress success lines

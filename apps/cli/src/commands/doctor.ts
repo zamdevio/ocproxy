@@ -1,5 +1,6 @@
 import { loadConfig } from '@ocproxy/core';
 import { cloudflaredVersion, tailscaleIp } from '@ocproxy/core';
+import { probeUpstreamsForRefresh } from '../control/translation';
 import { print, showTable, warn } from '../output';
 import { ensurePathSet } from '../paths';
 import { isRunning, readService, rebindSuggested } from '../service/services';
@@ -48,6 +49,17 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
 
   const checks: Check[] = [];
   const { runtime } = ctx;
+  if (ctx.flags['refresh-formats'] !== undefined) {
+    const results = await probeUpstreamsForRefresh(ctx);
+    checks.push({
+      name: 'upstream formats',
+      ok: results.every((r) => r.probe === 'passed'),
+      optional: true,
+      detail: results.length
+        ? results.map((r) => `${r.upstream}/${r.format}:${r.probe}`).join(', ')
+        : 'no stale formats',
+    });
+  }
 
   checks.push({ name: 'platform', ok: true, detail: `${runtime.system.platform}` });
   checks.push({ name: 'exec', ok: true, detail: runtime.system.execPath });

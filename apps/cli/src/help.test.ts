@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import fsSync from 'node:fs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderHelp, resolveCommand } from './help';
@@ -49,3 +50,33 @@ for (const entry of entries) {
     expect(rendered).toBe(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
   });
 }
+
+const COMMAND_DIR = path.join(import.meta.dir, 'commands');
+const GLOBAL_FLAGS = new Set(['json', 'verbose', 'quiet', 'help', 'config', 'h', 'j', 'v']);
+
+/** Help completeness: every flag parsed by a command must be listed in help. */
+test('every parsed flag appears in the help output for its command', () => {
+  const root = buildRegistry();
+  const entries: Array<{ path: string[]; spec: CommandSpec }> = [];
+  walk(root, [], entries);
+  const allHelp = entries
+    .map(
+      (e) =>
+        `${renderHelp(root, resolveCommand(root, e.path) ?? undefined)}\n${(e.spec.options ?? []).map((o) => o.flags).join('\n')}`,
+    )
+    .join('\n');
+  const missing: string[] = [];
+  for (const file of fsSync.readdirSync(COMMAND_DIR)) {
+    if (!file.endsWith('.ts') || file.endsWith('.test.ts')) continue;
+    const source = fsSync.readFileSync(path.join(COMMAND_DIR, file), 'utf8');
+    const used = new Set<string>();
+    for (const m of source.matchAll(/ctx\.flags\[['\"]([^'\"]+)['\"]\]/g)) used.add(m[1] ?? '');
+    for (const m of source.matchAll(/ctx\.flags\.([a-zA-Z][a-zA-Z0-9_]*)/g)) used.add(m[1] ?? '');
+    for (const flag of used) {
+      if (!flag || GLOBAL_FLAGS.has(flag) || flag.length < 2) continue;
+      const long = `--${flag}`;
+      if (!allHelp.includes(long)) missing.push(`${file.replace(/\.ts$/, '')}: ${long}`);
+    }
+  }
+  expect(missing).toEqual([]);
+});

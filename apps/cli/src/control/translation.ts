@@ -118,3 +118,63 @@ export async function probeUpstreamFormat(
   accessor.update(name, { formats: next });
   return { upstream: name, format, probe, status: verdict.status, error: verdict.error, model };
 }
+
+/**
+ * Re-probe every upstream format whose verdict is stale (`untested` or `failed`).
+ * Passed formats are kept as-is; results are persisted in one config write.
+ */
+export async function probeUpstreamsForRefresh(ctx: CliContext): Promise<ProbeOutcome[]> {
+  const store = createConfigStore(ctx.configFile, ctx.runtime);
+  const cfg = store.read();
+  const targets: Array<{ upstream: string; format: FormatType; model: string }> = [];
+  for (const [name, upstream] of Object.entries(cfg.upstreams)) {
+    for (const entry of upstream.formats ?? []) {
+      if (entry.probe !== 'passed') targets.push({ upstream: name, format: entry.type, model: probeModel(cfg, name) });
+    }
+  }
+  const outcomes: ProbeOutcome[] = [];
+  for (const target of targets) {
+    const upstream = cfg.upstreams[target.upstream];
+    if (!upstream) continue;
+    const request = formatProbeRequest(upstream, target.format, target.model);
+    let status: number | null = null;
+    let body = '';
+    let contentType = '';
+    let failure: string | undefined;
+    try {
+      const res = await ctx.runtime.network.fetch(request.url, {
+        method: 'POST',
+        headers: request.headers,
+        body: JSON.stringify(request.body),
+        signal: AbortSignal.timeout(15_000),
+      });
+      status = res.status;
+      contentType = res.headers.get('content-type') ?? '';
+      body = await res.text();
+    } catch (e) {
+      failure = String((e as Error).message);
+    }
+    const verdict = failure
+      ? { ok: false, status: null, error: failure }
+      : formatProbeVerdict(target.format, status ?? 0, body, contentType);
+    outcomes.push({
+      upstream: target.upstream,
+      format: target.format,
+      probe: verdict.ok ? 'passed' : 'failed',
+      status: verdict.status,
+      error: verdict.error,
+      model: target.model,
+    });
+  }
+  if (outcomes.length) {
+    store.update((draft) => {
+      for (const outcome of outcomes) {
+        const formats = draft.upstreams[outcome.upstream]?.formats;
+        if (!formats) continue;
+        const entry = formats.find((f) => f.type === outcome.format);
+        if (entry) entry.probe = outcome.probe;
+      }
+    });
+  }
+  return outcomes;
+}

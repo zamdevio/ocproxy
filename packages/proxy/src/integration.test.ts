@@ -622,3 +622,48 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
     });
   }
 });
+
+describe('security: Gemini URL model policy enforcement', () => {
+  test('allowed_models/denied_models apply to URL-carried Gemini models', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'pong' }] }, finishReason: 'STOP' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['g'],
+          scopes: ['proxy'],
+          allowed_models: ['gemini-2.5-flash'],
+          denied_models: ['gemini-2.5-pro'],
+        },
+      },
+      upstreams: {
+        g: {
+          type: 'google',
+          base_url: upstream.base,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'gemini', probe: 'passed' }],
+        },
+      },
+    });
+    const handler = createProxyHandler({ configPath, runtime });
+    const base = 'http://127.0.0.1:7410/gemini/v1beta/models/';
+    const body = { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] };
+    const allowed = await chat(handler, `${base}gemini-2.5-flash:generateContent`, token, body);
+    expect(allowed.status).toBe(200);
+    const denied = await chat(handler, `${base}gemini-2.5-pro:generateContent`, token, body);
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: 'Model not allowed for this client', model: 'gemini-2.5-pro' });
+    const notAllowed = await chat(handler, `${base}gemini-1.5-pro:generateContent`, token, body);
+    expect(notAllowed.status).toBe(403);
+    expect(upstream.calls.length).toBe(1);
+  });
+});
