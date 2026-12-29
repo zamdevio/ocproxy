@@ -26,11 +26,15 @@ function setup() {
   };
   for (const dir of Object.values(paths)) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(paths.config, 'config.json'), JSON.stringify({ port: 7410 }), { mode: 0o600 });
+  const cert = path.join(home, '.cloudflared', 'cert.pem');
+  fs.mkdirSync(path.dirname(cert), { recursive: true });
+  fs.writeFileSync(cert, 'cert');
   const runs: string[][] = [];
   const rt = createBunRuntimeAdapters();
   const ctx: CliContext = {
     runtime: {
       ...rt,
+      system: { ...rt.system, homedir: () => home },
       process: {
         ...rt.process,
         run: async (command: string, args: string[]) => {
