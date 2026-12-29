@@ -1,6 +1,8 @@
-# Phase — Protocol translation hardening (proposed)
+# Phase — Protocol translation hardening (shipped)
 
-**Status: QUEUED 2026-12-29 — findings from the vidagent smoke matrix
+**Status: SHIPPED 2026-12-29 — landed in `4673f59` (A–F) and `12b019e`
+(tool fidelity, SSE, allowlist, multimodal). 507/507 tests passing.
+Original findings from the vidagent smoke matrix
 (mock gemini/anthropic/openai upstreams, isolated home, port 7491, full 6-cell
 client×upstream matrix + probe + stream checks). Fix A/B first — silent data loss.
 Smoke harness scripts and raw receipts live in vidagent's

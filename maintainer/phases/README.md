@@ -20,6 +20,8 @@ Open work only. Shipped phase designs and receipts live in [`../shipped/README.m
    parallel-safety rules before touching shared files.
 6. [`storage.md`](./storage.md) — **proposed.** Centralized `bun:sqlite` state storage for
    usage, audit, and inspector metadata; file layout and retention caps stay intact.
+7. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.** Gate translation
+   to chat endpoints only; keep video/voice/image-gen/multipart traffic byte-identical.
 
 ## Proposed (starter docs)
 
@@ -50,6 +52,7 @@ preserved there; receipts link to them from `shipped/README.md`):
 | Phase design | Receipt(s) |
 |--------------|------------|
 | [`protocol-translation.md`](../shipped/protocol-translation.md) | [`protocol-translation-0`](../shipped/protocol-translation-0.md), [`protocol-translation`](../shipped/protocol-translation.md) |
+| [`translation-hardening.md`](../shipped/translation-hardening.md) | [`4673f59`](https://github.com/zamdevio/ocproxy/commit/4673f59), [`12b019e`](https://github.com/zamdevio/ocproxy/commit/12b019e) |
 | [`dashboard-config.md`](./dashboard-config.md) slices 0–5 | [`0`](../shipped/dashboard-config-0.md), [`1`](../shipped/dashboard-config-1.md), [`2`](../shipped/dashboard-config-2.md), [`3`](../shipped/dashboard-config-3.md), [`4`](../shipped/dashboard-config-4.md), [`5`](../shipped/dashboard-config-5.md) |
 | [`backup.md`](../shipped/backup.md) | [`backup`](../shipped/backup.md) |
 | [`tunnel.md`](../shipped/tunnel.md) | [`exposure-lifecycle`](../shipped/exposure-lifecycle.md), [`tunnel-hostname`](../shipped/tunnel-hostname.md) |
