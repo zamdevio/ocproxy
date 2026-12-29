@@ -136,4 +136,52 @@ describe('upstreams API', () => {
     expect((await call(ctx, 'DELETE', '/api/upstreams/local'))?.status).toBe(200);
     expect(await call(ctx, 'GET', '/api/upstreamsx')).toBeNull();
   });
+
+  test('POST /api/upstreams requires a real name and type, and accepts declared formats', async () => {
+    const ctx = home();
+    expect((await call(ctx, 'POST', '/api/upstreams', {}))?.status).toBe(400);
+    expect((await call(ctx, 'POST', '/api/upstreams', { name: 'broken' }))?.status).toBe(400);
+    expect((await call(ctx, 'POST', '/api/upstreams', { type: 'openai' }))?.status).toBe(400);
+    const res = await call(ctx, 'POST', '/api/upstreams', {
+      name: 'Venice2',
+      type: 'openai',
+      base_url: 'https://api.venice.ai/api/v1',
+      api_key: 'sk-venice',
+      formats: [
+        { type: 'openai', probe: 'passed' },
+        { type: 'anthropic', probe: 'untested' },
+      ],
+    });
+    expect(res?.status).toBe(200);
+    // Declared formats start untested; a probe is required to earn `passed`.
+    expect(getUpstream(ctx, 'Venice2').formats).toEqual([
+      { type: 'openai', probe: 'untested' },
+      { type: 'anthropic', probe: 'untested' },
+    ]);
+    const listed = (await (await call(ctx, 'GET', '/api/upstreams'))?.json()) as {
+      upstreams: Array<{ name: string; cfg: { formats: Array<{ type: string; probe: string }> } }>;
+    };
+    expect(listed.upstreams.find((u) => u.name === 'Venice2')?.cfg.formats).toEqual([
+      { type: 'openai', probe: 'untested' },
+      { type: 'anthropic', probe: 'untested' },
+    ]);
+  });
+
+  test('PATCH formats round-trip and POST probe persists a real verdict', async () => {
+    const ctx = home();
+    const patched = await call(ctx, 'PATCH', '/api/upstreams/paid', {
+      formats: [{ type: 'openai', probe: 'untested' }],
+    });
+    expect(patched?.status).toBe(200);
+    expect(getUpstream(ctx, 'paid').formats).toEqual([{ type: 'openai', probe: 'untested' }]);
+
+    // No upstream server at localhost:1 — the probe must record a failed verdict.
+    const probe = await call(ctx, 'POST', '/api/upstreams/paid/probe', { format: 'openai', model: 'm1' });
+    expect(probe?.status).toBe(200);
+    const outcome = (await probe?.json()) as { format: string; probe: string; model: string };
+    expect(outcome.format).toBe('openai');
+    expect(outcome.probe).toBe('failed');
+    expect(outcome.model).toBe('m1');
+    expect(getUpstream(ctx, 'paid').formats).toEqual([{ type: 'openai', probe: 'failed' }]);
+  });
 });

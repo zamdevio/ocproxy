@@ -1,5 +1,24 @@
 /** In-memory mock state and helpers for `VITE_USE_MOCK=true` previews. */
+import { type FormatEntry, UPSTREAM_FORMATS, type UpstreamFormat } from '../types';
 import type { AuditRow, PolicyRule, RulePatch, TokenView } from '../types';
+
+/** Declared formats start untested; only a real probe earns `passed`. */
+export function mockFormats(raw: unknown): FormatEntry[] | undefined {
+  if (raw === null) return undefined;
+  if (!Array.isArray(raw)) return undefined;
+  const seen = new Set<string>();
+  const out: FormatEntry[] = [];
+  for (const entry of raw) {
+    const row = (entry ?? {}) as Record<string, unknown>;
+    const type = String(row.type);
+    if (!(UPSTREAM_FORMATS as readonly string[]).includes(type) || seen.has(type)) {
+      throw new Error(`format must be one of: ${UPSTREAM_FORMATS.join(', ')} (no duplicates)`);
+    }
+    seen.add(type);
+    out.push({ type: type as UpstreamFormat, probe: 'untested' });
+  }
+  return out;
+}
 
 export const UPSTREAM_TYPES = [
   'opencode-free',
@@ -386,6 +405,7 @@ export function mockUpstreamInfo(u: any) {
     headers,
     rpm: cfg.rate_limit?.requests_per_minute ?? null,
     concurrency: cfg.concurrency ?? null,
+    formats: Array.isArray(cfg.formats) ? cfg.formats : [],
     cfg: { ...cfg, api_key: undefined, session: undefined, headers },
   };
 }

@@ -1,5 +1,6 @@
+import { type FormatEntry, UPSTREAM_FORMATS } from '../types';
 import { MISS } from './miss';
-import { UPSTREAM_TYPES, mockAuditPush, mockDb, mockUpstreamInfo } from './state';
+import { UPSTREAM_TYPES, mockAuditPush, mockDb, mockFormats, mockUpstreamInfo } from './state';
 
 /** Mock handler context shared by every mock domain module. */
 export interface MockRequest {
@@ -13,15 +14,32 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
     return { types: UPSTREAM_TYPES, upstreams: mockDb.config.upstreams.map(mockUpstreamInfo) } as unknown as T;
   }
 
-  const upstreamItem = path.match(/^\/api\/upstreams\/([^/]+)(?:\/(default|test))?$/);
+  const upstreamItem = path.match(/^\/api\/upstreams\/([^/]+)(?:\/(default|test|probe))?$/);
   if (upstreamItem && !(upstreamItem[2] === 'default' && method === 'POST') && method !== 'DELETE') {
     const u = mockDb.config.upstreams.find((x) => x.name === decodeURIComponent(upstreamItem[1] as string));
     if (!u) throw new Error('upstream not found');
+    const cfg = u.cfg as Record<string, any>;
     if (upstreamItem[2] === 'test') {
       return { ok: true, status: 200, ms: u.health?.latency_ms ?? 100, checkedAt: Date.now() } as unknown as T;
     }
+    if (upstreamItem[2] === 'probe' && method === 'POST') {
+      const format = String(body?.format ?? '');
+      if (!(UPSTREAM_FORMATS as readonly string[]).includes(format)) {
+        throw new Error(`format must be one of: ${UPSTREAM_FORMATS.join(', ')}`);
+      }
+      cfg.formats = [
+        ...(cfg.formats ?? []).filter((f: FormatEntry) => f.type !== format),
+        { type: format, probe: 'passed' },
+      ];
+      return {
+        upstream: u.name,
+        format,
+        probe: 'passed',
+        status: 200,
+        model: String(body?.model ?? 'gemini-2.5-flash'),
+      } as unknown as T;
+    }
     if (method === 'PATCH') {
-      const cfg = u.cfg as Record<string, any>;
       if (body.id !== undefined) {
         if (!/^[a-z0-9]+$/.test(String(body.id)))
           throw new Error('upstream id must be lowercase letters and digits only');
@@ -49,6 +67,10 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
         }
         cfg.headers = next;
       }
+      if (body.formats !== undefined) cfg.formats = mockFormats(body.formats);
+      if (body.base_url !== undefined || body.api_key !== undefined) {
+        if (cfg.formats?.length) cfg.formats = cfg.formats.map((f: FormatEntry) => ({ ...f, probe: 'untested' }));
+      }
       if (typeof body.enabled === 'boolean') cfg.enabled = body.enabled;
       mockAuditPush('upstream.updated', u.name, Object.keys(body).join(' '));
     }
@@ -75,7 +97,15 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
     }
     mockDb.config.upstreams.push({
       name,
-      cfg: { id, type, base_url: base_url || '', enabled: true, context_window: 128000, api_key },
+      cfg: {
+        id,
+        type,
+        base_url: base_url || '',
+        enabled: true,
+        context_window: 128000,
+        api_key,
+        formats: mockFormats(body.formats),
+      },
       builtin: false,
       default: false,
       health: { status: 'healthy', latency_ms: 100 },

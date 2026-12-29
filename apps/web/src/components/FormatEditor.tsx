@@ -1,0 +1,135 @@
+import { useState } from 'react';
+import {
+  type FormatEntry,
+  type FormatProbeState,
+  type ProbeOutcome,
+  UPSTREAM_FORMATS,
+  type UpstreamFormat,
+  api,
+} from '../api';
+
+const PROBE_LABEL: Record<FormatProbeState, string> = {
+  passed: 'passed',
+  failed: 'failed',
+  untested: 'untested',
+};
+
+export function formatChips(formats: FormatEntry[] = []) {
+  return formats.map((entry) => ({ ...entry, label: PROBE_LABEL[entry.probe] }));
+}
+
+interface FormatEditorProps {
+  formats: FormatEntry[];
+  onChange: (formats: FormatEntry[]) => void;
+  /** When set, each format row gets a real probe button against this saved upstream. */
+  upstreamName?: string;
+  onProbe?: (format: UpstreamFormat, outcome: ProbeOutcome) => void;
+  onProbeError?: (message: string) => void;
+  disabled?: boolean;
+}
+
+/**
+ * Declare which wire formats an upstream speaks and probe each one. Sending a
+ * base URL or API key change resets probe verdicts to `untested` server-side.
+ */
+export function FormatEditor({
+  formats,
+  onChange,
+  upstreamName,
+  onProbe,
+  onProbeError,
+  disabled = false,
+}: FormatEditorProps) {
+  const [probing, setProbing] = useState<UpstreamFormat | null>(null);
+  const [model, setModel] = useState('');
+
+  const toggle = (format: UpstreamFormat) => {
+    const exists = formats.some((entry) => entry.type === format);
+    onChange(
+      exists ? formats.filter((entry) => entry.type !== format) : [...formats, { type: format, probe: 'untested' }],
+    );
+  };
+
+  const probe = async (format: UpstreamFormat) => {
+    if (!upstreamName) return;
+    setProbing(format);
+    try {
+      const outcome = await api.probeUpstreamFormat(upstreamName, format, model);
+      onChange([...formats.filter((entry) => entry.type !== format), { type: format, probe: outcome.probe }]);
+      onProbe?.(format, outcome);
+    } catch (err: any) {
+      onProbeError?.(err.message || `Probe failed for ${format}`);
+    } finally {
+      setProbing(null);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        {UPSTREAM_FORMATS.map((format) => {
+          const entry = formats.find((item) => item.type === format);
+          const checked = Boolean(entry);
+          return (
+            <label key={format} className="flex items-center gap-1.5 text-[12px] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={disabled}
+                onChange={() => toggle(format)}
+                className="accent-[var(--accent)]"
+              />
+              <span className="font-mono-data text-[var(--ink)]">{format}</span>
+              {checked ? (
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded ${
+                    entry?.probe === 'passed'
+                      ? 'bg-[var(--live)]/15 text-[var(--live)]'
+                      : entry?.probe === 'failed'
+                        ? 'bg-[var(--danger)]/15 text-[var(--danger)]'
+                        : 'bg-[var(--surface-2)] text-[var(--muted)]'
+                  }`}
+                >
+                  {PROBE_LABEL[entry?.probe ?? 'untested']}
+                </span>
+              ) : null}
+            </label>
+          );
+        })}
+      </div>
+      {upstreamName ? (
+        <div className="space-y-2 pl-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              placeholder="Probe model (optional, adapter default)"
+              aria-label="Probe model"
+              className="font-mono-data text-[11px] flex-1 min-w-[200px]"
+            />
+            {formats.map((entry) => (
+              <button
+                key={entry.type}
+                type="button"
+                disabled={disabled || probing !== null}
+                onClick={() => void probe(entry.type)}
+                className="btn-secondary text-[11px] py-1 px-2"
+              >
+                {probing === entry.type ? 'Probing…' : `Probe ${entry.type}`}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-[var(--muted)]">
+            A declared format is unused until its probe passes. Changing the base URL or API key resets probe verdicts.
+          </p>
+        </div>
+      ) : (
+        <p className="text-[11px] text-[var(--muted)]">
+          Declare the wire formats this upstream speaks. Save first, then probe each format to enable protocol
+          translation.
+        </p>
+      )}
+    </div>
+  );
+}

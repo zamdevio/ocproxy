@@ -1,7 +1,8 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { type UpstreamHealth, api } from '../api';
+import { type FormatEntry, type UpstreamHealth, api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { FormatEditor, formatChips } from '../components/FormatEditor';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
@@ -27,6 +28,7 @@ export function UpstreamsView() {
   const [type, setType] = useState('openai-compatible');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [formats, setFormats] = useState<FormatEntry[]>([]);
   const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([
     { id: 'header-0', name: '', value: '' },
   ]);
@@ -69,12 +71,14 @@ export function UpstreamsView() {
         type,
         base_url: baseUrl.trim() || undefined,
         api_key: apiKey.trim() || undefined,
+        formats: formats.length ? formats : undefined,
         headers: Object.keys(custom).length ? custom : undefined,
       });
       setCreateOpen(false);
       setName('');
       setBaseUrl('');
       setApiKey('');
+      setFormats([]);
       setHeaders([{ id: 'header-0', name: '', value: '' }]);
       loadUpstreams();
       showToast('Upstream created successfully', 'success');
@@ -175,6 +179,7 @@ export function UpstreamsView() {
                 <th className="py-3 px-3 font-semibold">ID</th>
                 <th className="py-3 px-3 font-semibold">Type</th>
                 <th className="py-3 px-3 font-semibold">Base URL</th>
+                <th className="py-3 px-3 font-semibold">Formats</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
                 <th className="py-3 px-3 font-semibold">Policy</th>
                 <th className="py-3 px-3 font-semibold">Kind</th>
@@ -200,6 +205,29 @@ export function UpstreamsView() {
                     <td className="py-3 px-3 text-[var(--muted)]">{u.cfg?.type}</td>
                     <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={u.base_url ?? ''}>
                       {u.base_url || '—'}
+                    </td>
+                    <td className="py-3 px-3">
+                      {formatChips(u.formats ?? u.cfg?.formats).length ? (
+                        <span className="inline-flex flex-wrap gap-1">
+                          {formatChips(u.formats ?? u.cfg?.formats).map((entry) => (
+                            <span
+                              key={entry.type}
+                              title={`${entry.type}: ${entry.label}`}
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono-data ${
+                                entry.probe === 'passed'
+                                  ? 'bg-[var(--live)]/15 text-[var(--live)]'
+                                  : entry.probe === 'failed'
+                                    ? 'bg-[var(--danger)]/15 text-[var(--danger)]'
+                                    : 'bg-[var(--surface-2)] text-[var(--muted)]'
+                              }`}
+                            >
+                              {entry.type}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--muted)]">—</span>
+                      )}
                     </td>
                     <td className="py-3 px-3" title={results[u.name]?.error ?? ''}>
                       <span className="inline-flex items-center gap-2">
@@ -334,6 +362,10 @@ export function UpstreamsView() {
               onChange={(e) => setApiKey(e.target.value)}
               className="w-full font-mono-data"
             />
+          </div>
+          <div className="space-y-2">
+            <span className="block text-[12px] font-medium text-[var(--muted)]">Wire formats</span>
+            <FormatEditor formats={formats} onChange={setFormats} disabled={!name.trim()} />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">

@@ -1,6 +1,14 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { type UpstreamInfo, type UpstreamPatch, api } from '../api';
+import {
+  type FormatEntry,
+  type ProbeOutcome,
+  type UpstreamFormat,
+  type UpstreamInfo,
+  type UpstreamPatch,
+  api,
+} from '../api';
 import { Dialog } from '../components/Dialog';
+import { FormatEditor } from '../components/FormatEditor';
 import { useToast } from '../components/Toasts';
 
 const FIELD_LABEL = 'block text-[12px] font-medium text-[var(--muted)] mb-1';
@@ -25,6 +33,7 @@ interface EditForm {
   rpm: string;
   concurrency: string;
   enabled: boolean;
+  formats: FormatEntry[];
   headers: HeaderRow[];
 }
 
@@ -48,6 +57,7 @@ function formFor(info: UpstreamInfo): EditForm {
     rpm: text(info.rpm),
     concurrency: text(info.concurrency),
     enabled: info.enabled,
+    formats: info.formats ?? [],
     headers: Object.entries(info.headers).map(([name, value], index) => ({
       id: `h-${index}`,
       name,
@@ -80,6 +90,9 @@ function patchFor(info: UpstreamInfo, form: EditForm): UpstreamPatch {
   if (form.rpm.trim() !== before.rpm) patch.rpm = optionalNumber(form.rpm);
   if (form.concurrency.trim() !== before.concurrency) patch.concurrency = optionalNumber(form.concurrency);
   if (form.enabled !== before.enabled) patch.enabled = form.enabled;
+  if (JSON.stringify(form.formats) !== JSON.stringify(before.formats)) {
+    patch.formats = form.formats.length ? form.formats : null;
+  }
   const headers = headerMap(form.headers);
   if (JSON.stringify(headers) !== JSON.stringify(headerMap(before.headers))) {
     patch.headers = Object.keys(headers).length ? headers : null;
@@ -133,21 +146,38 @@ export function UpstreamEditDialog({
     e.preventDefault();
     if (!info || !form) return;
     const patch = patchFor(info, form);
-    if (!Object.keys(patch).length) {
-      onClose();
-      return;
+    if (Object.keys(patch).length) {
+      setSaving(true);
+      try {
+        await api.updateUpstream(info.name, patch);
+        showToast(`Upstream ${info.name} saved`, 'success');
+      } catch (err: any) {
+        showToast(err.message || 'Failed to save upstream', 'error');
+        return;
+      } finally {
+        setSaving(false);
+      }
     }
-    setSaving(true);
-    try {
-      await api.updateUpstream(info.name, patch);
-      showToast(`Upstream ${info.name} saved`, 'success');
-      onSaved();
-      onClose();
-    } catch (err: any) {
-      showToast(err.message || 'Failed to save upstream', 'error');
-    } finally {
-      setSaving(false);
-    }
+    onSaved();
+    onClose();
+  };
+
+  const handleProbe = (format: UpstreamFormat, outcome: ProbeOutcome) => {
+    // The probe already persisted its verdict; sync `info` so a later Save does
+    // not send the pre-probe format list and reset it to `untested`.
+    setInfo((prev) =>
+      prev
+        ? {
+            ...prev,
+            formats: [...prev.formats.filter((entry) => entry.type !== format), { type: format, probe: outcome.probe }],
+          }
+        : prev,
+    );
+    showToast(
+      `${info?.name}: ${format} probe ${outcome.probe}${outcome.error ? ` — ${outcome.error}` : ''}`,
+      outcome.probe === 'passed' ? 'success' : 'error',
+    );
+    onSaved();
   };
 
   return (
@@ -298,6 +328,19 @@ export function UpstreamEditDialog({
               />
               Requires a session
             </label>
+          </div>
+          <div className="space-y-2">
+            <span className="block text-[12px] font-medium text-[var(--muted)]">
+              Wire formats &amp; translation probes
+            </span>
+            <FormatEditor
+              formats={form.formats}
+              onChange={(formats) => setField('formats', formats)}
+              upstreamName={info.name}
+              onProbe={handleProbe}
+              onProbeError={(message) => showToast(message, 'error')}
+              disabled={saving}
+            />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">

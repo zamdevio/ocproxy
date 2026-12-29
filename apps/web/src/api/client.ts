@@ -7,10 +7,13 @@ import type {
   ContextBudget,
   ContextOverride,
   PolicyRule,
+  ProbeOutcome,
   RulePatch,
   TokenContext,
   TokenPatch,
   TokenView,
+  UpstreamCreate,
+  UpstreamFormat,
   UpstreamHealth,
   UpstreamInfo,
   UpstreamPatch,
@@ -140,9 +143,13 @@ export const api = {
       `/api/tokens/${encodeURIComponent(name)}/rotate`,
       { method: 'POST', body: JSON.stringify({ grace_hours: graceHours }) },
     ),
-  getUpstreams: () => apiFetch<any>('/api/upstreams'),
+  getUpstreams: () => apiFetch<{ types: string[]; upstreams: UpstreamInfo[] }>('/api/upstreams'),
   getUpstream: (name: string) => apiFetch<UpstreamInfo>(`/api/upstreams/${encodeURIComponent(name)}`),
-  createUpstream: (data: any) => apiFetch<any>('/api/upstreams', { method: 'POST', body: JSON.stringify(data) }),
+  createUpstream: (data: UpstreamCreate) =>
+    apiFetch<{ ok: boolean; upstream: UpstreamInfo }>('/api/upstreams', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   clearInspector: () => apiFetch<any>('/api/inspector', { method: 'DELETE' }),
   clearLogs: (name: string) => apiFetch<any>(`/api/logs?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
   getConfigKey: (key: string) => apiFetch<any>(`/api/config/key?key=${encodeURIComponent(key)}`),
@@ -168,6 +175,11 @@ export const api = {
     apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}/default`, { method: 'DELETE' }),
   testUpstream: (name: string) =>
     apiFetch<UpstreamHealth>(`/api/upstreams/${encodeURIComponent(name)}/test`, { method: 'POST' }),
+  probeUpstreamFormat: (name: string, format: UpstreamFormat, model?: string) =>
+    apiFetch<ProbeOutcome>(`/api/upstreams/${encodeURIComponent(name)}/probe`, {
+      method: 'POST',
+      body: JSON.stringify({ format, ...(model?.trim() ? { model: model.trim() } : {}) }),
+    }),
   getNodes: () => apiFetch<any>('/api/nodes'),
   createNode: (data: {
     name: string;

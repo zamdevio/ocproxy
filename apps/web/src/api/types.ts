@@ -81,6 +81,25 @@ export interface TokenPatch {
   tools_mode?: string | null;
 }
 
+export const UPSTREAM_FORMATS = ['openai', 'anthropic', 'gemini'] as const;
+export type UpstreamFormat = (typeof UPSTREAM_FORMATS)[number];
+export type FormatProbeState = 'untested' | 'passed' | 'failed';
+
+/** Declared upstream wire format and its real probe verdict. Only `passed` formats are usable. */
+export interface FormatEntry {
+  type: UpstreamFormat;
+  probe: FormatProbeState;
+}
+
+export interface ProbeOutcome {
+  upstream: string;
+  format: UpstreamFormat;
+  probe: 'passed' | 'failed';
+  status: number | null;
+  error?: string;
+  model: string;
+}
+
 /** `/api/upstreams/:name`: one upstream as `ocproxy upstream get` sees it. Credentials never come back. */
 export interface UpstreamInfo {
   name: string;
@@ -99,6 +118,16 @@ export interface UpstreamInfo {
   headers: Record<string, string>;
   rpm: number | null;
   concurrency: number | null;
+  formats: FormatEntry[];
+}
+
+export interface UpstreamCreate {
+  name: string;
+  type: string;
+  base_url?: string;
+  api_key?: string;
+  headers?: Record<string, string>;
+  formats?: FormatEntry[];
 }
 
 /**
@@ -115,6 +144,7 @@ export interface UpstreamPatch {
   rpm?: number | null;
   concurrency?: number | null;
   headers?: Record<string, string> | null;
+  formats?: FormatEntry[] | null;
   enabled?: boolean;
 }
 
