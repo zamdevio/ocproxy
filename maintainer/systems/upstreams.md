@@ -13,7 +13,22 @@ The cache shape is `{ v: 2, at, ids }`. A plain id array is still read.
 keeps the previous catalog.
 
 Custom upstream headers are sent on upstream requests and model fetches.
-Secret-looking header values are redacted.
+Secret-looking header values are redacted. They are static per-upstream strings,
+not a per-conversation session identity mechanism.
+
+Three tiers govern where provider behavior lives (design in
+[`../phases/provider-presets.md`](../phases/provider-presets.md)): generic wire +
+config fields (e.g. Venice), curated preset data (e.g. OpenCode Go/Console), and
+dedicated request-aware handlers (`opencode-free`, and future derived session
+affinity). A provider earns a handler only when it needs the request body, a derived
+value, or mutable state; static defaults and static headers stay data.
+`go.ts` and `console.ts` are currently Tier 2 data expressed as adapters.
+
+`opencode-go` requires a stable per-conversation `x-opencode-session` for routing
+and prompt caching; `opencode-console` uses it for prompt caching. A static
+`--session` or `--header` sends one ID for every chat and loses cache affinity;
+derived per-conversation IDs are scoped in
+[`../phases/session-affinity.md`](../phases/session-affinity.md).
 
 `opencode-free` lists only free models. When the catalog has no cost info,
 the filter keeps `big-pickle` and ids ending in `-free`.

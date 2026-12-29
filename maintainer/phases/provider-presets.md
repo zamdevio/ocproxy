@@ -44,6 +44,57 @@ Presets are a layer above the codecs, never a fourth wire protocol.
   signal; creation fails (or marks the format `failed`) if the probe does not succeed.
 - **Custom providers:** choose a wire format directly, no preset, same verification path.
 
+## Three tiers: generic wire, curated preset, dedicated handler
+
+The line between a preset and a handler is **whether the provider needs request-aware
+behavior or mutable state**. If the answer is no, it is data, not code.
+
+| Tier | What it is | Examples | Code per provider |
+|------|------------|----------|-------------------|
+| 1. Generic wire | One of the three codecs (`openai`, `anthropic`, `gemini`) + generic adapter + config fields (`base_url`, `api_key`, `headers`, `formats`) | Venice, DeepSeek, OpenRouter, any OpenAI-compatible endpoint | None |
+| 2. Curated preset | Same generic runtime plus baked-in data: default base URL, supported formats, auth shape, static required headers | OpenCode Go, OpenCode Console | None — registry entry |
+| 3. Dedicated handler | Request-aware runtime logic: derived headers, body shaping, gate/retry handling, filtered catalog | `opencode-free` (and any provider needing derived per-conversation identity) | Own module + tests |
+
+Boundary test: **does it read the request body, derive a value from it, or hold state
+across requests?** Yes → Tier 3 handler. No → Tier 2 preset data. A provider-specific
+header name with a static value is still preset data.
+
+Current state against that boundary:
+
+- `packages/proxy/src/upstreams/go.ts` and `console.ts` are Tier 2 data written as
+  adapters. Go sets `authorization` and only sets `x-opencode-session` when both
+  `requires_session` and a static `session` are configured (`go.ts:16`); Console sets
+  only `authorization`. Neither has Go- or Console-specific wire logic. `buildUrl` in
+  both is a raw `root + incomingPath` join, which the generic adapter already covers.
+  Both retire into the preset registry when it lands; `upstream.add`/`set` and
+  `handler.ts` must keep working with their existing `type` values.
+- `packages/proxy/src/upstreams/free.ts` plus `free-lane/*` genuinely earn a handler:
+  CLI impersonation headers, session minting, trace IDs, harness/tool body shaping,
+  gate handling, and free-model catalog filtering. It stays Tier 3.
+- Custom `headers` on any upstream are static strings applied after `applyAuth`
+  (`handler.ts:939`). They are Tier 1/Tier 2 config, not a session-identity mechanism.
+
+### OpenCode Go session header — where presets stop
+
+OpenCode Go requires a stable `x-opencode-session` per conversation for routing and
+prompt caching, and rejects requests without one (`MissingSessionID`). OpenCode's
+gateway docs specify one stable ID per conversation — not a new ID every request and
+not one shared ID across unrelated conversations. Console Models also use the header
+for prompt caching, where it is optional.
+
+Static `--session` / `--header "x-opencode-session: ses_..."` stops the 400, but sends
+the same ID for every chat through that upstream. That is not free and not cached:
+concurrent conversations with different histories evict each other's cached prefixes,
+so the proxy loses the cache affinity Go was configured for. Cursor's BYOK override
+can't send custom headers and its requests originate from Cursor's servers, so a local
+`127.0.0.1` proxy is also unreachable — a public HTTPS tunnel is required for Cursor.
+
+Deriving a fresh ID per conversation requires the request body and a bounded TTL map,
+so it is **out of scope for this phase** and tracked separately in
+[`session-affinity.md`](./session-affinity.md). Presets carry only the static
+`x-opencode-session` field; the session resolver is an opt-in Tier 3 addition on the
+data plane.
+
 ## Ordered work
 
 1. **Preset registry and schema.** Define the preset shape (id, display name, supported
@@ -70,4 +121,6 @@ Presets are a layer above the codecs, never a fourth wire protocol.
 - Adding new wire protocols or changing `StreamEvent` translation semantics.
 - Blindly trusting preset defaults or skipping the probe for curated providers.
 - Provider-specific model catalogs, pricing, or OAuth flows beyond static auth shapes.
+- Derived per-conversation session IDs or other request-aware header logic
+  ([`session-affinity.md`](./session-affinity.md)).
 - Starting any of the above before this phase is approved — this doc is a proposal only.

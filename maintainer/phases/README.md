@@ -22,6 +22,12 @@ Open work only. Shipped phase designs and receipts live in [`../shipped/README.m
    usage, audit, and inspector metadata; file layout and retention caps stay intact.
 7. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.** Gate translation
    to chat endpoints only; keep video/voice/image-gen/multipart traffic byte-identical.
+8. [`provider-presets.md`](./provider-presets.md) — **proposed.** Separate provider
+   presets from wire formats; three tiers (generic wire / curated preset / dedicated
+   handler) with the boundary test.
+9. [`session-affinity.md`](./session-affinity.md) — **proposed.** Per-conversation
+   `x-opencode-session` derivation for clients that cannot send custom headers (Cursor
+   on OpenCode Go/Console). Follow-up to `provider-presets.md`.
 
 ## Proposed (starter docs)
 
