@@ -1,8 +1,6 @@
 import { formatCliFailure, tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
-import { fail, print, show } from '../output';
-import { readService, stopService } from '../services';
-import { unexposeSessionsRow } from '../session-control';
+import { unexposeSessionsRow } from '../control/session';
 import {
   type ProxyBind,
   type ServeHandler,
@@ -13,7 +11,9 @@ import {
   tailscaleOn,
   tailscaleServeUrl,
   tailscaleState,
-} from '../tailscale-control';
+} from '../control/tailscale';
+import { fail, print, show } from '../output';
+import { readService, stopService } from '../service/services';
 import type { CliContext } from '../types';
 import { serviceStart } from './service';
 

@@ -3,8 +3,8 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
-import { QrSvg } from '../qrSvg';
 import { usePageRefresh } from '../usePageRefresh';
 
 type SessionTab = 'dashboard' | 'nodes';

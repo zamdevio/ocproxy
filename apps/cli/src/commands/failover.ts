@@ -1,5 +1,5 @@
 import { ControlError, controlOrFail } from '../control';
-import { getFailover, setFailover } from '../failover-control';
+import { getFailover, setFailover } from '../control/failover';
 import { fail, show } from '../output';
 import type { CliContext } from '../types';
 

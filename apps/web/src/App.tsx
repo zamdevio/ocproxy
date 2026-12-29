@@ -4,7 +4,7 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { Dialog } from './components/Dialog';
 import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toasts';
-import { queryClient } from './page-cache';
+import { queryClient } from './lib/cache';
 
 import { BackupView } from './pages/Backup';
 import { ConfigView } from './pages/Config';

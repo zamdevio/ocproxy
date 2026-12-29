@@ -1,3 +1,4 @@
+import { controlOrFail } from '../control';
 import {
   type ContextPatch,
   type ContextView,
@@ -9,8 +10,7 @@ import {
   resetTokenContext,
   setContext,
   setTokenContext,
-} from '../context-control';
-import { controlOrFail } from '../control';
+} from '../control/context';
 import { fail, show } from '../output';
 import type { CliContext } from '../types';
 

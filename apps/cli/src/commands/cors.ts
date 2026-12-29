@@ -1,15 +1,11 @@
-import { createConfigStore, loadConfig, normalizeCorsOrigin } from '@ocproxy/core';
+import { normalizeCorsOrigin } from '@ocproxy/core';
+import { controlOrFail } from '../control';
+import { getCors, updateCors } from '../control/settings';
 import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
 function originsOf(ctx: CliContext): string[] {
-  return [...(loadConfig(ctx.configFile, ctx.runtime).cors_origins ?? [])];
-}
-
-function save(ctx: CliContext, origins: string[]): void {
-  createConfigStore(ctx.configFile, ctx.runtime).update((draft) => {
-    draft.cors_origins = origins;
-  });
+  return [...getCors(ctx).origins];
 }
 
 function parseOrigin(ctx: CliContext, value: string): string {
@@ -25,13 +21,13 @@ export async function corsCommand(ctx: CliContext, args: string[]): Promise<void
   const rest = args.slice(1);
 
   if (sub === 'list' || sub === 'get') {
-    const origins = originsOf(ctx);
+    const view = getCors(ctx);
     showTable(
       sub === 'get' ? 'cors get' : 'cors list',
       ['origin'],
-      origins.map((origin) => [origin]),
+      view.origins.map((origin) => [origin]),
       ctx.opts,
-      { origins, policy: origins.length === 0 ? 'any' : 'allow-list' },
+      view,
       'any origin (empty cors_origins). add one with: ocproxy cors add https://app.example',
     );
     return;
@@ -40,35 +36,36 @@ export async function corsCommand(ctx: CliContext, args: string[]): Promise<void
   if (sub === 'set') {
     if (rest.length === 0) fail('usage: ocproxy cors set ORIGIN [ORIGIN...]', ctx.opts);
     const origins = [...new Set(rest.map((value) => parseOrigin(ctx, value)))];
-    save(ctx, origins);
-    show('cors set', [['origins', origins.join(', ')]], ctx.opts, { origins });
+    const view = await controlOrFail(ctx, () => updateCors(ctx, { action: 'set', origins }));
+    show('cors set', [['origins', view.origins.join(', ') || 'any']], ctx.opts, view);
     return;
   }
 
   if (sub === 'add') {
     if (rest.length === 0) fail('usage: ocproxy cors add ORIGIN [ORIGIN...]', ctx.opts);
-    const origins = originsOf(ctx);
+    let view = getCors(ctx);
     for (const value of rest) {
       const origin = parseOrigin(ctx, value);
-      if (!origins.includes(origin)) origins.push(origin);
+      view = await controlOrFail(ctx, () => updateCors(ctx, { origin }));
     }
-    save(ctx, origins);
-    show('cors add', [['origins', origins.join(', ') || 'any']], ctx.opts, { origins });
+    show('cors add', [['origins', view.origins.join(', ') || 'any']], ctx.opts, view);
     return;
   }
 
   if (sub === 'remove') {
     if (rest.length === 0) fail('usage: ocproxy cors remove ORIGIN [ORIGIN...]', ctx.opts);
-    const drop = new Set(rest.map((value) => parseOrigin(ctx, value)));
-    const origins = originsOf(ctx).filter((origin) => !drop.has(origin));
-    save(ctx, origins);
-    show('cors remove', [['origins', origins.join(', ') || 'any']], ctx.opts, { origins });
+    let view = getCors(ctx);
+    for (const value of rest) {
+      const origin = parseOrigin(ctx, value);
+      view = await controlOrFail(ctx, () => updateCors(ctx, { action: 'remove', origin }));
+    }
+    show('cors remove', [['origins', view.origins.join(', ') || 'any']], ctx.opts, view);
     return;
   }
 
   if (sub === 'reset') {
-    save(ctx, []);
-    show('cors reset', [['policy', 'any origin']], ctx.opts, { origins: [], policy: 'any' });
+    const view = await controlOrFail(ctx, () => updateCors(ctx, { action: 'reset' }));
+    show('cors reset', [['policy', view.policy]], ctx.opts, view);
     return;
   }
 

@@ -1,10 +1,10 @@
 import { anthropicAdapter } from './anthropic';
+import { openaiCompatibleAdapter } from './compatible';
+import { opencodeConsoleAdapter } from './console';
+import { opencodeFreeAdapter } from './free';
+import { opencodeGoAdapter } from './go';
 import { googleAdapter } from './google';
 import { openaiAdapter } from './openai';
-import { openaiCompatibleAdapter } from './openai-compatible';
-import { opencodeConsoleAdapter } from './opencode-console';
-import { opencodeFreeAdapter } from './opencode-free';
-import { opencodeGoAdapter } from './opencode-go';
 import { FORMAT_PATHS, type UpstreamAdapter, type Wire } from './types';
 
 const ADAPTERS: Record<string, UpstreamAdapter> = {

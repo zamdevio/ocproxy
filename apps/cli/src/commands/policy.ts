@@ -1,10 +1,10 @@
 import { type RuleConfig, createConfigStore } from '@ocproxy/core';
 import { controlOrFail } from '../control';
+import { type RulePatch, addRule, listRules, moveRule, removeRule, updateRule } from '../control/rules';
+import { type TokenView, getToken, updateToken } from '../control/token';
 import { fail, show, showTable } from '../output';
-import { type RulePatch, addRule, listRules, moveRule, removeRule, updateRule } from '../rules-control';
-import { type TokenView, getToken, updateToken } from '../token-control';
 import type { CliContext } from '../types';
-import { type UpstreamInfo, getUpstream, updateUpstream } from '../upstream-control';
+import { type UpstreamInfo, getUpstream, updateUpstream } from '../upstream/control';
 import { tokenPatchFromFlags } from './token';
 import { upstreamFlagsFrom } from './upstream';
 

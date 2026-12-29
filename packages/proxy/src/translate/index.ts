@@ -2,8 +2,8 @@ import type { FormatType, UpstreamConfig } from '@ocproxy/core';
 import { estimateTokens } from '../context';
 import { anthropicErrorBody } from './errors';
 import type { StreamEvent } from './events';
+import { type RequestTranslation, decodeRequest, encodeRequest } from './ir';
 import { decode, encode } from './registry';
-import { type RequestTranslation, decodeRequest, encodeRequest } from './request-ir';
 
 export type ClientProtocol = FormatType;
 export type Wire = FormatType;
@@ -103,4 +103,4 @@ export function translateError(to: ClientProtocol, status: number, message: stri
 }
 
 export { decode, encode } from './registry';
-export { decodeRequest, encodeRequest, type RequestTranslation } from './request-ir';
+export { decodeRequest, encodeRequest, type RequestTranslation } from './ir';

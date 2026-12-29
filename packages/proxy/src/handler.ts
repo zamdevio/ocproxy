@@ -16,7 +16,6 @@ import {
 import { audit } from './audit';
 import { type ContextStrategy, applyContext } from './context';
 import { readFailoverConfig, shouldFailOver } from './failover';
-import { forwardHeaders } from './forward-headers';
 import { aggregateStream } from './free-lane/aggregate';
 import {
   TOOL_SHAPES,
@@ -29,6 +28,7 @@ import {
 } from './free-lane/body';
 import { freeCatalogEntries } from './free-lane/catalog';
 import { FREE_GATE_REASON, REASON_HEADER, isFreeGateRejection } from './free-lane/gate';
+import { forwardHeaders } from './probe/forward-headers';
 import {
   decodeRequest,
   encodeRequest,
@@ -38,6 +38,13 @@ import {
   translateResponse,
 } from './translate';
 
+import {
+  type MeshCooldownMap,
+  listNodeBackendsForModel,
+  markMeshInstanceCooldown,
+  markMeshNodeUnreachable,
+  meshBackendKey,
+} from './free-lane/mesh-select';
 import { FREE_TEMPLATE } from './free-lane/template';
 import { checkUpstreamUrl } from './guards';
 import {
@@ -48,13 +55,6 @@ import {
   recordTrace,
   sanitizeHeaders,
 } from './inspector';
-import {
-  type MeshCooldownMap,
-  listNodeBackendsForModel,
-  markMeshInstanceCooldown,
-  markMeshNodeUnreachable,
-  meshBackendKey,
-} from './mesh-select';
 import { getUpstreamAdapter } from './upstreams';
 
 function errorTextOf(raw: string): string {

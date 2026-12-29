@@ -1,8 +1,8 @@
 import type { FormatType } from '@ocproxy/core';
-import { anthropicCodec } from './anthropic-wire';
+import { anthropicCodec } from './anthropic';
 import type { EncodeOptions, StreamEvent } from './events';
-import { geminiCodec } from './gemini-wire';
-import { openaiCodec } from './openai-wire';
+import { geminiCodec } from './gemini';
+import { openaiCodec } from './openai';
 
 /** One codec pair per wire format; any decode format feeds any encode format. */
 export interface ProviderCodec {

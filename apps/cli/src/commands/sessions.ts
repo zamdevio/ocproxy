@@ -1,7 +1,7 @@
-import { parseRevokeScope } from '../dashboard-sessions';
+import { parseHostPattern, parseRevokeScope } from '../auth/sessions';
+import { revokeAllDashboardSessions, revokeHostSessions, revokeSessionsInScope } from '../control/session';
 import { fail, show, showTable } from '../output';
-import { isRunning, readService } from '../services';
-import { revokeAllDashboardSessions, revokeSessionsInScope } from '../session-control';
+import { isRunning, readService } from '../service/services';
 import type { CliContext } from '../types';
 
 interface SessionRow {
@@ -63,9 +63,31 @@ export async function sessionsCommand(ctx: CliContext, args: string[]): Promise<
     case 'revoke': {
       const target = args[1];
       if (!target)
-        fail('usage: ocproxy sessions revoke all | remote | cloudflared | tailscale | outside | <id>', ctx.opts);
+        fail(
+          'usage: ocproxy sessions revoke all | remote | cloudflared | tailscale | outside | host=<host> | <id>',
+          ctx.opts,
+        );
       if (target === 'all') {
         await revokeAllDashboardSessions(ctx, 'sessions revoke');
+        return;
+      }
+      if (target.startsWith('host=')) {
+        const pattern = target.slice('host='.length);
+        if (!parseHostPattern(pattern)) fail('usage: ocproxy sessions revoke host=<hostname|*.suffix>', ctx.opts);
+        try {
+          const revoked = await revokeHostSessions(ctx, pattern);
+          show(
+            'sessions revoke',
+            [
+              ['host', pattern],
+              ['revoked', String(revoked)],
+            ],
+            ctx.opts,
+            { host: pattern, revoked },
+          );
+        } catch (e) {
+          fail(`could not revoke host sessions: ${String((e as Error).message)}`, ctx.opts);
+        }
         return;
       }
       const scope = parseRevokeScope(target);

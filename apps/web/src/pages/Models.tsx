@@ -3,7 +3,7 @@ import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { PolicyChip } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
-import { recallPage, rememberPage } from '../page-cache';
+import { recallPage, rememberPage } from '../lib/cache';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface ModelInfo {

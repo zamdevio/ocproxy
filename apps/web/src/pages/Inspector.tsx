@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
+import { api, subscribeEvents } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -238,7 +238,7 @@ export function InspectorView() {
 
   useEffect(() => {
     void loadTraces(false);
-    const close = api.subscribeEvents({
+    const close = subscribeEvents({
       onEvent: (event) => {
         if (event.type !== 'request' || !event.trace) return;
         setTraces((prev) => {

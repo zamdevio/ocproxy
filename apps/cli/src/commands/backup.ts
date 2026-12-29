@@ -16,7 +16,7 @@ import {
 import { controlOrFail } from '../control';
 import { fail, show, showTable, warn } from '../output';
 import { interactive, promptHidden, promptYes } from '../prompt';
-import { isRunning, readService } from '../services';
+import { isRunning, readService } from '../service/services';
 import type { CliContext } from '../types';
 
 const BOOLEAN_FLAGS = ['all', 'encrypt', 'plaintext', 'dry-run', 'yes', 'y'];

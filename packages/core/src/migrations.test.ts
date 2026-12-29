@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createConfigLoader } from './config-loader';
+import { createConfigLoader } from './config/loader';
 import { CONFIG_SCHEMA_VERSION, migrateConfigRaw } from './migrations';
 import { createBunRuntimeAdapters } from './runtime/bun';
 

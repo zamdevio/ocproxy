@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadConfig } from './config';
-import { createConfigStore } from './config-store';
+import { createConfigStore } from './config/store';
 import { createBunRuntimeAdapters } from './runtime/bun';
 import { type SecretsRecord, applySecrets, readSecrets, secretsFileFor, splitSecrets, writeSecrets } from './secrets';
 

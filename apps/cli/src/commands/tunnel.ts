@@ -1,8 +1,8 @@
 import { formatCliFailure } from '@ocproxy/core';
 import { controlOrFail } from '../control';
+import { tunnelSwitchSessionsRow, unexposeSessionsRow } from '../control/session';
 import { fail, print, show, showTable } from '../output';
-import { logFile, startService } from '../services';
-import { tunnelSwitchSessionsRow, unexposeSessionsRow } from '../session-control';
+import { logFile, startService } from '../service/services';
 import {
   certPath,
   ensureTunnel,
@@ -13,7 +13,7 @@ import {
   tunnelCommandArgs,
   tunnelConfig,
   tunnelState,
-} from '../tunnel-control';
+} from '../tunnel/control';
 import {
   type RoutePreview,
   type TunnelSelection,
@@ -21,7 +21,7 @@ import {
   replacedTunnelHost,
   routeTunnelDns,
   useTunnel,
-} from '../tunnel-hostname';
+} from '../tunnel/hostname';
 import type { CliContext } from '../types';
 
 function flag(ctx: CliContext, name: string): boolean {

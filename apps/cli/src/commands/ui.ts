@@ -18,6 +18,10 @@ import {
   readPairingRecord,
   verifyPairingHash,
 } from '@ocproxy/core';
+import { handleApi } from '../api';
+import { isLocalControl as isLoopbackOnly } from '../api/local';
+import { handleSessionApi } from '../api/session';
+import { handleSettingsApi } from '../api/settings';
 import {
   type DashboardSession,
   type RevokeScope,
@@ -29,18 +33,15 @@ import {
   sessionExpired,
   sessionLifetime,
   storedSurface,
-} from '../dashboard-sessions';
+} from '../auth/sessions';
+import { revokeAllDashboardSessions } from '../control/session';
+import { tailscaleServeUrl } from '../control/tailscale';
 import { EventHub, sseStream } from '../events';
 import { fail, ok, print, show } from '../output';
-import { quickTunnelUrl } from '../services';
-import { isRunning, readService, serviceStatus, stopService } from '../services';
-import { revokeAllDashboardSessions } from '../session-control';
-import { tailscaleServeUrl } from '../tailscale-control';
+import { quickTunnelUrl } from '../service/services';
+import { isRunning, readService, serviceStatus, stopService } from '../service/services';
+import { findWebDir } from '../service/web-assets';
 import type { CliContext } from '../types';
-import { findWebDir } from '../web-assets';
-import { isLocalControl as isLoopbackOnly } from './local-control';
-import { handleSettingsApi } from './settings-api';
-import { handleApi } from './ui-api';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -325,11 +326,11 @@ export function createDashboardHandler(
       }
     } catch {}
   };
-  const trimSessions = (max: number) => {
+  const trimSessions = (max: number, keepId?: string) => {
     if (sessions.size <= max) return;
-    const ordered = [...sessions.entries()].sort((a, b) => a[1].seen - b[1].seen);
-    while (sessions.size > max && ordered.length > 0) {
-      const oldest = ordered.shift();
+    const others = [...sessions.entries()].filter(([id]) => id !== keepId).sort((a, b) => a[1].seen - b[1].seen);
+    while (sessions.size > max && others.length > 0) {
+      const oldest = others.shift();
       if (oldest) sessions.delete(oldest[0]);
     }
   };
@@ -350,19 +351,6 @@ export function createDashboardHandler(
     count: (scope) => [...sessions.values()].filter((session) => inRevokeScope(session, scope)).length,
     revoke: revokeScope,
     revokeHost,
-  };
-  const sessionMutate = {
-    trim: trimSessions,
-    revokeAll: () => revokeWhere(() => true),
-    revokeOne: (publicId: string) => revokeWhere((session) => session.publicId === publicId) > 0,
-    revokeScope: (scope: RevokeScope, current?: DashboardSession) => ({
-      revoked: revokeScope(scope),
-      signed_out: current ? inRevokeScope(current, scope) : false,
-    }),
-    revokeHost: (pattern: string, current?: DashboardSession) => ({
-      revoked: revokeHost(pattern),
-      signed_out: current ? onHost(current, pattern) : false,
-    }),
   };
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
   const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
@@ -606,118 +594,17 @@ export function createDashboardHandler(
       });
     }
 
-    if (url.pathname === '/api/sessions' && req.method === 'GET') {
-      const list = [...sessions.entries()].map(([id, session]) => ({
-        id: session.publicId,
-        created: session.created,
-        seen: session.seen,
-        requests: session.requests,
-        label: session.label,
-        surface: session.surface,
-        host: session.host,
-        current: active ? id === active.id : false,
-      }));
-      return new Response(JSON.stringify({ sessions: list, max: sessionMax(config), presets: [3, 5, 10, 20] }), {
-        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-      });
-    }
-
-    if (url.pathname === '/api/sessions/limit' && req.method === 'POST') {
-      if (!active) {
-        return new Response(JSON.stringify({ error: 'unauthorized' }), {
-          status: 401,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      const body = (await req.json().catch(() => ({}))) as { max?: number };
-      const max = Number(body.max);
-      if (!Number.isInteger(max) || max < 1 || max > 50) {
-        return new Response(JSON.stringify({ error: 'max must be an integer from 1 to 50' }), {
-          status: 400,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      const store = createConfigStore(ctx.configFile, ctx.runtime);
-      store.update((draft) => {
-        draft.ui = { ...(draft.ui ?? {}), session_max: max };
-      });
-      const others = [...sessions.entries()].filter(([id]) => id !== active.id).sort((a, b) => a[1].seen - b[1].seen);
-      while (sessions.size > max && others.length > 0) {
-        const oldest = others.shift();
-        if (oldest) sessions.delete(oldest[0]);
-      }
-      if (sessions.size > max) trimSessions(max);
-      persistSessions();
-      return new Response(JSON.stringify({ ok: true, max }), {
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-
-    if (url.pathname === '/api/sessions/revoke-surface' && req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as { surface?: string };
-      const scope = parseRevokeScope(body.surface);
-      if (!scope) {
-        return new Response(JSON.stringify({ error: 'surface must be remote, cloudflared, tailscale, or outside' }), {
-          status: 400,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      const signedOut = active ? inRevokeScope(active.session, scope) : false;
-      const revoked = revokeScope(scope);
-      return new Response(JSON.stringify({ ok: true, revoked, scope, signed_out: signedOut }), {
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-
-    if (url.pathname === '/api/sessions/revoke-host' && req.method === 'POST') {
-      const body = (await req.json().catch(() => ({}))) as { host?: string };
-      const pattern = parseHostPattern(body.host);
-      if (!pattern) {
-        return new Response(JSON.stringify({ error: 'host must be a hostname or *.suffix' }), {
-          status: 400,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      const signedOut = active ? onHost(active.session, pattern) : false;
-      const revoked = revokeHost(pattern);
-      return new Response(JSON.stringify({ ok: true, revoked, host: pattern, signed_out: signedOut }), {
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-
-    if (url.pathname === '/api/sessions/revoke-others' && req.method === 'POST') {
-      if (!active) {
-        return new Response(JSON.stringify({ error: 'unauthorized' }), {
-          status: 401,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      for (const id of [...sessions.keys()]) {
-        if (id !== active.id) sessions.delete(id);
-      }
-      persistSessions();
-      return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
-    }
-
-    if (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE') {
-      const publicId = decodeURIComponent(url.pathname.slice('/api/sessions/'.length));
-      if (publicId === 'revoke-all') {
-        sessions.clear();
-        persistSessions();
-        return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
-      }
-      for (const [id, session] of sessions) {
-        if (session.publicId === publicId) {
-          sessions.delete(id);
-          persistSessions();
-          return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
-        }
-      }
-      return new Response(JSON.stringify({ error: 'session not found' }), {
-        status: 404,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
+    const sessionResponse = await handleSessionApi(ctx, req, url, {
+      entries: () => sessions.entries(),
+      max: () => sessionMax(config),
+      active: () => active,
+      persist: persistSessions,
+      trim: trimSessions,
+      revokeWhere,
+      revokeScope,
+      revokeHost,
+    });
+    if (sessionResponse) return sessionResponse;
 
     // Live push channel (session-protected): logs, inspector traces, health.
     if (url.pathname === '/api/events') {
@@ -746,7 +633,7 @@ export function createDashboardHandler(
     }
 
     if (url.pathname.startsWith('/api/')) {
-      const handled = await handleSettingsApi(ctx, req, url, sessionMutate);
+      const handled = await handleSettingsApi(ctx, req, url);
       if (handled) return handled;
       return handleApi(ctx, req, url, {
         reloadError: configLoader.error(),

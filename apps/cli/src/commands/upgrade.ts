@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { VERSION } from '@ocproxy/core';
-import { refreshAutostart } from '../autostart';
 import { fail, ok, print } from '../output';
-import { isRunning, readService, startService, stopServiceQuiet } from '../services';
+import { refreshAutostart } from '../service/autostart';
+import { isRunning, readService, startService, stopServiceQuiet } from '../service/services';
 import { style } from '../style';
 import type { CliContext } from '../types';
 

@@ -1,0 +1,144 @@
+/** Shared dashboard API response and patch types. */
+
+export interface ContextBudget {
+  configured: boolean;
+  enabled: boolean;
+  strategy: string;
+  /** null: use the upstream's context window. */
+  max_tokens: number | null;
+  reserve_output: number;
+  safety_margin: number;
+  keep_turns: number;
+  keep_tail: number;
+  strategies: string[];
+  /** Tokens with their own context settings (GET only). */
+  overrides?: Array<{ token: string; override: ContextOverride }>;
+}
+
+type ContextFields = Omit<ContextBudget, 'configured' | 'strategies' | 'overrides'>;
+
+/** Only the fields a token sets itself; the rest come from the global settings. */
+export type ContextOverride = Partial<ContextFields>;
+
+/** `/api/context?token=NAME`: same as `ocproxy context show --token NAME`. */
+export interface TokenContext {
+  token: string;
+  override: ContextOverride;
+  effective: ContextFields;
+  strategies: string[];
+}
+
+export const RULE_ACTIONS = ['allow', 'deny', 'limit'] as const;
+
+/** One entry of `config.rules` (first match wins), as `ocproxy policy rule list --json` prints it. */
+export interface PolicyRule {
+  id: string;
+  action: (typeof RULE_ACTIONS)[number];
+  match: { client?: string; model?: string };
+  limit?: { rpm?: number; max_output_tokens?: number };
+}
+
+/** Fields for add / edit: globs (`*` or blank = any); null clears a limit. */
+export interface RulePatch {
+  id?: string;
+  action?: string;
+  token?: string | null;
+  model?: string | null;
+  rpm?: number | null;
+  max_output_tokens?: number | null;
+}
+
+export const TOKEN_PROTOCOLS = ['openai', 'anthropic', 'google'] as const;
+
+/** `/api/tokens`: one API token as `ocproxy token get` sees it. */
+export interface TokenView {
+  name: string;
+  prefix: string | null;
+  status: 'active' | 'expired' | 'grace';
+  scopes: string[];
+  protocol: string;
+  upstreams: string[];
+  expires_at: string;
+  grace_expires_at: string | null;
+  issued_at: string | null;
+  rpm: number | null;
+  allowed_models: string[];
+  denied_models: string[];
+  max_body_bytes: number | null;
+  tools_mode: string | null;
+  node_link: boolean;
+}
+
+/** Fields `PATCH /api/tokens/:name` accepts. `null` clears a limit or override. */
+export interface TokenPatch {
+  upstreams?: string[];
+  expires?: string;
+  protocol?: string;
+  rpm?: number | null;
+  allowed_models?: string[];
+  denied_models?: string[];
+  max_body_bytes?: number | null;
+  tools_mode?: string | null;
+}
+
+/** `/api/upstreams/:name`: one upstream as `ocproxy upstream get` sees it. Credentials never come back. */
+export interface UpstreamInfo {
+  name: string;
+  /** Lowercase alphanumeric prefix (`id:model`) to disambiguate shared model names. */
+  id: string;
+  type: string;
+  base_url: string | null;
+  enabled: boolean;
+  builtin: boolean;
+  default: boolean;
+  context_window: number | null;
+  requires_session: boolean;
+  has_api_key: boolean;
+  has_session: boolean;
+  /** Secret-looking values read `***`; sending `***` back keeps the stored value. */
+  headers: Record<string, string>;
+  rpm: number | null;
+  concurrency: number | null;
+}
+
+/**
+ * Fields `PATCH /api/upstreams/:name` accepts. `null` clears; `api_key` and
+ * `session` are write-only (a string replaces, null clears, absent keeps).
+ */
+export interface UpstreamPatch {
+  id?: string;
+  base_url?: string | null;
+  api_key?: string | null;
+  session?: string | null;
+  requires_session?: boolean;
+  context_window?: number | null;
+  rpm?: number | null;
+  concurrency?: number | null;
+  headers?: Record<string, string> | null;
+  enabled?: boolean;
+}
+
+export interface UpstreamHealth {
+  ok: boolean;
+  status: number | null;
+  ms: number | null;
+  checkedAt: number;
+  error?: string;
+}
+
+export interface AuditRow {
+  time: string;
+  action: string;
+  subject: string;
+  actor: string;
+  detail: string;
+}
+
+export interface OcproxyEvent {
+  type: 'log' | 'request' | 'health';
+  name?: string;
+  line?: string;
+  trace?: any;
+  service?: string;
+  running?: boolean;
+}

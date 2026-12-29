@@ -2,9 +2,9 @@ import { loadConfig } from '@ocproxy/core';
 import { cloudflaredVersion, tailscaleIp } from '@ocproxy/core';
 import { print, showTable, warn } from '../output';
 import { ensurePathSet } from '../paths';
-import { isRunning, readService, rebindSuggested } from '../services';
+import { isRunning, readService, rebindSuggested } from '../service/services';
 import { style, symbols } from '../style';
-import { tunnelChecks } from '../tunnel-control';
+import { tunnelChecks } from '../tunnel/control';
 import type { CliContext } from '../types';
 
 interface Check {

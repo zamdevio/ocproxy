@@ -7,8 +7,9 @@ import {
   parseValue,
   redactConfig as redact,
 } from '@ocproxy/core';
-import { importConfig } from '../config-import';
+import { importConfig } from '../config/import';
 import { controlOrFail } from '../control';
+import { getConfigKey, setConfigKey, unsetConfigKey } from '../control/settings';
 import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
 
@@ -76,18 +77,17 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
     case 'get': {
       const key = args[1];
       if (!key) fail('usage: ocproxy config get <key>', ctx.opts);
-      const raw = store.get(key);
-      if (raw === undefined) fail(`no such key: ${key}`, ctx.opts);
+      const { value } = await controlOrFail(ctx, () => getConfigKey(ctx, key));
       const redactedValue = readKey(redact(store.read()), key);
-      const value = redactedValue === undefined ? raw : redactedValue;
+      const shown = redactedValue === undefined ? value : redactedValue;
       show(
         'config get',
         [
           ['key', key],
-          ['value', typeof value === 'object' ? JSON.stringify(value) : String(value)],
+          ['value', typeof shown === 'object' ? JSON.stringify(shown) : String(shown)],
         ],
         ctx.opts,
-        { key, value },
+        { key, value: shown },
       );
       return;
     }
@@ -95,43 +95,36 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       const key = args[1];
       const raw = args[2];
       if (!key || raw === undefined) fail('usage: ocproxy config set <key> <value>', ctx.opts);
-      try {
-        store.set(key, parseValue(raw));
-        const value = readKey(redact(store.read()), key);
-        const restart = ['port', 'host'].includes(key.split('.')[0] ?? '');
-        show(
-          'config set',
-          [
-            ['key', key],
-            ['value', typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')],
-            ['restart', restart ? 'yes: ocproxy service restart' : 'no'],
-          ],
-          ctx.opts,
-          { key, value, restart },
-        );
-      } catch (e) {
-        fail(String((e as Error).message), ctx.opts);
-      }
+      const parsed = parseValue(raw);
+      const { value } = await controlOrFail(ctx, () => setConfigKey(ctx, key, parsed));
+      const redactedValue = readKey(redact(store.read()), key);
+      const shown = redactedValue === undefined ? value : redactedValue;
+      const restart = ['port', 'host'].includes(key.split('.')[0] ?? '');
+      show(
+        'config set',
+        [
+          ['key', key],
+          ['value', typeof shown === 'object' ? JSON.stringify(shown) : String(shown ?? '')],
+          ['restart', restart ? 'yes: ocproxy service restart' : 'no'],
+        ],
+        ctx.opts,
+        { key, value: shown, restart },
+      );
       return;
     }
     case 'unset': {
       const key = args[1];
       if (!key) fail('usage: ocproxy config unset <key>', ctx.opts);
-      const present = store.get(key) !== undefined;
-      try {
-        store.unset(key);
-        show(
-          'config unset',
-          [
-            ['key', key],
-            ['present', present ? 'yes' : 'no'],
-          ],
-          ctx.opts,
-          { key, present },
-        );
-      } catch (e) {
-        fail(String((e as Error).message), ctx.opts);
-      }
+      const { present } = await controlOrFail(ctx, () => unsetConfigKey(ctx, key));
+      show(
+        'config unset',
+        [
+          ['key', key],
+          ['present', present ? 'yes' : 'no'],
+        ],
+        ctx.opts,
+        { key, present },
+      );
       return;
     }
     case 'validate': {

@@ -4,9 +4,9 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PolicyChip } from '../components/PolicyChip';
+import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
-import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '../nodeToken';
-import { QrSvg } from '../qrSvg';
+import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '../lib/nodeToken';
 import { usePageRefresh } from '../usePageRefresh';
 
 const DEFAULT_SOFT_CAP = '150';

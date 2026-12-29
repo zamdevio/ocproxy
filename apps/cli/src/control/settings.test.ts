@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { type PathSet, loadConfig } from '@ocproxy/core';
+import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
+import { ControlError } from '.';
+import type { CliContext } from '../types';
+import {
+  getConfigKey,
+  getCors,
+  getSettings,
+  setConfigKey,
+  unsetConfigKey,
+  updateCors,
+  updateSettings,
+} from './settings';
+
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function ctx(seed: Record<string, unknown> = {}): CliContext {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-settings-'));
+  dirs.push(root);
+  const paths: PathSet = {
+    config: path.join(root, 'config'),
+    data: path.join(root, 'data'),
+    state: path.join(root, 'state'),
+    cache: path.join(root, 'cache'),
+    logs: path.join(root, 'state', 'logs'),
+    runtime: path.join(root, 'run'),
+  };
+  for (const dir of Object.values(paths)) fs.mkdirSync(dir, { recursive: true });
+  const configFile = path.join(paths.config, 'config.json');
+  fs.writeFileSync(configFile, JSON.stringify(seed), { mode: 0o600 });
+  return { runtime: createBunRuntimeAdapters(), paths, configFile, flags: {}, opts: { quiet: true } };
+}
+
+describe('settings control', () => {
+  test('exposes all ui.* keys, tools_mode, and catalog_url', () => {
+    const c = ctx({
+      ui: {
+        session_ttl_ms: 3_600_000,
+        session_ttl_remote_ms: 1_800_000,
+        session_max_age_ms: 86_400_000,
+        session_max: 7,
+        revoke_on_unexpose: true,
+        expose_tailscale: false,
+        expose_cloudflared: false,
+        metrics: true,
+      },
+      tools_mode: 'template',
+      catalog_url: 'https://catalog.example/models.json',
+      cors_origins: ['https://app.example'],
+    });
+    const view = getSettings(c);
+    expect(view.session_ttl_remote_ms).toBe(1_800_000);
+    expect(view.session_max_age_ms).toBe(86_400_000);
+    expect(view.session_max).toBe(7);
+    expect(view.revoke_on_unexpose).toBe(true);
+    expect(view.expose_tailscale).toBe(false);
+    expect(view.expose_cloudflared).toBe(false);
+    expect(view.metrics).toBe(true);
+    expect(view.tools_mode).toBe('template');
+    expect(view.catalog_url).toBe('https://catalog.example/models.json');
+    expect(view.cors_origins).toEqual(['https://app.example']);
+  });
+
+  test('updates ui fields and clears optional ms values with null', () => {
+    const c = ctx({ ui: { session_ttl_remote_ms: 1_800_000 } });
+    const view = updateSettings(c, {
+      session_ttl_remote_ms: null,
+      session_max_age_ms: 7_200_000,
+      revoke_on_unexpose: true,
+      tools_mode: 'client',
+      catalog_url: null,
+      session_max: 9,
+    });
+    expect(view.session_ttl_remote_ms).toBeNull();
+    expect(view.session_max_age_ms).toBe(7_200_000);
+    expect(view.revoke_on_unexpose).toBe(true);
+    expect(view.tools_mode).toBe('client');
+    expect(view.catalog_url).toBeNull();
+    expect(view.session_max).toBe(9);
+    expect(loadConfig(c.configFile, c.runtime).ui?.session_ttl_remote_ms).toBeUndefined();
+  });
+
+  test('refuses invalid ttl, tools_mode, and port', () => {
+    const c = ctx();
+    expect(() => updateSettings(c, { session_ttl_ms: 100 })).toThrow(ControlError);
+    expect(() => updateSettings(c, { tools_mode: 'bogus' as any })).toThrow(ControlError);
+    expect(() => updateSettings(c, { port: 99999 })).toThrow(ControlError);
+  });
+
+  test('CORS add, dedupe, remove, and reset', () => {
+    const c = ctx();
+    expect(updateCors(c, { origin: 'https://a.example' }).policy).toBe('allow-list');
+    expect(updateCors(c, { origin: 'https://a.example/' }).origins).toEqual(['https://a.example']);
+    expect(updateCors(c, { origin: 'https://b.example' }).origins).toEqual(['https://a.example', 'https://b.example']);
+    expect(updateCors(c, { action: 'remove', origin: 'https://a.example' }).origins).toEqual(['https://b.example']);
+    expect(getCors(c).origins).toEqual(['https://b.example']);
+    expect(updateCors(c, { action: 'reset' })).toEqual({ origins: [], policy: 'any' });
+  });
+
+  test('raw config keys get, set, and unset', () => {
+    const c = ctx({ port: 7410 });
+    expect(getConfigKey(c, 'port').value).toBe(7410);
+    expect(setConfigKey(c, 'ui.revoke_on_unexpose', true).value).toBe(true);
+    expect(loadConfig(c.configFile, c.runtime).ui?.revoke_on_unexpose).toBe(true);
+    expect(unsetConfigKey(c, 'ui.revoke_on_unexpose').present).toBe(true);
+    expect(() => getConfigKey(c, 'ui.revoke_on_unexpose')).toThrow(ControlError);
+  });
+});

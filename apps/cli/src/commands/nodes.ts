@@ -1,6 +1,5 @@
 import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '@ocproxy/core';
 import { ControlError, controlOrFail } from '../control';
-import { mintNodeToken } from '../node-rotate';
 import {
   type NodeEnrollment,
   type NodePatch,
@@ -14,10 +13,11 @@ import {
   resetNodes,
   setNodeEnabled,
   updateNode,
-} from '../nodes-control';
+} from '../control/nodes';
+import { mintNodeToken } from '../nodes/rotate';
 import { fail, print, show, showTable } from '../output';
 import { renderQrTerminal } from '../qrterm';
-import { progress, readService } from '../services';
+import { progress, readService } from '../service/services';
 import { report } from '../style';
 import type { CliContext } from '../types';
 

@@ -75,17 +75,17 @@ export type {
 } from './runtime/contracts';
 
 // --- ./config-store ---
-export * as configStore from './config-store';
+export * as configStore from './config/store';
 export {
   createConfigStore,
   parseValue,
-} from './config-store';
-export type { ConfigStore } from './config-store';
+} from './config/store';
+export type { ConfigStore } from './config/store';
 
 // --- ./config-loader ---
-export * as configLoader from './config-loader';
-export { createConfigLoader } from './config-loader';
-export type { ConfigLoader } from './config-loader';
+export * as configLoader from './config/loader';
+export { createConfigLoader } from './config/loader';
+export type { ConfigLoader } from './config/loader';
 
 // --- ./migrations ---
 export * as migrations from './migrations';
@@ -186,7 +186,7 @@ export { qrMatrix } from './qr';
 export type { QrEcc } from './qr';
 
 // --- ./node-token ---
-export * as nodeToken from './node-token';
+export * as nodeToken from './tokens/node';
 export {
   NODE_TOKEN_DEFAULT_TTL_MS,
   NODE_TOKEN_KIND,
@@ -194,16 +194,16 @@ export {
   hostIdFromFingerprint,
   nodeNameFromEnrollmentUrl,
   parseNodeTokenEnrollment,
-} from './node-token';
-export type { NodeTokenEnrollment } from './node-token';
+} from './tokens/node';
+export type { NodeTokenEnrollment } from './tokens/node';
 
 // --- ./node-token-seen ---
-export * as nodeTokenSeen from './node-token-seen';
+export * as nodeTokenSeen from './tokens/node-seen';
 export {
   clearNodeTokenSeen,
   readNodeTokenSeen,
   touchNodeTokenSeen,
-} from './node-token-seen';
+} from './tokens/node-seen';
 
 // --- ./secrets ---
 export * as secrets from './secrets';
@@ -264,19 +264,19 @@ export * as permissions from './permissions';
 export { assertPrivateFile } from './permissions';
 
 // --- ./output-contract ---
-export * as outputContract from './output-contract';
+export * as outputContract from './contracts/output';
 export {
   envelope,
   failureEnvelope,
   isEnvelope,
   successEnvelope,
-} from './output-contract';
+} from './contracts/output';
 export type {
   CliJsonEnvelope,
   Issue,
   IssueSeverity,
   ResultMeta,
-} from './output-contract';
+} from './contracts/output';
 
 // --- ./cors ---
 export * as cors from './cors';

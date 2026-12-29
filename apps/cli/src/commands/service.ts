@@ -1,8 +1,10 @@
 import { loadConfig } from '@ocproxy/core';
-import { bootHint, disableAutostart, enableAutostart } from '../autostart';
-import { autostartPath } from '../autostart';
+import { controlOrFail } from '../control';
+import { clearLogs } from '../control/logs';
 import { fail, print, show } from '../output';
 import { listen } from '../server';
+import { bootHint, disableAutostart, enableAutostart } from '../service/autostart';
+import { autostartPath } from '../service/autostart';
 import {
   type ServiceName,
   logFile,
@@ -11,8 +13,8 @@ import {
   serviceStatus,
   startService,
   stopService,
-} from '../services';
-import { startTunnelSupervisor } from '../tunnel-supervisor';
+} from '../service/services';
+import { startTunnelSupervisor } from '../tunnel/supervisor';
 import type { CliContext } from '../types';
 
 /**
@@ -91,10 +93,7 @@ const LOG_NAMES: ServiceName[] = ['proxy', 'cloudflared'];
 
 export async function serviceLogs(ctx: CliContext, args: string[]): Promise<void> {
   if (ctx.flags.clear) {
-    for (const name of LOG_NAMES) {
-      const file = logFile(ctx, name);
-      if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.deleteFile(file);
-    }
+    await controlOrFail(ctx, () => clearLogs(ctx, LOG_NAMES));
     show(
       'service logs',
       [

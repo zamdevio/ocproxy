@@ -1,5 +1,5 @@
 import { controlOrFail } from '../control';
-import { addEgress, listEgress, probeEgress, removeEgress, replaceEgress, resetEgress } from '../egress-control';
+import { addEgress, listEgress, probeEgress, removeEgress, replaceEgress, resetEgress } from '../control/egress';
 import { fail, show, showTable } from '../output';
 import type { CliContext } from '../types';
 

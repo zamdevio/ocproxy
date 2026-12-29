@@ -1,0 +1,503 @@
+import { notifyNotImplemented } from './events';
+import { handleMockRequest } from './mock/handler';
+import { setCsrfToken } from './mock/state';
+import { USE_MOCK } from './runtime';
+import type {
+  AuditRow,
+  ContextBudget,
+  ContextOverride,
+  PolicyRule,
+  RulePatch,
+  TokenContext,
+  TokenPatch,
+  TokenView,
+  UpstreamHealth,
+  UpstreamInfo,
+  UpstreamPatch,
+} from './types';
+
+let csrf = 'ocp_csrf_token_mock_99a8f';
+
+/** Authenticated request with CSRF and error handling; the caller reads the body. */
+async function apiRequest(path: string, options?: RequestInit): Promise<Response> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+
+  if (options?.method && options.method !== 'GET' && path !== '/api/session') {
+    try {
+      const session = await apiFetch<{ csrf: string }>('/api/session');
+      if (session?.csrf) {
+        csrf = session.csrf;
+        setCsrfToken(session.csrf);
+      }
+    } catch {
+      // fall back to cached token
+    }
+    headers['x-ocproxy-csrf'] = csrf;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      credentials: 'same-origin',
+      ...options,
+      headers,
+    });
+    window.dispatchEvent(new Event('ocp:online'));
+  } catch {
+    window.dispatchEvent(new Event('ocp:offline'));
+    throw new Error('ocproxy is unreachable');
+  }
+
+  if (res.status === 401) {
+    window.location.href = '/login?expired=1';
+    throw new Error('Unauthorized');
+  }
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({ error: res.statusText }));
+    const message = typeof errBody.error === 'string' ? errBody.error : JSON.stringify(errBody.error || res.statusText);
+    if (res.status === 404 && (message === 'not found' || message === 'Not Found' || message === res.statusText)) {
+      notifyNotImplemented(path);
+    }
+    throw new Error(message);
+  }
+
+  return res;
+}
+
+async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  if (USE_MOCK) {
+    await new Promise((r) => setTimeout(r, 150));
+    return handleMockRequest<T>(path, options);
+  }
+  return (await apiRequest(path, options)).json();
+}
+
+export const api = {
+  getSession: () => apiFetch<{ csrf: string }>('/api/session'),
+  /** Ends this browser's session on the server (POST /logout), not just the page. */
+  logout: async (): Promise<void> => {
+    if (USE_MOCK) return;
+    await apiRequest('/logout', { method: 'POST' });
+  },
+  getSessions: () =>
+    apiFetch<{
+      sessions: Array<{
+        id: string;
+        created: number;
+        seen: number;
+        requests: number;
+        label: string;
+        surface?: string;
+        host?: string;
+        current: boolean;
+      }>;
+      max: number;
+      presets: number[];
+    }>('/api/sessions'),
+  setSessionMax: (max: number) =>
+    apiFetch<{ ok: boolean; max: number }>('/api/sessions/limit', { method: 'POST', body: JSON.stringify({ max }) }),
+  revokeSession: (id: string) => apiFetch<{ ok: boolean }>(`/api/sessions/${id}`, { method: 'DELETE' }),
+  revokeOtherSessions: () => apiFetch<{ ok: boolean }>('/api/sessions/revoke-others', { method: 'POST' }),
+  revokeSessionsByHost: (host: string) =>
+    apiFetch<{ ok: boolean; revoked: number; signed_out: boolean }>('/api/sessions/revoke-host', {
+      method: 'POST',
+      body: JSON.stringify({ host }),
+    }),
+  revokeSessionsInScope: (surface: 'remote' | 'cloudflared' | 'tailscale' | 'outside') =>
+    apiFetch<{ ok: boolean; revoked: number; signed_out: boolean }>('/api/sessions/revoke-surface', {
+      method: 'POST',
+      body: JSON.stringify({ surface }),
+    }),
+  getStatus: () => apiFetch<any>('/api/status'),
+  getConfig: () => apiFetch<any>('/api/config'),
+  listTokens: () => apiFetch<{ tokens: TokenView[] }>('/api/tokens'),
+  getToken: (name: string) => apiFetch<TokenView>(`/api/tokens/${encodeURIComponent(name)}`),
+  createToken: (data: { name: string; upstreams?: string[]; expires?: string }) =>
+    apiFetch<{ name: string; token: string; expires: string; upstreams: string[]; upstreams_defaulted: boolean }>(
+      '/api/tokens',
+      { method: 'POST', body: JSON.stringify(data) },
+    ),
+  updateToken: (name: string, patch: TokenPatch) =>
+    apiFetch<{ ok: boolean; token: TokenView }>(`/api/tokens/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  renameToken: (name: string, to: string) =>
+    apiFetch<{ ok: boolean; token: TokenView }>(`/api/tokens/${encodeURIComponent(name)}/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ to }),
+    }),
+  getAudit: (name?: string) =>
+    apiFetch<{ audit: AuditRow[] }>(`/api/audit${name ? `?name=${encodeURIComponent(name)}` : ''}`),
+  deleteToken: (name: string) =>
+    apiFetch<{ ok: boolean }>(`/api/tokens/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  rotateToken: (name: string, graceHours = 24) =>
+    apiFetch<{ name: string; token: string; prefix: string; grace_expires_at: string | null }>(
+      `/api/tokens/${encodeURIComponent(name)}/rotate`,
+      { method: 'POST', body: JSON.stringify({ grace_hours: graceHours }) },
+    ),
+  getUpstreams: () => apiFetch<any>('/api/upstreams'),
+  getUpstream: (name: string) => apiFetch<UpstreamInfo>(`/api/upstreams/${encodeURIComponent(name)}`),
+  createUpstream: (data: any) => apiFetch<any>('/api/upstreams', { method: 'POST', body: JSON.stringify(data) }),
+  clearInspector: () => apiFetch<any>('/api/inspector', { method: 'DELETE' }),
+  clearLogs: (name: string) => apiFetch<any>(`/api/logs?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  getConfigKey: (key: string) => apiFetch<any>(`/api/config/key?key=${encodeURIComponent(key)}`),
+  setConfigKey: (key: string, value: unknown) =>
+    apiFetch<any>('/api/config/key', { method: 'POST', body: JSON.stringify({ key, value }) }),
+  unsetConfigKey: (key: string) =>
+    apiFetch<any>('/api/config/key', { method: 'DELETE', body: JSON.stringify({ key }) }),
+  validateConfig: () => apiFetch<any>('/api/config/validate'),
+  getAutostart: () => apiFetch<any>('/api/service/autostart'),
+  setAutostart: (enabled: boolean) =>
+    apiFetch<any>('/api/service/autostart', { method: 'POST', body: JSON.stringify({ enabled }) }),
+  tunnelLogin: () => apiFetch<any>('/api/tunnel/login', { method: 'POST' }),
+  tailscaleLogin: () => apiFetch<any>('/api/tailscale/login', { method: 'POST' }),
+  updateUpstream: (name: string, patch: UpstreamPatch) =>
+    apiFetch<{ ok: boolean; upstream: UpstreamInfo }>(`/api/upstreams/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  setDefaultUpstream: (name: string) =>
+    apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}/default`, { method: 'POST' }),
+  clearDefaultUpstream: (name: string) =>
+    apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}/default`, { method: 'DELETE' }),
+  testUpstream: (name: string) =>
+    apiFetch<UpstreamHealth>(`/api/upstreams/${encodeURIComponent(name)}/test`, { method: 'POST' }),
+  getNodes: () => apiFetch<any>('/api/nodes'),
+  createNode: (data: {
+    name: string;
+    url: string;
+    cap?: number;
+    label?: string;
+    token?: string;
+  }) => apiFetch<any>('/api/nodes', { method: 'POST', body: JSON.stringify(data) }),
+  updateNode: (
+    name: string,
+    data: {
+      url?: string;
+      label?: string | null;
+      cap?: number;
+      token?: string | null;
+      enabled?: boolean;
+    },
+  ) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  enableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/enable`, { method: 'POST' }),
+  disableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/disable`, { method: 'POST' }),
+  probeNode: (name?: string) =>
+    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/probe` : '/api/nodes/probe', { method: 'POST' }),
+  wakeNode: (name?: string) =>
+    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/wake` : '/api/nodes/wake', { method: 'POST' }),
+  resetNode: (name?: string) =>
+    apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/reset` : '/api/nodes/reset', {
+      method: 'POST',
+    }),
+  enrollNode: (data: { enrollment: string; name?: string; cap?: number }) =>
+    apiFetch<{ ok: boolean; created?: boolean; updated?: boolean; node: unknown }>('/api/nodes/enroll', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getNodeTokens: () =>
+    apiFetch<{
+      links: Array<{
+        name: string;
+        prefix: string;
+        upstreams: string[];
+        scopes: string[];
+        allowed_models?: string[];
+        denied_models?: string[];
+        rate_limit_rpm?: number;
+        last_used_at: number | null;
+        issued_at: string | null;
+        expires_at: string | null;
+      }>;
+    }>('/api/node-links'),
+  createNodeToken: (data: {
+    name?: string;
+    url?: string;
+    upstreams?: string[];
+    label?: string;
+    expires?: string;
+  }) =>
+    apiFetch<{
+      name: string;
+      token: string;
+      enrollment: string;
+      url: string;
+      prefix: string;
+      issued_at: string;
+      expires_at: string;
+      host_id: string;
+    }>('/api/node-links', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  rotateNodeToken: (name: string, data?: { url?: string; upstreams?: string[]; label?: string; expires?: string }) =>
+    apiFetch<{
+      name: string;
+      token: string;
+      enrollment: string;
+      url: string;
+      prefix: string;
+      issued_at: string;
+      expires_at: string;
+      host_id: string;
+      from: string;
+    }>(`/api/node-links/${encodeURIComponent(name)}/rotate`, {
+      method: 'POST',
+      body: JSON.stringify(data ?? {}),
+    }),
+  deleteNodeToken: (name: string) =>
+    apiFetch<{ ok: boolean }>(`/api/node-links/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  getModels: () => apiFetch<any>('/api/models'),
+  listModelsForToken: async (token: string) => {
+    const res = await fetch('/openai/v1/models', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(typeof err.error === 'string' ? err.error : JSON.stringify(err.error || res.statusText));
+    }
+    return res.json() as Promise<{ data?: Array<{ id: string; owned_by?: string }> }>;
+  },
+  getModelsRich: (refresh = false) => apiFetch<any>(`/api/models?rich=1${refresh ? '&refresh=1' : ''}`),
+  getModelsMesh: (refresh = false) =>
+    apiFetch<{
+      at: number;
+      stale: boolean;
+      entries: Array<{
+        providerType: string;
+        modelId: string;
+        backends: Array<{ kind: 'local'; upstream: string } | { kind: 'node'; node: string; upstream: string }>;
+        info?: Record<string, unknown>;
+      }>;
+      nodes: Array<{ name: string; ok: boolean; error?: string; stale: boolean; model_count: number }>;
+      upstreams: unknown[];
+    }>(`/api/models?mesh=1${refresh ? '&refresh=1' : ''}`),
+  getEgress: () => apiFetch<any>('/api/egress'),
+  addEgress: (eurl: string) => apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ url: eurl }) }),
+  replaceEgress: (from: string, to: string) =>
+    apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ replace: { from, to } }) }),
+  removeEgress: (eurl: string) => apiFetch<any>(`/api/egress?url=${encodeURIComponent(eurl)}`, { method: 'DELETE' }),
+  resetEgress: () => apiFetch<any>('/api/egress', { method: 'POST', body: JSON.stringify({ reset: true }) }),
+  probeEgress: (eurl?: string) =>
+    apiFetch<any>('/api/egress/probe', {
+      method: 'POST',
+      body: JSON.stringify(eurl ? { url: eurl } : {}),
+    }),
+  getUsage: () => apiFetch<any>('/api/usage'),
+  getFailover: () => apiFetch<any>('/api/failover'),
+  saveFailover: (data: any) => apiFetch<any>('/api/failover', { method: 'POST', body: JSON.stringify(data) }),
+  getInspectorTraces: () => apiFetch<any>('/api/inspector'),
+  replayInspectorTrace: (id: string) =>
+    apiFetch<any>('/api/inspector/replay', { method: 'POST', body: JSON.stringify({ id }) }),
+  exportConfig: () => apiFetch<any>('/api/export'),
+  getBackupBundles: () =>
+    apiFetch<{
+      local: boolean;
+      bundles: Array<{ name: string; default: boolean; sensitive: boolean; available: boolean; summary: string }>;
+    }>('/api/backup'),
+  exportBackup: async (bundles: string[], password?: string) => {
+    if (USE_MOCK) {
+      return { blob: new Blob(['mock backup']), filename: 'ocproxy-backup-mock.zip', encrypted: Boolean(password) };
+    }
+    const res = await apiRequest('/api/backup/export', {
+      method: 'POST',
+      body: JSON.stringify({ bundles, password: password || undefined }),
+    });
+    const disposition = res.headers.get('content-disposition') ?? '';
+    return {
+      blob: await res.blob(),
+      filename: disposition.match(/filename="([^"]+)"/)?.[1] ?? 'ocproxy-backup.zip',
+      encrypted: res.headers.get('x-ocproxy-backup-encrypted') === '1',
+    };
+  },
+  importBackup: (body: { data: string; password?: string; only?: string[]; apply: boolean }) =>
+    apiFetch<{
+      created: string;
+      ocproxy: string;
+      bundles: string[];
+      encrypted: boolean;
+      plan: Array<{ name: string; bundle: string; action: 'create' | 'overwrite' | 'unchanged'; size: number }>;
+      applied: boolean;
+      written?: number;
+      unchanged?: number;
+      safety?: string | null;
+      restart_suggested?: boolean;
+    }>('/api/backup/import', { method: 'POST', body: JSON.stringify(body) }),
+  importConfig: (config: unknown, options: { replace?: boolean; dryRun?: boolean } = {}) =>
+    apiFetch<{ ok: boolean; dry_run: boolean; merged: boolean; changed: string[]; kept: string[] }>('/api/import', {
+      method: 'POST',
+      body: JSON.stringify({ config, replace: options.replace === true, dry_run: options.dryRun === true }),
+    }),
+  getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
+  controlService: (name: string, action: 'start' | 'stop' | 'restart') =>
+    apiFetch<any>('/api/service', { method: 'POST', body: JSON.stringify({ name, action }) }),
+  getContextBudget: () => apiFetch<ContextBudget>('/api/context'),
+  saveContextBudget: (data: Partial<Omit<ContextBudget, 'configured' | 'strategies'>>) =>
+    apiFetch<ContextBudget>('/api/context', { method: 'POST', body: JSON.stringify(data) }),
+  resetContextBudget: () => apiFetch<ContextBudget>('/api/context', { method: 'DELETE' }),
+  getTokenContext: (name: string) => apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`),
+  saveTokenContext: (name: string, patch: { [K in keyof ContextOverride]?: ContextOverride[K] | null }) =>
+    apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    }),
+  resetTokenContext: (name: string) =>
+    apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  getPolicies: () => apiFetch<any>('/api/policies'),
+  addRule: (patch: RulePatch) =>
+    apiFetch<{ ok: true; rule: PolicyRule; position: number }>('/api/rules', {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    }),
+  updateRule: (id: string, patch: RulePatch) =>
+    apiFetch<{ ok: true; rule: PolicyRule; before: PolicyRule }>(`/api/rules/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  moveRule: (id: string, to: number) =>
+    apiFetch<{ ok: true; from: number; to: number }>(`/api/rules/${encodeURIComponent(id)}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ to }),
+    }),
+  removeRule: (id: string) =>
+    apiFetch<{ ok: true; remaining?: number }>(`/api/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setTokenPolicy: (name: string, data: Record<string, unknown>) =>
+    apiFetch<any>(`/api/policies/tokens/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  setUpstreamPolicy: (name: string, data: Record<string, unknown>) =>
+    apiFetch<any>(`/api/policies/upstreams/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  setNodePolicy: (name: string, data: Record<string, unknown>) =>
+    apiFetch<any>(`/api/policies/nodes/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  getExpose: () => apiFetch<any>('/api/expose'),
+  setExposeMode: (mode: string) => apiFetch<any>('/api/expose', { method: 'POST', body: JSON.stringify({ mode }) }),
+  getTunnel: () => apiFetch<any>('/api/tunnel'),
+  getTunnelChecks: () =>
+    apiFetch<{ checks: Array<{ name: string; ok: boolean; detail: string }> }>('/api/tunnel/checks'),
+  controlTunnel: (action: string, extra: Record<string, string | boolean> = {}) =>
+    apiFetch<any>('/api/tunnel', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
+  getTailscale: () => apiFetch<any>('/api/tailscale'),
+  controlTailscale: (action: string, extra: Record<string, string | boolean> = {}) =>
+    apiFetch<any>('/api/tailscale', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
+  getCors: () => apiFetch<any>('/api/cors'),
+  saveCors: (data: { action?: string; origin?: string; origins?: string[] }) =>
+    apiFetch<any>('/api/cors', { method: 'POST', body: JSON.stringify(data) }),
+  getSettings: () => apiFetch<any>('/api/settings'),
+  getPairing: () => apiFetch<any>('/api/pair/status'),
+  mintPairing: () => apiFetch<any>('/api/pair/mint', { method: 'POST' }),
+  setPairToken: (token: string) =>
+    apiFetch<any>('/api/pair/token', { method: 'POST', body: JSON.stringify({ token }) }),
+  saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
+  chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {
+    if (USE_MOCK) {
+      return handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
+    }
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+    if (opts?.pinNode) headers['x-ocproxy-pin-node'] = opts.pinNode;
+    return fetch('/openai/v1/chat/completions', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(data),
+    }).then(async (res) => {
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: res.statusText }));
+        throw new Error(typeof err.error === 'string' ? err.error : JSON.stringify(err.error));
+      }
+      return res.json();
+    });
+  },
+
+  /**
+   * Streaming variant of `chatCompletion`. Consumes the SSE body itself and
+   * invokes `onToken` for every assistant delta so the UI can render tokens
+   * as they arrive. Resolves with the full text once the stream closes.
+   */
+  chatCompletionStream: async (
+    token: string,
+    data: any,
+    onToken?: (delta: string, full: string) => void,
+    opts?: { pinNode?: string },
+  ): Promise<string> => {
+    if (USE_MOCK) {
+      const res = handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
+      const text = res?.choices?.[0]?.message?.content ?? '';
+      onToken?.(text, text);
+      return text;
+    }
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      Accept: 'text/event-stream',
+    };
+    if (opts?.pinNode) headers['x-ocproxy-pin-node'] = opts.pinNode;
+    const res = await fetch('/openai/v1/chat/completions', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }));
+      throw new Error(typeof err.error === 'string' ? err.error : JSON.stringify(err.error));
+    }
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.includes('text/event-stream') || !res.body) {
+      const json = await res.json().catch(() => null);
+      const text = json?.choices?.[0]?.message?.content ?? JSON.stringify(json, null, 2);
+      onToken?.(text, text);
+      return text;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let full = '';
+
+    const handleEvent = (payload: string): void => {
+      if (payload === '[DONE]') return;
+      try {
+        const chunk = JSON.parse(payload);
+        // OpenAI-style delta; tolerate Anthropic-style content blocks.
+        const delta =
+          chunk?.choices?.[0]?.delta?.content ?? chunk?.choices?.[0]?.message?.content ?? chunk?.delta?.text ?? '';
+        if (typeof delta === 'string' && delta) {
+          full += delta;
+          onToken?.(delta, full);
+        }
+      } catch {
+        // Ignore keep-alive or malformed lines.
+      }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let sep = buffer.indexOf('\n');
+      while (sep !== -1) {
+        const line = buffer.slice(0, sep).replace(/\r$/, '');
+        buffer = buffer.slice(sep + 1);
+        sep = buffer.indexOf('\n');
+        if (line.startsWith('data:')) handleEvent(line.slice(5).trim());
+      }
+    }
+    if (buffer.startsWith('data:')) handleEvent(buffer.slice(5).trim());
+    return full;
+  },
+};

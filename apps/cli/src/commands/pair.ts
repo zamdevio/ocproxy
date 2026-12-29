@@ -1,14 +1,14 @@
 import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
+import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../control/tailscale';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
-import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../services';
+import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../service/services';
+import { ensureWebAssets, pairAssetsCommand } from '../service/web-assets';
 import { report } from '../style';
-import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../tailscale-control';
-import { type TunnelMode, type TunnelStart, ensureTunnel, tunnelState } from '../tunnel-control';
+import { type TunnelMode, type TunnelStart, ensureTunnel, tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
-import { ensureWebAssets, pairAssetsCommand } from '../web-assets';
 import { uiCommand } from './ui';
 
 function flagOn(ctx: CliContext, name: string): boolean {

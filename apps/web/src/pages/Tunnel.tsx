@@ -3,7 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
-import { recallPage, rememberPage } from '../page-cache';
+import { recallPage, rememberPage } from '../lib/cache';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface RoutePreview {

@@ -1,6 +1,5 @@
 import { appendAudit, createConfigStore } from '@ocproxy/core';
 import { controlOrFail } from '../control';
-import { fail, print, show, showTable } from '../output';
 import {
   DEFAULT_GRACE_HOURS,
   type TokenPatch,
@@ -13,9 +12,10 @@ import {
   renameToken,
   rotateClientToken,
   updateToken,
-} from '../token-control';
+} from '../control/token';
+import { fail, print, show, showTable } from '../output';
 import type { CliContext } from '../types';
-import { acceptUpstreamNames } from '../upstream-names';
+import { acceptUpstreamNames } from '../upstream/names';
 
 function csv(value: string | boolean | undefined): string[] | undefined {
   if (typeof value !== 'string') return undefined;

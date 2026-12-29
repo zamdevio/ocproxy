@@ -1,7 +1,7 @@
 import type { FormatType, UpstreamFlags } from '@ocproxy/core';
 import { controlOrFail } from '../control';
+import { FORMATS, type FormatEntry, parseFormat, probeUpstreamFormat } from '../control/translation';
 import { fail, show, showTable } from '../output';
-import { FORMATS, type FormatEntry, parseFormat, probeUpstreamFormat } from '../translation-control';
 import type { CliContext } from '../types';
 import {
   type UpstreamInfo,
@@ -15,7 +15,7 @@ import {
   testUpstream,
   updateUpstream,
   upstreamType,
-} from '../upstream-control';
+} from '../upstream/control';
 
 const CLEAR = new Set(['none', 'off']);
 

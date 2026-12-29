@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, subscribeEvents } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
@@ -38,7 +38,7 @@ export function LogsView() {
   useEffect(() => {
     if (!following) return;
     let poll: ReturnType<typeof setInterval> | null = null;
-    const closeStream = api.subscribeEvents({
+    const closeStream = subscribeEvents({
       onEvent: (event) => {
         if (event.type !== 'log') return;
         const name = (event.name ?? 'proxy').toLowerCase();

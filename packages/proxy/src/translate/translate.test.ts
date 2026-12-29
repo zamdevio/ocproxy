@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { decodeAnthropic, encodeAnthropic } from './anthropic-wire';
-import { encodeAnthropicSse } from './anthropic-wire';
+import { decodeAnthropic, encodeAnthropic } from './anthropic';
+import { encodeAnthropicSse } from './anthropic';
 import { anthropicErrorBody, errorBodyFor, errorKindForStatus } from './errors';
 import type { StreamEvent } from './events';
 import {
@@ -13,8 +13,8 @@ import {
   translateRequest,
   translateResponse,
 } from './index';
-import { decodeOpenai, encodeOpenai } from './openai-wire';
-import { anthropicToOpenai } from './request-anthropic-openai';
+import { decodeOpenai, encodeOpenai } from './openai';
+import { anthropicToOpenai } from './request';
 
 describe('anthropicToOpenai', () => {
   test('maps system, text, tool use, tool results, images, and options', () => {

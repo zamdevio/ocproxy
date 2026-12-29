@@ -487,7 +487,7 @@ export function buildRegistry(): CommandSpec {
         'Dashboard auth sessions',
         [
           leaf('list', 'List dashboard sessions with the surface they came from'),
-          leaf('revoke', 'Revoke all, remote, cloudflared, tailscale, outside, or one public id'),
+          leaf('revoke', 'Revoke all, remote, cloudflared, tailscale, outside, host=<host|*.suffix>, or one public id'),
         ],
         sessionsCommand,
       ),

@@ -5,7 +5,7 @@ Dashboard auth sessions
 
 Commands:
   list    List dashboard sessions with the surface they came from
-  revoke  Revoke all, remote, cloudflared, tailscale, outside, or one public id
+  revoke  Revoke all, remote, cloudflared, tailscale, outside, host=<host|*.suffix>, or one public id
 
 Options:
   -j, --json     Machine-readable output

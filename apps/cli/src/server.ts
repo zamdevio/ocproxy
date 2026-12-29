@@ -1,7 +1,7 @@
 import { type Config, type ConfigLoader, createConfigLoader, loadConfig } from '@ocproxy/core';
 import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
-import { nodeInfoPayload } from './node-info';
+import { nodeInfoPayload } from './nodes/info';
 import type { CliContext } from './types';
 
 /**
