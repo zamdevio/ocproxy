@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { RuntimeNetworkPort } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { presentedClientToken } from '@ocproxy/proxy/src/handler';
@@ -363,6 +365,7 @@ describe('doctor format refresh — re-probe stale formats', () => {
     const calls: string[] = [];
     const runtime = createBunRuntimeAdapters();
     const originalFetch = runtime.network.fetch;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-probe-refresh-'));
     const stub: RuntimeNetworkPort['fetch'] = async (input: string | URL | Request) => {
       const url = String(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
       calls.push(url);
@@ -375,7 +378,7 @@ describe('doctor format refresh — re-probe stale formats', () => {
     try {
       const ctx = {
         runtime,
-        configFile: '/tmp/ocproxy-probe-refresh.json',
+        configFile: path.join(root, 'config.json'),
         paths: {} as never,
         opts: {} as never,
         flags: {} as Record<string, unknown>,
@@ -405,9 +408,9 @@ describe('doctor format refresh — re-probe stale formats', () => {
       expect(calls.length).toBe(2);
       const cfg = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8'));
       expect(cfg.upstreams.local.formats.find((f: { type: string }) => f.type === 'openai').probe).toBe('passed');
-      fs.unlinkSync(ctx.configFile);
     } finally {
       runtime.network.fetch = originalFetch;
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });
