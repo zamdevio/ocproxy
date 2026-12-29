@@ -3,11 +3,10 @@ import { readLogTail } from '../control/logs';
 import { nodeCounts, readNodes } from '../control/nodes';
 import { fetchMeshCatalog } from '../models/mesh';
 import { fetchRichCatalog } from '../models/rich';
-import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../nodes/rotate';
 import { type ServiceName, isRunning, readService, rebindSuggested } from '../service/services';
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
-import { type ApiHooks, advertisedWorkerUrl, controlErrorResponse } from './hooks';
+import { type ApiHooks, controlErrorResponse } from './hooks';
 import { json, readBody } from './util';
 
 async function control(work: () => Response): Promise<Response> {
@@ -142,83 +141,6 @@ export async function handleConfigApi(
     const name = (url.searchParams.get('name') ?? 'proxy') as ServiceName;
     const lines = Number(url.searchParams.get('lines') ?? 200);
     return control(() => json(200, readLogTail(ctx, name, lines)));
-  }
-
-  if (path === '/api/node-links' && req.method === 'GET') {
-    return json(200, { links: listNodeTokenClients(ctx) });
-  }
-
-  const configuredPort = () => {
-    try {
-      return loadConfig(ctx.configFile, ctx.runtime).port;
-    } catch {
-      return 7410;
-    }
-  };
-  const nodeLinkBody = async (req: Request) => {
-    const body = await readBody(req);
-    return {
-      name: typeof body.name === 'string' ? body.name.trim() || undefined : undefined,
-      url: advertisedWorkerUrl(ctx, req, typeof body.url === 'string' ? body.url : undefined, configuredPort()),
-      upstreams: Array.isArray(body.upstreams)
-        ? body.upstreams.filter((u): u is string => typeof u === 'string')
-        : undefined,
-      label: typeof body.label === 'string' ? body.label : undefined,
-      expires: typeof body.expires === 'string' ? body.expires : undefined,
-    };
-  };
-
-  if (path === '/api/node-links' && req.method === 'POST') {
-    const input = await nodeLinkBody(req);
-    try {
-      const result = mintNodeToken(ctx, { ...input, actor: 'dashboard' });
-      return json(200, {
-        name: result.name,
-        token: result.token,
-        enrollment: result.enrollment,
-        url: result.payload.url,
-        prefix: result.prefix,
-        issued_at: result.issued_at,
-        expires_at: result.expires_at,
-        host_id: result.host_id,
-      });
-    } catch (e) {
-      const message = String((e as Error).message);
-      return json(message.includes('already exists') ? 409 : 400, { error: message });
-    }
-  }
-
-  const rotateMatch = path.match(/^\/api\/node-links\/([^/]+)\/rotate$/);
-  if (rotateMatch && req.method === 'POST') {
-    const from = decodeURIComponent(rotateMatch[1] as string);
-    const input = await nodeLinkBody(req);
-    try {
-      const result = mintNodeToken(ctx, { ...input, from, actor: 'dashboard' });
-      return json(200, {
-        name: result.name,
-        token: result.token,
-        enrollment: result.enrollment,
-        url: result.payload.url,
-        prefix: result.prefix,
-        issued_at: result.issued_at,
-        expires_at: result.expires_at,
-        host_id: result.host_id,
-        from,
-      });
-    } catch (e) {
-      const message = String((e as Error).message);
-      return json(message.includes('not found') ? 404 : 400, { error: message });
-    }
-  }
-
-  const deleteMatch = path.match(/^\/api\/node-links\/([^/]+)$/);
-  if (deleteMatch && req.method === 'DELETE') {
-    const name = decodeURIComponent(deleteMatch[1] as string);
-    try {
-      return json(200, revokeNodeTokenClient(ctx, name));
-    } catch (e) {
-      return json(400, { error: String((e as Error).message) });
-    }
   }
 
   return null;

@@ -11,9 +11,12 @@ import { handleDataApi } from './data';
 import { handleEgressApi } from './egress';
 import { handleExposureApi } from './exposure';
 import { type ApiHooks, controlErrorResponse } from './hooks';
+import { handleNodeLinksApi } from './node-links';
 import { handleNodesApi } from './nodes';
 import { handleRulesApi } from './rules';
+import { handleTailscaleApi } from './tailscale';
 import { handleTokensApi } from './tokens';
+import { handleTunnelApi } from './tunnel';
 import { handleUpstreamsApi } from './upstreams';
 
 async function run(work: () => Response | Promise<Response>): Promise<Response> {
@@ -84,6 +87,17 @@ export async function handleApi(
       const handled = await handleEgressApi(ctx, req, url);
       if (handled) return handled;
     }
+
+    if (path === '/api/node-links' || path.startsWith('/api/node-links/')) {
+      const handled = await handleNodeLinksApi(ctx, req, url);
+      if (handled) return handled;
+    }
+
+    const tunnel = await handleTunnelApi(ctx, req, url, hooks);
+    if (tunnel) return tunnel;
+
+    const tailscale = await handleTailscaleApi(ctx, req, url, hooks);
+    if (tailscale) return tailscale;
 
     const exposure = await handleExposureApi(ctx, req, url, hooks);
     if (exposure) return exposure;
