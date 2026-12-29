@@ -1,6 +1,6 @@
 # Dashboard config — slice 3: upstreams (2026-12-28)
 
-Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md). Every upstream
+Phase: [`dashboard-config.md`](./dashboard-config.md). Every upstream
 write — CLI, dashboard, and both policy paths — goes through the core upstream accessor.
 
 - **Accessor (core).** `UpstreamFlags` fields take `null` to clear (`baseUrl: null` falls

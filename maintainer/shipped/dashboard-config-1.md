@@ -1,6 +1,6 @@
 # Dashboard config — slice 1: naming (2026-12-28)
 
-Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md). Decision 1 applied:
+Phase: [`dashboard-config.md`](./dashboard-config.md). Decision 1 applied:
 the credential is an "API token" everywhere a person reads it. The config key `clients`
 and its schema stay; JSON response keys (`clients`, `client`) stay so scripts keep working.
 

@@ -58,10 +58,14 @@ as the map.
 
 | Receipt | Notes |
 |---------|--------|
+| [dashboard-config](./dashboard-config.md) | Original phase design; remaining work moved to [`console`](../phases/console.md) |
 | [dashboard-config-0](./dashboard-config-0.md) | Slice 0: import keeps secrets, Context saves, sign out ends the session, `*` rules fire, rotate grace works, expiry parsed, valid upstream types, settings/playground/rules fixes |
 | [dashboard-config-1](./dashboard-config-1.md) | Slice 1: "API token" naming across CLI, API (`/api/tokens`, old paths aliased), dashboard (`#/tokens`, `#/tunnel`), and docs |
 | [dashboard-config-2](./dashboard-config-2.md) | Slice 2: one token control module behind CLI and API; dashboard edit, history, and audit log; create defaults upstreams the same way everywhere; tests sealed off from the real home |
 | [dashboard-config-3](./dashboard-config-3.md) | Slice 3: upstream writes all through the accessor; dashboard edit, test, clear default; CLI `upstream get`, `default --clear`, `none` clears |
+| [dashboard-config-4](./dashboard-config-4.md) | Slice 4: shared rules and context control modules; rule edit and reorder; per-token context overrides |
+| [dashboard-config-5](./dashboard-config-5.md) | Slice 5: shared nodes and egress control modules |
+| [console-ui](./console-ui.md) | Console-style dashboard restyle (`b7544e9`); final pass moved to [`console`](../phases/console.md) |
 
 Durable maps live under [`../systems/`](../systems/).
 

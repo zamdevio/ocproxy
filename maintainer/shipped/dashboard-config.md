@@ -1,23 +1,25 @@
 # Phase — Dashboard configuration management (proposed)
 
+> Archived 2026-12-29. Remaining work moved to [`../phases/console.md`](../phases/console.md).
+
 **Status: IN PROGRESS (agreed 2026-12-28).** Slices ship one at a time, each with its own
 commit, tests, docs, and a line in this status block. Order: slice 0 first, then slices
-1–7, then [`protocol-translation.md`](../shipped/protocol-translation.md).
+1–7, then [`protocol-translation.md`](./protocol-translation.md).
 
 - Slice 0 (broken controls, both parts): **DONE**, receipt
-  [`../shipped/dashboard-config-0.md`](../shipped/dashboard-config-0.md). Also found and
+  [`dashboard-config-0.md`](./dashboard-config-0.md). Also found and
   fixed: the rotate grace window was never honoured by the proxy.
 - Slice 1 (naming, decision 1 as written): **DONE**, receipt
-  [`../shipped/dashboard-config-1.md`](../shipped/dashboard-config-1.md).
+  [`dashboard-config-1.md`](./dashboard-config-1.md).
 - Slice 2 (tokens): **DONE**, receipt
-  [`../shipped/dashboard-config-2.md`](../shipped/dashboard-config-2.md). Also fixed: the
+  [`dashboard-config-2.md`](./dashboard-config-2.md). Also fixed: the
   test suite wrote inspector, proxy log, usage, and audit rows into the real home.
 - Slice 3 (upstreams): **DONE**, receipt
-  [`../shipped/dashboard-config-3.md`](../shipped/dashboard-config-3.md).
+  [`dashboard-config-3.md`](./dashboard-config-3.md).
 - Slice 4 (policies and context): **DONE**, receipt
-  [`../shipped/dashboard-config-4.md`](../shipped/dashboard-config-4.md).
+  [`dashboard-config-4.md`](./dashboard-config-4.md).
 - Slice 5 (nodes and egress): **DONE**, receipt
-  [`../shipped/dashboard-config-5.md`](../shipped/dashboard-config-5.md).
+  [`dashboard-config-5.md`](./dashboard-config-5.md).
 
 ## Goal
 

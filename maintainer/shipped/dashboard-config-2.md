@@ -1,6 +1,6 @@
 # Dashboard config — slice 2: tokens (2026-12-28)
 
-Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md). One control module
+Phase: [`dashboard-config.md`](./dashboard-config.md). One control module
 owns API tokens; the CLI and the dashboard API both call it, so they accept, refuse, and
 audit the same things.
 

@@ -1,6 +1,6 @@
 # Dashboard config — slice 4: policies and context (2026-12-28)
 
-Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md). Rules and
+Phase: [`dashboard-config.md`](./dashboard-config.md). Rules and
 context go through shared control modules; `ui-api.ts` shrinks again.
 
 - **Rules control.** `apps/cli/src/rules-control.ts`: add, update (including an id

@@ -1,6 +1,6 @@
 # Dashboard config — slice 0: broken controls (2026-12-28)
 
-Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md).
+Phase: [`dashboard-config.md`](./dashboard-config.md).
 
 - **Config import kept no secrets.** `config-import.ts` is the one import path for
   `ocproxy config import` and `POST /api/import`. Each `***` takes the current value at

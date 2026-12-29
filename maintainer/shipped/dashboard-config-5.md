@@ -1,6 +1,6 @@
 # Dashboard config — slice 5: nodes and egress (2026-12-28)
 
-Phase: [`../phases/dashboard-config.md`](../phases/dashboard-config.md). Nodes and egress
+Phase: [`dashboard-config.md`](./dashboard-config.md). Nodes and egress
 go through shared control modules; `ui-api.ts` shrinks again.
 
 - **Nodes control.** `apps/cli/src/nodes-control.ts`: `readNodes` / `writeNodes`,

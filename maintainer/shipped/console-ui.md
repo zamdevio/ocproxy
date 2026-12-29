@@ -1,5 +1,7 @@
 # Phase — Console-style dashboard UI
 
+> Archived 2026-12-29. Remaining work moved to [`../phases/console.md`](../phases/console.md).
+
 **Status: FINAL PASS OPEN.** Core restyle merged 2026-12-29 (`b7544e9`); remaining
 work is the final UI/UX pass and a `cli:build` + `service restart` so production
 serves the new bundle.
