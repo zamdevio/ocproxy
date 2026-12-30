@@ -120,6 +120,7 @@ as the map.
 | BUG-049 | Runtime config overlays use `OCPROXY_PORT` and the other `OCPROXY_*` names. Generic `PORT` is ignored, and env overlays are not written back to `config.json`. |
 | BUG-052 | `provider test` sends the provider's custom headers and walks configured egress, matching model listing. |
 | BUG-053 | Overview Traffic over time bars get a used track height, so daily request columns paint. |
+| BUG-055 | Inspector Total on streams is measured when the response body ends, so it can exceed TTFB. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

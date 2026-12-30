@@ -51,14 +51,6 @@ Next free ID: **BUG-056**
   "Avg Latency" / "average", so it reads like full request time. Label it time to
   first response.
 
-### BUG-055 — Inspector Total on streams equals TTFB
-- **Found:** 2026-12-30 · `packages/proxy/src/inspector.ts` `captureUpstreamResponse`
-- **Severity:** medium
-- **Repro:** stream a completion, open the trace timeline. First byte and Total match,
-  even when the body took much longer.
-- **Notes:** `latency_ms` is set when capture starts and is not rewritten in
-  `done`. Set Total when the stream ends.
-
 ### BUG-044 — Inspector misses Gemini details and leaks empty media folders
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1310`, `packages/proxy/src/inspector.ts`
 - **Severity:** low

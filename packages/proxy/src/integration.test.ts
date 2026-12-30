@@ -973,6 +973,80 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
     expect(trace?.response_body).toContain('slow down');
     expect(trace?.upstream).toBe('mock');
   });
+
+  test('streamed inspector Total is recorded when the body ends', async () => {
+    const encoder = new TextEncoder();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          new ReadableStream({
+            async start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"he"}}]}\n\n',
+                ),
+              );
+              await gate;
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"llo"},"finish_reason":"stop"}]}\n\n',
+                ),
+              );
+              controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+              controller.close();
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        mock: {
+          type: 'openai-compatible',
+          base_url: upstream.base,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const seen = new Set(readTraces(runtime, 200).map((row) => row.id));
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      { model: 'mock:test-model', messages: [{ role: 'user', content: 'hi' }], stream: true },
+    );
+    expect(res.status).toBe(200);
+    if (!res.body) throw new Error('missing stream body');
+    const reader = res.body.getReader();
+    const first = await reader.read();
+    expect(first.done).toBe(false);
+    await Bun.sleep(80);
+    release();
+    while (!(await reader.read()).done) {
+      /* drain */
+    }
+    const deadline = Date.now() + 1500;
+    const newest = () =>
+      readTraces(runtime, 200)
+        .reverse()
+        .find((row) => !seen.has(row.id) && row.path === '/openai/v1/chat/completions' && row.streaming === true);
+    let trace = newest();
+    while (!trace && Date.now() < deadline) {
+      await Bun.sleep(20);
+      trace = newest();
+    }
+    expect(trace?.ttfb_ms).toBeGreaterThanOrEqual(0);
+    expect(trace?.latency_ms).toBeGreaterThanOrEqual((trace?.ttfb_ms ?? 0) + 50);
+  });
 });
 
 describe('security: Gemini URL model policy enforcement', () => {

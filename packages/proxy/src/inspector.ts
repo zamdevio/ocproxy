@@ -224,14 +224,20 @@ export function captureUpstreamResponse(
     latency_ms: totalMs,
     ttfb_ms: ttfbMs,
   };
+  const finish = (record: TraceRecord): TraceRecord => ({
+    ...record,
+    latency_ms: Math.max(ttfbMs, runtime.system.now() - base.startedAt),
+  });
 
   if (isText) {
     const collect = captureText(res.body, TEXT_PREVIEW_LIMIT);
     const body = collect.stream;
-    const done = collect.done.then((text) => ({
-      ...baseRecord,
-      response_body: text || undefined,
-    }));
+    const done = collect.done.then((text) =>
+      finish({
+        ...baseRecord,
+        response_body: text || undefined,
+      }),
+    );
     return { body, done };
   }
 
@@ -265,13 +271,13 @@ export function captureUpstreamResponse(
           /* capture must never break the response */
         }
       }
-      return { ...baseRecord, media: media.length ? media : undefined };
+      return finish({ ...baseRecord, media: media.length ? media : undefined });
     });
     return { body, done };
   }
 
   // Unknown binary: forward untouched, headers only.
-  return { body: res.body, done: Promise.resolve(baseRecord) };
+  return { body: res.body, done: Promise.resolve(finish(baseRecord)) };
 }
 
 /** Tee a text stream, keeping the first `limit` bytes. */

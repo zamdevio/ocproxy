@@ -144,7 +144,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`). Empty allowlist = direct. `POST { reset: true }` clears to direct; `POST { replace: { from, to } }` edits one URL |
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
 | GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
-| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs); `DELETE` clears traces and media (local-only) |
+| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs). `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (local-only) |
 | POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |
