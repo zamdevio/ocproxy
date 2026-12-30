@@ -21,3 +21,5 @@
 - Cross-origin responses do not set `Access-Control-Allow-Credentials`. Client
   tokens travel in `Authorization`.
 - Preflight does not require a client token. The actual request still does.
+- Preflight allows `x-goog-api-key`, `anthropic-version`, and `anthropic-beta`.
+  Responses expose `x-ocproxy-reason`. One helper in `packages/core` builds these headers.

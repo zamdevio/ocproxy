@@ -5,7 +5,9 @@ import {
   type ConfigLoader,
   type RuntimeAdapters,
   type UpstreamConfig,
+  collectCorsOrigins,
   createConfigLoader,
+  dataPlaneCorsHeaders,
   isExpired,
   recordUsage,
   resolvePathSet,
@@ -1571,46 +1573,14 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
   // answered without authentication; every other response carries the CORS
   // headers so browsers can read the result. An empty allow-list (default)
   // reflects the request origin, i.e. "accept any origin".
-  function corsAllowedOrigins(): string[] {
-    const out: string[] = [];
+  function corsHeaders(req: Request): Record<string, string> {
+    let cfg: Config | null = null;
     try {
-      const cfg = configLoader.load();
-      if (Array.isArray(cfg.cors_origins)) out.push(...cfg.cors_origins);
-      const cors = (cfg as { cors?: { allowed_origins?: string[] } }).cors;
-      if (cors && Array.isArray(cors.allowed_origins)) out.push(...cors.allowed_origins);
+      cfg = configLoader.load();
     } catch {
       /* fall through to env/default */
     }
-    const env = runtime.system.env('OC_PROXY_CORS_ORIGINS');
-    if (env) {
-      for (const part of String(env).split(',')) {
-        const v = part.trim();
-        if (v) out.push(v);
-      }
-    }
-    return out;
-  }
-
-  function corsHeaders(req: Request): Record<string, string> {
-    const origin = req.headers.get('origin');
-    const allowed = corsAllowedOrigins();
-    const headers: Record<string, string> = {
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key, X-Requested-With, Accept, Origin',
-      'Access-Control-Max-Age': '86400',
-      'Access-Control-Expose-Headers': 'retry-after, Retry-After, x-ocproxy-reason',
-    };
-    let allowOrigin = '';
-    if (allowed.length === 0) {
-      allowOrigin = origin ?? '*';
-    } else if (origin && allowed.some((item) => item === '*' || item === origin)) {
-      allowOrigin = origin;
-    } else if (allowed.includes('*')) {
-      allowOrigin = '*';
-    }
-    if (allowOrigin) headers['Access-Control-Allow-Origin'] = allowOrigin;
-    if (allowOrigin !== '*' && origin) headers.Vary = 'Origin';
-    return headers;
+    return dataPlaneCorsHeaders(req, collectCorsOrigins(cfg, runtime.system.env('OC_PROXY_CORS_ORIGINS')));
   }
 
   return async function wrapped(req: Request): Promise<Response> {

@@ -121,4 +121,29 @@ describe('local control secret and dashboard CORS', () => {
     );
     expect(dashPreflight.headers.get('access-control-allow-origin')).toBeNull();
   });
+
+  test('data-plane preflight allows Anthropic and Gemini SDK headers and exposes the reason header', async () => {
+    const { handle } = setup();
+    const origin = 'https://app.example';
+    const preflight = await handle(
+      new Request('http://127.0.0.1:7410/anthropic/v1/messages', {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': 'POST',
+          'access-control-request-headers':
+            'authorization,content-type,x-goog-api-key,anthropic-version,anthropic-beta',
+        },
+      }),
+    );
+    expect(preflight.status).toBe(204);
+    const allow = (preflight.headers.get('access-control-allow-headers') ?? '').toLowerCase();
+    expect(allow).toContain('x-goog-api-key');
+    expect(allow).toContain('anthropic-version');
+    expect(allow).toContain('anthropic-beta');
+
+    const health = await handle(new Request('http://127.0.0.1:7410/health', { headers: { origin } }));
+    const expose = (health.headers.get('access-control-expose-headers') ?? '').toLowerCase();
+    expect(expose).toContain('x-ocproxy-reason');
+  });
 });

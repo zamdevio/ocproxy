@@ -105,6 +105,7 @@ as the map.
 | BUG-038 | A `max_output_tokens` rule writes Anthropic `max_tokens` and Gemini `generationConfig.maxOutputTokens`. Context trimming also reads Gemini `contents`. |
 | BUG-039 | When several formats passed, a client format that did not pass converts to the adapter native wire, else the first passed format in openai, anthropic, gemini order. |
 | BUG-032 | Converted SSE is translated as chunks arrive. Converted provider errors are recorded in the inspector. |
+| BUG-040 | Data-plane CORS allows `x-goog-api-key`, `anthropic-version`, and `anthropic-beta`, and exposes `x-ocproxy-reason`. The unified server and the proxy share one helper. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

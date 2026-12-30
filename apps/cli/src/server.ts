@@ -1,4 +1,11 @@
-import { type Config, type ConfigLoader, createConfigLoader, loadConfig } from '@ocproxy/core';
+import {
+  type Config,
+  type ConfigLoader,
+  collectCorsOrigins,
+  createConfigLoader,
+  dataPlaneCorsHeaders,
+  loadConfig,
+} from '@ocproxy/core';
 import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
 import { nodeInfoPayload } from './nodes/info';
@@ -31,39 +38,13 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
     routeProtocol(pathname) !== null || routeUpstreamPath(pathname, config) !== null;
 
   const corsHeaders = (req: Request): Record<string, string> => {
-    const origin = req.headers.get('origin');
-    // Mirror the data-plane policy: empty allow-list means "any origin".
-    let allowed: string[] = [];
+    let cfg: Config | null = null;
     try {
-      const cfg = configLoader.load();
-      if (Array.isArray(cfg.cors_origins)) allowed = cfg.cors_origins;
+      cfg = configLoader.load();
     } catch {
       /* fall through */
     }
-    const env = ctx.runtime.system.env('OC_PROXY_CORS_ORIGINS');
-    if (env) {
-      for (const part of String(env).split(',')) {
-        const v = part.trim();
-        if (v) allowed.push(v);
-      }
-    }
-    const headers: Record<string, string> = {
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-API-Key, X-Requested-With, Accept, Origin',
-      'Access-Control-Max-Age': '86400',
-      'Access-Control-Expose-Headers': 'retry-after, Retry-After',
-    };
-    let allowOrigin = '';
-    if (allowed.length === 0) {
-      allowOrigin = origin ?? '*';
-    } else if (origin && allowed.some((item) => item === '*' || item === origin)) {
-      allowOrigin = origin;
-    } else if (allowed.includes('*')) {
-      allowOrigin = '*';
-    }
-    if (allowOrigin) headers['Access-Control-Allow-Origin'] = allowOrigin;
-    if (allowOrigin && allowOrigin !== '*') headers.Vary = 'Origin';
-    return headers;
+    return dataPlaneCorsHeaders(req, collectCorsOrigins(cfg, ctx.runtime.system.env('OC_PROXY_CORS_ORIGINS')));
   };
 
   const withCors = (req: Request, res: Response): Response => {

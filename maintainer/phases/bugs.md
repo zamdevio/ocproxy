@@ -72,14 +72,6 @@ Next free ID: **BUG-053**
 
 ## Routing and translation
 
-### BUG-040 — Browser CORS rejects Anthropic and Gemini SDK headers
-- **Found:** 2026-12-29 · `apps/cli/src/server.ts`, `packages/proxy/src/handler.ts`
-- **Severity:** medium
-- **Repro:** preflight does not allow `x-goog-api-key`, `anthropic-version`, or
-  `anthropic-beta`.
-- **Notes:** keep one CORS implementation. The server copy overwrites the proxy's
-  `x-ocproxy-reason` exposure.
-
 ### BUG-041 — Mesh failover hop drops Anthropic headers
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1085`
 - **Severity:** low

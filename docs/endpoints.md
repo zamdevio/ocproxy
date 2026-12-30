@@ -38,10 +38,12 @@ Optional debug header on primary `/v1`:
 |--------|--------|
 | `x-ocproxy-pin-node` | omit / empty = **auto mesh**; `local` = local providers only; `<nodeName>` = prefer that worker when hopping |
 
-CORS applies to the data plane, `/health`, and dashboard responses.
+CORS applies to the data plane, `/health`, and `/api/node-info`.
 `OPTIONS` preflight returns `204` without authentication and sets
 `Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`, and
-`Access-Control-Max-Age: 86400`. An empty `cors_origins` list (the default)
+`Access-Control-Max-Age: 86400`. Allow-Headers includes `X-Goog-Api-Key`,
+`Anthropic-Version`, and `Anthropic-Beta`. Expose-Headers includes
+`x-ocproxy-reason`. An empty `cors_origins` list (the default)
 reflects the request `Origin`, or `*` when the request has no origin.
 `OC_PROXY_CORS_ORIGINS` adds comma-separated origins. A non-empty list sets
 `Access-Control-Allow-Origin` only when the request origin matches, or when

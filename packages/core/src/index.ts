@@ -281,4 +281,4 @@ export type {
 
 // --- ./cors ---
 export * as cors from './cors';
-export { normalizeCorsOrigin } from './cors';
+export { collectCorsOrigins, dataPlaneCorsHeaders, normalizeCorsOrigin } from './cors';
