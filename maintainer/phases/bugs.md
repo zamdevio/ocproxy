@@ -34,19 +34,6 @@ Next free ID: **BUG-053**
 
 ## Security
 
-### BUG-003 — Local control routes trust any loopback caller
-- **Found:** 2026-12-29 · `apps/cli/src/commands/ui.ts`, `apps/cli/src/server.ts`
-- **Severity:** blocker
-- **Repro:** `/api/pair/mint`, `/api/sessions`, `/api/sessions/revoke-all`,
-  `revoke-surface`, `revoke-host`, and `DELETE /api/sessions/:id` answer without a session
-  whenever the peer is loopback.
-- **Notes:** the unified server also reflects any `Origin` in CORS on dashboard routes, so
-  a web page open in the user's browser can call these routes and read the result.
-  Require a local control secret (stored 0600 next to the service record) for the CLI
-  callers in `commands/pair.ts`, `commands/sessions.ts`, and `control/session.ts`, and
-  apply CORS only to the data plane, `/health`, and `/api/node-info`.
-- **Related:** BUG-006
-
 ### BUG-005 — Provider and inspector content runs on the dashboard origin
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts` (`outHeaders`),
   `apps/cli/src/api/data.ts` (media route)

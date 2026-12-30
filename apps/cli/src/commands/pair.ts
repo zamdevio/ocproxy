@@ -1,9 +1,10 @@
-import { type PathSet, type RuntimeAdapters, loadConfig } from '@ocproxy/core';
+import { loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../control/tailscale';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
+import { localControlHeaders } from '../service/local-control';
 import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../service/services';
 import { ensureWebAssets, pairAssetsCommand } from '../service/web-assets';
 import { report } from '../style';
@@ -63,17 +64,14 @@ function remoteQrUrl(opts: {
  * route. The nonce lives only in the service's memory; no handoff file, and
  * the service keeps running so existing sessions survive.
  */
-async function mintPairingLink(
-  runtime: RuntimeAdapters,
-  paths: PathSet,
-  port: number,
-): Promise<{ nonce: string; expires_at: string }> {
+async function mintPairingLink(ctx: CliContext, port: number): Promise<{ nonce: string; expires_at: string }> {
   const url = `http://127.0.0.1:${port}/api/pair/mint`;
   let lastError = '';
   for (let attempt = 0; attempt < 20; attempt++) {
     try {
-      const res = await runtime.network.fetch(url, {
+      const res = await ctx.runtime.network.fetch(url, {
         method: 'POST',
+        headers: localControlHeaders(ctx),
         signal: AbortSignal.timeout(2000),
       });
       if (res.ok) {
@@ -240,7 +238,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
 
   let minted: { nonce: string; expires_at: string };
   try {
-    minted = await mintPairingLink(ctx.runtime, ctx.paths, port);
+    minted = await mintPairingLink(ctx, port);
   } catch (e) {
     fail(String((e as Error).message), ctx.opts);
     return;

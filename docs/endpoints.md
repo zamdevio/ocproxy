@@ -13,7 +13,7 @@ All JSON errors look like `{ "error": string }`.
 |--------|------|-------|
 | GET | `/health` | `{"ok":true}` only |
 | GET | `/api/node-info` | Compact host fingerprint: `{ os, arch, hostname, user }` (no session; for `nodes probe`) |
-| POST | `/api/pair/mint` | loopback-only: mints a fresh single-use pairing nonce (no restart) |
+| POST | `/api/pair/mint` | Loopback only. CLI callers send the local control secret; a signed-in local dashboard session can mint too |
 | * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane; may hop to a registered node under the stored node token |
 | * | `/anthropic/v1/*` | Anthropic data plane |
 | * | `/gemini/v1beta/*`, `/google/v1beta/*` | Google data plane |
@@ -110,8 +110,8 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/limit` | `{ max }` from 1 to 50. Saves `ui.session_max` and revokes oldest idle sessions over the limit |
 | POST | `/api/sessions/revoke-others` | Revoke every dashboard session except the current one |
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
-| POST | `/api/sessions/revoke-all` | Loopback-only: revoke every dashboard session |
-| POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. Loopback without a session, or a paired session |
+| POST | `/api/sessions/revoke-all` | Loopback only: revoke every dashboard session. CLI callers send the local control secret; a signed-in local session can do this too |
+| POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
 | GET/POST/DELETE | `/api/tokens` | API tokens. `/api/clients` is the older path and still works |
 | GET/PATCH/DELETE | `/api/tokens/:name` | One API token. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
@@ -156,9 +156,11 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-host` | `{ host }` — revoke sessions by hostname or wildcard suffix |
 | POST | `/api/import` | `{ config, replace?, dry_run? }` — merge (default) or replace the config; `***` values keep the current secret at that path. Returns `{ changed, kept }`; a `***` with nothing to keep is a 400 |
 
-`POST /api/pair/mint` is the one unauthenticated admin route (above): it
-returns `{ nonce, expires_at }` to loopback callers only, and `pair` uses it to
-print fresh links without restarting the service.
+`POST /api/pair/mint` returns `{ nonce, expires_at }` on loopback when the
+caller presents the local control secret stored next to the service record, or
+when a signed-in local dashboard session is present. `pair` uses it to print
+fresh links without restarting the service. CORS applies to the data plane,
+`/health`, and `/api/node-info` only.
 
 `ocproxy tunnel rotate` and the dashboard rotate action restart a quick
 tunnel and return the new URL. Named tunnels keep their hostname.

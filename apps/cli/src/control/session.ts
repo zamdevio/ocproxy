@@ -1,6 +1,7 @@
 import { loadConfig } from '@ocproxy/core';
 import { type DashboardSession, type RevokeScope, inRevokeScope, onHost } from '../auth/sessions';
 import { fail, show } from '../output';
+import { localControlHeaders } from '../service/local-control';
 import { isRunning, readService } from '../service/services';
 import type { CliContext } from '../types';
 
@@ -24,6 +25,7 @@ export async function revokeAllDashboardSessions(ctx: CliContext, title: string)
   try {
     const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions/revoke-all`, {
       method: 'POST',
+      headers: localControlHeaders(ctx),
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) fail(`could not revoke dashboard sessions (HTTP ${res.status})`, ctx.opts);
@@ -54,7 +56,7 @@ export async function revokeSessionsInScope(ctx: CliContext, scope: RevokeScope)
   if (port === null) return null;
   const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions/revoke-surface`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...localControlHeaders(ctx) },
     body: JSON.stringify({ surface: scope }),
     signal: AbortSignal.timeout(3000),
   });
@@ -68,6 +70,7 @@ export async function countSessionsInScope(ctx: CliContext, scope: RevokeScope):
   if (port === null) return null;
   try {
     const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions`, {
+      headers: localControlHeaders(ctx),
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) return null;
@@ -116,7 +119,7 @@ export async function revokeHostSessions(ctx: CliContext, pattern: string): Prom
   if (port !== null) {
     const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions/revoke-host`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...localControlHeaders(ctx) },
       body: JSON.stringify({ host: pattern }),
       signal: AbortSignal.timeout(3000),
     });

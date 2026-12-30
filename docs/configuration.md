@@ -20,7 +20,7 @@ Useful keys:
 
 - `port`, `host` — listen address. Default `127.0.0.1:7410`. `--port` and `--host` override the saved values for one start. A busy port fails instead of moving to the next one. The error names another ocproxy and whether it is on Windows or WSL when `/health` identifies it. `--yes` stops an ocproxy process on this OS that already holds the port.
 - `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. The data plane stays up.
-- `cors_origins` — browser origins. Empty allows any origin. Set an explicit list when a tunnel or non-loopback bind is in use. `ocproxy cors` edits this list.
+- `cors_origins` — browser origins for the data plane, `/health`, and `/api/node-info`. Empty allows any origin. Dashboard routes do not send CORS headers. Set an explicit list when a tunnel or non-loopback bind is in use. `ocproxy cors` edits this list.
 - `ui.expose` — set `false` to hide the dashboard on public tunnel hosts. Pairing from a phone needs the dashboard, so the default keeps it available behind the login and pairing checks.
 - `ui.session_ttl_ms` — dashboard session sliding lifetime. Default 12 hours.
 - `ui.session_ttl_remote_ms` — sliding lifetime for sessions created through a tunnel, the tailnet, or another machine. Defaults to `ui.session_ttl_ms`.

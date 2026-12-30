@@ -75,8 +75,18 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
   return async (req: Request): Promise<Response> => {
     const url = new URL(req.url);
 
+    let dataPlane = routeProtocol(url.pathname) !== null;
+    if (!dataPlane && url.pathname !== '/health' && url.pathname !== '/api/node-info') {
+      try {
+        dataPlane = isDataPlane(url.pathname, configLoader.load());
+      } catch {
+        /* never-valid config: let the dashboard surface it */
+      }
+    }
+    const corsAllowed = url.pathname === '/health' || url.pathname === '/api/node-info' || dataPlane;
+
     if (req.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders(req) });
+      return new Response(null, { status: 204, headers: corsAllowed ? corsHeaders(req) : undefined });
     }
 
     if (url.pathname === '/health') {
@@ -93,16 +103,8 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
       );
     }
 
-    let dataPlane = routeProtocol(url.pathname) !== null;
-    if (!dataPlane) {
-      try {
-        dataPlane = isDataPlane(url.pathname, configLoader.load());
-      } catch {
-        /* never-valid config: let the dashboard surface it */
-      }
-    }
     const res = await (dataPlane ? proxy(req) : dashboard(req));
-    return withCors(req, res);
+    return corsAllowed ? withCors(req, res) : res;
   };
 }
 

@@ -39,6 +39,7 @@ import { revokeAllDashboardSessions } from '../control/session';
 import { tailscaleServeUrl } from '../control/tailscale';
 import { EventHub, sseStream } from '../events';
 import { fail, ok, print, show } from '../output';
+import { ensureLocalControlSecret, presentedLocalControl } from '../service/local-control';
 import { quickTunnelUrl } from '../service/services';
 import { isRunning, readService, serviceStatus, stopService } from '../service/services';
 import { findWebDir } from '../service/web-assets';
@@ -371,8 +372,20 @@ export function createDashboardHandler(
     revoke: revokeScope,
     revokeHost,
   };
+  const localSecret = ensureLocalControlSecret(ctx);
+  const cliControl = (req: Request): boolean => isLocalControl(req) && presentedLocalControl(ctx, req, localSecret);
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
   const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
+
+  const csrfOk = async (req: Request, active: { session: Session }): Promise<boolean> => {
+    const header = req.headers.get('x-ocproxy-csrf') ?? '';
+    let formCsrf = '';
+    if (!header) {
+      const clone = req.clone();
+      formCsrf = new URLSearchParams(await clone.text()).get('_csrf') ?? '';
+    }
+    return ctx.runtime.crypto.timingSafeEqual(header || formCsrf, active.session.csrf);
+  };
 
   return async function dashboardFetch(req: Request): Promise<Response> {
     let config: Config;
@@ -504,6 +517,21 @@ export function createDashboardHandler(
           headers: { 'content-type': 'application/json' },
         });
       }
+      const active = currentSession(req);
+      if (!cliControl(req)) {
+        if (!active) {
+          return new Response(JSON.stringify({ error: 'unauthorized' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (!(await csrfOk(req, active))) {
+          return new Response(JSON.stringify({ error: 'csrf' }), {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+      }
       const revoked = sessions.size;
       sessions.clear();
       persistSessions();
@@ -511,13 +539,29 @@ export function createDashboardHandler(
     }
 
     // Local control route: `pair` mints fresh links through it without
-    // restarting the service (opencode-style). Loopback peers only.
+    // restarting the service. Loopback plus the local control secret, or a
+    // signed-in local dashboard session.
     if (url.pathname === '/api/pair/mint' && req.method === 'POST') {
       if (!canMint(req)) {
         return new Response(JSON.stringify({ error: 'pairing links can only be minted from this machine' }), {
           status: 403,
           headers: { 'content-type': 'application/json' },
         });
+      }
+      const active = currentSession(req);
+      if (!cliControl(req)) {
+        if (!active) {
+          return new Response(JSON.stringify({ error: 'unauthorized' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (!(await csrfOk(req, active))) {
+          return new Response(JSON.stringify({ error: 'csrf' }), {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
       }
       return new Response(JSON.stringify(mintPairing()), { headers: { 'content-type': 'application/json' } });
     }
@@ -565,7 +609,7 @@ export function createDashboardHandler(
     // Local CLI may list/revoke dashboard sessions without a browser cookie.
     // Remote surfaces still require a paired session (control plane).
     const localSessionApi =
-      isLocalControl(req) &&
+      cliControl(req) &&
       ((url.pathname === '/api/sessions' && req.method === 'GET') ||
         (url.pathname === '/api/sessions/revoke-surface' && req.method === 'POST') ||
         (url.pathname === '/api/sessions/revoke-host' && req.method === 'POST') ||

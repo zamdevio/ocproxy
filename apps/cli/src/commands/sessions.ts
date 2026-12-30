@@ -1,6 +1,7 @@
 import { parseHostPattern, parseRevokeScope } from '../auth/sessions';
 import { revokeAllDashboardSessions, revokeHostSessions, revokeSessionsInScope } from '../control/session';
 import { fail, show, showTable } from '../output';
+import { localControlHeaders } from '../service/local-control';
 import { isRunning, readService } from '../service/services';
 import type { CliContext } from '../types';
 
@@ -34,6 +35,7 @@ export async function sessionsCommand(ctx: CliContext, args: string[]): Promise<
       const port = requireProxyPort(ctx);
       try {
         const res = await ctx.runtime.network.fetch(`http://127.0.0.1:${port}/api/sessions`, {
+          headers: localControlHeaders(ctx),
           signal: AbortSignal.timeout(3000),
         });
         if (!res.ok) fail(`could not list dashboard sessions (HTTP ${res.status})`, ctx.opts);
@@ -116,6 +118,7 @@ export async function sessionsCommand(ctx: CliContext, args: string[]): Promise<
           `http://127.0.0.1:${port}/api/sessions/${encodeURIComponent(target)}`,
           {
             method: 'DELETE',
+            headers: localControlHeaders(ctx),
             signal: AbortSignal.timeout(3000),
           },
         );
