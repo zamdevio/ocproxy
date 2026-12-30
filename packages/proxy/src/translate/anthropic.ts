@@ -423,3 +423,216 @@ export const anthropicCodec = {
   encode: (_format: FormatType, events: StreamEvent[], opts: EncodeOptions): string =>
     encodeAnthropic(events, { stream: opts.stream, inputTokens: opts.inputTokens ?? 0 }),
 };
+
+export function createAnthropicSseDecoder() {
+  const inputs = new Map<number, string>();
+  const names = new Map<number, { id: string; name: string }>();
+  let blockIndex = -1;
+  let blockType: string | null = null;
+  let started = false;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let stopReason: FinishReason = 'stop';
+  let stopSequence: string | undefined;
+  let finished = false;
+  return {
+    push(obj: Record<string, unknown>): StreamEvent[] {
+      const events: StreamEvent[] = [];
+      const type = String(obj.type ?? '');
+      if (type === 'error' || String((obj.error as Record<string, unknown> | undefined)?.type ?? '') !== '') {
+        const err = (obj.error ?? obj) as Record<string, unknown>;
+        const status = typeof err.status === 'number' ? err.status : 400;
+        return [
+          { type: 'error', status, kind: errorKindForStatus(status), message: String(err.message ?? 'upstream error') },
+        ];
+      }
+      if (type === 'message_start') {
+        const msg = (obj.message ?? {}) as Record<string, unknown>;
+        const usage = (msg.usage ?? {}) as Record<string, unknown>;
+        if (!started) {
+          started = true;
+          events.push({ type: 'start', id: String(msg.id ?? ''), model: String(msg.model ?? '') });
+        }
+        if (typeof usage.input_tokens === 'number') inputTokens = usage.input_tokens;
+        return events;
+      }
+      if (type === 'content_block_start') {
+        blockIndex = typeof obj.index === 'number' ? obj.index : blockIndex + 1;
+        const cb = (obj.content_block ?? {}) as Record<string, unknown>;
+        blockType = String(cb.type ?? '');
+        if (blockType === 'tool_use') {
+          const id = String(cb.id ?? '');
+          const name = String(cb.name ?? '');
+          names.set(blockIndex, { id, name });
+          inputs.set(blockIndex, '');
+          events.push({ type: 'tool_start', index: blockIndex, id, name });
+        }
+        return events;
+      }
+      if (type === 'content_block_delta') {
+        const idx = typeof obj.index === 'number' ? obj.index : blockIndex;
+        const delta = (obj.delta ?? {}) as Record<string, unknown>;
+        const dt = String(delta.type ?? '');
+        if (dt === 'text_delta') events.push({ type: 'text', delta: String(delta.text ?? '') });
+        else if (dt === 'thinking_delta') events.push({ type: 'reasoning', delta: String(delta.thinking ?? '') });
+        else if (dt === 'input_json_delta') inputs.set(idx, (inputs.get(idx) ?? '') + String(delta.partial_json ?? ''));
+        return events;
+      }
+      if (type === 'content_block_stop') {
+        const idx = typeof obj.index === 'number' ? obj.index : blockIndex;
+        if (blockType === 'tool_use') {
+          events.push({ type: 'tool_args', index: idx, delta: inputs.get(idx) ?? '{}' });
+          inputs.delete(idx);
+          names.delete(idx);
+        }
+        blockType = null;
+        return events;
+      }
+      if (type === 'message_delta') {
+        const delta = (obj.delta ?? {}) as Record<string, unknown>;
+        const usage = (obj.usage ?? {}) as Record<string, unknown>;
+        if (typeof delta.stop_reason === 'string') {
+          stopReason =
+            delta.stop_reason === 'max_tokens' ? 'length' : delta.stop_reason === 'tool_use' ? 'tool_use' : 'stop';
+        }
+        if (typeof delta.stop_sequence === 'string') stopSequence = delta.stop_sequence;
+        if (typeof usage.output_tokens === 'number') outputTokens = usage.output_tokens;
+        return events;
+      }
+      if (type === 'message_stop') {
+        for (const [idx, json] of inputs.entries()) {
+          if (names.has(idx)) events.push({ type: 'tool_args', index: idx, delta: json || '{}' });
+        }
+        inputs.clear();
+        names.clear();
+        events.push({ type: 'usage', input: inputTokens, output: outputTokens });
+        events.push({ type: 'finish', reason: stopReason, stopSequence });
+        finished = true;
+      }
+      return events;
+    },
+    end(): StreamEvent[] {
+      if (finished) return [];
+      const events: StreamEvent[] = [];
+      if (!started) events.push({ type: 'start', id: '', model: '' });
+      events.push({ type: 'usage', input: inputTokens, output: outputTokens });
+      events.push({ type: 'finish', reason: stopReason, stopSequence });
+      finished = true;
+      return events;
+    },
+  };
+}
+
+export function createAnthropicStreamEncoder(inputTokens: number) {
+  let started = false;
+  let id = `msg_${Date.now().toString(36)}`;
+  let model = '';
+  let openBlock: 'text' | 'thinking' | 'tool_use' | null = null;
+  let blockIndex = -1;
+  const toolIds = new Map<number, { id: string; name: string; blockIndex: number }>();
+  let lastUsage: Extract<StreamEvent, { type: 'usage' }> | undefined;
+  let finish: Extract<StreamEvent, { type: 'finish' }> | undefined;
+  const closeBlock = () => {
+    if (!openBlock) return '';
+    const out = sseEvent('content_block_stop', { type: 'content_block_stop', index: blockIndex });
+    openBlock = null;
+    return out;
+  };
+  const startBlock = (type: 'text' | 'thinking' | 'tool_use', init: Record<string, unknown>) => {
+    if (openBlock === type) return '';
+    const closed = closeBlock();
+    blockIndex++;
+    openBlock = type;
+    return (
+      closed +
+      sseEvent('content_block_start', {
+        type: 'content_block_start',
+        index: blockIndex,
+        content_block: { type, ...init },
+      })
+    );
+  };
+  const begin = () => {
+    if (started) return '';
+    started = true;
+    return sseEvent('message_start', {
+      type: 'message_start',
+      message: {
+        id,
+        type: 'message',
+        role: 'assistant',
+        model,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: inputTokens, output_tokens: 0 },
+      },
+    });
+  };
+  return {
+    push(event: StreamEvent): string {
+      if (event.type === 'error') {
+        return sseEvent('error', { type: 'error', error: { type: event.kind, message: event.message } });
+      }
+      if (event.type === 'start') {
+        if (event.id) id = event.id;
+        model = event.model;
+        return begin();
+      }
+      let out = begin();
+      if (event.type === 'reasoning') {
+        out += startBlock('thinking', { thinking: '', signature: '' });
+        out += sseEvent('content_block_delta', {
+          type: 'content_block_delta',
+          index: blockIndex,
+          delta: { type: 'thinking_delta', thinking: event.delta },
+        });
+      } else if (event.type === 'text') {
+        out += startBlock('text', { text: '' });
+        out += sseEvent('content_block_delta', {
+          type: 'content_block_delta',
+          index: blockIndex,
+          delta: { type: 'text_delta', text: event.delta },
+        });
+      } else if (event.type === 'tool_start') {
+        out += closeBlock();
+        blockIndex++;
+        openBlock = 'tool_use';
+        toolIds.set(event.index, { id: event.id, name: event.name, blockIndex });
+        out += sseEvent('content_block_start', {
+          type: 'content_block_start',
+          index: blockIndex,
+          content_block: { type: 'tool_use', id: event.id, name: event.name, input: {} },
+        });
+      } else if (event.type === 'tool_args') {
+        const tool = toolIds.get(event.index);
+        if (tool) {
+          out += sseEvent('content_block_delta', {
+            type: 'content_block_delta',
+            index: tool.blockIndex,
+            delta: { type: 'input_json_delta', partial_json: event.delta },
+          });
+        }
+      } else if (event.type === 'usage') lastUsage = event;
+      else if (event.type === 'finish') finish = event;
+      return out;
+    },
+    end(): string {
+      let out = begin();
+      out += closeBlock();
+      out += sseEvent('message_delta', {
+        type: 'message_delta',
+        delta: {
+          stop_reason: finish ? STOP_REASONS[finish.reason] : 'end_turn',
+          stop_sequence: finish?.stopSequence ?? null,
+        },
+        usage: {
+          input_tokens: lastUsage?.input ?? inputTokens,
+          output_tokens: lastUsage?.output ?? 0,
+        },
+      });
+      out += sseEvent('message_stop', { type: 'message_stop' });
+      return out;
+    },
+  };
+}

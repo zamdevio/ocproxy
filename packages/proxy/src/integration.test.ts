@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { createProxyHandler } from './handler';
+import { readTraces } from './inspector';
 
 /**
  * Integration harness: a real HTTP fake upstream (Bun.serve on a random port)
@@ -853,6 +854,125 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
       expect(upstream.calls.length).toBe(1);
     });
   }
+
+  test('translated stream emits the first delta before the provider finishes', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const encoder = new TextEncoder();
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          new ReadableStream({
+            async start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"role":"assistant"}}]}\n\n',
+                ),
+              );
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"he"}}]}\n\n',
+                ),
+              );
+              await gate;
+              controller.enqueue(
+                encoder.encode(
+                  'data: {"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"llo"},"finish_reason":"stop"}]}\n\n',
+                ),
+              );
+              controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+              controller.close();
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        mock: {
+          type: 'openai-compatible',
+          base_url: upstream.base,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/anthropic/v1/messages',
+      token,
+      { model: 'mock:test-model', messages: [{ role: 'user', content: 'hi' }], max_tokens: 16, stream: true },
+    );
+    expect(res.status).toBe(200);
+    if (!res.body) throw new Error('missing translated stream body');
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let seen = '';
+    const deadline = Date.now() + 1500;
+    while (!seen.includes('he') && Date.now() < deadline) {
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) =>
+          setTimeout(() => resolve({ done: true, value: undefined }), 200),
+        ),
+      ]);
+      if (chunk.value) seen += decoder.decode(chunk.value, { stream: true });
+      if (chunk.done && !chunk.value) break;
+    }
+    expect(seen).toContain('he');
+    expect(seen).not.toContain('llo');
+    release();
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      seen += decoder.decode(chunk.value, { stream: true });
+    }
+    expect(seen).toContain('llo');
+  });
+
+  test('translated provider errors are recorded in the inspector', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(JSON.stringify({ error: { message: 'slow down', type: 'rate_limit_error' } }), {
+          status: 429,
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        mock: {
+          type: 'openai-compatible',
+          base_url: upstream.base,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/anthropic/v1/messages',
+      token,
+      { model: 'mock:test-model', messages: [{ role: 'user', content: 'hi' }], max_tokens: 16 },
+    );
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as { error?: { message?: string } };
+    expect(body.error?.message).toBe('slow down');
+    const trace = readTraces(runtime, 20)
+      .reverse()
+      .find((row) => row.path === '/anthropic/v1/messages' && row.status === 429);
+    expect(trace?.response_body).toContain('slow down');
+    expect(trace?.upstream).toBe('mock');
+  });
 });
 
 describe('security: Gemini URL model policy enforcement', () => {

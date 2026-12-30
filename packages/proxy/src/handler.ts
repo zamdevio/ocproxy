@@ -15,6 +15,7 @@ import {
   verifyToken,
 } from '@ocproxy/core';
 import { audit } from './audit';
+import { idsFromCatalogPayload } from './catalog';
 import { type ContextStrategy, applyContext } from './context';
 import { shouldFailOver } from './failover';
 import { aggregateStream } from './free-lane/aggregate';
@@ -28,18 +29,6 @@ import {
   sanitizeMessages,
 } from './free-lane/body';
 import { FREE_GATE_REASON, REASON_HEADER, isFreeGateRejection } from './free-lane/gate';
-import { forwardHeaders } from './probe/forward-headers';
-import {
-  decodeRequest,
-  encodeRequest,
-  estimateRequestTokens,
-  passedFormats,
-  selectFormat,
-  translateError,
-  translateResponse,
-} from './translate';
-
-import { idsFromCatalogPayload } from './catalog';
 import {
   type MeshCooldownMap,
   listNodeBackendsForModel,
@@ -57,6 +46,17 @@ import {
   recordTrace,
   sanitizeHeaders,
 } from './inspector';
+import { forwardHeaders } from './probe/forward-headers';
+import {
+  decodeRequest,
+  encodeRequest,
+  estimateRequestTokens,
+  passedFormats,
+  selectFormat,
+  translateError,
+  translateResponse,
+} from './translate';
+import { translateSseStream } from './translate/stream';
 import { getUpstreamAdapter } from './upstreams';
 
 function errorTextOf(raw: string): string {
@@ -1485,24 +1485,44 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           const errBody = await upstreamRes.text();
           release();
           const message = errorTextOf(errBody);
-          return sendJson(
+          const translatedError = translateError(protocol, upstreamRes.status, message) as Record<string, unknown>;
+          recordTrace(runtime, {
+            ...baseTrace,
+            status: upstreamRes.status,
+            status_text: upstreamRes.statusText || undefined,
+            response_headers: sanitizeHeaders(upstreamRes.headers),
+            response_content_type: 'application/json',
+            response_body: JSON.stringify(translatedError).slice(0, TEXT_PREVIEW_LIMIT),
+            latency_ms: system.now() - startedAt,
+            ttfb_ms: ttfbMs,
+          });
+          return sendJson(upstreamRes.status, translatedError);
+        }
+        const upstreamTypeHeader = upstreamRes.headers.get('content-type') ?? '';
+        if (clientWantsStream && upstreamRes.body && upstreamTypeHeader.includes('text/event-stream')) {
+          const converted = translateSseStream(targetFormat, protocol, upstreamRes.body, { inputTokens });
+          const capture = captureUpstreamResponse(
+            runtime,
+            baseTrace,
+            new Response(converted, { status: upstreamRes.status, headers: { 'content-type': 'text/event-stream' } }),
             upstreamRes.status,
-            translateError(protocol, upstreamRes.status, message) as Record<string, unknown>,
+            ttfbMs,
+            system.now() - startedAt,
           );
+          void capture.done.then((record) => recordTrace(runtime, record)).catch(() => {});
+          const stream = withRelease(capture.body, release);
+          return new Response(stream, {
+            status: upstreamRes.status,
+            headers: { 'content-type': 'text/event-stream' },
+          });
         }
         const raw = await upstreamRes.text();
         release();
-        const converted = translateResponse(
-          targetFormat,
-          protocol,
-          raw,
-          upstreamRes.headers.get('content-type') ?? '',
-          {
-            stream: clientWantsStream,
-            inputTokens,
-            includeUsage: true,
-          },
-        );
+        const converted = translateResponse(targetFormat, protocol, raw, upstreamTypeHeader, {
+          stream: clientWantsStream,
+          inputTokens,
+          includeUsage: true,
+        });
         recordTrace(runtime, {
           ...baseTrace,
           status: upstreamRes.status,

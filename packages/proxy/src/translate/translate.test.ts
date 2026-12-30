@@ -16,6 +16,7 @@ import {
 import { decodeRequest, encodeRequest } from './ir';
 import { decodeOpenai, encodeOpenai } from './openai';
 import { anthropicToOpenai } from './request';
+import { translateSseStream } from './stream';
 
 describe('anthropicToOpenai', () => {
   test('maps system, text, tool use, tool results, images, and options', () => {
@@ -643,5 +644,56 @@ describe('SSE semantics: heartbeats, final usage chunk, message_delta ordering',
     ]);
     expect(sse).toContain('"input_tokens":9');
     expect(sse).toContain('"output_tokens":2');
+  });
+});
+
+describe('incremental SSE translation', () => {
+  test('emits the first converted delta before the upstream body ends', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'data: {"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"he"}}]}\n\n',
+          ),
+        );
+        await gate;
+        controller.enqueue(
+          encoder.encode(
+            'data: {"id":"x","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"llo"},"finish_reason":"stop"}]}\n\n',
+          ),
+        );
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    const reader = translateSseStream('openai', 'anthropic', body, { inputTokens: 1 }).getReader();
+    const decoder = new TextDecoder();
+    let seen = '';
+    const deadline = Date.now() + 1500;
+    while (!seen.includes('he') && Date.now() < deadline) {
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) =>
+          setTimeout(() => resolve({ done: true, value: undefined }), 200),
+        ),
+      ]);
+      if (chunk.value) seen += decoder.decode(chunk.value, { stream: true });
+      if (chunk.done && !chunk.value) break;
+    }
+    expect(seen).toContain('he');
+    expect(seen).not.toContain('llo');
+    release();
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      seen += decoder.decode(chunk.value, { stream: true });
+    }
+    expect(seen).toContain('llo');
+    expect(seen).toContain('message_stop');
   });
 });

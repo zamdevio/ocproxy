@@ -235,3 +235,94 @@ export const geminiCodec = {
     decodeGemini(raw, contentType ?? ''),
   encode: (_format: FormatType, events: StreamEvent[], opts: EncodeOptions): string => encodeGemini(events, opts),
 };
+
+export function createGeminiSseDecoder() {
+  let startEmitted = false;
+  let finished = false;
+  return {
+    push(obj: Record<string, unknown>): StreamEvent[] {
+      if (obj.error) return errorEvent(obj, 400);
+      const events = decodeGeminiObject(obj, startEmitted);
+      if (events.some((event) => event.type === 'start')) startEmitted = true;
+      if (events.some((event) => event.type === 'finish' || event.type === 'error')) finished = true;
+      return events;
+    },
+    end(): StreamEvent[] {
+      if (finished) return [];
+      finished = true;
+      const events: StreamEvent[] = [];
+      if (!startEmitted) events.push({ type: 'start', id: '', model: '' });
+      events.push({ type: 'finish', reason: 'stop' });
+      return events;
+    },
+  };
+}
+
+export function createGeminiStreamEncoder() {
+  let start: Extract<StreamEvent, { type: 'start' }> | undefined;
+  let usage: Extract<StreamEvent, { type: 'usage' }> | undefined;
+  let finish: Extract<StreamEvent, { type: 'finish' }> | undefined;
+  let emitted = false;
+  const chunk = (parts: unknown[], final: boolean) => {
+    const body: Record<string, unknown> = {};
+    if (!emitted) {
+      if (start?.model) body.modelVersion = start.model;
+      if (start?.id) body.responseId = start.id;
+    }
+    emitted = true;
+    const finishReason = finish?.reason === 'length' ? 'MAX_TOKENS' : finish?.reason === 'refusal' ? 'SAFETY' : 'STOP';
+    body.candidates = [
+      {
+        content: { role: 'model', parts },
+        ...(final ? { finishReason } : {}),
+        index: 0,
+      },
+    ];
+    if (final && usage) {
+      body.usageMetadata = {
+        promptTokenCount: usage.input ?? 0,
+        candidatesTokenCount: usage.output ?? 0,
+      };
+    }
+    return `data: ${JSON.stringify(body)}\n\n`;
+  };
+  const tools = new Map<number, { name: string; args: string }>();
+  return {
+    push(event: StreamEvent): string {
+      if (event.type === 'error') {
+        return `data: ${JSON.stringify({ error: { code: event.status, message: event.message, status: event.kind.toUpperCase() } })}\n\n`;
+      }
+      if (event.type === 'start') {
+        start = event;
+        return '';
+      }
+      if (event.type === 'text') return chunk([{ text: event.delta }], false);
+      if (event.type === 'reasoning') return chunk([{ text: event.delta, thought: true }], false);
+      if (event.type === 'tool_start') {
+        tools.set(event.index, { name: event.name, args: '' });
+        return '';
+      }
+      if (event.type === 'tool_args') {
+        const tool = tools.get(event.index);
+        if (tool) tool.args += event.delta;
+        return '';
+      }
+      if (event.type === 'usage') usage = event;
+      if (event.type === 'finish') finish = event;
+      return '';
+    },
+    end(): string {
+      const parts: unknown[] = [];
+      for (const tool of tools.values()) {
+        let args: unknown = {};
+        try {
+          args = tool.args ? JSON.parse(tool.args) : {};
+        } catch {
+          args = {};
+        }
+        parts.push({ functionCall: { name: tool.name, args } });
+      }
+      return chunk(parts, true);
+    },
+  };
+}

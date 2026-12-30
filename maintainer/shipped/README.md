@@ -104,6 +104,7 @@ as the map.
 | BUG-037 | Token allow and deny lists match model globs, including on `/v1/models`. |
 | BUG-038 | A `max_output_tokens` rule writes Anthropic `max_tokens` and Gemini `generationConfig.maxOutputTokens`. Context trimming also reads Gemini `contents`. |
 | BUG-039 | When several formats passed, a client format that did not pass converts to the adapter native wire, else the first passed format in openai, anthropic, gemini order. |
+| BUG-032 | Converted SSE is translated as chunks arrive. Converted provider errors are recorded in the inspector. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

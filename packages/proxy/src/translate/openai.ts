@@ -113,12 +113,111 @@ class OpenaiStreamDecoder {
     if (chosen?.finish_reason != null) this.finish = finishOf(chosen.finish_reason);
   }
 
+  drain(): StreamEvent[] {
+    const out = this.events;
+    this.events = [];
+    return out;
+  }
+
   finishStream(): StreamEvent[] {
     for (const index of [...this.tools.keys()]) this.publishTool(index, true);
     if (this.usage) this.events.push(this.usage);
     this.events.push({ type: 'finish', reason: this.finish });
-    return this.events;
+    return this.drain();
   }
+}
+
+export function createOpenaiSseDecoder() {
+  const decoder = new OpenaiStreamDecoder();
+  return {
+    push(raw: Record<string, unknown>): StreamEvent[] {
+      if (raw.error && typeof raw.error === 'object') {
+        const err = raw.error as Record<string, unknown>;
+        const status = typeof err.status === 'number' ? err.status : 400;
+        return [
+          {
+            type: 'error',
+            status,
+            kind: errorKindForStatus(status),
+            message: String(err.message ?? err.code ?? 'upstream error'),
+          },
+        ];
+      }
+      decoder.consumeChunk(raw);
+      return decoder.drain();
+    },
+    end(): StreamEvent[] {
+      return decoder.finishStream();
+    },
+  };
+}
+
+export function createOpenaiStreamEncoder(includeUsage = true) {
+  let id = '';
+  let model = '';
+  let started = false;
+  let usage: Extract<StreamEvent, { type: 'usage' }> | undefined;
+  let finish: Extract<StreamEvent, { type: 'finish' }> | undefined;
+  const begin = () => {
+    if (started) return '';
+    started = true;
+    return openaiChunk(id, model, { role: 'assistant' });
+  };
+  return {
+    push(event: StreamEvent): string {
+      if (event.type === 'error') {
+        const body = { error: { message: event.message, type: event.kind, code: event.kind } };
+        return `data: ${JSON.stringify(body)}\n\ndata: [DONE]\n\n`;
+      }
+      if (event.type === 'start') {
+        id = event.id;
+        model = event.model;
+        return begin();
+      }
+      let out = begin();
+      if (event.type === 'text') out += openaiChunk(id, model, { content: event.delta });
+      else if (event.type === 'reasoning') out += openaiChunk(id, model, { reasoning_content: event.delta });
+      else if (event.type === 'tool_start') {
+        out += openaiChunk(id, model, {
+          tool_calls: [
+            { index: event.index, id: event.id, type: 'function', function: { name: event.name, arguments: '' } },
+          ],
+        });
+      } else if (event.type === 'tool_args') {
+        out += openaiChunk(id, model, { tool_calls: [{ index: event.index, function: { arguments: event.delta } }] });
+      } else if (event.type === 'usage') usage = event;
+      else if (event.type === 'finish') finish = event;
+      return out;
+    },
+    end(): string {
+      let out = begin();
+      if (includeUsage && usage) {
+        out += `data: ${JSON.stringify({
+          id,
+          object: 'chat.completion.chunk',
+          created: Math.floor(Date.now() / 1000),
+          model,
+          choices: [],
+          usage: {
+            prompt_tokens: usage.input ?? 0,
+            completion_tokens: usage.output ?? 0,
+            total_tokens: (usage.input ?? 0) + (usage.output ?? 0),
+          },
+        })}\n\n`;
+      }
+      out += openaiChunk(
+        id,
+        model,
+        {},
+        finish?.reason === 'tool_use'
+          ? 'tool_calls'
+          : finish?.reason === 'refusal'
+            ? 'content_filter'
+            : (finish?.reason ?? 'stop'),
+      );
+      return `${out}data: [DONE]\n\n`;
+    },
+  };
 }
 
 function decodeJsonCompletion(raw: Record<string, unknown>): StreamEvent[] {
