@@ -109,4 +109,13 @@ describe('config import', () => {
     expect(() => importConfig(ctx, { port: 'nope' }, { merge: true })).toThrow(ControlError);
     expect(() => importConfig(ctx, [], { merge: true })).toThrow(ControlError);
   });
+
+  test('import refuses a schema_version this CLI does not support', () => {
+    const ctx = home();
+    const before = fs.readFileSync(ctx.configFile, 'utf8');
+    expect(() => importConfig(ctx, { schema_version: 8, port: 7410 }, { merge: true })).toThrow(/schema_version/);
+    expect(() => importConfig(ctx, { schema_version: 8, port: 7410 }, { merge: false })).toThrow(ControlError);
+    expect(fs.readFileSync(ctx.configFile, 'utf8')).toBe(before);
+    expect(loadConfig(ctx.configFile, ctx.runtime).schema_version).toBe(6);
+  });
 });

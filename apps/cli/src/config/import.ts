@@ -1,4 +1,11 @@
-import { type Config, ConfigSchema, createConfigStore, redactConfig, stripDefaultedBuiltins } from '@ocproxy/core';
+import {
+  CONFIG_SCHEMA_VERSION,
+  type Config,
+  ConfigSchema,
+  createConfigStore,
+  redactConfig,
+  stripDefaultedBuiltins,
+} from '@ocproxy/core';
 import { ControlError } from '../control';
 import type { CliContext } from '../types';
 
@@ -71,6 +78,9 @@ function restoreRedacted(node: unknown, current: unknown, path: string[], kept: 
 /** Work out the config an import would produce, without writing it. */
 export function planConfigImport(current: Config, incoming: unknown, merge: boolean): ConfigImport {
   if (!isRecord(incoming)) throw new ControlError('config must be a JSON object');
+  if (incoming.schema_version !== undefined && incoming.schema_version !== CONFIG_SCHEMA_VERSION) {
+    throw new ControlError('schema_version is managed by ocproxy config migrate');
+  }
   const next = merge ? deepMerge(current, incoming) : incoming;
   const kept: string[] = [];
   const missing: string[] = [];

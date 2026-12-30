@@ -143,8 +143,30 @@ export function ConfigView() {
       />
 
       {(config as any)?._reload_error ? (
-        <div className="p-3 text-xs text-[var(--danger)] bg-[var(--danger)]/10 border border-[var(--danger)] rounded-md">
-          Last good config shown. Reload error: {String((config as any)._reload_error)}
+        <div className="p-3 text-xs text-[var(--danger)] bg-[var(--danger)]/10 border border-[var(--danger)] rounded-md space-y-2">
+          <p>Last good config shown. Reload error: {String((config as any)._reload_error)}</p>
+          {/newer than this CLI/.test(String((config as any)._reload_error)) ? (
+            <button
+              type="button"
+              className="btn-secondary text-xs"
+              onClick={() => {
+                const supported = String((config as any)._reload_error).match(/supports \((\d+)\)/)?.[1];
+                if (!supported) {
+                  showToast('Could not read the supported schema version', 'error');
+                  return;
+                }
+                void api
+                  .setConfigKey('schema_version', Number(supported))
+                  .then(() => {
+                    showToast('Restored the supported schema version', 'success');
+                    return load(true);
+                  })
+                  .catch((err: Error) => showToast(err.message || 'Could not restore schema version', 'error'));
+              }}
+            >
+              Restore supported schema
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -188,23 +210,30 @@ export function ConfigView() {
                   ? 'Secret value hidden. Type a replacement or leave blank to keep.'
                   : 'Current value'}
               </p>
-              <form onSubmit={saveKey} className="space-y-3">
-                <textarea
-                  rows={4}
-                  value={editValue}
-                  onChange={(e) => setEditValue(e.target.value)}
-                  placeholder={isSecretKey(current.key, current.value) ? 'unchanged' : 'JSON or plain string'}
-                  className="w-full font-mono-data text-xs"
-                />
-                <div className="flex justify-end gap-2">
-                  <button type="button" className="btn-secondary text-xs" onClick={() => setUnsetKey(current.key)}>
-                    Unset
-                  </button>
-                  <button type="submit" className="btn-primary text-xs">
-                    Set
-                  </button>
-                </div>
-              </form>
+              {current.key === 'schema_version' ? (
+                <p className="text-xs text-[var(--muted)]">
+                  Read-only. config migrate owns this number. A hand-edited future version can be restored from the
+                  reload error above.
+                </p>
+              ) : (
+                <form onSubmit={saveKey} className="space-y-3">
+                  <textarea
+                    rows={4}
+                    value={editValue}
+                    onChange={(e) => setEditValue(e.target.value)}
+                    placeholder={isSecretKey(current.key, current.value) ? 'unchanged' : 'JSON or plain string'}
+                    className="w-full font-mono-data text-xs"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className="btn-secondary text-xs" onClick={() => setUnsetKey(current.key)}>
+                      Unset
+                    </button>
+                    <button type="submit" className="btn-primary text-xs">
+                      Set
+                    </button>
+                  </div>
+                </form>
+              )}
             </>
           ) : (
             <p className="text-xs text-[var(--muted)]">Pick a key from the list to inspect or change it.</p>

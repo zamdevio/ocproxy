@@ -51,6 +51,7 @@ A newly minted token is shown once, including in `data.token`.
 | `settings show\|set` | Port, host, metrics, dashboard exposure, and session settings (`/api/settings`) |
 | `storage status\|sweep` | Byte counts for config, usage, inspector, media, logs, and audit. `sweep` removes inspector media folders whose traces are gone |
 | `config set storage.inspector.enabled true\|false` | Turn inspector capture on or off. Default is off. Local-only, like other raw config writes |
+| `config set schema_version 6` | Refused in normal use. Restores this CLI's schema only when the file was hand-edited to a newer number and can no longer load. `config import` also refuses a different `schema_version` |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `failover show\|set` | Failover settings in `config.json` (`--enabled true\|false`, `--max-retries N`); legacy `data/failover.json` migrates on load |
 | `inspector replay <id>` | Re-send a captured trace to its provider with the provider's own credentials. The client path prefix is stripped, a converted trace is sent in the provider format, and configured egress is used |

@@ -1,4 +1,5 @@
 import {
+  CONFIG_SCHEMA_VERSION,
   type Config,
   createConfigStore,
   loadConfig,
@@ -219,7 +220,48 @@ export function getConfigKey(ctx: CliContext, key: string, opts?: { redact?: boo
 
 const SECRET_KEY = /(?:^|\.)(?:token|token_hash|api_key|session|proxy_token|authorization|password)(?:\.|$)/i;
 
+const SCHEMA_MANAGED = 'schema_version is managed by ocproxy config migrate';
+
+function readRawConfig(ctx: CliContext): Record<string, unknown> {
+  if (!ctx.runtime.fs.exists(ctx.configFile)) return {};
+  try {
+    const parsed = JSON.parse(ctx.runtime.fs.readText(ctx.configFile)) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new ControlError('config.json is not an object');
+    }
+    return parsed as Record<string, unknown>;
+  } catch (e) {
+    if (e instanceof ControlError) throw e;
+    throw new ControlError(`config.json is not valid JSON (${String((e as Error).message)})`);
+  }
+}
+
+/** schema_version is not a normal key. A hand-edited future version can be restored to this CLI's version. */
+function setSchemaVersion(ctx: CliContext, value: unknown): ConfigKeyView {
+  if (value !== CONFIG_SCHEMA_VERSION) throw new ControlError(SCHEMA_MANAGED);
+  try {
+    loadConfig(ctx.configFile, ctx.runtime);
+    throw new ControlError(SCHEMA_MANAGED);
+  } catch (e) {
+    if (e instanceof ControlError) throw e;
+    if (!/newer than this CLI/.test(String((e as Error).message))) {
+      throw new ControlError(String((e as Error).message));
+    }
+  }
+  const raw = readRawConfig(ctx);
+  raw.schema_version = CONFIG_SCHEMA_VERSION;
+  ctx.runtime.fs.writeText(ctx.configFile, `${JSON.stringify(raw, null, 2)}\n`);
+  ctx.runtime.fs.chmod(ctx.configFile, 0o600);
+  try {
+    loadConfig(ctx.configFile, ctx.runtime);
+  } catch (e) {
+    throw new ControlError(String((e as Error).message));
+  }
+  return { key: 'schema_version', value: CONFIG_SCHEMA_VERSION };
+}
+
 export function setConfigKey(ctx: CliContext, key: string, value: unknown): ConfigKeyView {
+  if (key === 'schema_version') return setSchemaVersion(ctx, value);
   if (containsRedacted(value) || (SECRET_KEY.test(key) && (value === '' || value === null))) {
     throw new ControlError('refusing to write a blank or redacted secret');
   }
@@ -233,6 +275,7 @@ export function setConfigKey(ctx: CliContext, key: string, value: unknown): Conf
 }
 
 export function unsetConfigKey(ctx: CliContext, key: string): { key: string; present: boolean } {
+  if (key === 'schema_version') throw new ControlError(SCHEMA_MANAGED);
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   const present = store.get(key) !== undefined;
   try {

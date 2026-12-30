@@ -137,4 +137,21 @@ describe('settings control', () => {
       go: { api_key: '***', headers: { Authorization: '***' } },
     });
   });
+
+  test('schema_version cannot be set or unset through raw config writes', () => {
+    const c = ctx({ schema_version: 6, port: 7410 });
+    expect(() => setConfigKey(c, 'schema_version', 8)).toThrow(/schema_version/);
+    expect(loadConfig(c.configFile, c.runtime).schema_version).toBe(6);
+    expect(() => unsetConfigKey(c, 'schema_version')).toThrow(/schema_version/);
+    expect(loadConfig(c.configFile, c.runtime).port).toBe(7410);
+  });
+
+  test('a hand-edited future schema_version can be restored to the supported version', () => {
+    const c = ctx({ schema_version: 8, port: 7410 });
+    expect(() => loadConfig(c.configFile, c.runtime)).toThrow(/newer than this CLI/);
+    expect(() => setConfigKey(c, 'port', 7411)).toThrow(/newer than this CLI/);
+    expect(setConfigKey(c, 'schema_version', 6).value).toBe(6);
+    expect(loadConfig(c.configFile, c.runtime).schema_version).toBe(6);
+    expect(setConfigKey(c, 'port', 7411).value).toBe(7411);
+  });
 });

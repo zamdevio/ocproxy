@@ -305,6 +305,27 @@ describe('dashboard bug regressions', () => {
     expect(((await after.json()) as { enabled?: boolean }).enabled).toBe(true);
   });
 
+  test('POST /api/config/key refuses a schema_version change', async () => {
+    const { handle, paths } = setup();
+    const auth = await signedIn(handle);
+    const refused = await handle(
+      new Request('http://127.0.0.1:7410/api/config/key', {
+        method: 'POST',
+        headers: {
+          cookie: auth.cookie,
+          'x-ocproxy-csrf': auth.csrf,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ key: 'schema_version', value: 8 }),
+      }),
+    );
+    expect(refused.status).toBe(400);
+    const stored = JSON.parse(fs.readFileSync(path.join(paths.config, 'config.json'), 'utf8')) as {
+      schema_version?: number;
+    };
+    expect(stored.schema_version ?? 6).toBe(6);
+  });
+
   test('GET /api/storage reports byte counts and sweep is local-only', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

@@ -20,6 +20,8 @@ CLI refuses to read `config.json` or `secrets.json` when group or other users
 can read them, and prints the `chmod 600` fix. Secrets such as provider API
 keys live in `secrets.json` beside the config.
 
+`schema_version` is owned by `ocproxy config migrate`. The Config page, `ocproxy config set`, and `ocproxy config import` refuse to change or unset it. If the file was hand-edited to a newer number, the dashboard keeps the last good config and `ocproxy config set schema_version 6` restores the version this CLI supports, but only when the file cannot load for that reason.
+
 Useful keys:
 
 - `port`, `host` — listen address. Default `127.0.0.1:7410`. `--port` and `--host` override the saved values for one start. A busy port fails instead of moving to the next one. The error names another ocproxy and whether it is on Windows or WSL when `/health` identifies it. `--yes` stops an ocproxy process on this OS that already holds the port.
