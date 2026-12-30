@@ -355,6 +355,16 @@ export function ProviderEditDialog({
               onProbe={handleProbe}
               onProbeError={(message) => showToast(message, 'error')}
               disabled={saving}
+              probeBlocked={
+                form.baseUrl.trim() !== (info.base_url ?? '') ||
+                Boolean(form.apiKey) ||
+                form.clearApiKey ||
+                Boolean(form.session) ||
+                form.clearSession ||
+                JSON.stringify(headerMap(form.headers)) !== JSON.stringify(headerMap(formFor(info).headers))
+                  ? 'Save the base URL, key, session, or headers before probing'
+                  : undefined
+              }
             />
           </div>
           <div className="space-y-2">

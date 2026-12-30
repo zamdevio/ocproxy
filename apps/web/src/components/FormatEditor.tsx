@@ -26,6 +26,8 @@ interface FormatEditorProps {
   onProbe?: (format: UpstreamFormat, outcome: ProbeOutcome) => void;
   onProbeError?: (message: string) => void;
   disabled?: boolean;
+  /** When set, probe buttons stay off; the saved provider is what a probe tests. */
+  probeBlocked?: string;
 }
 
 /**
@@ -39,6 +41,7 @@ export function FormatEditor({
   onProbe,
   onProbeError,
   disabled = false,
+  probeBlocked,
 }: FormatEditorProps) {
   const [probing, setProbing] = useState<UpstreamFormat | null>(null);
   const [model, setModel] = useState('');
@@ -52,6 +55,10 @@ export function FormatEditor({
 
   const probe = async (format: UpstreamFormat) => {
     if (!upstreamName) return;
+    if (probeBlocked) {
+      onProbeError?.(probeBlocked);
+      return;
+    }
     setProbing(format);
     try {
       const outcome = await api.probeUpstreamFormat(upstreamName, format, model);
@@ -112,7 +119,7 @@ export function FormatEditor({
               <button
                 key={entry.type}
                 type="button"
-                disabled={disabled || probing !== null}
+                disabled={disabled || probing !== null || Boolean(probeBlocked)}
                 onClick={() => void probe(entry.type)}
                 className="btn-secondary text-[11px] py-1 px-2"
               >
@@ -121,7 +128,8 @@ export function FormatEditor({
             ))}
           </div>
           <p className="text-[11px] text-[var(--muted)]">
-            A declared format is unused until its probe passes. Changing the base URL or API key resets probe verdicts.
+            {probeBlocked ??
+              'A declared format is unused until its probe passes. Changing the base URL or API key resets probe verdicts.'}
           </p>
         </div>
       ) : (

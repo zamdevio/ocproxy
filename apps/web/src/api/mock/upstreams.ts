@@ -67,7 +67,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
         }
         cfg.headers = next;
       }
-      if (body.formats !== undefined) cfg.formats = mockFormats(body.formats);
+      if (body.formats !== undefined) cfg.formats = mockFormats(body.formats, cfg.formats ?? []);
       if (body.base_url !== undefined || body.api_key !== undefined) {
         if (cfg.formats?.length) cfg.formats = cfg.formats.map((f: FormatEntry) => ({ ...f, probe: 'untested' }));
       }

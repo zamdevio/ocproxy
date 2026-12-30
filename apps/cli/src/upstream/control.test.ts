@@ -208,6 +208,28 @@ describe('upstreams API', () => {
     expect(outcome.model).toBe('m1');
     expect(getUpstream(ctx, 'paid').formats).toEqual([{ type: 'openai', probe: 'failed' }]);
   });
+
+  test('adding a format keeps a passed verdict on formats that stay declared', async () => {
+    const ctx = home();
+    updateUpstream(ctx, 'paid', { formats: [{ type: 'openai', probe: 'untested' }] }, 'cli');
+    const store = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8'));
+    store.upstreams.paid.formats = [{ type: 'openai', probe: 'passed' }];
+    fs.writeFileSync(ctx.configFile, JSON.stringify(store), { mode: 0o600 });
+    const patched = await call(ctx, 'PATCH', '/api/providers/paid', {
+      formats: [
+        { type: 'openai', probe: 'passed' },
+        { type: 'anthropic', probe: 'untested' },
+      ],
+    });
+    expect(patched?.status).toBe(200);
+    expect(getUpstream(ctx, 'paid').formats).toEqual([
+      { type: 'openai', probe: 'passed' },
+      { type: 'anthropic', probe: 'untested' },
+    ]);
+    expect(
+      (await call(ctx, 'PATCH', '/api/providers/paid', { formats: [{ type: 'anthropic', probe: 'passed' }] }))?.status,
+    ).toBe(400);
+  });
 });
 
 describe('Bug E/F — upstream type naming and formats pass-through', () => {
@@ -217,14 +239,20 @@ describe('Bug E/F — upstream type naming and formats pass-through', () => {
     expect(() => upstreamFlagsFrom(home({ type: 'nope' }))).toThrow(/type must be one of/);
   });
 
-  test('add --formats honors type:probe while set keeps probes untrusted', () => {
+  test('add --formats honors type:probe while set cannot invent passed', () => {
     const ctx = home({ formats: 'openai:passed,anthropic:untested', 'base-url': 'https://api.example.com/v1' });
     addUpstream(ctx, 'fresh', upstreamFlagsFrom(ctx), 'cli');
     expect(getUpstream(ctx, 'fresh').formats).toEqual([
       { type: 'openai', probe: 'passed' },
       { type: 'anthropic', probe: 'untested' },
     ]);
-    updateUpstream(ctx, 'fresh', upstreamFlagsFrom(home({ formats: 'gemini:passed' })), 'cli');
-    expect(getUpstream(ctx, 'fresh').formats).toEqual([{ type: 'gemini', probe: 'untested' }]);
+    expect(() => updateUpstream(ctx, 'fresh', upstreamFlagsFrom(home({ formats: 'gemini:passed' })), 'cli')).toThrow(
+      /cannot be marked passed without a probe/,
+    );
+    updateUpstream(ctx, 'fresh', upstreamFlagsFrom(home({ formats: 'openai:passed,anthropic:untested' })), 'cli');
+    expect(getUpstream(ctx, 'fresh').formats).toEqual([
+      { type: 'openai', probe: 'passed' },
+      { type: 'anthropic', probe: 'untested' },
+    ]);
   });
 });

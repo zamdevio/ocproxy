@@ -160,9 +160,7 @@ export async function probeUpstreamFormat(
     ctx.runtime,
     'cli',
   );
-  const current = (accessor.get(name)?.cfg.formats ?? []).filter((f) => f.type !== format);
-  const next: FormatEntry[] = [...current, { type: format, probe }];
-  accessor.update(name, { formats: next });
+  accessor.recordFormatProbe(name, format, probe);
   return { upstream: name, format, probe, status: verdict.status, error: verdict.error, model };
 }
 

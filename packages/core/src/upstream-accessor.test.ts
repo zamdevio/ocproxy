@@ -189,6 +189,23 @@ describe('upstream accessor', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 
+  test('format updates keep stored verdicts; only recordFormatProbe writes passed', () => {
+    const { store } = setup();
+    const accessor = createUpstreamAccessor(store, runtime);
+    accessor.create('paid', { ...FLAGS, formats: [{ type: 'openai', probe: 'untested' }] });
+    accessor.recordFormatProbe('paid', 'openai', 'passed');
+    accessor.update('paid', {
+      formats: [
+        { type: 'openai', probe: 'passed' },
+        { type: 'anthropic', probe: 'passed' },
+      ],
+    });
+    expect(accessor.get('paid')?.cfg.formats).toEqual([
+      { type: 'openai', probe: 'passed' },
+      { type: 'anthropic', probe: 'untested' },
+    ]);
+  });
+
   test('clearDefault drops the default and reports it', () => {
     const { store } = setup();
     const accessor = createUpstreamAccessor(store, runtime);

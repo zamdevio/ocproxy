@@ -3,10 +3,11 @@ import { type FormatEntry, UPSTREAM_FORMATS, type UpstreamFormat } from '../type
 import type { AuditRow, PolicyRule, RulePatch, TokenView } from '../types';
 
 /** Declared formats start untested; only a real probe earns `passed`. */
-export function mockFormats(raw: unknown): FormatEntry[] | undefined {
+export function mockFormats(raw: unknown, previous: FormatEntry[] = []): FormatEntry[] | undefined {
   if (raw === null) return undefined;
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();
+  const stored = new Map(previous.map((entry) => [entry.type, entry.probe]));
   const out: FormatEntry[] = [];
   for (const entry of raw) {
     const row = (entry ?? {}) as Record<string, unknown>;
@@ -15,7 +16,7 @@ export function mockFormats(raw: unknown): FormatEntry[] | undefined {
       throw new Error(`format must be one of: ${UPSTREAM_FORMATS.join(', ')} (no duplicates)`);
     }
     seen.add(type);
-    out.push({ type: type as UpstreamFormat, probe: 'untested' });
+    out.push({ type: type as UpstreamFormat, probe: stored.get(type as UpstreamFormat) ?? 'untested' });
   }
   return out;
 }

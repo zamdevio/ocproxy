@@ -215,6 +215,39 @@ describe('dashboard bug regressions', () => {
     expect(stored.upstreams.go.catalog_url).toBe('https://go.example/catalog');
   });
 
+  test('PATCH formats keeps a passed probe when another format is added', async () => {
+    const { handle, paths } = setup();
+    const configFile = path.join(paths.config, 'config.json');
+    const stored = JSON.parse(fs.readFileSync(configFile, 'utf8')) as {
+      upstreams: { go: { formats?: Array<{ type: string; probe: string }> } };
+    };
+    stored.upstreams.go.formats = [{ type: 'openai', probe: 'passed' }];
+    fs.writeFileSync(configFile, JSON.stringify(stored), { mode: 0o600 });
+    const auth = await signedIn(handle);
+    const patched = await handle(
+      new Request('http://127.0.0.1:7410/api/providers/go', {
+        method: 'PATCH',
+        headers: {
+          cookie: auth.cookie,
+          'x-ocproxy-csrf': auth.csrf,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          formats: [
+            { type: 'openai', probe: 'passed' },
+            { type: 'gemini', probe: 'untested' },
+          ],
+        }),
+      }),
+    );
+    expect(patched.status).toBe(200);
+    const body = (await patched.json()) as { upstream: { formats: Array<{ type: string; probe: string }> } };
+    expect(body.upstream.formats).toEqual([
+      { type: 'openai', probe: 'passed' },
+      { type: 'gemini', probe: 'untested' },
+    ]);
+  });
+
   test('/api/models lists only configured providers from their cache files', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

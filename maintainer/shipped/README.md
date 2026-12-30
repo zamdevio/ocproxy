@@ -93,6 +93,7 @@ as the map.
 | BUG-006 | Local control requires a loopback peer, a local Host, and no forwarding headers. Mint uses that same check. |
 | BUG-007 | Gemini URL models are authoritative for allow/deny policy, including after alias stripping and when the body is not JSON. |
 | BUG-008 | Model catalogs fetch from the provider's own `catalog_url` or `base_url/models`. A leftover global `catalog_url` is ignored and cannot send every provider's credentials to one host. |
+| BUG-028 | Editing formats keeps a stored probe verdict for formats that stay declared. `passed` still requires a real probe. The dashboard refuses to probe while unsaved endpoint fields would make the check hit the old provider. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

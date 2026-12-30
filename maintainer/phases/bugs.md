@@ -72,15 +72,6 @@ Next free ID: **BUG-053**
 
 ## Routing and translation
 
-### BUG-028 — Editing formats erases passed probes
-- **Found:** 2026-12-29 · `apps/cli/src/upstream/control.ts:129`, `UpstreamEdit.tsx`
-- **Severity:** high
-- **Repro:** add a second format in the edit dialog and save; the already passed format
-  goes back to `untested`.
-- **Notes:** keep existing verdicts for formats that stay declared. Probing while a new
-  base URL or key is typed but unsaved tests the old endpoint. `upstream set --formats
-  openai:passed` silently stores `untested`, while `add` accepts it.
-
 ### BUG-029 — Cross-format URL and auth are wrong
 - **Found:** 2026-12-29 · `packages/proxy/src/upstreams/index.ts`
 - **Severity:** high

@@ -125,12 +125,18 @@ export function updateUpstream(
   actor: Actor,
 ): { before: UpstreamInfo; after: UpstreamInfo } {
   const before = getUpstream(ctx, name);
-  guard(() =>
-    accessorFor(ctx, actor).update(name, {
-      ...flags,
-      ...(flags.formats ? { formats: flags.formats.map((f) => ({ ...f, probe: 'untested' })) } : {}),
-    }),
-  );
+  if (flags.formats) {
+    for (const entry of flags.formats) {
+      if (entry.probe !== 'passed') continue;
+      const stored = before.formats.find((format) => format.type === entry.type);
+      if (stored?.probe !== 'passed') {
+        throw new ControlError(
+          `format '${entry.type}' cannot be marked passed without a probe; run ocproxy provider probe ${name} --format ${entry.type}`,
+        );
+      }
+    }
+  }
+  guard(() => accessorFor(ctx, actor).update(name, flags));
   return { before, after: getUpstream(ctx, name) };
 }
 

@@ -1,5 +1,8 @@
 import { appendAudit, upstreamDetail } from './audit';
 import {
+  FORMAT_TYPES,
+  type FormatType,
+  type ProbeState,
   UPSTREAM_ID_RE,
   type UpstreamConfig,
   UpstreamSchema,
@@ -113,6 +116,8 @@ export interface UpstreamAccessor extends UpstreamMutations {
   /** Cached-if-fresh health result; `probe` only runs on a cold cache. */
   health(name: string, probe: () => Promise<Omit<UpstreamHealth, 'checkedAt'>>): Promise<UpstreamHealth>;
   cachedHealth(name: string): UpstreamHealth | null;
+  /** Persist a real format-probe verdict. Updates cannot invent `passed`. */
+  recordFormatProbe(name: string, format: FormatType, probe: ProbeState): void;
 }
 
 /** The free lane is second-class: never a default upstream. */
@@ -237,6 +242,7 @@ export function createUpstreamAccessor(
       if (flags.formats === null) {
         target.formats = undefined;
       } else {
+        const previous = new Map((target.formats ?? []).map((entry) => [entry.type, entry.probe]));
         const seen = new Set<string>();
         const next: NonNullable<UpstreamConfig['formats']> = [];
         for (const entry of flags.formats) {
@@ -244,7 +250,8 @@ export function createUpstreamAccessor(
             throw new UpstreamError(`duplicate format '${entry.type}'`);
           }
           seen.add(entry.type);
-          next.push({ type: entry.type, probe: entry.probe });
+          // Keep a real probe verdict for formats that stay declared. New ones start untested.
+          next.push({ type: entry.type, probe: previous.get(entry.type) ?? 'untested' });
         }
         target.formats = next.length ? next : undefined;
       }
@@ -285,6 +292,35 @@ export function createUpstreamAccessor(
     },
     cachedHealth(name) {
       return healthCache.get(name) ?? null;
+    },
+    recordFormatProbe(name, format, probe) {
+      assertKnown(name);
+      if (!(FORMAT_TYPES as readonly string[]).includes(format)) {
+        throw new UpstreamError(`format must be one of ${FORMAT_TYPES.join(', ')}`);
+      }
+      if (!(['untested', 'passed', 'failed'] as const).includes(probe)) {
+        throw new UpstreamError('probe must be untested, passed, or failed');
+      }
+      const write = (target: UpstreamConfig) => {
+        const next = (target.formats ?? []).filter((entry) => entry.type !== format);
+        next.push({ type: format, probe });
+        target.formats = next;
+      };
+      const defaults = builtinDefaults(name);
+      if (defaults) {
+        store.update((draft) => {
+          const existing = draft.upstreams[name] ?? { type: defaults.type };
+          const delta = stripBuiltinDefaultFields(name, existing);
+          write(delta);
+          draft.upstreams[name] = delta;
+        });
+      } else {
+        store.update((draft) => {
+          const existing = draft.upstreams[name];
+          if (existing) write(existing);
+        });
+      }
+      appendAudit(runtime, { actor, event: 'upstream.updated', name, detail: `formats=${format}:${probe}` });
     },
     create(name, flags: UpstreamFlags & { allowPassedFormats?: boolean }, actor: 'cli' | 'dashboard' = 'cli') {
       if (!name) throw new UpstreamError('a name is required');
