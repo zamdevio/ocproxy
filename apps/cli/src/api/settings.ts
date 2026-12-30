@@ -1,4 +1,5 @@
-import { createConfigStore, hasAdminToken, loadConfig, mintAdminToken } from '@ocproxy/core';
+import { createConfigStore, hasAdminToken, loadConfig } from '@ocproxy/core';
+import { clearDashboardToken, setDashboardToken } from '../control/pair';
 import {
   type SettingsPatch,
   getConfigKey,
@@ -103,29 +104,20 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
     return json(405, { error: 'pairing links can only be minted from this machine' });
   }
 
-  if (path === '/api/pair/token' && req.method === 'POST') {
-    if (!isLocalControl(req)) return json(403, { error: 'dashboard tokens can only be minted from this machine' });
-    const provided = typeof action.token === 'string' && action.token ? action.token : null;
-    const minted = mintAdminToken(ctx.runtime);
-    const token = provided ?? minted.token;
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    store.update((draft) => {
-      draft.ui = {
-        ...draft.ui,
-        token_hash: ctx.runtime.crypto.sha256(token),
-        token_prefix: token.slice(0, 12),
-        token_expires_at: undefined,
-        token: undefined,
-      };
-    });
-    const proxy = readService(ctx, 'proxy');
-    const port = proxy?.port ?? 7410;
-    return json(200, {
-      ok: true,
-      prefix: token.slice(0, 12),
-      token: provided ? undefined : token,
-      shown_once: !provided,
-      url: `http://127.0.0.1:${port}/?token=${encodeURIComponent(token)}`,
+  if (path === '/api/pair/token' && (req.method === 'POST' || req.method === 'DELETE')) {
+    if (!isLocalControl(req)) return json(403, { error: 'dashboard tokens can only be changed from this machine' });
+    if (req.method === 'DELETE' || action.clear === true) {
+      return control(() => json(200, { ok: true, ...clearDashboardToken(ctx) }));
+    }
+    return control(() => {
+      const minted = setDashboardToken(ctx, typeof action.token === 'string' ? action.token : null);
+      const proxy = readService(ctx, 'proxy');
+      const port = proxy?.port ?? 7410;
+      return json(200, {
+        ok: true,
+        ...minted,
+        url: minted.token ? `http://127.0.0.1:${port}/?token=${encodeURIComponent(minted.token)}` : undefined,
+      });
     });
   }
 

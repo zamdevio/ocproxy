@@ -1,5 +1,5 @@
 import { createSocket } from 'node:dgram';
-import { createConfigStore, loadConfig, rotateIfNeeded } from '@ocproxy/core';
+import { cloudflaredVersion, createConfigStore, loadConfig, rotateIfNeeded } from '@ocproxy/core';
 import { ControlError } from '../control';
 import {
   type ServiceRecord,
@@ -647,4 +647,52 @@ export async function tunnelChecks(ctx: CliContext): Promise<TunnelCheck[]> {
 
 export async function stopTunnel(ctx: CliContext): Promise<boolean> {
   return stopServiceQuiet(ctx, 'cloudflared');
+}
+
+export interface NamedTunnel {
+  id: string | null;
+  name: string | null;
+  created: string | null;
+}
+
+/** `cloudflared tunnel list`, parsed for the CLI table and the dashboard. */
+export async function listNamedTunnels(ctx: CliContext): Promise<NamedTunnel[]> {
+  const listed = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
+  if (listed.exitCode !== 0) {
+    throw new ControlError(listed.stderr.trim() || 'could not list tunnels');
+  }
+  return listed.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(1)
+    .map((line) => {
+      const parts = line.split(/\s+/);
+      return {
+        id: parts[0] ?? null,
+        name: parts[1] ?? null,
+        created: parts.slice(2).join(' ') || null,
+      };
+    });
+}
+
+export async function createNamedTunnel(
+  ctx: CliContext,
+  name: string,
+): Promise<{ name: string; id: string | null; detail: string }> {
+  if (!name) throw new ControlError('name is required');
+  const created = await ctx.runtime.process.run('cloudflared', ['tunnel', 'create', name], { timeoutMs: 20_000 });
+  if (created.exitCode !== 0) throw new ControlError(created.stderr.trim() || 'create failed');
+  const detail = created.stdout.trim();
+  return { name, id: detail.match(/[0-9a-f-]{36}/i)?.[0] ?? null, detail };
+}
+
+export async function installCloudflared(
+  ctx: CliContext,
+): Promise<{ installed: boolean; version: string | null; hint: string }> {
+  const version = await cloudflaredVersion(ctx.runtime.process);
+  const hint =
+    'install cloudflared: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ (or your package manager)';
+  if (version) return { installed: true, version, hint };
+  throw new ControlError(hint);
 }

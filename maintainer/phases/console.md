@@ -78,21 +78,21 @@ tables 8px, and code insets 4–6px.
 
 Fix the dashboard entries in [`bugs.md`](./bugs.md) first, starting with BUG-014.
 
-- [ ] Settings: add `ui.expose` to the form and a CLI `settings show|set` over
+- [x] Settings: add `ui.expose` to the form and a CLI `settings show|set` over
       `control/settings.ts`.
-- [ ] Sessions: add revoke-all to the page.
-- [ ] Pairing: one control module for the dashboard token, shared by `pair token` and
+- [x] Sessions: add revoke-all to the page.
+- [x] Pairing: one control module for the dashboard token, shared by `pair token` and
       `/api/pair/token`. Allow clearing the token from the page.
 - [x] Service: working stop and restart from Overview (BUG-015).
-- [ ] Tunnel: "create and use" in one step, and cloudflared install as a local-only
+- [x] Tunnel: "create and use" in one step, and cloudflared install as a local-only
       action.
-- [ ] Move tunnel list/create and tailscale serve reset into their control modules.
+- [x] Move tunnel list/create and tailscale serve reset into their control modules.
 - [x] Config page: safe key edits (BUG-004, BUG-020).
-- [ ] Remove the remaining dead config keys (BUG-050) and `/api/expose`.
-- [ ] Show local-only controls disabled on remote surfaces (Overview service buttons,
+- [x] Remove the remaining dead config keys (BUG-050) and `/api/expose`.
+- [x] Show local-only controls disabled on remote surfaces (Overview service buttons,
       Settings autostart and import/export, Tunnel, Inspector replay and clear). Only
       Tailscale does this today.
-- [ ] Write the parity table in `systems/dashboard.md`: every CLI operation → API route →
+- [x] Write the parity table in `systems/dashboard.md`: every CLI operation → API route →
       dashboard control → control module.
 
 ### 2. Provider naming

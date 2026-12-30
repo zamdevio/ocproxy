@@ -123,7 +123,6 @@ export const ConfigSchema = z.object({
   // Origins allowed to call the data plane from a browser. Empty (default) allows
   // any origin, so local web UIs and tunnels work without configuration.
   cors_origins: z.array(z.string()).default([]),
-  proxy_token: z.string().nullable().default(null),
   catalog_url: z.string().optional(),
   tools_mode: z.enum(['merge', 'template', 'client']).default('merge'),
   failover: z
@@ -144,7 +143,6 @@ export const ConfigSchema = z.object({
       token_hash: z.string().optional(),
       token_prefix: z.string().optional(),
       token_expires_at: z.string().optional(),
-      port: z.number().optional(),
       expose: z.boolean().optional(),
       expose_tailscale: z.boolean().optional(),
       expose_cloudflared: z.boolean().optional(),
@@ -161,17 +159,7 @@ export const ConfigSchema = z.object({
     .optional(),
   rules: z.array(RuleSchema).default([]),
   context: ContextSchema.optional(),
-  nodes: z
-    .object({
-      enabled: z.boolean().default(true),
-      sticky_ttl_ms: z.number().default(600_000),
-      cooldown_ms: z.number().default(60_000),
-      soft_cap_default: z.number().default(150),
-      retries: z.number().default(2),
-    })
-    .optional(),
   cloudflared: z.record(z.any()).optional(),
-  expose: z.object({ mode: z.enum(['local', 'tailscale', 'cloudflared']).default('local') }).optional(),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
@@ -285,8 +273,6 @@ export function loadConfig(filePath: string, runtime: RuntimeAdapters, legacyFai
   if (port) raw.port = Number(port);
   const host = env('HOST');
   if (host) raw.host = host;
-  const proxyToken = env('PROXY_TOKEN');
-  if (proxyToken) raw.proxy_token = proxyToken;
   const toolsMode = env('TOOLS_MODE');
   if (toolsMode) raw.tools_mode = toolsMode;
   const sessionTtl = env('SESSION_TTL_MS');

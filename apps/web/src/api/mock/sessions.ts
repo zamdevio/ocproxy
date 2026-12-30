@@ -26,6 +26,11 @@ export function mockSessions<T>({ path, method, body }: MockRequest): T {
     mockDb.sessions = mockDb.sessions.filter((s) => s.current);
     return { ok: true } as unknown as T;
   }
+  if (path === '/api/sessions/revoke-all' && method === 'POST') {
+    const revoked = mockDb.sessions.length;
+    mockDb.sessions = [];
+    return { ok: true, revoked } as unknown as T;
+  }
   const sessionDelete = path.match(/^\/api\/sessions\/([^/]+)$/);
   if (sessionDelete && method === 'DELETE') {
     const id = decodeURIComponent(sessionDelete[1] as string);

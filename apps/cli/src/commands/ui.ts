@@ -4,7 +4,6 @@ import {
   createConfigLoader,
   createConfigStore,
   hasAdminToken,
-  mintAdminToken,
   readUsage,
   tailscaleIp,
   verifyAdminToken,
@@ -35,6 +34,7 @@ import {
   sessionLifetime,
   storedSurface,
 } from '../auth/sessions';
+import { clearDashboardToken, dashboardTokenStatus, setDashboardToken } from '../control/pair';
 import { revokeAllDashboardSessions } from '../control/session';
 import { tailscaleServeUrl } from '../control/tailscale';
 import { EventHub, sseStream } from '../events';
@@ -593,7 +593,7 @@ export function createDashboardHandler(
           headers: { 'content-type': 'application/json' },
         });
       }
-      return new Response(JSON.stringify({ csrf: active.session.csrf }), {
+      return new Response(JSON.stringify({ csrf: active.session.csrf, local: isLoopbackOnly(req) }), {
         headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
       });
     }
@@ -696,19 +696,12 @@ async function printTokenLinks(ctx: CliContext, token: string): Promise<void> {
 }
 
 export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<void> {
-  const store = createConfigStore(ctx.configFile, ctx.runtime);
   const setNew = ctx.flags.new === true || ctx.flags.new === 'true';
   const provided = typeof ctx.flags.new === 'string' && ctx.flags.new !== 'true' ? ctx.flags.new : args[0];
   const remove = ctx.flags.remove === true || ctx.flags.remove === 'true';
 
   if (remove) {
-    store.update((draft) => {
-      if (draft.ui) {
-        draft.ui.token_hash = undefined;
-        draft.ui.token_prefix = undefined;
-        draft.ui.token = undefined;
-      }
-    });
+    clearDashboardToken(ctx);
     show(
       'pair token',
       [
@@ -723,49 +716,39 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
   }
 
   if (setNew || provided !== undefined) {
-    const minted = mintAdminToken(ctx.runtime);
-    const token = provided ?? minted.token;
-    store.update((draft) => {
-      draft.ui = {
-        ...draft.ui,
-        token_hash: ctx.runtime.crypto.sha256(token),
-        token_prefix: token.slice(0, 12),
-        token_expires_at: undefined,
-      };
-      if (draft.ui) draft.ui.token = undefined;
-    });
+    const minted = setDashboardToken(ctx, provided ?? null);
     if (ctx.opts.json) {
-      print({ prefix: token.slice(0, 12), token: provided ? undefined : token, shown_once: !provided }, ctx.opts);
+      print({ prefix: minted.prefix, token: minted.token, shown_once: minted.shown_once }, ctx.opts);
       return;
     }
     show(
       'pair token',
       [
-        ['prefix', token.slice(0, 12)],
-        ['token', provided ? 'saved' : token],
+        ['prefix', minted.prefix],
+        ['token', provided ? 'saved' : (minted.token ?? 'saved')],
         ['note', provided ? 'stored hash only' : 'shown once; only the hash is saved'],
         ['next', 'sign in on the dashboard, or ocproxy pair token --new'],
       ],
       ctx.opts,
     );
-    if (!provided) print('  store it now: it is shown once and only the hash is saved', ctx.opts);
-    await printTokenLinks(ctx, token);
+    if (!provided && minted.token) {
+      print('  store it now: it is shown once and only the hash is saved', ctx.opts);
+      await printTokenLinks(ctx, minted.token);
+    }
     return;
   }
 
-  // Bare `pair token`: help + what is currently configured.
-  const ui = store.read().ui;
-  const set = hasAdminToken(store.read());
+  const status = dashboardTokenStatus(ctx);
   show(
     'pair token',
     [
-      ['current', set ? (ui?.token_prefix ?? '-') : 'unset'],
+      ['current', status.configured ? (status.prefix ?? '-') : 'unset'],
       ['stored', 'hash only'],
       ['next', 'ocproxy pair token --new'],
       ['or', 'ocproxy pair rotate'],
     ],
     ctx.opts,
-    { prefix: set ? (ui?.token_prefix ?? null) : null, set },
+    { prefix: status.prefix, set: status.configured },
   );
 }
 

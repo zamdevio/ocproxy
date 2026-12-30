@@ -41,7 +41,7 @@ export function handleMockRequest<T>(path: string, options?: RequestInit): T {
     }
   }
   if (path === '/api/session' && method === 'GET') {
-    return { csrf: csrfToken } as unknown as T;
+    return { csrf: csrfToken, local: true } as unknown as T;
   }
   return mockPlayground<T>(req);
 }

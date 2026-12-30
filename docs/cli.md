@@ -48,6 +48,7 @@ A newly minted token is shown once, including in `data.token`.
 | `context show\|set\|reset` | Context budget and trimming. `--token NAME` on any subcommand works on that token's own settings instead of the global ones; a field set to `inherit` drops the token's value, and `reset --token` drops all of them |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
 | `policy token\|upstream\|rule` | Limits and rules. `policy token set` / `policy upstream set` edit in place (`policy client` is the older name). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
+| `settings show\|set` | Port, host, metrics, dashboard exposure, and session settings (`/api/settings`) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `failover show\|set` | Failover settings in `config.json` (`--enabled true\|false`, `--max-retries N`); legacy `data/failover.json` migrates on load |
 | `inspector replay <id>` | Re-send a captured trace to its upstream with the upstream's own credentials |

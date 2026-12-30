@@ -149,6 +149,18 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     examples: ['ocproxy tunnel use home --hostname proxy.example.com', 'ocproxy tunnel use home'],
     related: ['tunnel route', 'sessions list'],
   },
+  settings: {
+    examples: ['ocproxy settings show', 'ocproxy settings set --port 7420 --expose false'],
+    related: ['config', 'cors', 'service start'],
+  },
+  'settings show': {
+    examples: ['ocproxy settings show', 'ocproxy settings show --json'],
+    related: ['settings set', 'config get'],
+  },
+  'settings set': {
+    examples: ['ocproxy settings set --metrics true', 'ocproxy settings set --expose-cloudflared false'],
+    related: ['settings show', 'cors'],
+  },
   tailscale: {
     examples: ['ocproxy tailscale status', 'ocproxy tailscale serve', 'ocproxy tailscale ip'],
     related: ['pair start', 'service status'],

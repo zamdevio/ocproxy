@@ -4,7 +4,7 @@
  * writes the result back (with a backup).
  */
 
-export const CONFIG_SCHEMA_VERSION = 5;
+export const CONFIG_SCHEMA_VERSION = 6;
 
 export interface ConfigMigration {
   from: number;
@@ -93,6 +93,19 @@ export const CONFIG_MIGRATIONS: ConfigMigration[] = [
           Reflect.deleteProperty(out.nodes, key);
         }
       }
+      return out;
+    },
+  },
+  {
+    from: 5,
+    to: 6,
+    summary: 'drop unused nodes, expose, ui.port, and proxy_token keys',
+    migrate(raw) {
+      const out = structuredClone(raw);
+      Reflect.deleteProperty(out, 'nodes');
+      Reflect.deleteProperty(out, 'expose');
+      Reflect.deleteProperty(out, 'proxy_token');
+      if (isRecord(out.ui)) Reflect.deleteProperty(out.ui, 'port');
       return out;
     },
   },

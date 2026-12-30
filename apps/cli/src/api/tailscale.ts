@@ -3,6 +3,7 @@ import {
   ensureTailscaleServe,
   proxyBind,
   removeOcproxyServe,
+  resetTailscaleServe,
   tailscaleOff,
   tailscaleOn,
   tailscaleState,
@@ -49,9 +50,8 @@ export async function handleTailscaleApi(
             return json(200, { ok: true, ...result });
           }
           case 'reset': {
-            const result = await ctx.runtime.process.run('tailscale', ['serve', 'reset'], { timeoutMs: 8000 });
-            if (result.exitCode !== 0) return json(400, { error: result.stderr.trim() || 'serve reset failed' });
-            return json(200, { ok: true, scope: 'all' });
+            const result = await resetTailscaleServe(ctx);
+            return json(200, { ok: true, ...result });
           }
           case 'on': {
             const { login_url, state } = await tailscaleOn(ctx);

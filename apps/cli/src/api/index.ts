@@ -9,7 +9,6 @@ import { handleConfigApi } from './config';
 import { handleContextApi } from './context';
 import { handleDataApi } from './data';
 import { handleEgressApi } from './egress';
-import { handleExposureApi } from './exposure';
 import { type ApiHooks, controlErrorResponse, scheduleServiceRestart } from './hooks';
 import { handleNodeLinksApi } from './node-links';
 import { handleNodesApi } from './nodes';
@@ -103,9 +102,6 @@ export async function handleApi(
 
     const tailscale = await handleTailscaleApi(ctx, req, url, hooks);
     if (tailscale) return tailscale;
-
-    const exposure = await handleExposureApi(ctx, req, url, hooks);
-    if (exposure) return exposure;
 
     return handlePolicies(ctx, req, url);
   };

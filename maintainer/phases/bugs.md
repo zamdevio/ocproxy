@@ -340,14 +340,6 @@ Next free ID: **BUG-053**
 - **Repro:** with `PORT` set in the shell, any config write saves that port.
 - **Notes:** use `OCPROXY_`-prefixed names and keep env overrides out of stored config.
 
-### BUG-050 — Removed config keys come back from schema defaults
-- **Found:** 2026-12-29 · `packages/core/src/config.ts`
-- **Severity:** low
-- **Repro:** a config that had `nodes` or `expose` gets the defaults re-added after
-  migration 4→5.
-- **Notes:** drop `nodes`, `expose`, `ui.port`, and `proxy_token` from the schema with a
-  migration.
-
 ### BUG-051 — Windows CI fails on a hardcoded `/tmp` path
 - **Found:** 2026-12-29 · `apps/cli/src/control/translation.test.ts:378`
 - **Severity:** blocker

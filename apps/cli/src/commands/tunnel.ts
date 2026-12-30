@@ -5,8 +5,10 @@ import { fail, print, show, showTable } from '../output';
 import { logFile, startService } from '../service/services';
 import {
   certPath,
+  createNamedTunnel,
   ensureTunnel,
   freshTunnelLog,
+  listNamedTunnels,
   proxyPortOf,
   saveTunnelConfig,
   stopTunnel,
@@ -171,26 +173,13 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   }
 
   if (sub === 'list') {
-    const result = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list']);
-    if (result.exitCode !== 0) fail(formatCliFailure('cloudflared', result) ?? 'could not list tunnels', ctx.opts);
-    const body = result.stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .slice(1)
-      .map((line) => line.split(/\s+/));
+    const tunnels = await controlOrFail(ctx, () => listNamedTunnels(ctx));
     showTable(
       'tunnels',
       ['id', 'name', 'created'],
-      body.map((parts) => [parts[0] ?? '-', parts[1] ?? '-', parts.slice(2).join(' ') || '-']),
+      tunnels.map((row) => [row.id ?? '-', row.name ?? '-', row.created ?? '-']),
       ctx.opts,
-      {
-        tunnels: body.map((parts) => ({
-          id: parts[0] ?? null,
-          name: parts[1] ?? null,
-          created: parts.slice(2).join(' ') || null,
-        })),
-      },
+      { tunnels },
       'no tunnels. create one with: ocproxy tunnel create NAME',
     );
     return;
@@ -217,10 +206,9 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'create') {
     const name = args[1];
     if (!name) fail('usage: ocproxy tunnel create NAME [--use] [--hostname URL]', ctx.opts);
-    const result = await ctx.runtime.process.run('cloudflared', ['tunnel', 'create', name as string]);
-    if (result.exitCode !== 0) fail(result.stderr.trim() || 'create failed', ctx.opts);
-    const created = result.stdout.trim();
-    const id = created.match(/[0-9a-f-]{36}/i)?.[0] ?? null;
+    const createdTunnel = await controlOrFail(ctx, () => createNamedTunnel(ctx, name as string));
+    const created = createdTunnel.detail;
+    const id = createdTunnel.id;
     const use = flag(ctx, 'use') || typeof ctx.flags.hostname === 'string';
     const selection = use
       ? await controlOrFail(ctx, () =>

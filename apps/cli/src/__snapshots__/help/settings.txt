@@ -1,0 +1,21 @@
+Usage:
+  ocproxy settings <command> [options]
+
+Dashboard, session, and network settings
+
+Commands:
+  show  Show settings
+  set   Update settings
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy settings show
+  ocproxy settings set --port 7420 --expose false
+
+Related:
+  config  ·  cors  ·  service start

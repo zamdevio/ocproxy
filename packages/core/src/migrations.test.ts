@@ -90,8 +90,22 @@ describe('config migrations', () => {
     expect(result.config.upstream_base).toBeUndefined();
     expect(result.config.allowed_models).toBeUndefined();
     expect(result.config.defaults).toEqual({ upstream: 'paid' });
-    expect(result.config.expose).toEqual({});
-    expect(result.config.nodes).toEqual({});
+    expect(result.config.expose).toBeUndefined();
+    expect(result.config.nodes).toBeUndefined();
+  });
+
+  test('migration v6 drops unused keys that schema defaults used to restore', () => {
+    const result = migrateConfigRaw({
+      schema_version: 5,
+      proxy_token: 'legacy',
+      expose: { mode: 'local' },
+      nodes: { enabled: true },
+      ui: { port: 7410, metrics: true },
+    });
+    expect(result.config.proxy_token).toBeUndefined();
+    expect(result.config.expose).toBeUndefined();
+    expect(result.config.nodes).toBeUndefined();
+    expect(result.config.ui).toEqual({ metrics: true });
   });
 });
 

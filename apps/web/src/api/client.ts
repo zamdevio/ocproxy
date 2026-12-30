@@ -80,7 +80,7 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getSession: () => apiFetch<{ csrf: string }>('/api/session'),
+  getSession: () => apiFetch<{ csrf: string; local?: boolean }>('/api/session'),
   /** Ends this browser's session on the server (POST /logout), not just the page. */
   logout: async (): Promise<void> => {
     if (USE_MOCK) return;
@@ -105,6 +105,7 @@ export const api = {
     apiFetch<{ ok: boolean; max: number }>('/api/sessions/limit', { method: 'POST', body: JSON.stringify({ max }) }),
   revokeSession: (id: string) => apiFetch<{ ok: boolean }>(`/api/sessions/${id}`, { method: 'DELETE' }),
   revokeOtherSessions: () => apiFetch<{ ok: boolean }>('/api/sessions/revoke-others', { method: 'POST' }),
+  revokeAllSessions: () => apiFetch<{ ok: boolean; revoked: number }>('/api/sessions/revoke-all', { method: 'POST' }),
   revokeSessionsByHost: (host: string) =>
     apiFetch<{ ok: boolean; revoked: number; signed_out: boolean }>('/api/sessions/revoke-host', {
       method: 'POST',
@@ -395,9 +396,8 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),
-  getExpose: () => apiFetch<any>('/api/expose'),
-  setExposeMode: (mode: string) => apiFetch<any>('/api/expose', { method: 'POST', body: JSON.stringify({ mode }) }),
   getTunnel: () => apiFetch<any>('/api/tunnel'),
+  installCloudflared: () => apiFetch<any>('/api/tunnel/install', { method: 'POST', body: JSON.stringify({}) }),
   getTunnelChecks: () =>
     apiFetch<{ checks: Array<{ name: string; ok: boolean; detail: string }> }>('/api/tunnel/checks'),
   controlTunnel: (action: string, extra: Record<string, string | boolean> = {}) =>
@@ -413,6 +413,7 @@ export const api = {
   mintPairing: () => apiFetch<any>('/api/pair/mint', { method: 'POST' }),
   setPairToken: (token: string) =>
     apiFetch<any>('/api/pair/token', { method: 'POST', body: JSON.stringify({ token }) }),
+  clearPairToken: () => apiFetch<any>('/api/pair/token', { method: 'DELETE' }),
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
   chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {
     if (USE_MOCK) {

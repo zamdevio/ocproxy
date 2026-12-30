@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
 export function SettingsView() {
@@ -13,6 +14,7 @@ export function SettingsView() {
   const [port, setPort] = useState(7410);
   const [host, setHost] = useState('127.0.0.1');
   const [metrics, setMetrics] = useState(true);
+  const [expose, setExpose] = useState(true);
   const [exposeTailscale, setExposeTailscale] = useState(true);
   const [exposeCloudflared, setExposeCloudflared] = useState(true);
   const [sessionTtlHours, setSessionTtlHours] = useState('');
@@ -32,6 +34,7 @@ export function SettingsView() {
   const [importPlan, setImportPlan] = useState<{ changed: string[]; kept: string[] } | null>(null);
 
   const { showToast } = useToast();
+  const local = useLocalControl();
   const [dirty, setDirty] = useState(false);
 
   const loadSettings = async (soft = false) => {
@@ -52,6 +55,7 @@ export function SettingsView() {
         setPort(s.port || 7410);
         setHost(s.host || '127.0.0.1');
         setMetrics(s.metrics ?? true);
+        setExpose(s.expose !== false);
         setExposeTailscale(s.expose_tailscale !== false);
         setExposeCloudflared(s.expose_cloudflared !== false);
         setSessionTtlHours(s.session_ttl_ms ? String(s.session_ttl_ms / 3_600_000) : '');
@@ -81,6 +85,7 @@ export function SettingsView() {
         port: Number(port),
         host,
         metrics,
+        expose,
         expose_tailscale: exposeTailscale,
         expose_cloudflared: exposeCloudflared,
         session_ttl_ms: sessionTtlHours.trim() === '' ? null : Math.round(Number(sessionTtlHours) * 3_600_000),
@@ -290,6 +295,8 @@ export function SettingsView() {
           <input
             type="checkbox"
             checked={autostart}
+            disabled={!local}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             onChange={(e) => {
               const next = e.target.checked;
               setAutostart(next);
@@ -346,7 +353,7 @@ export function SettingsView() {
           />
         </div>
 
-        <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
+        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Dashboard on cloudflared</span>
             <p className="text-xs text-[var(--muted)]">Allow the dashboard and its API through the tunnel</p>
@@ -355,6 +362,21 @@ export function SettingsView() {
             type="checkbox"
             checked={exposeCloudflared}
             onChange={(e) => setExposeCloudflared(e.target.checked)}
+            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+          />
+        </div>
+
+        <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
+          <div>
+            <span className="font-semibold text-xs">Dashboard on public tunnels</span>
+            <p className="text-xs text-[var(--muted)]">
+              When off, public tunnel hosts serve the data plane only (`ui.expose`)
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={expose}
+            onChange={(e) => setExpose(e.target.checked)}
             className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
           />
         </div>
@@ -454,7 +476,13 @@ export function SettingsView() {
               and logs are not included.
             </p>
           </div>
-          <button type="button" onClick={handleExport} className="btn-secondary text-xs shrink-0">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={!local}
+            title={local ? undefined : LOCAL_ONLY_REASON}
+            className="btn-secondary text-xs shrink-0"
+          >
             Export config
           </button>
         </div>
@@ -480,7 +508,12 @@ export function SettingsView() {
               <input type="checkbox" checked={importReplace} onChange={(e) => setImportReplace(e.target.checked)} />
               Replace the whole config (tokens and upstreams not in the file are removed)
             </label>
-            <button type="submit" className="btn-secondary text-xs">
+            <button
+              type="submit"
+              disabled={!local}
+              title={local ? undefined : LOCAL_ONLY_REASON}
+              className="btn-secondary text-xs"
+            >
               Import
             </button>
           </div>

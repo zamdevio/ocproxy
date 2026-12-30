@@ -2,7 +2,10 @@ import { loadConfig } from '@ocproxy/core';
 import { isRunning, readService } from '../service/services';
 import {
   certPath,
+  createNamedTunnel,
   ensureTunnel,
+  installCloudflared,
+  listNamedTunnels,
   saveTunnelConfig,
   stopTunnel,
   tunnelChecks,
@@ -30,22 +33,19 @@ export async function handleTunnelApi(
     }
   }
 
+  if (path === '/api/tunnel/install' && req.method === 'POST') {
+    try {
+      return json(200, { ok: true, ...(await installCloudflared(ctx)) });
+    } catch (e) {
+      return json(400, { error: String((e as Error).message) });
+    }
+  }
+
   if (path === '/api/tunnel') {
     if (req.method === 'GET') {
       let tunnels: Array<{ id: string | null; name: string | null }> = [];
       try {
-        const listed = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
-        if (listed.exitCode === 0) {
-          tunnels = listed.stdout
-            .split('\n')
-            .map((line) => line.trim())
-            .filter(Boolean)
-            .slice(1)
-            .map((line) => {
-              const parts = line.split(/\s+/);
-              return { id: parts[0] ?? null, name: parts[1] ?? null };
-            });
-        }
+        tunnels = (await listNamedTunnels(ctx)).map((row) => ({ id: row.id, name: row.name }));
       } catch {
         tunnels = [];
       }
@@ -91,11 +91,23 @@ export async function handleTunnelApi(
             return json(200, { ok: true, preview: await previewTunnelRoute(ctx) });
           case 'create': {
             if (!body.name) return json(400, { error: 'name is required' });
-            const created = await ctx.runtime.process.run('cloudflared', ['tunnel', 'create', String(body.name)], {
-              timeoutMs: 20_000,
+            const created = await createNamedTunnel(ctx, String(body.name));
+            const use = body.use === true || Boolean(body.hostname);
+            if (!use) return json(200, { ok: true, detail: created.detail, id: created.id, selected: false });
+            const selection = await useTunnel(
+              ctx,
+              String(body.name),
+              body.hostname ? String(body.hostname) : undefined,
+            );
+            return json(200, {
+              ok: true,
+              detail: created.detail,
+              id: created.id,
+              selected: true,
+              cloudflared: selection.config,
+              zone: selection.zone,
+              sessions: switchedSessions(hooks.sessions, replacedTunnelHost(selection.previous, selection.config)),
             });
-            if (created.exitCode !== 0) return json(400, { error: created.stderr.trim() || 'create failed' });
-            return json(200, { ok: true, detail: created.stdout.trim() });
           }
           case 'dns':
           case 'route': {

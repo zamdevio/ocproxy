@@ -102,6 +102,13 @@ describe('remote dashboard config access', () => {
 
     const missing = await get(handle, auth, '/api/nope');
     expect(missing.status).toBe(404);
+
+    const expose = await get(handle, auth, '/api/expose');
+    expect(expose.status).toBe(404);
+
+    const session = await get(handle, auth, '/api/session', remote);
+    expect(session.status).toBe(200);
+    expect(((await session.json()) as { local: boolean }).local).toBe(false);
   });
 
   test('POST /api/config does not fall through to a second handler', async () => {

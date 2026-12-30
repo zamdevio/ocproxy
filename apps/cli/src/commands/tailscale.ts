@@ -6,6 +6,7 @@ import {
   type ServeHandler,
   type TailscaleState,
   removeOcproxyServe,
+  resetTailscaleServe,
   tailscaleInstalled,
   tailscaleOff,
   tailscaleOn,
@@ -189,8 +190,7 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
     return;
   }
   if (sub === 'reset') {
-    const result = await run.run('tailscale', ['serve', 'reset']);
-    if (result.exitCode !== 0) cliFail(ctx, result, 'tailscale serve reset failed');
+    const result = await controlOrFail(ctx, () => resetTailscaleServe(ctx));
     show(
       'tailscale reset',
       [
@@ -198,7 +198,7 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
         ['next', 'ocproxy tailscale status'],
       ],
       ctx.opts,
-      { serve: 'cleared', scope: 'all' },
+      result,
     );
     return;
   }

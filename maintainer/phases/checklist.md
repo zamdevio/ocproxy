@@ -114,18 +114,18 @@ Parity and UI work is tracked in [`console.md`](./console.md).
 - [ ] Drop the token `protocol` field (`TOKEN_PROTOCOLS`, `--protocol`, the Tokens
       select). The proxy routes by URL path.
 - [ ] Drop `scopes` from the UI and CLI help; `proxy` is the only value.
-- [ ] Remove `/api/expose` and `api/exposure.ts`; the POST is a no-op.
+- [x] Remove `/api/expose` and `api/exposure.ts`; the POST is a no-op.
 - [ ] Remove the dead `/api/pair/mint` branch in `api/settings.ts` and the duplicate
       `/api/config` handler in `api/config.ts`.
 - [ ] Move the legacy `/api/policies` handler out of `api/index.ts` into its own module.
 - [ ] Replace the `withCfg` legacy shape in `api/upstreams.ts` with the flat
       `UpstreamInfo` fields in Upstreams, Tokens, Policies, and the mocks.
 - [ ] Remove the "older servers" fallbacks in `Policies.tsx`.
-- [ ] Remove unused web API methods: `getSession`, `getToken`, `getConfigKey`,
-      `tailscaleLogin`, `getTokenContext`, `getExpose`, `setExposeMode`.
+- [ ] Remove unused web API methods: `getToken`, `getConfigKey`,
+      `tailscaleLogin`, `getTokenContext`.
 - [ ] Remove test-only `planTranslation` and `errorBodyFor` in
       `packages/proxy/src/translate/`.
-- [ ] Remove unused `readKey` in `control/settings.ts`, `started` and `ctx` in the probe
+- [ ] Remove `started` and `ctx` in the probe
       code, and the `google` prefix in `genericPath`.
 - [ ] Remove the `openrouter` branch in `models/rich.ts`; no such provider type exists.
 - [ ] Remove the duplicate CORS code and the `cors.allowed_origins` read in `handler.ts`.

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { useToast } from '../components/Toasts';
+import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
 function sparkPath(series: Array<{ requests?: number }>, key: 'requests' | 'errors' | 'ms' = 'requests'): string {
@@ -26,6 +27,7 @@ export function OverviewView() {
   const [pendingService, setPendingService] = useState<string | null>(null);
   const [confirmStop, setConfirmStop] = useState<{ name: string; action: 'stop' | 'restart' } | null>(null);
   const { showToast } = useToast();
+  const local = useLocalControl();
 
   const loadData = async (soft = false) => {
     try {
@@ -497,7 +499,8 @@ export function OverviewView() {
                     {isRunning ? (
                       <button
                         type="button"
-                        disabled={pendingService !== null}
+                        disabled={pendingService !== null || !local}
+                        title={local ? undefined : LOCAL_ONLY_REASON}
                         onClick={() => requestServiceControl(srv.name, 'stop')}
                         className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
                       >
@@ -506,7 +509,8 @@ export function OverviewView() {
                     ) : isCloudflared ? (
                       <button
                         type="button"
-                        disabled={pendingService !== null}
+                        disabled={pendingService !== null || !local}
+                        title={local ? undefined : LOCAL_ONLY_REASON}
                         onClick={() => requestServiceControl(srv.name, 'start')}
                         className="btn-secondary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
                       >
@@ -520,7 +524,8 @@ export function OverviewView() {
                     {isRunning ? (
                       <button
                         type="button"
-                        disabled={pendingService !== null}
+                        disabled={pendingService !== null || !local}
+                        title={local ? undefined : LOCAL_ONLY_REASON}
                         onClick={() => requestServiceControl(srv.name, 'restart')}
                         className="btn-ghost text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
                       >

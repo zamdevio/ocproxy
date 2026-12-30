@@ -5,6 +5,7 @@ import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
+import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
 type SessionTab = 'dashboard' | 'nodes';
@@ -88,6 +89,7 @@ export function SessionsView() {
   const [loading, setLoading] = useState(true);
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [revokeOthers, setRevokeOthers] = useState(false);
+  const [revokeAll, setRevokeAll] = useState(false);
   const [revokeRemote, setRevokeRemote] = useState(false);
   const [revokeSurface, setRevokeSurface] = useState<'cloudflared' | 'tailscale' | 'outside' | null>(null);
   const [revokeHostOpen, setRevokeHostOpen] = useState(false);
@@ -106,6 +108,7 @@ export function SessionsView() {
   const [copied, setCopied] = useState<'token' | 'enrollment' | null>(null);
 
   const { showToast } = useToast();
+  const local = useLocalControl();
 
   const loadSessions = async () => {
     try {
@@ -332,6 +335,15 @@ export function SessionsView() {
                   onClick={() => setRevokeOthers(true)}
                 >
                   Revoke others
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger text-[11px] py-1 px-2"
+                  disabled={!local}
+                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  onClick={() => setRevokeAll(true)}
+                >
+                  Revoke all
                 </button>
               </span>
             </div>
@@ -608,6 +620,22 @@ export function SessionsView() {
         title={`Revoke ${revokeSurface === 'tailscale' ? 'tailnet' : 'tunnel'} sessions`}
         message={`End every session created on the ${revokeSurface === 'tailscale' ? 'tailnet' : 'tunnel'} (plus legacy unknown-surface sessions)?`}
         confirmText="Revoke"
+        isDanger
+      />
+      <ConfirmDialog
+        isOpen={revokeAll}
+        onClose={() => setRevokeAll(false)}
+        onConfirm={() => {
+          void api
+            .revokeAllSessions()
+            .then(() => {
+              window.location.href = '/login';
+            })
+            .catch((err: Error) => showToast(err.message || 'Could not revoke all sessions', 'error'));
+        }}
+        title="Revoke all sessions"
+        message="Every signed-in browser, including this one, will need to sign in again. This can only be run from this machine."
+        confirmText="Revoke all"
         isDanger
       />
       <ConfirmDialog

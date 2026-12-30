@@ -16,6 +16,7 @@ import { policyCommand } from './commands/policy';
 import { selftestCommand } from './commands/selftest';
 import { serveCommand, serviceCommand } from './commands/service';
 import { sessionsCommand } from './commands/sessions';
+import { settingsCommand } from './commands/settings';
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
@@ -249,6 +250,29 @@ export function buildRegistry(): CommandSpec {
       leaf('usage', 'Show counters and quotas', usageCommand, [
         { flags: '--since <duration>', summary: 'Time window for counters (e.g. 7d, 24h)' },
       ]),
+      group(
+        'settings',
+        'Dashboard, session, and network settings',
+        [
+          leaf('show', 'Show settings'),
+          leaf('set', 'Update settings', undefined, [
+            { flags: '--port <n>', summary: 'Listen port' },
+            { flags: '--host <host>', summary: 'Listen host' },
+            { flags: '--metrics <true|false>', summary: 'Expose /metrics' },
+            { flags: '--expose <true|false>', summary: 'Show the dashboard on public tunnel hosts' },
+            { flags: '--expose-tailscale <true|false>', summary: 'Allow the dashboard on the tailnet' },
+            { flags: '--expose-cloudflared <true|false>', summary: 'Allow the dashboard through the tunnel' },
+            { flags: '--session-ttl-ms <n|none>', summary: 'Local session sliding lifetime' },
+            { flags: '--session-ttl-remote-ms <n|none>', summary: 'Remote session sliding lifetime' },
+            { flags: '--session-max-age-ms <n|none>', summary: 'Absolute session cap' },
+            { flags: '--session-max <n|none>', summary: 'Maximum active dashboard sessions' },
+            { flags: '--revoke-on-unexpose <true|false>', summary: "End a surface's sessions when it is turned off" },
+            { flags: '--tools-mode <merge|template|client>', summary: 'Global free-lane tools mode' },
+            { flags: '--catalog-url <url|none>', summary: 'Model catalog URL override' },
+          ]),
+        ],
+        settingsCommand,
+      ),
       group(
         'cors',
         'Manage browser origins allowed to call the data plane',

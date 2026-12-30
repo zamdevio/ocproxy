@@ -340,6 +340,13 @@ export async function tailscaleServeTargetPort(run: CliContext['runtime']['proce
   }
 }
 
+/** Wipe every tailscale serve handler on this machine. */
+export async function resetTailscaleServe(ctx: CliContext): Promise<{ serve: 'cleared'; scope: 'all' }> {
+  const result = await ctx.runtime.process.run('tailscale', ['serve', 'reset'], { timeoutMs: 8000 });
+  if (result.exitCode !== 0) throw new ControlError(result.stderr.trim() || 'serve reset failed');
+  return { serve: 'cleared', scope: 'all' };
+}
+
 export async function tailscaleServeUrl(run: CliContext['runtime']['process']): Promise<string | null> {
   try {
     const result = await run.run('tailscale', ['serve', 'status'], { timeoutMs: 5000 });

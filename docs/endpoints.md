@@ -89,7 +89,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 
 | Method | Path | Notes |
 |--------|------|-------|
-| GET | `/api/session` | `{ "csrf": string }` |
+| GET | `/api/session` | `{ "csrf": string, "local": boolean }` |
 | GET | `/api/status` | version, platform, paths, port, services, and `reload_error` when the live config failed to reload |
 | GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/upstreams` | Upstream views: `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
@@ -124,8 +124,8 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/rules/:id/move` | `{ to }` — move a rule to a position (0 = checked first; clamped to the end) |
 | GET/POST | `/api/policies` | Policy board (rules, tokens, upstreams, nodes) / add a rule (older path; `POST /api/rules` is the current one) |
 | DELETE | `/api/policies/:id` | Remove a rule (older path; `DELETE /api/rules/:id` is the current one) |
-| GET/POST | `/api/expose` | Live tailscale and tunnel state |
-| GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
+| GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `create` with `use` or `hostname` selects the new tunnel. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
+| POST | `/api/tunnel/install` | Local-only cloudflared presence check. Missing binary returns the install hint |
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
 | GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `tools_mode`, `catalog_url` |
@@ -148,7 +148,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset. GET redacts secrets unless `reveal=1` |
 | GET | `/api/config/validate` | Validate `config.json` |
 | GET | `/api/pair/status` | Dashboard URLs, admin token prefix, local-control flag |
-| POST | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once) |
+| POST/DELETE | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once). DELETE clears it |
 | GET/POST | `/api/service/autostart` | Local-only autostart toggle |
 | GET/POST | `/api/logs?name=` | Log tail; `DELETE` clears the named log |
 | POST | `/api/sessions/revoke-surface` | `{ surface: "remote"\|"cloudflared"\|"tailscale"\|"outside" }` — revoke sessions by surface |

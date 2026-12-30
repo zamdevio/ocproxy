@@ -1,0 +1,30 @@
+Usage:
+  ocproxy settings set [options]
+
+Update settings
+
+Options:
+  --port <n>                            Listen port
+  --host <host>                         Listen host
+  --metrics <true|false>                Expose /metrics
+  --expose <true|false>                 Show the dashboard on public tunnel hosts
+  --expose-tailscale <true|false>       Allow the dashboard on the tailnet
+  --expose-cloudflared <true|false>     Allow the dashboard through the tunnel
+  --session-ttl-ms <n|none>             Local session sliding lifetime
+  --session-ttl-remote-ms <n|none>      Remote session sliding lifetime
+  --session-max-age-ms <n|none>         Absolute session cap
+  --session-max <n|none>                Maximum active dashboard sessions
+  --revoke-on-unexpose <true|false>     End a surface's sessions when it is turned off
+  --tools-mode <merge|template|client>  Global free-lane tools mode
+  --catalog-url <url|none>              Model catalog URL override
+  -j, --json                            Machine-readable output
+  -v, --verbose                         Extra detail on stderr
+  -q, --quiet                           Suppress success lines
+  -h, --help                            Show help
+
+Examples:
+  ocproxy settings set --metrics true
+  ocproxy settings set --expose-cloudflared false
+
+Related:
+  settings show  ·  cors

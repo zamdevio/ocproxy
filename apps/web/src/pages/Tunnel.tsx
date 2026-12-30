@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../lib/cache';
+import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface RoutePreview {
@@ -30,6 +31,8 @@ export function TunnelView() {
   const [preview, setPreview] = useState<RoutePreview | null>(null);
   const [pending, setPending] = useState<{ action: string; extra: Record<string, string | boolean> } | null>(null);
   const { showToast } = useToast();
+  const local = useLocalControl();
+  const hostDisabled = busy !== null || !local;
 
   const load = async () => {
     try {
@@ -163,7 +166,8 @@ export function TunnelView() {
               <button
                 type="button"
                 className="btn-primary"
-                disabled={busy !== null}
+                disabled={hostDisabled}
+                title={local ? undefined : LOCAL_ONLY_REASON}
                 onClick={() => void requestRun('start')}
               >
                 {busy === 'start' ? 'Starting…' : data?.configured_mode === 'named' ? 'Start named' : 'Start'}
@@ -172,7 +176,8 @@ export function TunnelView() {
               <button
                 type="button"
                 className="btn-secondary"
-                disabled={busy !== null}
+                disabled={hostDisabled}
+                title={local ? undefined : LOCAL_ONLY_REASON}
                 onClick={() => void requestRun('stop', revokeOnStop ? { revoke_sessions: true } : {})}
               >
                 {busy === 'stop' ? 'Stopping…' : 'Stop'}
@@ -188,7 +193,8 @@ export function TunnelView() {
               <button
                 type="button"
                 className="btn-secondary"
-                disabled={busy !== null}
+                disabled={hostDisabled}
+                title={local ? undefined : LOCAL_ONLY_REASON}
                 onClick={() => void requestRun('start', { quick: true })}
               >
                 {busy === 'start-quick' ? 'Starting…' : 'Start quick instead'}
@@ -198,7 +204,8 @@ export function TunnelView() {
               <button
                 type="button"
                 className="btn-secondary"
-                disabled={busy !== null}
+                disabled={hostDisabled}
+                title={local ? undefined : LOCAL_ONLY_REASON}
                 onClick={() => void requestRun('rotate', data?.configured_mode === 'named' ? { quick: true } : {})}
               >
                 {busy === 'rotate' ? 'Rotating…' : 'Rotate URL'}
@@ -208,7 +215,8 @@ export function TunnelView() {
               <button
                 type="button"
                 className="btn-secondary"
-                disabled={busy !== null}
+                disabled={hostDisabled}
+                title={local ? undefined : LOCAL_ONLY_REASON}
                 onClick={() => void requestRun('start')}
               >
                 Switch to named
@@ -248,7 +256,8 @@ export function TunnelView() {
             <button
               type="button"
               className="btn-secondary"
-              disabled={busy !== null}
+              disabled={hostDisabled}
+              title={local ? undefined : LOCAL_ONLY_REASON}
               onClick={() => {
                 setBusy('login');
                 void api
@@ -267,6 +276,27 @@ export function TunnelView() {
             </button>
             <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void runChecks()}>
               {busy === 'checks' ? 'Checking…' : 'Run checks'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={hostDisabled}
+              title={local ? undefined : LOCAL_ONLY_REASON}
+              onClick={() => {
+                setBusy('install');
+                void api
+                  .installCloudflared()
+                  .then((res) =>
+                    showToast(
+                      res.installed ? `cloudflared ${res.version ?? 'present'}` : 'cloudflared missing',
+                      'success',
+                    ),
+                  )
+                  .catch((err: any) => showToast(err.message || 'Could not install cloudflared', 'error'))
+                  .finally(() => setBusy(null));
+              }}
+            >
+              {busy === 'install' ? 'Checking…' : 'Install cloudflared'}
             </button>
           </div>
         </div>
@@ -305,7 +335,8 @@ export function TunnelView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || !name.trim()}
+            disabled={hostDisabled || !name.trim()}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             onClick={() => void requestRun('create', { name: name.trim() })}
           >
             Create
@@ -313,7 +344,23 @@ export function TunnelView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || !name.trim()}
+            disabled={hostDisabled || !name.trim()}
+            title={local ? undefined : LOCAL_ONLY_REASON}
+            onClick={() =>
+              void requestRun('create', {
+                name: name.trim(),
+                use: true,
+                ...(hostname.trim() ? { hostname: hostname.trim() } : {}),
+              })
+            }
+          >
+            Create and use
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={hostDisabled || !name.trim()}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             onClick={() => void requestRun('use', { name: name.trim(), hostname: hostname.trim() })}
           >
             Use
@@ -321,7 +368,8 @@ export function TunnelView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || !name.trim()}
+            disabled={hostDisabled || !name.trim()}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             onClick={() => void requestRun('set', { name: name.trim(), hostname: hostname.trim() })}
           >
             Set hostname
@@ -337,9 +385,8 @@ export function TunnelView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={
-              busy !== null || !data?.tunnel || preview?.action === 'blocked' || preview?.action === 'unchanged'
-            }
+            disabled={hostDisabled || !data?.tunnel || preview?.action === 'blocked' || preview?.action === 'unchanged'}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             onClick={() => void requestRun('dns', overwriteDns ? { force: true } : {})}
           >
             {busy === 'dns' ? 'Routing…' : 'Route DNS'}
@@ -351,7 +398,8 @@ export function TunnelView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || !data?.tunnel}
+            disabled={hostDisabled || !data?.tunnel}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             onClick={() => void requestRun('clear')}
           >
             Clear selection

@@ -9,13 +9,6 @@ export interface MockRequest {
 }
 
 export function mockExposure<T>({ path, method, body }: MockRequest): T {
-  if (path === '/api/expose' && method === 'GET') {
-    return mockDb.config.expose as unknown as T;
-  }
-  if (path === '/api/expose' && method === 'POST') {
-    mockDb.config.expose.mode = body.mode;
-    return { ok: true } as unknown as T;
-  }
   if (path === '/api/tunnel' && method === 'GET') {
     return mockDb.config.expose.tunnel as unknown as T;
   }
@@ -97,6 +90,9 @@ export function mockExposure<T>({ path, method, body }: MockRequest): T {
 
   if (path === '/api/tunnel/login' && method === 'POST') {
     return { ok: true, exitCode: 0, stdout: 'mock login', stderr: '' } as unknown as T;
+  }
+  if (path === '/api/tunnel/install' && method === 'POST') {
+    return { ok: true, installed: true, version: 'mock', hint: '' } as unknown as T;
   }
   if (path === '/api/tailscale' && method === 'GET') {
     return mockDb.tailscaleState as unknown as T;

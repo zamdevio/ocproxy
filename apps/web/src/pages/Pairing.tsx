@@ -31,6 +31,7 @@ export function PairingView() {
   const [loading, setLoading] = useState(true);
   const [minted, setMinted] = useState<{ nonce: string; expires_at: string; url: string } | null>(null);
   const [confirmToken, setConfirmToken] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [tokenText, setTokenText] = useState('');
   const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
@@ -63,6 +64,20 @@ export function PairingView() {
       await load(true);
     } catch (err: any) {
       showToast(err.message || 'Could not mint a pairing link', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearToken = async () => {
+    try {
+      setBusy(true);
+      await api.clearPairToken();
+      setConfirmClear(false);
+      showToast('Dashboard token cleared', 'success');
+      await load(true);
+    } catch (err: any) {
+      showToast(err.message || 'Could not clear the dashboard token', 'error');
     } finally {
       setBusy(false);
     }
@@ -158,6 +173,14 @@ export function PairingView() {
           >
             Mint or set token
           </button>
+          <button
+            type="button"
+            disabled={busy || !data?.local || !data?.configured}
+            className="btn-secondary text-xs"
+            onClick={() => setConfirmClear(true)}
+          >
+            Clear token
+          </button>
         </div>
       </div>
 
@@ -200,6 +223,16 @@ export function PairingView() {
           </div>
         ) : null}
       </Dialog>
+
+      <ConfirmDialog
+        isOpen={confirmClear}
+        onClose={() => setConfirmClear(false)}
+        onConfirm={() => void clearToken()}
+        title="Clear dashboard token"
+        message="Pairing links still work. Anyone with a current session can stay signed in until it expires."
+        confirmText="Clear token"
+        isDanger
+      />
 
       <Dialog isOpen={confirmToken} onClose={() => setConfirmToken(false)} title="Set dashboard token">
         <form

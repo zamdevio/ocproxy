@@ -48,6 +48,7 @@ describe('settings control', () => {
         session_max_age_ms: 86_400_000,
         session_max: 7,
         revoke_on_unexpose: true,
+        expose: false,
         expose_tailscale: false,
         expose_cloudflared: false,
         metrics: true,
@@ -61,6 +62,7 @@ describe('settings control', () => {
     expect(view.session_max_age_ms).toBe(86_400_000);
     expect(view.session_max).toBe(7);
     expect(view.revoke_on_unexpose).toBe(true);
+    expect(view.expose).toBe(false);
     expect(view.expose_tailscale).toBe(false);
     expect(view.expose_cloudflared).toBe(false);
     expect(view.metrics).toBe(true);

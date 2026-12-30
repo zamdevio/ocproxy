@@ -26,6 +26,7 @@ export interface SettingsView {
   session_max_age_ms: number | null;
   session_max: number | null;
   revoke_on_unexpose: boolean;
+  expose: boolean;
   expose_tailscale: boolean;
   expose_cloudflared: boolean;
   cors_origins: string[];
@@ -42,6 +43,7 @@ export interface SettingsPatch {
   session_max_age_ms?: number | null;
   session_max?: number | null;
   revoke_on_unexpose?: boolean;
+  expose?: boolean;
   expose_tailscale?: boolean;
   expose_cloudflared?: boolean;
   cors_origins?: string[];
@@ -61,6 +63,7 @@ export function getSettings(ctx: CliContext): SettingsView {
     session_max_age_ms: cfg.ui?.session_max_age_ms ?? null,
     session_max: cfg.ui?.session_max ?? null,
     revoke_on_unexpose: cfg.ui?.revoke_on_unexpose === true,
+    expose: cfg.ui?.expose !== false,
     expose_tailscale: cfg.ui?.expose_tailscale !== false,
     expose_cloudflared: cfg.ui?.expose_cloudflared !== false,
     cors_origins: cfg.cors_origins ?? [],
@@ -119,6 +122,9 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
     if (typeof body.port === 'number') draft.port = body.port;
     if (typeof body.host === 'string') draft.host = body.host;
     if (typeof body.metrics === 'boolean') draft.ui = { ...(draft.ui ?? {}), metrics: body.metrics };
+    if (typeof body.expose === 'boolean') {
+      draft.ui = { ...(draft.ui ?? {}), expose: body.expose };
+    }
     if (typeof body.expose_tailscale === 'boolean') {
       draft.ui = { ...(draft.ui ?? {}), expose_tailscale: body.expose_tailscale };
     }

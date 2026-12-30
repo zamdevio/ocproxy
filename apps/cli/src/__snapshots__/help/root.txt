@@ -11,6 +11,7 @@ Commands:
   models       List model catalogs
   context      Context budget and trimming
   usage        Show counters and quotas
+  settings     Dashboard, session, and network settings
   cors         Manage browser origins allowed to call the data plane
   config       Read and validate configuration
   backup       Back up and restore config, secrets, nodes, and state

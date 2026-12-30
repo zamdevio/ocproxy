@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { useToast } from '../components/Toasts';
+import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface TraceMedia {
@@ -216,6 +217,7 @@ export function InspectorView() {
   const [copyOpen, setCopyOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const { showToast } = useToast();
+  const local = useLocalControl();
 
   const copyText = (text: string, label: string) => {
     void navigator.clipboard?.writeText(text).catch(() => {});
@@ -326,7 +328,8 @@ export function InspectorView() {
           </button>
           <button
             type="button"
-            disabled={traces.length === 0}
+            disabled={traces.length === 0 || !local}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             onClick={() => setClearOpen(true)}
             className="btn-secondary text-xs"
           >
@@ -440,7 +443,8 @@ export function InspectorView() {
                     <button
                       type="button"
                       onClick={() => void handleReplay(selected.id)}
-                      disabled={replaying}
+                      disabled={replaying || !local}
+                      title={local ? undefined : LOCAL_ONLY_REASON}
                       className="btn-primary text-xs shrink-0"
                     >
                       {replaying ? 'Replaying…' : 'Replay'}
