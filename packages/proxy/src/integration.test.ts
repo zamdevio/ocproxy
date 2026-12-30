@@ -433,6 +433,47 @@ describe('integration: fake upstream', () => {
     expect(upstream.calls.length).toBe(0);
   });
 
+  test('undeclared formats pass the adapter native wire', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'x',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      upstreams: {
+        local: {
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-local',
+          enabled: true,
+        },
+      },
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['local'], scopes: ['proxy'] },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions',
+      token,
+      {
+        model: 'local:m',
+        messages: [{ role: 'user', content: 'hi' }],
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls.length).toBe(1);
+    expect(upstream.calls[0]?.path).toBe('/v1/chat/completions');
+  });
+
   test('header hygiene: client credential headers never reach an Anthropic upstream', async () => {
     const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const { configPath, token } = setup({

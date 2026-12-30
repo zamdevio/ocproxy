@@ -123,17 +123,6 @@ Next free ID: **BUG-053**
 
 ## Routing and translation
 
-### BUG-026 — Upgrading from 0.4.0 stops all traffic
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:820`, `packages/core/src/migrations.ts`
-- **Severity:** blocker
-- **Repro:** reproduced. Any provider without a passed format returns
-  `400 no usable upstream format`. New providers added without probing fail the same way.
-- **Notes:** no migration seeds formats. Let a provider with no declared formats pass its
-  adapter's native wire through, or seed that format on migration and on create.
-  `packages/proxy/src/integration.test.ts:63` injects a passed format for `opencode-free`
-  and hides this.
-- **Related:** [`provider-presets.md`](./provider-presets.md)
-
 ### BUG-027 — Format probes do not match real traffic
 - **Found:** 2026-12-29 · `packages/proxy/src/probe/format.ts`, `apps/cli/src/control/translation.ts`
 - **Severity:** blocker

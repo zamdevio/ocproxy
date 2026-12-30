@@ -39,7 +39,15 @@ export function clientFormats(cfg: Config, clientName: string): FormatType[] {
   const names = client.upstreams ?? (client.upstream ? [client.upstream] : []);
   const inherited = new Set<FormatType>();
   for (const name of names) {
-    for (const entry of cfg.upstreams[name]?.formats ?? []) {
+    const upstream = cfg.upstreams[name];
+    const formats = upstream?.formats;
+    if (!formats || formats.length === 0) {
+      if (upstream?.type === 'anthropic') inherited.add('anthropic');
+      else if (upstream?.type === 'google') inherited.add('gemini');
+      else if (upstream) inherited.add('openai');
+      continue;
+    }
+    for (const entry of formats) {
       if (entry.probe === 'passed') inherited.add(entry.type);
     }
   }

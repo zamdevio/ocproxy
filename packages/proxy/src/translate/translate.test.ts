@@ -283,6 +283,10 @@ describe('provider registry and two-mode selection', () => {
       to: 'openai',
     });
     expect(selectFormat('anthropic', { ...base, formats: [{ type: 'openai', probe: 'failed' }] }).kind).toBe('none');
+    expect(selectFormat('openai', { ...base })).toEqual({ kind: 'native', format: 'openai' });
+    expect(selectFormat('anthropic', { type: 'anthropic' })).toEqual({ kind: 'native', format: 'anthropic' });
+    expect(selectFormat('gemini', { type: 'google' })).toEqual({ kind: 'native', format: 'gemini' });
+    expect(selectFormat('anthropic', { ...base })).toEqual({ kind: 'convert', from: 'anthropic', to: 'openai' });
     expect(
       selectFormat('gemini', {
         ...base,

@@ -24,9 +24,17 @@ export type FormatSelection =
   | { kind: 'convert'; from: FormatType; to: FormatType }
   | { kind: 'none'; reason: string };
 
+/** Native wire for a provider type when no formats are declared. */
+export function nativeFormatForType(type: string): FormatType {
+  if (type === 'anthropic') return 'anthropic';
+  if (type === 'google') return 'gemini';
+  return 'openai';
+}
+
 /** Passed formats on an upstream, in declared order. */
 export function passedFormats(cfg: UpstreamConfig): FormatType[] {
-  return (cfg.formats ?? []).filter((f) => f.probe === 'passed').map((f) => f.type);
+  if (!cfg.formats || cfg.formats.length === 0) return [nativeFormatForType(cfg.type)];
+  return cfg.formats.filter((f) => f.probe === 'passed').map((f) => f.type);
 }
 
 /**

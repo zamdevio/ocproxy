@@ -86,6 +86,7 @@ as the map.
 | BUG-025 | `/api/models` reads cache files for configured providers only. |
 | BUG-001 | Provider and mesh hops drop the dashboard session cookie and other browser-only headers. Playground data-plane fetches use `credentials: 'omit'`. |
 | BUG-002 | Outbound provider and mesh URLs drop the client `?key=` credential. |
+| BUG-026 | A provider with no declared formats passes its adapter native wire. Declared formats still need a passed probe. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

@@ -37,6 +37,19 @@ describe('token inherited formats', () => {
     expect(clientFormats(cfg, 'single')).toEqual(['anthropic']);
     expect(clientFormats(cfg, 'missing')).toEqual([]);
   });
+
+  test('tokens inherit the adapter native format when a provider declares none', () => {
+    const cfg = {
+      upstreams: {
+        local: { type: 'openai-compatible' as const },
+        claude: { type: 'anthropic' as const },
+        google: { type: 'google' as const },
+      },
+      clients: { scoped: { upstreams: ['local', 'claude', 'google'] } },
+      rules: [],
+    } as never;
+    expect(clientFormats(cfg, 'scoped').sort()).toEqual(['anthropic', 'gemini', 'openai']);
+  });
 });
 
 describe('Bug A — encode(gemini) builds a full generateContent body', () => {
