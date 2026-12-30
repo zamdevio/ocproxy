@@ -271,7 +271,7 @@ describe('provider registry and two-mode selection', () => {
     );
   });
 
-  test('selectFormat chooses native, converts unambiguously, and refuses ambiguous sets', () => {
+  test('selectFormat chooses native, or a deterministic conversion target', () => {
     const base = { type: 'openai-compatible' as const };
     expect(selectFormat('openai', { ...base, formats: [{ type: 'openai', probe: 'passed' }] })).toEqual({
       kind: 'native',
@@ -294,8 +294,53 @@ describe('provider registry and two-mode selection', () => {
           { type: 'openai', probe: 'passed' },
           { type: 'anthropic', probe: 'passed' },
         ],
-      }).kind,
-    ).toBe('none');
+      }),
+    ).toEqual({ kind: 'convert', from: 'gemini', to: 'openai' });
+    expect(
+      selectFormat('openai', {
+        type: 'anthropic',
+        formats: [
+          { type: 'openai', probe: 'passed' },
+          { type: 'anthropic', probe: 'passed' },
+        ],
+      }),
+    ).toEqual({ kind: 'native', format: 'openai' });
+    expect(
+      selectFormat('gemini', {
+        type: 'anthropic',
+        formats: [
+          { type: 'openai', probe: 'passed' },
+          { type: 'anthropic', probe: 'passed' },
+        ],
+      }),
+    ).toEqual({ kind: 'convert', from: 'gemini', to: 'anthropic' });
+    expect(
+      selectFormat('gemini', {
+        type: 'openai-compatible',
+        formats: [
+          { type: 'anthropic', probe: 'passed' },
+          { type: 'gemini', probe: 'passed' },
+        ],
+      }),
+    ).toEqual({ kind: 'native', format: 'gemini' });
+    expect(
+      selectFormat('openai', {
+        type: 'google',
+        formats: [
+          { type: 'anthropic', probe: 'passed' },
+          { type: 'gemini', probe: 'passed' },
+        ],
+      }),
+    ).toEqual({ kind: 'convert', from: 'openai', to: 'gemini' });
+    expect(
+      selectFormat('gemini', {
+        type: 'openai-compatible',
+        formats: [
+          { type: 'anthropic', probe: 'passed' },
+          { type: 'openai', probe: 'failed' },
+        ],
+      }),
+    ).toEqual({ kind: 'convert', from: 'gemini', to: 'anthropic' });
   });
 
   test('request IR converts Anthropic to OpenAI and OpenAI to Anthropic without pair converters', () => {

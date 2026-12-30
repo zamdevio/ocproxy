@@ -37,21 +37,26 @@ export function passedFormats(cfg: UpstreamConfig): FormatType[] {
   return cfg.formats.filter((f) => f.probe === 'passed').map((f) => f.type);
 }
 
+const CONVERT_ORDER: FormatType[] = ['openai', 'anthropic', 'gemini'];
+
 /**
  * Two-mode format selection. A client format that the upstream proved natively
- * routes untouched (Mode 1). Otherwise one unambiguous passed format becomes
- * the local conversion target (Mode 2). Never configured per client-upstream pair.
+ * routes untouched (Mode 1). Otherwise convert to the adapter's native wire when
+ * that format passed, else the first passed format in openai → anthropic → gemini
+ * order. Never configured per client-upstream pair.
  */
 export function selectFormat(clientFormat: FormatType, cfg: UpstreamConfig): FormatSelection {
   const passed = passedFormats(cfg);
   if (passed.includes(clientFormat)) return { kind: 'native', format: clientFormat };
   const alternatives = passed.filter((f) => f !== clientFormat);
-  if (alternatives.length === 1) return { kind: 'convert', from: clientFormat, to: alternatives[0] as FormatType };
-  const reason =
-    passed.length === 0
-      ? 'this provider has no passed format probes'
-      : `${passed.length} passed formats could be the conversion target`;
-  return { kind: 'none', reason };
+  if (alternatives.length === 0) {
+    return { kind: 'none', reason: 'this provider has no passed format probes' };
+  }
+  const native = nativeFormatForType(cfg.type ?? 'openai-compatible');
+  const target = alternatives.includes(native)
+    ? native
+    : (CONVERT_ORDER.find((format) => alternatives.includes(format)) as FormatType);
+  return { kind: 'convert', from: clientFormat, to: target };
 }
 
 /** Kept for callers that only know the two format names. */

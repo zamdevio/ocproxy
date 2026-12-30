@@ -88,12 +88,6 @@ Next free ID: **BUG-053**
 - **Notes:** write `max_tokens` for Anthropic and `generationConfig.maxOutputTokens` for
   Gemini. Context trimming also only sees `messages`.
 
-### BUG-039 — Two alternative formats make a request unroutable
-- **Found:** 2026-12-29 · `packages/proxy/src/translate/index.ts` (`selectFormat`)
-- **Severity:** medium
-- **Repro:** a provider with OpenAI and Anthropic passed refuses Gemini clients.
-- **Notes:** pick deterministically (the adapter's native wire, else a fixed order).
-
 ### BUG-040 — Browser CORS rejects Anthropic and Gemini SDK headers
 - **Found:** 2026-12-29 · `apps/cli/src/server.ts`, `packages/proxy/src/handler.ts`
 - **Severity:** medium

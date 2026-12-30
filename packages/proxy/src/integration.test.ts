@@ -462,6 +462,49 @@ describe('integration: fake upstream', () => {
     expect(upstream.calls.length).toBe(0);
   });
 
+  test('two passed formats convert a third client format to the native wire', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'x',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'pong' }, finish_reason: 'stop' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['compat'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        compat: {
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [
+            { type: 'openai', probe: 'passed' },
+            { type: 'anthropic', probe: 'passed' },
+          ],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/gemini/v1beta/models/m:generateContent',
+      token,
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls[0]?.path).toBe('/v1/chat/completions');
+    const body = (await res.json()) as { candidates: Array<{ content: { parts: Array<{ text: string }> } }> };
+    expect(body.candidates[0]?.content.parts[0]?.text).toBe('pong');
+  });
+
   test('undeclared formats pass the adapter native wire', async () => {
     const upstream = fakeUpstream(
       () =>
