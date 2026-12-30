@@ -11,6 +11,10 @@ Config lives in the platform config directory:
 `OCPROXY_HOME` puts every directory under one root. `--config` selects a
 specific file.
 
+`OCPROXY_PORT`, `OCPROXY_HOST`, `OCPROXY_TOOLS_MODE`, `OCPROXY_SESSION_TTL_MS`,
+and `OCPROXY_EGRESS` override those keys at runtime. They are not written back
+to `config.json`. Generic names such as `PORT` are ignored.
+
 `config.json` is written with owner-only permissions. On macOS and Linux the
 CLI refuses to read `config.json` or `secrets.json` when group or other users
 can read them, and prints the `chmod 600` fix. Secrets such as provider API

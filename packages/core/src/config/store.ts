@@ -143,10 +143,10 @@ export function createConfigStore(filePath: string, runtime: RuntimeAdapters): C
     },
     update(mutator) {
       return withLock(() => {
-        const cfg = loadConfig(filePath, runtime);
+        const cfg = loadConfig(filePath, runtime, undefined, { applyEnv: false });
         mutator(cfg);
         store.write(cfg);
-        return cfg;
+        return store.read();
       });
     },
     get(dotPath) {

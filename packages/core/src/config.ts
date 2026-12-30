@@ -9,6 +9,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** Runtime-only overlays. Generic names such as PORT stay out so a shell cannot rewrite stored config. */
+function applyEnvOverrides(raw: Record<string, unknown>, runtime: RuntimeAdapters): void {
+  const env = runtime.system.env;
+  const port = env('OCPROXY_PORT');
+  if (port) raw.port = Number(port);
+  const host = env('OCPROXY_HOST');
+  if (host) raw.host = host;
+  const toolsMode = env('OCPROXY_TOOLS_MODE');
+  if (toolsMode) raw.tools_mode = toolsMode;
+  const sessionTtl = env('OCPROXY_SESSION_TTL_MS');
+  if (sessionTtl) raw.session_ttl_ms = Number(sessionTtl);
+  const egress = env('OCPROXY_EGRESS');
+  if (egress) raw.egress = egress;
+}
+
 export const ContextSchema = z.object({
   enabled: z.boolean().default(true),
   strategy: z.enum(['passthrough', 'drop-tool-results', 'trim-oldest', 'truncate-middle']).default('passthrough'),
@@ -254,7 +269,12 @@ export function stripDefaultedBuiltins(user: Record<string, UpstreamConfig>): Re
   return out;
 }
 
-export function loadConfig(filePath: string, runtime: RuntimeAdapters, legacyFailoverPath?: string): Config {
+export function loadConfig(
+  filePath: string,
+  runtime: RuntimeAdapters,
+  legacyFailoverPath?: string,
+  options?: { applyEnv?: boolean },
+): Config {
   let raw: Record<string, unknown> = {};
   if (runtime.fs.exists(filePath)) {
     assertPrivateFile(filePath, runtime.system.platform);
@@ -269,18 +289,7 @@ export function loadConfig(filePath: string, runtime: RuntimeAdapters, legacyFai
   // Old files keep working: migrations run in memory; `config migrate` writes
   // the upgraded file back with a backup.
   raw = migrateConfigRaw(raw).config;
-  const env = runtime.system.env;
-
-  const port = env('PORT');
-  if (port) raw.port = Number(port);
-  const host = env('HOST');
-  if (host) raw.host = host;
-  const toolsMode = env('TOOLS_MODE');
-  if (toolsMode) raw.tools_mode = toolsMode;
-  const sessionTtl = env('SESSION_TTL_MS');
-  if (sessionTtl) raw.session_ttl_ms = Number(sessionTtl);
-  const egress = env('EGRESS');
-  if (egress) raw.egress = egress;
+  if (options?.applyEnv !== false) applyEnvOverrides(raw, runtime);
 
   // Migrate a legacy data/failover.json into config.json (in memory).
   if (!isRecord(raw.failover)) {

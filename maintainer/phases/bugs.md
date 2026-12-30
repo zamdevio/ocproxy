@@ -78,12 +78,6 @@ Next free ID: **BUG-056**
 
 ## CLI and config
 
-### BUG-049 — Generic environment variables override and persist config
-- **Found:** 2026-12-29 · `packages/core/src/config.ts:284`
-- **Severity:** medium
-- **Repro:** with `PORT` set in the shell, any config write saves that port.
-- **Notes:** use `OCPROXY_`-prefixed names and keep env overrides out of stored config.
-
 ### BUG-052 — Provider test ignores custom headers
 - **Found:** 2026-12-29 · `apps/cli/src/upstream/control.ts` (`testUpstream`)
 - **Severity:** low
