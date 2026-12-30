@@ -17,6 +17,16 @@ import type { CommandSpec } from './types';
 const SNAPSHOT_DIR = path.join(import.meta.dir, '__snapshots__', 'help');
 const UPDATE = process.env.UPDATE_SNAPSHOTS === '1';
 
+function stripAnsi(value: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: test helper
+  return value.replace(/\x1b\[[0-9;]*m/g, '');
+}
+
+/** Snapshots pin visible help. Color depends on the TTY; Git may also check files out as CRLF. */
+function normalizeHelp(value: string): string {
+  return stripAnsi(value).replace(/\r\n/g, '\n');
+}
+
 function walk(spec: CommandSpec, trail: string[], out: Array<{ path: string[]; spec: CommandSpec }>): void {
   out.push({ path: trail, spec });
   for (const child of spec.commands ?? []) {
@@ -39,15 +49,14 @@ for (const entry of entries) {
   test(`help snapshot: ${label}`, () => {
     const target = resolveCommand(root, entry.path);
     expect(target).not.toBeNull();
-    const rendered = `${renderHelp(root, target?.path.length ? target : undefined)}\n`;
+    const rendered = normalizeHelp(`${renderHelp(root, target?.path.length ? target : undefined)}\n`);
     const file = path.join(SNAPSHOT_DIR, `${entry.path.join('_') || 'root'}.txt`);
     if (UPDATE || !fs.existsSync(file)) {
       fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
       fs.writeFileSync(file, rendered);
       return;
     }
-    // Git may check the snapshots out with CRLF on Windows; the renderer is LF.
-    expect(rendered).toBe(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
+    expect(rendered).toBe(normalizeHelp(fs.readFileSync(file, 'utf8')));
   });
 }
 
@@ -62,7 +71,7 @@ test('every parsed flag appears in the help output for its command', () => {
   const allHelp = entries
     .map(
       (e) =>
-        `${renderHelp(root, resolveCommand(root, e.path) ?? undefined)}\n${(e.spec.options ?? []).map((o) => o.flags).join('\n')}`,
+        `${normalizeHelp(renderHelp(root, resolveCommand(root, e.path) ?? undefined))}\n${(e.spec.options ?? []).map((o) => o.flags).join('\n')}`,
     )
     .join('\n');
   const missing: string[] = [];
@@ -86,7 +95,7 @@ test('visible CLI help does not call a provider an upstream', () => {
   const hits: string[] = [];
   for (const entry of entries) {
     const target = resolveCommand(root, entry.path);
-    const rendered = renderHelp(root, target?.path.length ? target : undefined);
+    const rendered = normalizeHelp(renderHelp(root, target?.path.length ? target : undefined));
     for (const line of rendered.split('\n')) {
       if (!/\bupstream/i.test(line)) continue;
       if (/older name/i.test(line)) continue;
