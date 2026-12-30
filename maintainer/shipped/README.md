@@ -96,6 +96,7 @@ as the map.
 | BUG-028 | Editing formats keeps a stored probe verdict for formats that stay declared. `passed` still requires a real probe. The dashboard refuses to probe while unsaved endpoint fields would make the check hit the old provider. |
 | BUG-029 | Cross-format requests use the path the handler built and the target format's auth. Convert routes drop the client query string, native `count_tokens` keeps its path, and OpenAI streams do not get `?stream=1`. |
 | BUG-030 | Gemini URL models keep provider prefixes until routing strips them. Native paths forward the resolved model, conversion decoding uses that model, and converted Gemini bodies omit the stray `model` field. |
+| BUG-031 | Gemini stream encoding emits `candidates` on every chunk, so a three-part stream keeps the middle delta. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { decodeAnthropic, encodeAnthropic, encodeAnthropicJson, encodeAnthropicSse } from './anthropic';
 import { anthropicErrorBody, errorBodyFor, errorKindForStatus } from './errors';
 import type { StreamEvent } from './events';
-import { encodeGemini } from './gemini';
+import { decodeGemini, encodeGemini } from './gemini';
 import {
   decode,
   encode,
@@ -394,9 +394,35 @@ describe('stream and parameter fidelity', () => {
       .split('\n\n')
       .map((line) => JSON.parse(line.replace(/^data: /, '')));
     expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => Array.isArray(chunk.candidates))).toBe(true);
     expect(chunks.at(-1)?.candidates[0].finishReason).toBe('STOP');
     expect(chunks.at(-1)?.candidates[0].content.parts).toContainEqual({ functionCall: { name: 'fn', args: { k: 1 } } });
     expect(chunks.at(-1)?.usageMetadata).toMatchObject({ promptTokenCount: 7, candidatesTokenCount: 3 });
+  });
+
+  test('encodeGemini keeps candidates on every chunk of a three-part stream', () => {
+    const sse = encodeGemini(
+      [
+        { type: 'start', id: 'r3', model: 'gemini' },
+        { type: 'text', delta: 'one' },
+        { type: 'text', delta: 'two' },
+        { type: 'text', delta: 'three' },
+        { type: 'finish', reason: 'stop' },
+      ],
+      { stream: true },
+    );
+    const chunks = sse
+      .trim()
+      .split('\n\n')
+      .map((line) => JSON.parse(line.replace(/^data: /, '')));
+    expect(chunks).toHaveLength(3);
+    expect(chunks.map((chunk) => chunk.candidates[0].content.parts[0].text)).toEqual(['one', 'two', 'three']);
+    expect(chunks[1]?.candidates[0].finishReason).toBeUndefined();
+    expect(chunks[2]?.candidates[0].finishReason).toBe('STOP');
+    const decoded = decodeGemini(sse, 'text/event-stream');
+    expect(
+      decoded.filter((event) => event.type === 'text').map((event) => (event.type === 'text' ? event.delta : '')),
+    ).toEqual(['one', 'two', 'three']);
   });
 
   test('unmapped provider parameters are recorded in dropped', () => {

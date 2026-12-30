@@ -1016,3 +1016,53 @@ describe('Gemini URL model prefixes', () => {
     expect(JSON.parse(upstream.calls[0]?.body ?? '{}').model).toBeUndefined();
   });
 });
+
+describe('Gemini stream chunks', () => {
+  test('a three-chunk OpenAI stream reaches a Gemini client with every candidate', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          [
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"one"},"finish_reason":null}]}',
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"two"},"finish_reason":null}]}',
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"three"},"finish_reason":"stop"}]}',
+            'data: [DONE]',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        mock: {
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/gemini/v1beta/models/mock:m:streamGenerateContent',
+      token,
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+    );
+    expect(res.status).toBe(200);
+    const sse = await res.text();
+    const chunks = sse
+      .trim()
+      .split('\n\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line.replace(/^data: /, '')));
+    expect(chunks.length).toBeGreaterThanOrEqual(3);
+    expect(chunks.every((chunk) => Array.isArray(chunk.candidates))).toBe(true);
+    expect(
+      chunks.map((chunk) => chunk.candidates[0].content.parts.map((part: { text?: string }) => part.text).join('')),
+    ).toEqual(expect.arrayContaining(['one', 'two', 'three']));
+  });
+});

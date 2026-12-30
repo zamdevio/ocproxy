@@ -72,13 +72,6 @@ Next free ID: **BUG-053**
 
 ## Routing and translation
 
-### BUG-031 — Gemini streams drop middle chunks
-- **Found:** 2026-12-29 · `packages/proxy/src/translate/gemini.ts:215`
-- **Severity:** high
-- **Repro:** reproduced. A three-chunk stream reaches a Gemini client with only the first
-  and last chunks.
-- **Notes:** emit `candidates` on every chunk and add a three-chunk test.
-
 ### BUG-032 — Translated streams are fully buffered
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1341`
 - **Severity:** medium

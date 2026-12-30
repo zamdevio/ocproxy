@@ -211,16 +211,19 @@ export function encodeGemini(events: StreamEvent[], opts: EncodeOptions): string
   let out = '';
   for (let i = 0; i < chunks.length; i++) {
     const final = i === chunks.length - 1;
-    const chunk: Record<string, unknown> = { ...response };
-    if (i === 0 || final) {
-      chunk.candidates = [
-        {
-          content: { role: 'model', parts: chunks[i] },
-          ...(final ? { finishReason } : {}),
-          index: 0,
-        },
-      ];
+    const chunk: Record<string, unknown> = {};
+    if (i === 0) {
+      if (start?.model) chunk.modelVersion = start.model;
+      if (start?.id) chunk.responseId = start.id;
     }
+    chunk.candidates = [
+      {
+        content: { role: 'model', parts: chunks[i] },
+        ...(final ? { finishReason } : {}),
+        index: 0,
+      },
+    ];
+    if (final && response.usageMetadata) chunk.usageMetadata = response.usageMetadata;
     out += `data: ${JSON.stringify(chunk)}\n\n`;
   }
   return out;
