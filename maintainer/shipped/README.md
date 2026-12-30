@@ -116,6 +116,7 @@ as the map.
 | BUG-045 | `service start` and dashboard restart pass `--config` through to the background process. |
 | BUG-046 | Pairing uses `--port`, then the running service port, then config. A Tailscale bind widen keeps that port and warns that existing links stop working. |
 | BUG-047 | The CLI parser uses declared options: boolean flags keep the next word, `-q` means quiet, and `--flag=value` works. |
+| BUG-048 | `--default-model` is a declared provider flag. `provider probe NAME` defaults to openai; bare `probe` asks for a name or `--all`. `--requires-session` refuses requests until a session is set or the client sends one. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

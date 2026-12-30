@@ -62,6 +62,12 @@ import {
 import { translateSseStream } from './translate/stream';
 import { getUpstreamAdapter } from './upstreams';
 
+function missingRequiredSession(cfg: UpstreamConfig, req: Request): boolean {
+  if (cfg.requires_session !== true) return false;
+  if (cfg.session) return false;
+  return !req.headers.get('x-opencode-session');
+}
+
 function errorTextOf(raw: string): string {
   try {
     const obj = JSON.parse(raw) as Record<string, unknown>;
@@ -787,6 +793,13 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           hint: `Enable it with: ocproxy provider enable ${resolved.name}`,
         });
       }
+      if (missingRequiredSession(resolved.cfg, req)) {
+        return sendJson(403, {
+          error: `Provider '${resolved.name}' requires a session`,
+          upstream: resolved.name,
+          hint: `Set a session with: ocproxy provider set ${resolved.name} --session VALUE`,
+        });
+      }
 
       let upstreamName = resolved.name as string;
       let upstreamCfg = resolved.cfg as UpstreamConfig;
@@ -1152,6 +1165,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       for (const candName of candidates.slice(0, maxAttempts)) {
         const candCfg = config.upstreams[candName];
         if (!candCfg || candCfg.enabled === false) continue;
+        if (missingRequiredSession(candCfg, req)) continue;
         const candKey =
           candCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
         if (!candKey && upstreamType !== 'opencode-free') continue;

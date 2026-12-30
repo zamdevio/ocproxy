@@ -96,7 +96,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/status` | version, platform, paths, port, services, and `reload_error` when the live config failed to reload |
 | GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/providers` | Provider views (`/api/upstreams` is the older path): `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
-| POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
+| POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `default_model`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
 | GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `catalog_url` is that provider's model list; `formats` keeps a stored probe verdict for formats that stay declared; `enabled` toggles. Built-ins refuse DELETE |
 | POST/DELETE | `/api/providers/:name/default` | Set the default provider / clear it (DELETE refuses when `:name` is not the default) |
 | POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, like `provider test`: `{ ok, status, ms, error? }` |

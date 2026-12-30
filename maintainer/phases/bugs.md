@@ -78,16 +78,6 @@ Next free ID: **BUG-056**
 
 ## CLI and config
 
-### BUG-048 — Provider CLI flags disagree with their help
-- **Found:** 2026-12-29 · `apps/cli/src/registry.ts`, `apps/cli/src/commands/upstream.ts`
-- **Severity:** medium
-- **Repro:** `--default-model` works but warns as unknown; `upstream probe` shows a
-  default of `openai` but requires `--format`; `--requires-session` says it refuses
-  requests but nothing does.
-- **Notes:** extend the audit in `help.test.ts` to aliased and dynamic flag reads and to
-  files outside `commands/`. Bare `upstream probe` silently probes everything.
-- **Related:** [`session-affinity.md`](./session-affinity.md)
-
 ### BUG-049 — Generic environment variables override and persist config
 - **Found:** 2026-12-29 · `packages/core/src/config.ts:284`
 - **Severity:** medium

@@ -252,7 +252,7 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
   }
 
   if (sub === 'probe') {
-    if (ctx.flags.all !== undefined || (name === undefined && ctx.flags.format === undefined)) {
+    if (ctx.flags.all !== undefined) {
       const outcomes = await controlOrFail(ctx, () => probeUpstreamsForRefresh(ctx));
       show(
         'provider probe --all',
@@ -268,9 +268,9 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
         fail('some format probes failed; inspect the outcome rows', ctx.opts);
       return;
     }
-    if (!name) fail('usage: ocproxy provider probe NAME --format openai|anthropic|gemini [--model ID]', ctx.opts);
-    const format = ctx.flags.format !== undefined ? String(ctx.flags.format) : '';
-    if (!format) fail('usage: ocproxy provider probe NAME --format openai|anthropic|gemini', ctx.opts);
+    if (!name)
+      fail('usage: ocproxy provider probe NAME [--format openai|anthropic|gemini] [--model ID] | --all', ctx.opts);
+    const format = ctx.flags.format !== undefined ? String(ctx.flags.format) : 'openai';
     const outcome = await controlOrFail(ctx, () =>
       probeUpstreamFormat(ctx, name, format, ctx.flags.model !== undefined ? String(ctx.flags.model) : undefined),
     );

@@ -85,6 +85,74 @@ describe('disabled built-in upstream', () => {
   });
 });
 
+describe('requires_session', () => {
+  function sessionSetup(cfg: Record<string, unknown>) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-session-'));
+    dirs.push(dir);
+    const token = 'ocp_test_token_123';
+    const configPath = path.join(dir, 'config.json');
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        upstreams: {
+          gated: {
+            type: 'openai-compatible',
+            base_url: 'https://mirror.example/v1',
+            api_key: 'sk-test',
+            formats: [{ type: 'openai', probe: 'passed' }],
+            ...cfg,
+          },
+        },
+        clients: { test: { token_hash: runtime.crypto.sha256(token), upstreams: ['gated'] } },
+      }),
+    );
+    fs.chmodSync(configPath, 0o600);
+    return { configPath, token };
+  }
+
+  test('refuses requests until a session is set', async () => {
+    const { configPath, token } = sessionSetup({ requires_session: true });
+    const handler = createProxyHandler({ configPath, runtime });
+    const res = await handler(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', token, {
+        model: 'gated:test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    expect(res.status).toBe(403);
+    const body = (await res.json()) as { error: string; hint: string };
+    expect(body.error).toContain('requires a session');
+    expect(body.hint).toContain('ocproxy provider set gated --session');
+  });
+
+  test('a configured session or a client session header passes the gate', async () => {
+    const withSession = sessionSetup({ requires_session: true, session: 'ses_static' });
+    const handler = createProxyHandler({ configPath: withSession.configPath, runtime });
+    const configured = await handler(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', withSession.token, {
+        model: 'gated:test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    expect(configured.status).not.toBe(403);
+
+    const missing = sessionSetup({ requires_session: true });
+    const clientHandler = createProxyHandler({ configPath: missing.configPath, runtime });
+    const headed = await clientHandler(
+      new Request('http://127.0.0.1:7410/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${missing.token}`,
+          'content-type': 'application/json',
+          'x-opencode-session': 'ses_client',
+        },
+        body: JSON.stringify({ model: 'gated:test-model', messages: [{ role: 'user', content: 'hi' }] }),
+      }),
+    );
+    expect(headed.status).not.toBe(403);
+  });
+});
+
 describe('rule client match', () => {
   async function status(client: string): Promise<number> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-rules-'));

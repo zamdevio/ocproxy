@@ -85,6 +85,7 @@ const UPSTREAM_FIELDS = [
   { flags: '--api-key <key|none>', summary: 'API key (stored in secrets.json); none clears it' },
   { flags: '--header <pair|none>', summary: 'Custom header as "Name: value"; repeat for more; none drops all' },
   { flags: '--catalog-url <url|none>', summary: 'Model catalog URL for this provider; none uses base_url/models' },
+  { flags: '--default-model <id|none>', summary: 'Default model id for probes and routing; none clears it' },
   { flags: '--session <value|none>', summary: 'Session credential; none clears it' },
   { flags: '--requires-session <true|false>', summary: 'Refuse requests until a session is set (bare = true)' },
   { flags: '--context-window <n|none>', summary: 'Context window in tokens; none clears it' },

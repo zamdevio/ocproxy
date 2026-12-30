@@ -34,6 +34,8 @@ Useful keys:
 - `upstreams.<name>.formats` — declared wire formats. A format that stays declared keeps its probe verdict. Changing `base_url`, `api_key`, or `type` resets verdicts to `untested`. `passed` can only come from a real probe. Converted requests use the target format's path and auth; native paths such as `/v1/messages/count_tokens` are kept.
 - `upstreams.<name>.id` — lowercase alphanumeric model-prefix ID auto-derived from the provider name on load (e.g. `My OpenAI` → `myopenai`), unique across providers. Send `id:model` in the model field to target that provider when several expose the same model name. Auto-filled for legacy configs without requiring re-entry.
 - `upstreams.<name>.headers` — custom headers sent with that provider's requests and model fetches. Secret-looking values are redacted in output.
+- `upstreams.<name>.default_model` — model id used by format probes when `--model` is omitted.
+- `upstreams.<name>.requires_session` — when true, chat requests get 403 until `session` is set or the client sends `x-opencode-session`.
 - `clients`, `upstreams`, `rules`, `context` — tokens, providers, policies, and context budgets.
 
 ```bash
