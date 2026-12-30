@@ -92,6 +92,7 @@ export interface MockDb {
     };
     contextBudget: any;
     failover: { enabled: boolean; max_retries: number };
+    storage?: { inspector?: { enabled?: boolean } };
     inspector: Array<{
       id: string;
       timestamp: string;
@@ -278,6 +279,7 @@ export const mockDb: MockDb = {
       strategies: CONTEXT_STRATEGIES,
     },
     failover: { enabled: true, max_retries: 3 },
+    storage: { inspector: { enabled: false } },
     inspector: [
       {
         id: 'req_992a1',

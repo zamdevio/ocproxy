@@ -1,4 +1,4 @@
-import { type Config, createConfigStore, redactConfig } from '@ocproxy/core';
+import { type Config, createConfigStore, loadConfig, redactConfig } from '@ocproxy/core';
 import { type TraceRecord, readMedia, readTraces } from '@ocproxy/proxy';
 import { importConfig } from '../config/import';
 import { getFailover, setFailover } from '../control/failover';
@@ -68,7 +68,8 @@ export async function handleDataApi(
   if (path === '/api/inspector') {
     if (req.method === 'GET') {
       const limit = Number(url.searchParams.get('limit') ?? 200) || 200;
-      return json(200, { traces: readTraces(ctx.runtime, limit).reverse() });
+      const enabled = loadConfig(ctx.configFile, ctx.runtime).storage?.inspector?.enabled === true;
+      return json(200, { traces: readTraces(ctx.runtime, limit).reverse(), enabled });
     }
     if (req.method === 'DELETE' || (req.method === 'POST' && (await readBody(req)).action === 'clear')) {
       if (!isLocalControl(req)) return json(403, { error: 'inspector clear is local-only' });

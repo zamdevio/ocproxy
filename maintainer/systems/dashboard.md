@@ -22,6 +22,7 @@ control, and control module. Host-level actions are marked local-only.
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | `/api/nodes*` `/api/node-links*` | Nodes, Sessions node tokens | `control/nodes.ts` | rotate/enroll as documented |
 | `egress add\|set\|remove\|list\|probe\|reset` | `/api/egress*` | Egress | `control/egress.ts` | no |
 | `inspector list\|show\|replay\|clear` | `GET/DELETE /api/inspector`, `POST /api/inspector/replay` | Inspector | `inspector/replay.ts` | replay, clear |
+| `config set storage.inspector.enabled` | `POST /api/config/key` | Settings capture switch | `control/settings.ts` | yes |
 | `sessions list\|revoke` | `/api/sessions*` | Sessions | session store + `control/session.ts` | revoke all |
 | `pair token` | `POST/DELETE /api/pair/token` | Pairing token | `control/pair.ts` | yes |
 | `pair rotate\|url\|logout` | `/api/pair/status`, `/api/pair/mint`, `/logout` | Pairing, sign out | pairing helpers | mint |

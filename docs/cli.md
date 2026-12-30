@@ -50,6 +50,7 @@ A newly minted token is shown once, including in `data.token`.
 | `policy token\|provider\|rule` | Limits and rules. `policy token set` / `policy provider set` edit in place (`policy client` and `policy upstream` are older names). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
 | `settings show\|set` | Port, host, metrics, dashboard exposure, and session settings (`/api/settings`) |
 | `storage status\|sweep` | Byte counts for config, usage, inspector, media, logs, and audit. `sweep` removes inspector media folders whose traces are gone |
+| `config set storage.inspector.enabled true\|false` | Turn inspector capture on or off. Default is off. Local-only, like other raw config writes |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `failover show\|set` | Failover settings in `config.json` (`--enabled true\|false`, `--max-retries N`); legacy `data/failover.json` migrates on load |
 | `inspector replay <id>` | Re-send a captured trace to its provider with the provider's own credentials. The client path prefix is stripped, a converted trace is sent in the provider format, and configured egress is used |

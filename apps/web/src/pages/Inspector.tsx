@@ -205,6 +205,7 @@ function MediaBlock({
 
 export function InspectorView() {
   const [traces, setTraces] = useState<Trace[]>([]);
+  const [captureEnabled, setCaptureEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('timeline');
@@ -228,6 +229,7 @@ export function InspectorView() {
       if (!soft) setLoading(true);
       const res = await api.getInspectorTraces();
       const list = res.traces || [];
+      setCaptureEnabled(res.enabled === true);
       setTraces(list);
       setSelectedId((prev) => prev ?? list[0]?.id ?? null);
     } catch (err: any) {
@@ -355,10 +357,27 @@ export function InspectorView() {
         confirmText="Clear"
         isDanger
       />
+      {!captureEnabled && (
+        <p className="text-xs text-[var(--muted)]">
+          Inspector capture is off. Turn it on in Settings, or run{' '}
+          <span className="font-mono-data">ocproxy config set storage.inspector.enabled true</span>. Existing traces
+          stay until you clear them.
+        </p>
+      )}
       {visible.length === 0 ? (
         <EmptyState
-          title={filter || gateOnly ? 'No traces match your filter' : 'No inspection traces captured'}
-          description="Proxy request transactions appear here as they flow through the data plane."
+          title={
+            filter || gateOnly
+              ? 'No traces match your filter'
+              : captureEnabled
+                ? 'No inspection traces captured'
+                : 'Inspector capture is off'
+          }
+          description={
+            captureEnabled
+              ? 'Proxy request transactions appear here as they flow through the data plane.'
+              : 'New requests are not recorded until capture is enabled. Usage and service logs stay on.'
+          }
         />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5">

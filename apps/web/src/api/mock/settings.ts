@@ -95,6 +95,7 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
       logs: 2000,
       audit: 148,
       total: 4478,
+      inspector_enabled: mockDb.config.storage?.inspector?.enabled === true,
     } as unknown as T;
   }
   if (path === '/api/storage/sweep' && method === 'POST') {

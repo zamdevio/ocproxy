@@ -177,6 +177,15 @@ export const ConfigSchema = z.object({
   rules: z.array(RuleSchema).default([]),
   context: ContextSchema.optional(),
   cloudflared: z.record(z.any()).optional(),
+  storage: z
+    .object({
+      inspector: z
+        .object({
+          enabled: z.boolean().default(false),
+        })
+        .default({ enabled: false }),
+    })
+    .optional(),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

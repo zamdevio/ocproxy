@@ -132,7 +132,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
 | GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `tools_mode`. Global `catalog_url` is ignored; set it per provider |
-| GET | `/api/storage` | Byte counts for config, usage, inspector traces, media, logs, and audit |
+| GET | `/api/storage` | Byte counts for config, usage, inspector traces, media, logs, and audit, plus `inspector_enabled` |
 | POST | `/api/storage/sweep` | Local-only. Removes inspector media folders whose traces are gone |
 | GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
 | POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
@@ -146,7 +146,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`). Empty allowlist = direct. `POST { reset: true }` clears to direct; `POST { replace: { from, to } }` edits one URL |
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
 | GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
-| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs). `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (local-only) |
+| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) and `enabled` for capture. `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (local-only) |
 | POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |

@@ -40,7 +40,9 @@ export function SettingsView() {
     logs: number;
     audit: number;
     total: number;
+    inspector_enabled?: boolean;
   } | null>(null);
+  const [savingCapture, setSavingCapture] = useState(false);
   const [sweeping, setSweeping] = useState(false);
 
   const { showToast } = useToast();
@@ -517,6 +519,29 @@ export function SettingsView() {
 
       {storage && (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
+          <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
+            <input
+              type="checkbox"
+              checked={storage.inspector_enabled === true}
+              disabled={!local || savingCapture}
+              title={local ? undefined : LOCAL_ONLY_REASON}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setSavingCapture(true);
+                void api
+                  .setConfigKey('storage.inspector.enabled', enabled)
+                  .then(() => api.getStorage())
+                  .then((disk) => setStorage(disk ?? null))
+                  .catch((err: Error) => showToast(err.message || 'Could not change inspector capture', 'error'))
+                  .finally(() => setSavingCapture(false));
+              }}
+            />
+            Record inspector traces
+          </label>
+          <p className="text-xs text-[var(--muted)]">
+            Off by default. Usage and service logs stay on. Same switch as{' '}
+            <span className="font-mono-data">ocproxy config set storage.inspector.enabled</span>.
+          </p>
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-[var(--ink)]">Disk usage</h2>
             <button

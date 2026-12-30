@@ -17,7 +17,10 @@ export function mockInspector<T>({ path, method, body }: MockRequest): T {
   }
 
   if (path === '/api/inspector' && method === 'GET') {
-    return { traces: mockDb.config.inspector } as unknown as T;
+    return {
+      traces: mockDb.config.inspector,
+      enabled: mockDb.config.storage?.inspector?.enabled === true,
+    } as unknown as T;
   }
   if (path === '/api/inspector' && method === 'DELETE') {
     const removed = mockDb.config.inspector.length;

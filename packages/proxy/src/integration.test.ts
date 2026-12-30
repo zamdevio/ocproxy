@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolvePathSet, usageDir } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { createProxyHandler } from './handler';
 import { readTraces } from './inspector';
@@ -945,6 +946,7 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
         }),
     );
     const { configPath, token } = setup({
+      storage: { inspector: { enabled: true } },
       clients: {
         test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
       },
@@ -1004,6 +1006,7 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
         ),
     );
     const { configPath, token } = setup({
+      storage: { inspector: { enabled: true } },
       clients: {
         test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
       },
@@ -1046,6 +1049,60 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
     }
     expect(trace?.ttfb_ms).toBeGreaterThanOrEqual(0);
     expect(trace?.latency_ms).toBeGreaterThanOrEqual((trace?.ttfb_ms ?? 0) + 50);
+  });
+
+  test('a new home records usage and writes no inspector traces until capture is enabled', async () => {
+    const upstream = fakeUpstream(() =>
+      Response.json({
+        id: 'x',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'hi' }, finish_reason: 'stop' }],
+      }),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        mock: {
+          type: 'openai-compatible',
+          base_url: upstream.base,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const paths = resolvePathSet(runtime);
+    const usagePath = path.join(usageDir(runtime, paths), `${new Date().toISOString().slice(0, 10)}.jsonl`);
+    const usageBefore = fs.existsSync(usagePath) ? fs.readFileSync(usagePath, 'utf8') : '';
+    const before = new Set(readTraces(runtime, 200).map((row) => row.id));
+    const handler = createProxyHandler({ configPath, runtime });
+    const res = await chat(handler, 'http://127.0.0.1:7410/openai/v1/chat/completions', token, {
+      model: 'mock:test-model',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ choices: [{ message: { content: 'hi' } }] });
+    expect(readTraces(runtime, 200).filter((row) => !before.has(row.id))).toEqual([]);
+    const usageAfter = fs.readFileSync(usagePath, 'utf8');
+    expect(usageAfter.length).toBeGreaterThan(usageBefore.length);
+    expect(usageAfter.slice(usageBefore.length)).toContain('"upstream":"mock"');
+
+    const stored = JSON.parse(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
+    stored.storage = { inspector: { enabled: true } };
+    fs.writeFileSync(configPath, `${JSON.stringify(stored)}\n`, { mode: 0o600 });
+    const enabled = await chat(handler, 'http://127.0.0.1:7410/openai/v1/chat/completions', token, {
+      model: 'mock:test-model',
+      messages: [{ role: 'user', content: 'hi again' }],
+    });
+    expect(enabled.status).toBe(200);
+    await enabled.arrayBuffer();
+    const deadline = Date.now() + 1500;
+    const added = () => readTraces(runtime, 200).filter((row) => !before.has(row.id));
+    while (added().length === 0 && Date.now() < deadline) await Bun.sleep(20);
+    expect(added()).toHaveLength(1);
+    expect(added()[0]?.prompt).toContain('hi again');
   });
 });
 

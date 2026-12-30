@@ -44,6 +44,7 @@ import { checkUpstreamUrl } from './guards';
 import {
   type BaseTrace,
   TEXT_PREVIEW_LIMIT,
+  type TraceRecord,
   captureRequestMedia,
   captureUpstreamResponse,
   recordTrace,
@@ -1447,6 +1448,10 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         ...(reason ? { reason } : {}),
       });
       const ttfbMs = system.now() - startedAt;
+      const inspect = config.storage?.inspector?.enabled === true;
+      const remember = (record: TraceRecord): void => {
+        if (inspect) recordTrace(runtime, record);
+      };
       const baseTrace: BaseTrace = {
         id,
         startedAt,
@@ -1463,7 +1468,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         prompt: lastUserPrompt(json),
         streaming: json?.stream === true,
         protocol: route.protocol,
-        media: captureRequestMedia(runtime, id, json),
+        media: inspect ? captureRequestMedia(runtime, id, json) : [],
         reason,
         tools: freeLaneTools,
       };
@@ -1484,7 +1489,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
                   includeUsage: true,
                 }).body,
               ) as Record<string, unknown>);
-        recordTrace(runtime, {
+        remember({
           ...baseTrace,
           status: upstreamRes.status,
           status_text: upstreamRes.statusText || undefined,
@@ -1503,7 +1508,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           release();
           const message = errorTextOf(errBody);
           const translatedError = translateError(protocol, upstreamRes.status, message) as Record<string, unknown>;
-          recordTrace(runtime, {
+          remember({
             ...baseTrace,
             status: upstreamRes.status,
             status_text: upstreamRes.statusText || undefined,
@@ -1518,6 +1523,12 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const upstreamTypeHeader = upstreamRes.headers.get('content-type') ?? '';
         if (clientWantsStream && upstreamRes.body && upstreamTypeHeader.includes('text/event-stream')) {
           const converted = translateSseStream(targetFormat, protocol, upstreamRes.body, { inputTokens });
+          if (!inspect) {
+            return new Response(withRelease(converted, release), {
+              status: upstreamRes.status,
+              headers: { 'content-type': 'text/event-stream' },
+            });
+          }
           const capture = captureUpstreamResponse(
             runtime,
             baseTrace,
@@ -1526,7 +1537,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             ttfbMs,
             system.now() - startedAt,
           );
-          void capture.done.then((record) => recordTrace(runtime, record)).catch(() => {});
+          void capture.done.then((record) => remember(record)).catch(() => {});
           const stream = withRelease(capture.body, release);
           return new Response(stream, {
             status: upstreamRes.status,
@@ -1540,7 +1551,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           inputTokens,
           includeUsage: true,
         });
-        recordTrace(runtime, {
+        remember({
           ...baseTrace,
           status: upstreamRes.status,
           status_text: upstreamRes.statusText || undefined,
@@ -1556,6 +1567,13 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         });
       }
 
+      if (!inspect) {
+        return new Response(withRelease(upstreamRes.body, release), {
+          status: upstreamRes.status,
+          statusText: upstreamRes.statusText,
+          headers: outHeaders,
+        });
+      }
       const capture = captureUpstreamResponse(
         runtime,
         baseTrace,
@@ -1564,7 +1582,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         ttfbMs,
         system.now() - startedAt,
       );
-      void capture.done.then((record) => recordTrace(runtime, record)).catch(() => {});
+      void capture.done.then((record) => remember(record)).catch(() => {});
       const stream = withRelease(capture.body, release);
       return new Response(stream, {
         status: upstreamRes.status,

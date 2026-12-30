@@ -270,6 +270,41 @@ describe('dashboard bug regressions', () => {
     expect(body.tokens.find((row) => row.name === 'alice')?.formats).toEqual(['openai']);
   });
 
+  test('GET /api/inspector reports capture off until the local config switch is set', async () => {
+    const { handle } = setup();
+    const auth = await signedIn(handle);
+    const before = await api(handle, auth, '/api/inspector');
+    expect(before.status).toBe(200);
+    expect(((await before.json()) as { enabled?: boolean }).enabled).toBe(false);
+    const remote = await handle(
+      new Request('http://127.0.0.1:7410/api/config/key', {
+        method: 'POST',
+        headers: {
+          cookie: auth.cookie,
+          'x-ocproxy-csrf': auth.csrf,
+          'content-type': 'application/json',
+          'x-ocproxy-peer': '203.0.113.9',
+        },
+        body: JSON.stringify({ key: 'storage.inspector.enabled', value: true }),
+      }),
+    );
+    expect(remote.status).toBe(403);
+    const saved = await handle(
+      new Request('http://127.0.0.1:7410/api/config/key', {
+        method: 'POST',
+        headers: {
+          cookie: auth.cookie,
+          'x-ocproxy-csrf': auth.csrf,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ key: 'storage.inspector.enabled', value: true }),
+      }),
+    );
+    expect(saved.status).toBe(200);
+    const after = await api(handle, auth, '/api/inspector');
+    expect(((await after.json()) as { enabled?: boolean }).enabled).toBe(true);
+  });
+
   test('GET /api/storage reports byte counts and sweep is local-only', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

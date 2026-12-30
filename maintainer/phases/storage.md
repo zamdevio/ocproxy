@@ -1,6 +1,6 @@
 # Phase — Storage, capture, and retention
 
-**Status: IN PROGRESS.** Slice 0 landed ([receipt](../shipped/storage-0.md)). Next is slice 1. Keep usage tracking on, give logs and inspector capture explicit
+**Status: IN PROGRESS.** Slice 0 landed ([receipt](../shipped/storage-0.md)). Slice 1 landed ([receipt](../shipped/storage-1.md)). Next is slice 2. Keep usage tracking on, give logs and inspector capture explicit
 defaults, and stop recorded state from growing without a bound. SQLite stays the later
 query upgrade. Retention and disk hygiene land first, on the current files, because
 that is what actually fills the disk.
