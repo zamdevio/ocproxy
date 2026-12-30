@@ -4,7 +4,7 @@
 
 ## What is left
 
-1. **Open phases:** locked order in [`phases/README.md`](./phases/README.md). Now: close [`phases/console.md`](./phases/console.md) with a browser pass and a production restart on the new bundle. After that, one proposed phase at a time: [`phases/storage.md`](./phases/storage.md) (retention and capture defaults first, SQLite later), [`phases/dashboard-cache.md`](./phases/dashboard-cache.md), [`phases/console-compact.md`](./phases/console-compact.md), [`phases/sweep.md`](./phases/sweep.md), then pass-through, presets, session affinity, polish. Do not start those while the bug/console track is open.
+1. **Open phases:** locked order in [`phases/README.md`](./phases/README.md). Now: [`phases/storage.md`](./phases/storage.md) (retention and capture defaults first, SQLite later). After that, one proposed phase at a time: [`phases/dashboard-cache.md`](./phases/dashboard-cache.md), [`phases/console-compact.md`](./phases/console-compact.md), [`phases/sweep.md`](./phases/sweep.md), then pass-through, presets, session affinity, polish. Lows 041, 044, 054 ride with storage / Overview / inspector work.
    Decisions and small changes: [`phases/checklist.md`](./phases/checklist.md).
 2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.

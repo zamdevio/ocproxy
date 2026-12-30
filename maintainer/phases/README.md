@@ -15,27 +15,22 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`bugs.md`](./bugs.md) — remaining mediums are done.
-   Lows 041, 044, 054 ride with storage / Overview / inspector work.
-2. [`console.md`](./console.md) — **in progress.** Slices 1–3 landed. Remaining
-   done-when items: a browser pass and restarting the production service on the new
-   bundle.
-
-**Then, in this order**
-
-3. [`storage.md`](./storage.md) — **proposed.** Capture defaults, retention presets,
+1. [`storage.md`](./storage.md) — **proposed.** Capture defaults, retention presets,
    disk status, orphan media sweep. SQLite is the later half of the same phase.
-4. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
+   Lows 041, 044, 054 ride with this work.
+2. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
    navigation reuses the last payload; Refresh still refetches.
-5. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
+3. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
    Refresh and table row actions.
-6. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
-7. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-8. [`provider-presets.md`](./provider-presets.md) — **proposed.**
-9. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-10. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+4. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
+5. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+6. [`provider-presets.md`](./provider-presets.md) — **proposed.**
+7. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+8. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
     closed.
 
+[`console.md`](./console.md) is **done.** Receipt:
+[`../shipped/console-close.md`](../shipped/console-close.md).
 [`port-conflict.md`](./port-conflict.md) is **done.** Receipt:
 [`../shipped/port-conflict.md`](../shipped/port-conflict.md).
 [`tailscale.md`](./tailscale.md) stays an open follow-up: bind to the tailnet IP only.

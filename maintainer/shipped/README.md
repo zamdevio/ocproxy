@@ -69,6 +69,7 @@ as the map.
 | [console-1](./console-1.md) | Console slice 1: settings CLI, session revoke-all, pairing token control, tunnel create-and-use, local-only UI, dead keys, `/api/expose` removed |
 | [console-2](./console-2.md) | Console slice 2: provider naming (D1) across CLI, API, dashboard, and docs; old names aliased for one release |
 | [console-3](./console-3.md) | Console slice 3: shared page headers, login chrome, anti-flash, chips, and the mobile More drawer |
+| [console-close](./console-close.md) | Console close-out: browser pass and production restart on the new bundle |
 | [port-conflict](./port-conflict.md) | Fail-fast port bind names another ocproxy on Windows or WSL; `/health` body stays `{ ok: true }` |
 | BUG-050 | Schema 6 drops unused `nodes`, `expose`, `ui.port`, and `proxy_token` so defaults cannot restore them. |
 | BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |

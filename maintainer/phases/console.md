@@ -1,6 +1,7 @@
 # Phase — Console
 
-**Status: IN PROGRESS.** Merged on 2026-12-29 from the dashboard-config and console-ui
+**Status: DONE.** Receipt: [`../shipped/console-close.md`](../shipped/console-close.md).
+Merged on 2026-12-29 from the dashboard-config and console-ui
 phases. The original designs are kept in
 [`../shipped/dashboard-config.md`](../shipped/dashboard-config.md) and
 [`../shipped/console-ui.md`](../shipped/console-ui.md).
