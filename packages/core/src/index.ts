@@ -112,6 +112,10 @@ export {
 } from './logs';
 export type { RotationOptions } from './logs';
 
+// --- ./db ---
+export * as db from './db';
+export { STATE_DB_VERSION, migrateStateDb, openStateDb, stateDbFile } from './db';
+
 // --- ./retention ---
 export * as retention from './retention';
 export {
