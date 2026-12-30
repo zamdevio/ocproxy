@@ -6,6 +6,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -316,10 +317,10 @@ export function InspectorView() {
               className="w-64 font-mono-data"
             />
             {gateCount > 0 && (
-              <label className="flex items-center gap-1.5 text-xs text-[var(--muted)] whitespace-nowrap">
-                <input type="checkbox" checked={gateOnly} onChange={(e) => setGateOnly(e.target.checked)} />
+              <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] whitespace-nowrap">
+                <Toggle checked={gateOnly} onChange={setGateOnly} label={`Gate rejected (${gateCount})`} />
                 Gate rejected ({gateCount})
-              </label>
+              </div>
             )}
             <button type="button" onClick={() => void loadTraces()} className="btn-secondary">
               Refresh

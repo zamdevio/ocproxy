@@ -7,6 +7,7 @@ import {
   type UpstreamFormat,
   api,
 } from '../api';
+import { Toggle } from './Toggle';
 
 const PROBE_LABEL: Record<FormatProbeState, string> = {
   passed: 'passed',
@@ -78,14 +79,8 @@ export function FormatEditor({
           const entry = formats.find((item) => item.type === format);
           const checked = Boolean(entry);
           return (
-            <label key={format} className="flex items-center gap-1.5 text-[12px] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={checked}
-                disabled={disabled}
-                onChange={() => toggle(format)}
-                className="accent-[var(--accent)]"
-              />
+            <div key={format} className="flex items-center gap-1.5 text-[12px]">
+              <Toggle checked={checked} disabled={disabled} onChange={() => toggle(format)} label={format} />
               <span className="font-mono-data text-[var(--ink)]">{format}</span>
               {checked ? (
                 <span
@@ -100,7 +95,7 @@ export function FormatEditor({
                   {PROBE_LABEL[entry?.probe ?? 'untested']}
                 </span>
               ) : null}
-            </label>
+            </div>
           );
         })}
       </div>

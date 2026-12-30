@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { type ThemeMode, useTheme } from '../theme';
+import { useTheme } from '../theme';
 import { BrandMark } from './BrandMark';
 import { CommandPalette } from './CommandPalette';
 import { ConfirmDialog } from './Dialog';
@@ -133,19 +133,6 @@ function IconMoon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-function IconCommand({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.75}
-        d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-      />
-    </svg>
-  );
-}
-
 function IconSearch({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
     <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -173,7 +160,7 @@ function IconLogout({ className = 'w-4 h-4' }: { className?: string }) {
 }
 
 export function Shell({ currentView, onNavigate, onRefresh, children }: ShellProps) {
-  const { theme, setTheme, toggleTheme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const [isCmdOpen, setIsCmdOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -359,26 +346,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
             sidebarCollapsed ? 'p-1.5' : 'p-3 space-y-2.5'
           }`}
         >
-          {!sidebarCollapsed && (
-            <div className="flex items-center bg-[var(--surface-2)] p-0.5 rounded-md border border-[var(--rule)]">
-              {(['light', 'dark'] as ThemeMode[]).map((m) => (
-                <button
-                  type="button"
-                  key={m}
-                  onClick={() => setTheme(m)}
-                  className={`flex-1 py-1 text-[10px] font-mono-data uppercase font-semibold rounded-[4px] transition-colors ${
-                    theme === m
-                      ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  {m === 'light' ? 'Light' : 'Dark'}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Expanded: Cmds + Logout. Collapsed: logout icon only (Ctrl+K still opens the menu). */}
+          {/* Logout stays. Ctrl+K still opens the command menu. */}
           {sidebarCollapsed ? (
             <button
               type="button"
@@ -390,24 +358,14 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
               <IconLogout />
             </button>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setIsCmdOpen(true)}
-                title="Command Menu (Ctrl+K)"
-                className="h-8 flex items-center justify-center px-2 rounded-lg bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors text-xs"
-              >
-                Cmds
-              </button>
-              <button
-                type="button"
-                onClick={() => setLogoutOpen(true)}
-                title="Logout"
-                className="h-8 flex items-center justify-center px-2 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-lg transition-colors"
-              >
-                Logout
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setLogoutOpen(true)}
+              title="Logout"
+              className="w-full h-8 flex items-center justify-center px-2 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-lg transition-colors"
+            >
+              Logout
+            </button>
           )}
 
           <button
@@ -560,26 +518,6 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
             >
               {theme === 'dark' ? <IconMoon /> : <IconSun />}
               <span className="hidden md:inline text-[10px] font-mono-data uppercase tracking-wide">{theme}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsCmdOpen(true)}
-              title="Command Menu (Ctrl+K)"
-              aria-label="Command Menu"
-              className={`${headerBtn} p-2 md:hidden`}
-            >
-              <IconCommand />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsCmdOpen(true)}
-              className="hidden md:flex text-xs px-2.5 py-1.5 rounded-md font-mono-data text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)] transition-colors items-center gap-2"
-            >
-              <span>Command Menu</span>
-              <span className="text-[10px] px-1 py-0.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded">
-                Ctrl+K
-              </span>
             </button>
           </div>
         </header>

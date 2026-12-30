@@ -5,6 +5,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { recallPage, rememberPage } from '../lib/cache';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
@@ -187,10 +188,10 @@ export function TunnelView() {
               </button>
             )}
             {data?.running ? (
-              <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-                <input type="checkbox" checked={revokeOnStop} onChange={(e) => setRevokeOnStop(e.target.checked)} />
+              <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+                <Toggle checked={revokeOnStop} onChange={setRevokeOnStop} label="End tunnel sessions on stop" />
                 End tunnel sessions on stop
-              </label>
+              </div>
             ) : null}
             {data?.configured_mode === 'named' && data?.mode !== 'quick' ? (
               <button
@@ -394,10 +395,10 @@ export function TunnelView() {
           >
             {busy === 'dns' ? 'Routing…' : 'Route DNS'}
           </button>
-          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <input type="checkbox" checked={overwriteDns} onChange={(e) => setOverwriteDns(e.target.checked)} />
+          <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <Toggle checked={overwriteDns} onChange={setOverwriteDns} label="Overwrite an existing record" />
             Overwrite an existing record
-          </label>
+          </div>
           <button
             type="button"
             className="btn-secondary"

@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { usePageRefresh } from '../usePageRefresh';
 import { ContextOverrides } from './ContextOverrides';
 
@@ -125,12 +126,7 @@ export function ContextView() {
             <span className="font-semibold text-sm">Enable Context Trimming</span>
             <p className="text-xs text-[var(--muted)]">Active enforcement on provider chat requests</p>
           </div>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
-          />
+          <Toggle checked={enabled} onChange={setEnabled} label="Enable Context Trimming" />
         </div>
 
         <div>
@@ -157,15 +153,10 @@ export function ContextView() {
               <label htmlFor="Context-field-1" className="block text-[12px] font-medium text-[var(--muted)]">
                 Max Tokens
               </label>
-              <label className="flex items-center gap-1.5 text-[11px] text-[var(--muted)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useWindow}
-                  onChange={(e) => setUseWindow(e.target.checked)}
-                  className="accent-[var(--accent)]"
-                />
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
+                <Toggle checked={useWindow} onChange={setUseWindow} label="use provider window" />
                 use provider window
-              </label>
+              </div>
             </div>
             <input
               id="Context-field-1"

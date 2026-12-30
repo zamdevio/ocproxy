@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 
 const PLAYGROUND_TOKEN = 'playground';
 
@@ -252,12 +253,7 @@ export function PlaygroundView() {
                 <span className="font-semibold text-xs">Stream Response (SSE)</span>
                 <p className="text-[10px] text-[var(--muted)]">Parse server-sent events data stream</p>
               </div>
-              <input
-                type="checkbox"
-                checked={stream}
-                onChange={(e) => setStream(e.target.checked)}
-                className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
-              />
+              <Toggle checked={stream} onChange={setStream} label="Stream Response (SSE)" />
             </div>
           </div>
         </div>

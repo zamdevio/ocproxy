@@ -9,7 +9,7 @@ control, and control module. Host-level actions are marked local-only.
 | `service enable\|disable` | `GET/POST /api/service/autostart` | Settings autostart | autostart helpers | yes |
 | `settings show\|set` | `GET/POST /api/settings` | Settings form | `control/settings.ts` | no |
 | `cors list\|get\|set\|add\|remove\|reset` | `GET/POST /api/cors` | Settings CORS | `control/settings.ts` | no |
-| `config get\|set\|unset` | `GET/POST/DELETE /api/config/key` | Config page | `control/settings.ts` | yes |
+| `config get\|set\|unset` | `GET/POST/DELETE /api/config/key` | Config page; token and provider keys are read-only and Edit opens `#/tokens?item=` or `#/providers?item=` | `control/settings.ts` | yes |
 | `config export` | `GET /api/export` | Settings export | `redactConfig` | yes |
 | `config import` | `POST /api/import` | Settings import | `config/import.ts` | yes |
 | `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | `/api/tokens*` `/api/audit` | API Tokens | `control/token.ts` | no |

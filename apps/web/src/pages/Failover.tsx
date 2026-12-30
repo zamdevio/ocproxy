@@ -3,6 +3,7 @@ import { api } from '../api';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface FailoverViewData {
@@ -80,12 +81,7 @@ export function FailoverView() {
               Route requests to secondary providers on timeout or rate limit
             </p>
           </div>
-          <input
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
-          />
+          <Toggle checked={enabled} onChange={setEnabled} label="Enable Automatic Failover" />
         </div>
 
         <div>

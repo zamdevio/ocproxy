@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -44,6 +45,7 @@ export function SettingsView() {
     retention?: { usage: string; logs: string; audit: string; inspector: string };
   } | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
+  const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
   const [sweeping, setSweeping] = useState(false);
   const [savingRetention, setSavingRetention] = useState<string | null>(null);
   const [clearing, setClearing] = useState<string | null>(null);
@@ -100,16 +102,11 @@ export function SettingsView() {
       await api.saveSettings({
         port: Number(port),
         host,
-        metrics,
-        expose,
-        expose_tailscale: exposeTailscale,
-        expose_cloudflared: exposeCloudflared,
         session_ttl_ms: sessionTtlHours.trim() === '' ? null : Math.round(Number(sessionTtlHours) * 3_600_000),
         session_ttl_remote_ms:
           sessionRemoteHours.trim() === '' ? null : Math.round(Number(sessionRemoteHours) * 3_600_000),
         session_max_age_ms:
           sessionMaxAgeHours.trim() === '' ? null : Math.round(Number(sessionMaxAgeHours) * 3_600_000),
-        revoke_on_unexpose: revokeOnUnexpose,
         tools_mode: toolsMode,
       });
       showToast('Settings saved successfully (port/host apply on restart)', 'success');
@@ -118,6 +115,19 @@ export function SettingsView() {
     } catch (err: any) {
       showToast(err.message || 'Failed to save settings', 'error');
     }
+  };
+
+  const saveSwitch = (key: string, next: boolean, apply: (value: boolean) => void, write: () => Promise<unknown>) => {
+    if (pendingSwitch) return;
+    apply(next);
+    setPendingSwitch(key);
+    void write()
+      .then(() => showToast('Setting saved', 'success'))
+      .catch((err: any) => {
+        apply(!next);
+        showToast(err.message || 'Could not save setting', 'error');
+      })
+      .finally(() => setPendingSwitch(null));
   };
 
   const handleExport = async () => {
@@ -292,23 +302,12 @@ export function SettingsView() {
             <span className="font-semibold text-xs">Start ocproxy on login</span>
             <p className="text-xs text-[var(--muted)]">Local machine only (autostart entry)</p>
           </div>
-          <input
-            type="checkbox"
+          <Toggle
             checked={autostart}
-            disabled={!local}
+            disabled={!local || pendingSwitch !== null}
             title={local ? undefined : LOCAL_ONLY_REASON}
-            onChange={(e) => {
-              const next = e.target.checked;
-              setAutostart(next);
-              void api
-                .setAutostart(next)
-                .then(() => showToast(next ? 'Autostart enabled' : 'Autostart disabled', 'success'))
-                .catch((err: any) => {
-                  setAutostart(!next);
-                  showToast(err.message || 'Could not change autostart', 'error');
-                });
-            }}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+            label="Start ocproxy on login"
+            onChange={(next) => saveSwitch('autostart', next, setAutostart, () => api.setAutostart(next))}
           />
         </div>
 
@@ -319,11 +318,15 @@ export function SettingsView() {
               End a surface's sessions when its tunnel or tailnet is turned off
             </p>
           </div>
-          <input
-            type="checkbox"
+          <Toggle
             checked={revokeOnUnexpose}
-            onChange={(e) => setRevokeOnUnexpose(e.target.checked)}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+            disabled={pendingSwitch !== null}
+            label="Revoke sessions on unexpose"
+            onChange={(next) =>
+              saveSwitch('revoke_on_unexpose', next, setRevokeOnUnexpose, () =>
+                api.saveSettings({ revoke_on_unexpose: next }),
+              )
+            }
           />
         </div>
 
@@ -332,11 +335,11 @@ export function SettingsView() {
             <span className="font-semibold text-xs">Collect Prometheus Metrics</span>
             <p className="text-xs text-[var(--muted)]">Expose `/metrics` endpoint on daemon port</p>
           </div>
-          <input
-            type="checkbox"
+          <Toggle
             checked={metrics}
-            onChange={(e) => setMetrics(e.target.checked)}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+            disabled={pendingSwitch !== null}
+            label="Collect Prometheus Metrics"
+            onChange={(next) => saveSwitch('metrics', next, setMetrics, () => api.saveSettings({ metrics: next }))}
           />
         </div>
 
@@ -345,11 +348,15 @@ export function SettingsView() {
             <span className="font-semibold text-xs">Dashboard on tailscale</span>
             <p className="text-xs text-[var(--muted)]">Allow the dashboard and its API on the tailnet</p>
           </div>
-          <input
-            type="checkbox"
+          <Toggle
             checked={exposeTailscale}
-            onChange={(e) => setExposeTailscale(e.target.checked)}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+            disabled={pendingSwitch !== null}
+            label="Dashboard on tailscale"
+            onChange={(next) =>
+              saveSwitch('expose_tailscale', next, setExposeTailscale, () =>
+                api.saveSettings({ expose_tailscale: next }),
+              )
+            }
           />
         </div>
 
@@ -358,11 +365,15 @@ export function SettingsView() {
             <span className="font-semibold text-xs">Dashboard on cloudflared</span>
             <p className="text-xs text-[var(--muted)]">Allow the dashboard and its API through the tunnel</p>
           </div>
-          <input
-            type="checkbox"
+          <Toggle
             checked={exposeCloudflared}
-            onChange={(e) => setExposeCloudflared(e.target.checked)}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+            disabled={pendingSwitch !== null}
+            label="Dashboard on cloudflared"
+            onChange={(next) =>
+              saveSwitch('expose_cloudflared', next, setExposeCloudflared, () =>
+                api.saveSettings({ expose_cloudflared: next }),
+              )
+            }
           />
         </div>
 
@@ -373,11 +384,11 @@ export function SettingsView() {
               When off, public tunnel hosts serve the data plane only (`ui.expose`)
             </p>
           </div>
-          <input
-            type="checkbox"
+          <Toggle
             checked={expose}
-            onChange={(e) => setExpose(e.target.checked)}
-            className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+            disabled={pendingSwitch !== null}
+            label="Dashboard on public tunnels"
+            onChange={(next) => saveSwitch('expose', next, setExpose, () => api.saveSettings({ expose: next }))}
           />
         </div>
 
@@ -504,10 +515,10 @@ export function SettingsView() {
             keys survive an export and re-import.
           </p>
           <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-              <input type="checkbox" checked={importReplace} onChange={(e) => setImportReplace(e.target.checked)} />
+            <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+              <Toggle checked={importReplace} onChange={setImportReplace} label="Replace the whole config" />
               Replace the whole config (tokens and providers not in the file are removed)
-            </label>
+            </div>
             <button
               type="submit"
               disabled={!local}
@@ -522,14 +533,13 @@ export function SettingsView() {
 
       {storage && (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
-          <label className="flex items-center gap-2 text-xs text-[var(--ink)]">
-            <input
-              type="checkbox"
+          <div className="flex items-center gap-2 text-xs text-[var(--ink)]">
+            <Toggle
               checked={storage.inspector_enabled === true}
               disabled={!local || savingCapture}
               title={local ? undefined : LOCAL_ONLY_REASON}
-              onChange={(event) => {
-                const enabled = event.target.checked;
+              label="Record inspector traces"
+              onChange={(enabled) => {
                 setSavingCapture(true);
                 void api
                   .setConfigKey('storage.inspector.enabled', enabled)
@@ -540,7 +550,7 @@ export function SettingsView() {
               }}
             />
             Record inspector traces
-          </label>
+          </div>
           <p className="text-xs text-[var(--muted)]">
             Off by default. Usage and service logs stay on. Same switch as{' '}
             <span className="font-mono-data">ocproxy config set storage.inspector.enabled</span>.

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Toggle } from './Toggle';
 
 export interface ProviderChoice {
   name: string;
@@ -79,27 +80,26 @@ export function ProviderPicker({
           visible.map((item) => {
             const checked = selectedSet.has(item.name);
             return (
-              <label
+              <div
                 key={item.name}
-                className={`flex items-center gap-3 px-3 py-2 cursor-pointer ${
+                className={`flex items-center gap-3 px-3 py-2 ${
                   checked ? 'bg-[var(--surface-2)]' : 'hover:bg-[var(--surface-2)]'
                 }`}
               >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggle(item.name)}
-                  className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
-                />
-                <span className="min-w-0 flex-1">
+                <Toggle checked={checked} onChange={() => toggle(item.name)} label={item.name} />
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 text-left cursor-pointer"
+                  onClick={() => toggle(item.name)}
+                >
                   <span className="block font-mono-data text-xs text-[var(--ink)] truncate">{item.name}</span>
                   <span className="block text-[11px] text-[var(--muted)]">
                     {item.type}
                     {item.builtin ? ' · built-in' : ' · custom'}
                     {item.enabled ? '' : ' · disabled'}
                   </span>
-                </span>
-              </label>
+                </button>
+              </div>
             );
           })
         )}

@@ -8,6 +8,7 @@ import { PolicyChip } from '../components/PolicyChip';
 import { QrSvg } from '../components/QrSvg';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '../lib/nodeToken';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -781,29 +782,29 @@ export function NodesView() {
                 onChange={(e) => setEditDraft({ ...editDraft, token: e.target.value })}
                 className="w-full font-mono-data"
               />
-              <label className="mt-2 flex items-center gap-2 text-[12px] text-[var(--muted)]">
-                <input
-                  type="checkbox"
+              <div className="mt-2 flex items-center gap-2 text-[12px] text-[var(--muted)]">
+                <Toggle
                   checked={editDraft.clearToken}
-                  onChange={(e) =>
+                  onChange={(next) =>
                     setEditDraft({
                       ...editDraft,
-                      clearToken: e.target.checked,
-                      token: e.target.checked ? '' : editDraft.token,
+                      clearToken: next,
+                      token: next ? '' : editDraft.token,
                     })
                   }
+                  label="Clear stored token"
                 />
                 Clear stored token
-              </label>
+              </div>
             </div>
-            <label className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
+              <Toggle
                 checked={editDraft.enabled}
-                onChange={(e) => setEditDraft({ ...editDraft, enabled: e.target.checked })}
+                onChange={(next) => setEditDraft({ ...editDraft, enabled: next })}
+                label="Enabled"
               />
               Enabled
-            </label>
+            </div>
             <div className="flex justify-end gap-3 pt-4">
               <button type="button" onClick={() => setEditDraft(null)} className="btn-secondary">
                 Cancel

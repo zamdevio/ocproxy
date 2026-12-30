@@ -7,6 +7,7 @@ import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
 import { type ProviderChoice, ProviderPicker } from '../components/ProviderPicker';
 import { useToast } from '../components/Toasts';
+import { useHashItem } from '../lib/useHashItem';
 import { usePageRefresh } from '../usePageRefresh';
 
 function providerChoices(payload: any): ProviderChoice[] {
@@ -174,6 +175,11 @@ export function TokensView() {
     setEditTarget(view);
     setEditForm(formFor(view));
   };
+
+  useHashItem('tokens', tokens !== null, (name) => {
+    const found = tokens?.find((token) => token.name === name);
+    if (found) openEdit(found);
+  });
 
   const closeEdit = () => {
     setEditTarget(null);

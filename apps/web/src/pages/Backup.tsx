@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 
 type BundleInfo = { name: string; default: boolean; sensitive: boolean; available: boolean; summary: string };
 type Plan = Awaited<ReturnType<typeof api.importBackup>>;
@@ -136,12 +137,12 @@ export function BackupView() {
         <h2 className="font-semibold text-sm">Export</h2>
         <div className="space-y-2">
           {info.bundles.map((bundle) => (
-            <label key={bundle.name} className="flex items-start gap-3 text-xs">
-              <input
-                type="checkbox"
+            <div key={bundle.name} className="flex items-start gap-3 text-xs">
+              <Toggle
                 disabled={!bundle.available}
                 checked={picked.includes(bundle.name)}
                 onChange={() => setPicked(toggle(picked, bundle.name))}
+                label={bundle.name}
               />
               <span>
                 <span className="font-mono-data">{bundle.name}</span>
@@ -149,14 +150,14 @@ export function BackupView() {
                 {!bundle.available ? <span className="text-[var(--muted)]"> · local dashboard only</span> : null}
                 <span className="block text-[var(--muted)]">{bundle.summary}</span>
               </span>
-            </label>
+            </div>
           ))}
         </div>
         {!sensitivePicked ? (
-          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <input type="checkbox" checked={encrypt} onChange={(e) => setEncrypt(e.target.checked)} />
+          <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <Toggle checked={encrypt} onChange={setEncrypt} label="Encrypt with a password anyway" />
             Encrypt with a password anyway
-          </label>
+          </div>
         ) : null}
         {needsPassword ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -213,18 +214,18 @@ export function BackupView() {
             </p>
             <div className="flex flex-wrap gap-3 text-xs">
               {plan.bundles.map((bundle) => (
-                <label key={bundle} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
+                <div key={bundle} className="flex items-center gap-2">
+                  <Toggle
                     checked={!only.length || only.includes(bundle)}
                     onChange={() => {
                       const current = only.length ? only : plan.bundles;
                       setOnly(toggle(current, bundle));
                       setPlan(null);
                     }}
+                    label={bundle}
                   />
                   <span className="font-mono-data">{bundle}</span>
-                </label>
+                </div>
               ))}
             </div>
             <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg text-xs">

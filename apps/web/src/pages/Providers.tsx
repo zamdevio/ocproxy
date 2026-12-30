@@ -8,6 +8,7 @@ import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
+import { useHashItem } from '../lib/useHashItem';
 import { usePageRefresh } from '../usePageRefresh';
 import { ProviderEditDialog } from './ProviderEdit';
 
@@ -59,6 +60,13 @@ export function ProvidersView() {
   }, []);
 
   usePageRefresh(() => loadUpstreams(true), 'providers');
+
+  const providerNames: string[] = Array.isArray(data?.upstreams)
+    ? data.upstreams.map((item: { name?: string }) => String(item?.name ?? '')).filter(Boolean)
+    : [];
+  useHashItem('providers', data !== null, (name) => {
+    if (providerNames.includes(name)) setEditTarget(name);
+  });
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();

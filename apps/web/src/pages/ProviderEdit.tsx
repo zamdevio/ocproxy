@@ -10,6 +10,7 @@ import {
 import { Dialog } from '../components/Dialog';
 import { FormatEditor } from '../components/FormatEditor';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 
 const FIELD_LABEL = 'block text-[12px] font-medium text-[var(--muted)] mb-1';
 const MASK = '***';
@@ -250,14 +251,14 @@ export function ProviderEditDialog({
                 className="w-full font-mono-data"
               />
               {info.has_api_key ? (
-                <label className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
-                  <input
-                    type="checkbox"
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                  <Toggle
                     checked={form.clearApiKey}
-                    onChange={(e) => setField('clearApiKey', e.target.checked)}
+                    onChange={(next) => setField('clearApiKey', next)}
+                    label="Remove the stored key"
                   />
                   Remove the stored key
-                </label>
+                </div>
               ) : null}
             </div>
             <div>
@@ -275,14 +276,14 @@ export function ProviderEditDialog({
                 className="w-full font-mono-data"
               />
               {info.has_session ? (
-                <label className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
-                  <input
-                    type="checkbox"
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                  <Toggle
                     checked={form.clearSession}
-                    onChange={(e) => setField('clearSession', e.target.checked)}
+                    onChange={(next) => setField('clearSession', next)}
+                    label="Remove the stored session"
                   />
                   Remove the stored session
-                </label>
+                </div>
               ) : null}
             </div>
           </div>
@@ -331,18 +332,18 @@ export function ProviderEditDialog({
             </div>
           </div>
           <div className="flex flex-wrap gap-6 text-[12px]">
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={form.enabled} onChange={(e) => setField('enabled', e.target.checked)} />
+            <div className="flex items-center gap-2">
+              <Toggle checked={form.enabled} onChange={(next) => setField('enabled', next)} label="Enabled" />
               Enabled (requests get 403 while disabled)
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
+            </div>
+            <div className="flex items-center gap-2">
+              <Toggle
                 checked={form.requiresSession}
-                onChange={(e) => setField('requiresSession', e.target.checked)}
+                onChange={(next) => setField('requiresSession', next)}
+                label="Requires a session"
               />
               Requires a session
-            </label>
+            </div>
           </div>
           <div className="space-y-2">
             <span className="block text-[12px] font-medium text-[var(--muted)]">

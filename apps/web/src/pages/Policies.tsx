@@ -6,6 +6,7 @@ import { EntityPicker, isPickedEntity } from '../components/EntityPicker';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { usePageQuery } from '../usePageQuery';
 import { RulesPanel } from './PolicyRules';
 
@@ -520,15 +521,14 @@ export function PoliciesView() {
                         {u.concurrency != null ? u.concurrency : '—'}
                       </td>
                       <td className="py-3 px-3">
-                        <label className="inline-flex items-center gap-2 text-[var(--muted)] cursor-pointer">
-                          <input
-                            type="checkbox"
+                        <div className="inline-flex items-center gap-2 text-[var(--muted)]">
+                          <Toggle
                             checked={u.enabled !== false}
-                            onChange={(e) => void toggleUpstreamEnabled(u.name, e.target.checked)}
-                            className="accent-[var(--accent)]"
+                            onChange={(next) => void toggleUpstreamEnabled(u.name, next)}
+                            label={`${u.name} enabled`}
                           />
                           <span className="text-[11px]">{u.enabled === false ? 'off' : 'on'}</span>
-                        </label>
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-right">
                         <button
@@ -595,15 +595,14 @@ export function PoliciesView() {
                       <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">{n.softCap ?? 150}</td>
                       <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">{n.usedToday ?? 0}</td>
                       <td className="py-3 px-3">
-                        <label className="inline-flex items-center gap-2 text-[var(--muted)] cursor-pointer">
-                          <input
-                            type="checkbox"
+                        <div className="inline-flex items-center gap-2 text-[var(--muted)]">
+                          <Toggle
                             checked={n.enabled !== false}
-                            onChange={(e) => void toggleNodeEnabled(n.name, e.target.checked)}
-                            className="accent-[var(--accent)]"
+                            onChange={(next) => void toggleNodeEnabled(n.name, next)}
+                            label={`${n.name} enabled`}
                           />
                           <span className="text-[11px]">{n.enabled === false ? 'off' : 'on'}</span>
-                        </label>
+                        </div>
                       </td>
                       <td className="py-3 px-3 text-right">
                         <button
@@ -784,15 +783,10 @@ export function PoliciesView() {
               className="w-full font-mono-data"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <input
-              type="checkbox"
-              checked={upstreamEnabled}
-              onChange={(e) => setUpstreamEnabled(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
+          <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <Toggle checked={upstreamEnabled} onChange={setUpstreamEnabled} label="Enabled" />
             Enabled
-          </label>
+          </div>
           <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"
@@ -841,15 +835,10 @@ export function PoliciesView() {
               className="w-full font-mono-data"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <input
-              type="checkbox"
-              checked={nodeEnabled}
-              onChange={(e) => setNodeEnabled(e.target.checked)}
-              className="accent-[var(--accent)]"
-            />
+          <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <Toggle checked={nodeEnabled} onChange={setNodeEnabled} label="Enabled in pool" />
             Enabled in pool
-          </label>
+          </div>
           <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"

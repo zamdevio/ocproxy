@@ -4,6 +4,8 @@ import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
+import { configNames, configOwner, isManagedConfigKey, itemHref } from '../lib/hashItem';
 import { usePageRefresh } from '../usePageRefresh';
 
 function flatten(value: unknown, prefix = '', out: Array<{ key: string; value: unknown }> = []) {
@@ -80,6 +82,11 @@ export function ConfigView() {
   const rows = config ? flatten(config).filter((row) => row.key !== '_reload_error') : [];
   const visible = rows.filter((row) => !filter.trim() || row.key.toLowerCase().includes(filter.trim().toLowerCase()));
   const current = visible.find((row) => row.key === selected) ?? null;
+  const tokenNames = configNames(config?.clients);
+  const providerNames = configNames(config?.upstreams);
+  const ownerNames = [...tokenNames, ...providerNames];
+  const selectedOwner = current ? configOwner(current.key, ownerNames) : null;
+  const managed = Boolean(current && isManagedConfigKey(current.key));
 
   const select = (key: string) => {
     setSelected(key);
@@ -87,9 +94,13 @@ export function ConfigView() {
     setEditValue(isSecretKey(key, found?.value) ? '' : stringify(found?.value));
   };
 
+  const openOwner = (kind: 'token' | 'provider', name: string) => {
+    window.location.hash = itemHref(kind === 'token' ? 'tokens' : 'providers', name);
+  };
+
   const saveKey = async (e: FormEvent) => {
     e.preventDefault();
-    if (!selected) return;
+    if (!selected || isManagedConfigKey(selected)) return;
     try {
       let parsed: any;
       try {
@@ -136,8 +147,9 @@ export function ConfigView() {
         title="Config"
         description={
           <>
-            Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff.
-            Secret-bearing keys can only be read or changed from this machine.
+            Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff. API
+            token and provider keys are read-only here; Edit opens that item on its own page. Secret-bearing keys can
+            only be read or changed from this machine.
           </>
         }
       />
@@ -169,6 +181,43 @@ export function ConfigView() {
           ) : null}
         </div>
       ) : null}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-semibold">API tokens</h2>
+          {tokenNames.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">No API tokens in this config.</p>
+          ) : (
+            <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
+              {tokenNames.map((name) => (
+                <div key={name} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="font-mono-data text-xs truncate">{name}</span>
+                  <button type="button" className="btn-secondary text-xs" onClick={() => openOwner('token', name)}>
+                    Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-semibold">Providers</h2>
+          {providerNames.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">No providers in this config.</p>
+          ) : (
+            <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
+              {providerNames.map((name) => (
+                <div key={name} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <span className="font-mono-data text-xs truncate">{name}</span>
+                  <button type="button" className="btn-secondary text-xs" onClick={() => openOwner('provider', name)}>
+                    Edit
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
@@ -206,15 +255,32 @@ export function ConfigView() {
           {current ? (
             <>
               <p className="text-[11px] text-[var(--muted)]">
-                {isSecretKey(current.key, current.value)
-                  ? 'Secret value hidden. Type a replacement or leave blank to keep.'
-                  : 'Current value'}
+                {managed
+                  ? 'Read-only. Change this token or provider on its own page.'
+                  : isSecretKey(current.key, current.value)
+                    ? 'Secret value hidden. Type a replacement or leave blank to keep.'
+                    : 'Current value'}
               </p>
               {current.key === 'schema_version' ? (
                 <p className="text-xs text-[var(--muted)]">
                   Read-only. config migrate owns this number. A hand-edited future version can be restored from the
                   reload error above.
                 </p>
+              ) : managed ? (
+                <div className="space-y-3">
+                  <pre className="whitespace-pre-wrap break-all font-mono-data text-xs text-[var(--ink)]">
+                    {isSecretKey(current.key, current.value) ? '***' : stringify(current.value)}
+                  </pre>
+                  {selectedOwner ? (
+                    <button
+                      type="button"
+                      className="btn-secondary text-xs w-full"
+                      onClick={() => openOwner(selectedOwner.kind, selectedOwner.name)}
+                    >
+                      Edit {selectedOwner.kind === 'token' ? 'token' : 'provider'} {selectedOwner.name}
+                    </button>
+                  ) : null}
+                </div>
               ) : (
                 <form onSubmit={saveKey} className="space-y-3">
                   <textarea
@@ -270,10 +336,10 @@ export function ConfigView() {
             className="w-full font-mono-data text-xs"
           />
           <div className="flex items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-              <input type="checkbox" checked={importReplace} onChange={(e) => setImportReplace(e.target.checked)} />
+            <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+              <Toggle checked={importReplace} onChange={setImportReplace} label="Replace the whole config" />
               Replace the whole config
-            </label>
+            </div>
             <button type="submit" className="btn-secondary text-xs">
               Check diff
             </button>

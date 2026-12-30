@@ -15,26 +15,27 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`storage.md`](./storage.md) — **in progress.** Capture defaults, retention presets,
-   disk status, orphan media sweep. SQLite is the later half of the same phase.
-   Lows 041, 044, 054 ride with this work.
-2. [`console-controls.md`](./console-controls.md) — **proposed.** Header/sidebar chrome,
-   Config deep links, site-wide toggles, Settings autosave. After storage.
-3. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
+1. [`storage.md`](./storage.md) — **in progress.** Slices 0–3 landed. Next is slice 4,
+   usage on SQLite. Lows 041, 044, 054 ride with this work.
+2. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
    with a `usage` scope. After storage.
-4. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
+3. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
    navigation reuses the last payload; Refresh still refetches.
-5. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
+4. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
    Refresh and table row actions.
-6. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
-7. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-8. [`provider-presets.md`](./provider-presets.md) — **proposed.**
-9. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-10. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+5. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
+6. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+7. [`provider-presets.md`](./provider-presets.md) — **proposed.**
+8. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+9. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
     closed.
 
 [`console.md`](./console.md) is **done.** Receipt:
 [`../shipped/console-close.md`](../shipped/console-close.md).
+[`console-controls.md`](../shipped/console-controls.md) is **done.** Receipts:
+[`../shipped/console-controls-0.md`](../shipped/console-controls-0.md),
+[`../shipped/console-controls-1.md`](../shipped/console-controls-1.md),
+[`../shipped/console-controls-2.md`](../shipped/console-controls-2.md).
 [`port-conflict.md`](./port-conflict.md) is **done.** Receipt:
 [`../shipped/port-conflict.md`](../shipped/port-conflict.md).
 [`tailscale.md`](./tailscale.md) stays an open follow-up: bind to the tailnet IP only.
@@ -43,7 +44,6 @@ Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 ## Proposed (starter docs)
 
 - [`storage.md`](./storage.md) — capture, retention, disk status, then SQLite.
-- [`console-controls.md`](./console-controls.md) — chrome, config deep links, toggles.
 - [`usage-read.md`](./usage-read.md) — token-scoped usage read on the data plane.
 - [`dashboard-cache.md`](./dashboard-cache.md) — reuse page data across navigation.
 - [`console-compact.md`](./console-compact.md) — icon actions, compact tables.
@@ -78,6 +78,7 @@ preserved there; receipts link to them from `shipped/README.md`):
 | [`tunnel.md`](../shipped/tunnel.md) | [`exposure-lifecycle`](../shipped/exposure-lifecycle.md), [`tunnel-hostname`](../shipped/tunnel-hostname.md) |
 | [`dashboard-sessions.md`](../shipped/dashboard-sessions.md) | [`exposure-lifecycle`](../shipped/exposure-lifecycle.md), [`tunnel-hostname`](../shipped/tunnel-hostname.md) |
 | [`free-lane-gate.md`](../shipped/free-lane-gate.md) | [`free-lane-gate`](../shipped/free-lane-gate.md) |
+| [`console-controls.md`](../shipped/console-controls.md) | [`0`](../shipped/console-controls-0.md), [`1`](../shipped/console-controls-1.md), [`2`](../shipped/console-controls-2.md) |
 
 ## Deferred: architecture review (not planned yet)
 

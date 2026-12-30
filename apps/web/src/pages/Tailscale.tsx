@@ -5,6 +5,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { recallPage, rememberPage } from '../lib/cache';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -237,20 +238,32 @@ export function TailscaleView() {
 
       <div className="space-y-2 text-xs text-[var(--muted)]">
         <p className="font-medium text-[var(--ink)]">Turn off options</p>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={keepTailnet} onChange={(e) => setKeepTailnet(e.target.checked)} />
+        <div className="flex items-center gap-2">
+          <Toggle
+            checked={keepTailnet}
+            onChange={setKeepTailnet}
+            label="Keep the tailnet connected (only remove ocproxy's exposure)"
+          />
           Keep the tailnet connected (only remove ocproxy's exposure)
-        </label>
+        </div>
         {rebindSuggested && (
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={rebindOnOff} onChange={(e) => setRebindOnOff(e.target.checked)} />
+          <div className="flex items-center gap-2">
+            <Toggle
+              checked={rebindOnOff}
+              onChange={setRebindOnOff}
+              label={`Move the proxy back to ${proxy.configured_host}`}
+            />
             Move the proxy back to {proxy.configured_host}
-          </label>
+          </div>
         )}
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={revokeOnOff} onChange={(e) => setRevokeOnOff(e.target.checked)} />
+        <div className="flex items-center gap-2">
+          <Toggle
+            checked={revokeOnOff}
+            onChange={setRevokeOnOff}
+            label="End dashboard sessions created over the tailnet"
+          />
           End dashboard sessions created over the tailnet
-        </label>
+        </div>
         <p>Turning on never re-publishes serve.</p>
       </div>
 

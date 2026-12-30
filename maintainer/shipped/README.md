@@ -75,6 +75,10 @@ as the map.
 | [storage-2](./storage-2.md) | Storage slice 2: retention presets and clear |
 | [storage-3](./storage-3.md) | Storage slice 3: SQLite state database module, JSONL writers unchanged |
 | [schema-guard](./schema-guard.md) | `schema_version` is read-only; a hand-edited future version can be restored |
+| [console-controls](./console-controls.md) | Dashboard chrome, Config deep links, site-wide toggles |
+| [console-controls-0](./console-controls-0.md) | Header Command Menu and sidebar theme/Cmds removed; Ctrl+K stays |
+| [console-controls-1](./console-controls-1.md) | Config token and provider keys are read-only and Edit opens the item |
+| [console-controls-2](./console-controls-2.md) | Checkboxes became toggles; Settings switches autosave |
 | [port-conflict](./port-conflict.md) | Fail-fast port bind names another ocproxy on Windows or WSL; `/health` body stays `{ ok: true }` |
 | BUG-050 | Schema 6 drops unused `nodes`, `expose`, `ui.port`, and `proxy_token` so defaults cannot restore them. |
 | BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |

@@ -5,6 +5,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
+import { Toggle } from '../components/Toggle';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface PairingStatus {
@@ -236,10 +237,10 @@ export function PairingView() {
         <p className="text-[13px] text-[var(--muted)] mb-4 leading-relaxed">
           Pairing links still work. Current sessions stay signed in unless you end them.
         </p>
-        <label className="flex items-center gap-2 text-xs text-[var(--muted)] mb-5">
-          <input type="checkbox" checked={revokeSessions} onChange={(e) => setRevokeSessions(e.target.checked)} />
+        <div className="flex items-center gap-2 text-xs text-[var(--muted)] mb-5">
+          <Toggle checked={revokeSessions} onChange={setRevokeSessions} label="End existing dashboard sessions" />
           End existing dashboard sessions
-        </label>
+        </div>
         <div className="flex justify-end gap-3">
           <button
             type="button"
@@ -283,10 +284,10 @@ export function PairingView() {
               className="w-full font-mono-data"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <input type="checkbox" checked={revokeSessions} onChange={(e) => setRevokeSessions(e.target.checked)} />
+          <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <Toggle checked={revokeSessions} onChange={setRevokeSessions} label="End existing dashboard sessions" />
             End existing dashboard sessions
-          </label>
+          </div>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary" onClick={() => setConfirmToken(false)}>
               Cancel
