@@ -1,5 +1,5 @@
 import { loadConfig } from '@ocproxy/core';
-import { freeCatalogEntries, getUpstreamAdapter, isFreeLaneId } from '@ocproxy/proxy';
+import { getUpstreamAdapter, idsFromCatalogPayload, isFreeLaneId } from '@ocproxy/proxy';
 import { fail, print, showTable } from '../output';
 import type { CliContext } from '../types';
 
@@ -15,25 +15,6 @@ function readIds(ctx: CliContext, file: string): string[] {
     return [];
   }
   return [];
-}
-
-function idsFromPayload(data: unknown, free: boolean): string[] {
-  const root = data as { data?: unknown; models?: unknown };
-  const list = Array.isArray(data)
-    ? data
-    : Array.isArray(root?.data)
-      ? root.data
-      : Array.isArray(root?.models)
-        ? root.models
-        : [];
-  const entries = (list as Array<{ id?: string; name?: string; type?: string; cost?: unknown }>)
-    .filter((model) => model && (typeof model.id === 'string' || typeof model.name === 'string'))
-    .map((model) => ({
-      ...model,
-      id: model.id ?? model.name?.replace(/^models\//, ''),
-    }));
-  const chosen = free ? freeCatalogEntries(entries as Parameters<typeof freeCatalogEntries>[0]) : entries;
-  return chosen.map((model) => model.id).filter((id): id is string => Boolean(id));
 }
 
 function keepFree(ids: string[], free: boolean): string[] {
@@ -80,7 +61,7 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
           signal: AbortSignal.timeout(15000),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        ids = idsFromPayload(await res.json(), free);
+        ids = idsFromCatalogPayload(await res.json(), free);
         ctx.runtime.fs.mkdirp(cacheDir);
         ctx.runtime.fs.writeText(file, JSON.stringify({ v: 2, at: ctx.runtime.system.now(), ids }));
       } catch (e) {

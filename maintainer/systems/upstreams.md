@@ -8,7 +8,7 @@ Types: `opencode-free`, `opencode-go`, `opencode-console`, `openai`, `anthropic`
 Routing: `<provider>:<model>` forces a provider; provider-alias prefixes stripped;
 otherwise first provider whose catalog contains the model; no match → 400 with list.
 Model catalogs cached 6h in `data/cache/models/`.
-The cache shape is `{ v: 2, at, ids }`. A plain id array is still read.
+The cache shape is `{ v: 2, at, ids }`. A plain id array is stale and is refreshed; it is kept only if the refresh fails.
 `models --refresh` and `/api/models?refresh=1` fetch again. A failed refresh
 keeps the previous catalog.
 

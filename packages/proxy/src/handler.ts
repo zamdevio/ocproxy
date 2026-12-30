@@ -27,7 +27,6 @@ import {
   rememberToolShape,
   sanitizeMessages,
 } from './free-lane/body';
-import { freeCatalogEntries } from './free-lane/catalog';
 import { FREE_GATE_REASON, REASON_HEADER, isFreeGateRejection } from './free-lane/gate';
 import { forwardHeaders } from './probe/forward-headers';
 import {
@@ -40,6 +39,7 @@ import {
   translateResponse,
 } from './translate';
 
+import { idsFromCatalogPayload } from './catalog';
 import {
   type MeshCooldownMap,
   listNodeBackendsForModel,
@@ -495,11 +495,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     try {
       if (fs.statKind(cacheFile) === 'file') {
         const cached = JSON.parse(fs.readText(cacheFile)) as unknown;
-        if (Array.isArray(cached)) {
-          const ids = cached.filter((id): id is string => typeof id === 'string');
-          return cfg.type === 'opencode-free' ? ids.filter((id) => id === 'big-pickle' || id.endsWith('-free')) : ids;
-        }
-        // Versioned shape is the proxy catalog cache.
+        // Versioned shape is the proxy catalog cache. A legacy id array has no
+        // timestamp, so it is not treated as fresh.
         if (
           cached &&
           typeof cached === 'object' &&
@@ -521,17 +518,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as {
-        data?: Array<{ id?: string; type?: string; cost?: { text?: { input?: { price?: number } } } }>;
-      };
-      const entries = data.data ?? [];
-      const ids = (cfg.type === 'opencode-free' ? freeCatalogEntries(entries) : entries)
-        .map((m) => m.id)
-        .filter((v): v is string => Boolean(v));
+      const ids = idsFromCatalogPayload(await res.json(), cfg.type === 'opencode-free');
       fs.mkdirp(cacheDir);
       fs.writeText(cacheFile, JSON.stringify({ v: MODEL_CACHE_VERSION, at: system.now(), ids }));
       return ids;
     } catch {
+      try {
+        if (fs.statKind(cacheFile) === 'file') {
+          const cached = JSON.parse(fs.readText(cacheFile)) as unknown;
+          if (Array.isArray(cached)) {
+            const ids = cached.filter((id): id is string => typeof id === 'string');
+            return cfg.type === 'opencode-free' ? ids.filter((id) => id === 'big-pickle' || id.endsWith('-free')) : ids;
+          }
+        }
+      } catch {
+        /* no stale cache */
+      }
       return [];
     }
   }

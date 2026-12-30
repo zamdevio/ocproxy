@@ -80,13 +80,6 @@ Next free ID: **BUG-053**
 - **Notes:** translate SSE incrementally. Translated error responses are not recorded in
   the inspector.
 
-### BUG-035 — Proxy cannot read Gemini model catalogs
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts` (`loadModelIds`)
-- **Severity:** high
-- **Repro:** a `google` provider lists no models and cannot be matched by model name.
-- **Notes:** share the parser from `apps/cli/src/commands/models.ts`. Legacy array caches
-  never expire.
-
 ### BUG-036 — Failover settings are ignored by the proxy
 - **Found:** 2026-12-29 · `packages/proxy/src/failover.ts`
 - **Severity:** high

@@ -1076,6 +1076,83 @@ describe('Gemini stream chunks', () => {
   });
 });
 
+describe('Gemini model catalogs', () => {
+  test('a google provider lists Gemini models and can be matched by model name', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-gemini-catalog-'));
+    dirs.push(home);
+    const previousHome = process.env.OCPROXY_HOME;
+    process.env.OCPROXY_HOME = home;
+    try {
+      const google = fakeUpstream((req) => {
+        const url = new URL(req.url);
+        if (url.pathname.endsWith('/models')) {
+          return Response.json({ models: [{ name: 'models/gemini-2.5-flash' }] });
+        }
+        return Response.json({
+          candidates: [{ content: { role: 'model', parts: [{ text: 'pong' }] }, finishReason: 'STOP' }],
+        });
+      });
+      const other = fakeUpstream((req) => {
+        const url = new URL(req.url);
+        if (url.pathname.endsWith('/models')) return Response.json({ data: [{ id: 'other-model' }] });
+        return Response.json({
+          id: 'x',
+          object: 'chat.completion',
+          created: 1,
+          model: 'other-model',
+          choices: [{ index: 0, message: { role: 'assistant', content: 'nope' }, finish_reason: 'stop' }],
+        });
+      });
+      const cacheDir = path.join(home, 'cache', 'models');
+      fs.mkdirSync(cacheDir, { recursive: true });
+      fs.writeFileSync(path.join(cacheDir, 'g.json'), JSON.stringify(['stale-gemini']));
+      const { configPath, token } = setup({
+        clients: {
+          test: {
+            token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+            upstreams: ['g', 'other'],
+            scopes: ['proxy'],
+          },
+        },
+        upstreams: {
+          g: {
+            type: 'google',
+            base_url: `${google.base}/v1beta`,
+            api_key: 'sk-upstream',
+            enabled: true,
+            formats: [{ type: 'gemini', probe: 'passed' }],
+          },
+          other: {
+            type: 'openai-compatible',
+            base_url: `${other.base}/v1`,
+            api_key: 'sk-other',
+            enabled: true,
+          },
+        },
+      });
+      const handler = createProxyHandler({ configPath, runtime });
+      const listed = await handler(
+        new Request('http://127.0.0.1:7410/v1/models', { headers: { authorization: `Bearer ${token}` } }),
+      );
+      expect(listed.status).toBe(200);
+      const models = (await listed.json()) as { data: Array<{ id: string }> };
+      expect(models.data.map((row) => row.id)).toContain('gemini-2.5-flash');
+      const routed = await chat(
+        handler,
+        'http://127.0.0.1:7410/gemini/v1beta/models/gemini-2.5-flash:generateContent',
+        token,
+        { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      );
+      expect(routed.status).toBe(200);
+      expect(google.calls.some((call) => call.path.includes('gemini-2.5-flash:generateContent'))).toBe(true);
+      expect(JSON.parse(fs.readFileSync(path.join(cacheDir, 'g.json'), 'utf8')).ids).toEqual(['gemini-2.5-flash']);
+    } finally {
+      if (previousHome === undefined) Reflect.deleteProperty(process.env, 'OCPROXY_HOME');
+      else process.env.OCPROXY_HOME = previousHome;
+    }
+  });
+});
+
 describe('provider id prefix', () => {
   test('id:model routes to the named provider and strips the id', async () => {
     const upstream = fakeUpstream(
