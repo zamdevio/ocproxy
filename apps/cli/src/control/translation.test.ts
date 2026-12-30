@@ -93,7 +93,7 @@ describe('Bug A — encode(gemini) builds a full generateContent body', () => {
       max_tokens: 32,
     });
     const { body, dropped } = encodeRequest('gemini', ir);
-    expect(body.model).toBe('gemini-2.5-flash');
+    expect(body.model).toBeUndefined();
     expect(Array.isArray(body.contents)).toBe(true);
     expect(body.contents).toEqual([
       { role: 'user', parts: [{ text: 'be brief' }] },
@@ -113,7 +113,7 @@ describe('Bug A — encode(gemini) builds a full generateContent body', () => {
       max_tokens: 16,
     });
     const { body } = encodeRequest('gemini', ir);
-    expect(body.model).toBe('claude-sonnet-4-5');
+    expect(body.model).toBeUndefined();
     expect(body.contents).toEqual([
       { role: 'user', parts: [{ text: 'sys' }] },
       { role: 'user', parts: [{ text: 'ping' }] },
@@ -127,6 +127,12 @@ describe('Bug B — decode(gemini) lifts model from the request URL', () => {
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
     const ir = decodeRequest('gemini', { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] }, { url });
     expect(ir.model).toBe('gemini-2.5-flash');
+    const prefixed = decodeRequest(
+      'gemini',
+      { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] },
+      { url: 'https://generativelanguage.googleapis.com/v1beta/models/g:m1:generateContent' },
+    );
+    expect(prefixed.model).toBe('g:m1');
   });
 });
 

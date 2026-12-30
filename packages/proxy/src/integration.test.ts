@@ -905,3 +905,114 @@ describe('cross-format URL and auth', () => {
     expect(upstream.calls[0]?.path).toBe('/v1/messages/count_tokens');
   });
 });
+
+describe('Gemini URL model prefixes', () => {
+  test('native Gemini strips a provider prefix from the forwarded URL model', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'pong' }] }, finishReason: 'STOP' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['g'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        g: {
+          type: 'google',
+          base_url: `${upstream.base}/v1beta`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'gemini', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/gemini/v1beta/models/g:m1:generateContent',
+      token,
+      { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls[0]?.path).toBe('/v1beta/models/m1:generateContent');
+  });
+
+  test('Gemini to Anthropic uses the stripped model and does not send a Gemini model field', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'm1',
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'text', text: 'pong' }],
+            model: 'm1',
+            stop_reason: 'end_turn',
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['g'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        g: {
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/gemini/v1beta/models/g:m1:generateContent',
+      token,
+      { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] },
+    );
+    expect(res.status).toBe(200);
+    expect(JSON.parse(upstream.calls[0]?.body ?? '{}').model).toBe('m1');
+  });
+
+  test('OpenAI to Gemini does not put model in the converted body', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'pong' }] }, finishReason: 'STOP' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['g'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        g: {
+          type: 'google',
+          base_url: `${upstream.base}/v1beta`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'gemini', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions',
+      token,
+      { model: 'g:m1', messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls[0]?.path).toBe('/v1beta/models/m1:generateContent');
+    expect(JSON.parse(upstream.calls[0]?.body ?? '{}').model).toBeUndefined();
+  });
+});

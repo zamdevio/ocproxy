@@ -72,14 +72,6 @@ Next free ID: **BUG-053**
 
 ## Routing and translation
 
-### BUG-030 — Gemini URL model prefixes are not stripped
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts`, `packages/proxy/src/translate/gemini.ts`
-- **Severity:** high
-- **Repro:** reproduced. Native `/models/g:m1:generateContent` forwards `g:m1`; converting
-  the same request to Anthropic sends model `g`.
-- **Notes:** rewrite the URL model with `resolvedModel` on native routes and pass
-  `resolvedModel` into decoding. Converted Gemini bodies also carry a stray `model` field.
-
 ### BUG-031 — Gemini streams drop middle chunks
 - **Found:** 2026-12-29 · `packages/proxy/src/translate/gemini.ts:215`
 - **Severity:** high

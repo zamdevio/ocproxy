@@ -95,6 +95,7 @@ as the map.
 | BUG-008 | Model catalogs fetch from the provider's own `catalog_url` or `base_url/models`. A leftover global `catalog_url` is ignored and cannot send every provider's credentials to one host. |
 | BUG-028 | Editing formats keeps a stored probe verdict for formats that stay declared. `passed` still requires a real probe. The dashboard refuses to probe while unsaved endpoint fields would make the check hit the old provider. |
 | BUG-029 | Cross-format requests use the path the handler built and the target format's auth. Convert routes drop the client query string, native `count_tokens` keeps its path, and OpenAI streams do not get `?stream=1`. |
+| BUG-030 | Gemini URL models keep provider prefixes until routing strips them. Native paths forward the resolved model, conversion decoding uses that model, and converted Gemini bodies omit the stray `model` field. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

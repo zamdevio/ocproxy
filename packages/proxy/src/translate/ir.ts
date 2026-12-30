@@ -10,6 +10,8 @@ export interface RequestTranslation<T = Record<string, unknown>> {
 export interface RequestDecodeOptions {
   stream?: boolean;
   url?: string;
+  /** Authoritative model after provider-prefix stripping. */
+  model?: string;
 }
 
 /** Provider-neutral request shape. Every client format decodes here, every upstream encodes from here. */
@@ -251,10 +253,10 @@ export function decodeGeminiRequest(body: Record<string, unknown>, opts?: Reques
   }
 
   // Real Gemini SDKs put the model in the URL, not the JSON body.
-  let model = typeof body.model === 'string' ? body.model.split('/').at(-1) : undefined;
+  let model = opts?.model || (typeof body.model === 'string' ? body.model.split('/').at(-1) : undefined);
   if (!model && opts?.url) {
-    const match = /\/models\/([^/:]+)(?::[^/?]*)?/.exec(opts.url);
-    if (match?.[1]) model = decodeURIComponent(match[1]).split('/').at(-1);
+    const match = /\/models\/(.+):(generateContent|streamGenerateContent)(?:$|\?)/.exec(opts.url);
+    if (match?.[1]) model = decodeURIComponent(match[1]);
   }
   const config = asRecord(body.generationConfig);
   if (body.generationConfig && typeof body.generationConfig === 'object') {
@@ -565,7 +567,6 @@ function encodeGeminiRequest(ir: CanonicalRequest, dropped: string[]): Record<st
   const contents = geminiContents(ir, dropped);
   if (!contents.length) dropped.push('gemini:no message content in IR');
   const out: Record<string, unknown> = { contents };
-  if (ir.model !== undefined) out.model = ir.model;
   const generationConfig: Record<string, unknown> = {};
   if (ir.maxTokens !== undefined) generationConfig.maxOutputTokens = ir.maxTokens;
   if (ir.temperature !== undefined) generationConfig.temperature = ir.temperature;

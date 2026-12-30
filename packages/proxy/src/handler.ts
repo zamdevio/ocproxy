@@ -194,13 +194,20 @@ function stripUpstreamAlias(name: string, value?: string): string | undefined {
 }
 
 function geminiUrlModel(pathname: string): string {
-  const match = /\/models\/([^:]+)(?::|$)/.exec(pathname);
+  const match = /\/models\/(.+):(generateContent|streamGenerateContent)(?:$|\?)/.exec(pathname);
   if (!match?.[1]) return '';
   try {
     return decodeURIComponent(match[1]);
   } catch {
     return match[1];
   }
+}
+
+function rewriteGeminiModel(path: string, model: string): string {
+  return path.replace(
+    /\/models\/.+?:(generateContent|streamGenerateContent)/,
+    `/models/${encodeURIComponent(model)}:$1`,
+  );
 }
 
 function policyModel(raw: string, names: string[]): string {
@@ -873,10 +880,17 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const targetModel = resolved.model || (model?.includes(':') ? model.split(':').slice(1).join(':') : model);
         const converted = encodeRequest(
           targetFormat,
-          decodeRequest(protocol, json, { stream: localStream, url: clientRequestUrl }),
+          decodeRequest(protocol, json, { stream: localStream, url: clientRequestUrl, model: targetModel }),
         );
-        if (targetModel !== undefined && converted.body && typeof converted.body === 'object') {
+        if (
+          targetFormat !== 'gemini' &&
+          targetModel !== undefined &&
+          converted.body &&
+          typeof converted.body === 'object'
+        ) {
           (converted.body as Record<string, unknown>).model = targetModel;
+        } else if (converted.body && typeof converted.body === 'object') {
+          Reflect.deleteProperty(converted.body as Record<string, unknown>, 'model');
         }
         translated = true;
         inputTokens = estimateRequestTokens(json, converted.dropped);
@@ -890,13 +904,16 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             ? '/v1/chat/completions'
             : targetFormat === 'anthropic'
               ? '/v1/messages'
-              : `/v1beta/models/${encodeURIComponent(String(rewritten.model ?? ''))}:${localStream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
+              : `/v1beta/models/${encodeURIComponent(String(targetModel ?? rewritten.model ?? ''))}:${localStream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
       }
 
       const adapter = getUpstreamAdapter(upstreamType, targetFormat, clientStream);
       if (formatSelection.kind === 'native') {
         // Native format: preserve the client's route path (only auth/URL rewrite).
         usedPath = `${route.rest}${outboundSearch(url.search)}`;
+        if (protocol === 'gemini' && resolvedModel) {
+          usedPath = rewriteGeminiModel(usedPath, resolvedModel);
+        }
       }
       const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
       if (!baseUrl) return sendJson(500, { error: 'Provider has no base URL' });
