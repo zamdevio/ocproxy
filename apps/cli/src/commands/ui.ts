@@ -50,9 +50,12 @@ const CONTENT_TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
   '.woff2': 'font/woff2',
   '.png': 'image/png',
 };
+
+const TEXT_ASSET_EXTS = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt', '.map']);
 
 type Session = DashboardSession;
 
@@ -663,9 +666,12 @@ export function createDashboardHandler(
       'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
     };
     if (ext === '.html') Object.assign(headers, SECURITY_HEADERS);
-    let body = ctx.runtime.fs.readText(file);
-    if (ext === '.html') body = stampTheme(body, req.headers.get('cookie'));
-    return new Response(body, { headers });
+    if (TEXT_ASSET_EXTS.has(ext)) {
+      let body = ctx.runtime.fs.readText(file);
+      if (ext === '.html') body = stampTheme(body, req.headers.get('cookie'));
+      return new Response(body, { headers });
+    }
+    return new Response(ctx.runtime.fs.readBinary(file), { headers });
   };
 }
 

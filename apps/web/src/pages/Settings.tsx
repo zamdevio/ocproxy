@@ -32,6 +32,7 @@ export function SettingsView() {
   const [importPlan, setImportPlan] = useState<{ changed: string[]; kept: string[] } | null>(null);
 
   const { showToast } = useToast();
+  const [dirty, setDirty] = useState(false);
 
   const loadSettings = async (soft = false) => {
     try {
@@ -47,7 +48,7 @@ export function SettingsView() {
       setSettings(s);
       setAutostart(Boolean(auto?.enabled));
       setStatus(st);
-      if (s) {
+      if (s && !(soft && dirty)) {
         setPort(s.port || 7410);
         setHost(s.host || '127.0.0.1');
         setMetrics(s.metrics ?? true);
@@ -92,6 +93,7 @@ export function SettingsView() {
         catalog_url: catalogUrl.trim() || null,
       });
       showToast('Settings saved successfully (port/host apply on restart)', 'success');
+      setDirty(false);
       loadSettings();
     } catch (err: any) {
       showToast(err.message || 'Failed to save settings', 'error');
@@ -164,6 +166,7 @@ export function SettingsView() {
 
       <form
         onSubmit={handleSave}
+        onInput={() => setDirty(true)}
         className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs"
       >
         <h2 className="text-sm font-semibold text-[var(--ink)]">Network & Session</h2>
@@ -501,10 +504,13 @@ export function SettingsView() {
         onConfirm={() => {
           const origin = corsRemove;
           if (!origin) return;
-          void api.saveCors({ action: 'remove', origin }).then((res) => {
-            setCorsOrigins(res.origins ?? []);
-            setCorsPolicy(res.policy ?? 'any');
-          });
+          void api
+            .saveCors({ action: 'remove', origin })
+            .then((res) => {
+              setCorsOrigins(res.origins ?? []);
+              setCorsPolicy(res.policy ?? 'any');
+            })
+            .catch((err: Error) => showToast(err.message || 'Could not remove CORS origin', 'error'));
         }}
         title="Remove CORS origin"
         message={`Remove ${corsRemove ?? 'this origin'} from the allow list?`}
@@ -515,11 +521,14 @@ export function SettingsView() {
         isOpen={corsReset}
         onClose={() => setCorsReset(false)}
         onConfirm={() => {
-          void api.saveCors({ action: 'reset' }).then((res) => {
-            setCorsOrigins(res.origins ?? []);
-            setCorsPolicy(res.policy ?? 'any');
-            showToast('CORS reset to any origin', 'success');
-          });
+          void api
+            .saveCors({ action: 'reset' })
+            .then((res) => {
+              setCorsOrigins(res.origins ?? []);
+              setCorsPolicy(res.policy ?? 'any');
+              showToast('CORS reset to any origin', 'success');
+            })
+            .catch((err: Error) => showToast(err.message || 'Could not reset CORS', 'error'));
         }}
         title="Reset CORS"
         message="Clear the origin allow list and allow any origin?"

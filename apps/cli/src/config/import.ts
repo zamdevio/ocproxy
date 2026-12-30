@@ -88,10 +88,9 @@ export function planConfigImport(current: Config, incoming: unknown, merge: bool
   const normalized: Config = {
     ...parsed.data,
     upstreams: stripped,
-    failover: undefined as unknown as Config['failover'],
   };
   const currentStripped: Config = { ...current, upstreams: stripDefaultedBuiltins(current.upstreams) };
-  const before = redactConfig({ ...currentStripped, failover: undefined }) as Record<string, unknown>;
+  const before = redactConfig(currentStripped) as Record<string, unknown>;
   const after = redactConfig(normalized) as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
   const changed = keys.filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));

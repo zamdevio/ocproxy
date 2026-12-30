@@ -75,10 +75,7 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
         !['serve', 'serve-start', 'serve-stop'].includes(String(action.action ?? ''))) ||
       (path.startsWith('/api/tailscale') &&
         !['serve', 'serve-start', 'serve-stop', 'reset'].includes(String(action.action ?? ''))) ||
-      (path === '/api/config/key' &&
-        /(?:^|\.)(?:token|token_hash|api_key|session|proxy_token|authorization|password)(?:\.|$)/i.test(
-          String(action.key ?? url.searchParams.get('key') ?? ''),
-        ));
+      path === '/api/config/key';
     if (hostLevel && !isLocalControl(req)) {
       return json(403, { error: 'this control can only be run from this machine (127.0.0.1)' });
     }
@@ -140,9 +137,12 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
   }
 
   if (path === '/api/config/key') {
+    if (!isLocalControl(req)) return json(403, { error: 'raw config keys are local-only' });
     const key = String(action.key ?? url.searchParams.get('key') ?? '');
     if (!key) return json(400, { error: 'key is required' });
-    if (req.method === 'GET') return control(() => json(200, getConfigKey(ctx, key)));
+    if (req.method === 'GET') {
+      return control(() => json(200, getConfigKey(ctx, key, { redact: url.searchParams.get('reveal') !== '1' })));
+    }
     if (req.method === 'POST') {
       return control(() => json(200, setConfigKey(ctx, key, action.value)));
     }

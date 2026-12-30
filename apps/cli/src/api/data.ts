@@ -64,6 +64,7 @@ export async function handleDataApi(
       return json(200, { traces: readTraces(ctx.runtime, limit).reverse() });
     }
     if (req.method === 'DELETE' || (req.method === 'POST' && (await readBody(req)).action === 'clear')) {
+      if (!isLocalControl(req)) return json(403, { error: 'inspector clear is local-only' });
       return control(() => json(200, { ok: true, removed: clearTraces(ctx), media: 'cleared' }));
     }
     return json(405, { error: 'method not allowed' });
@@ -113,7 +114,8 @@ export async function handleDataApi(
     );
   }
 
-  if (path === '/api/config' && req.method === 'GET') {
+  if (path === '/api/config') {
+    if (req.method !== 'GET') return json(405, { error: 'method not allowed' });
     if (!isLocalControl(req)) return json(403, { error: 'raw config is local-only' });
     try {
       const body = redactConfig(createConfigStore(ctx.configFile, ctx.runtime).read()) as Record<string, unknown>;

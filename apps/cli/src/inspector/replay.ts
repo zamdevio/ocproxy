@@ -76,11 +76,7 @@ export function clearTraces(ctx: CliContext): number {
   } catch {}
   const mediaRoot = ctx.runtime.path.join(ctx.paths.data, 'inspector-media');
   try {
-    if (ctx.runtime.fs.statKind(mediaRoot) === 'directory') {
-      for (const entry of ctx.runtime.fs.listDir(mediaRoot)) {
-        ctx.runtime.fs.deleteFile(ctx.runtime.path.join(mediaRoot, entry.name));
-      }
-    }
+    if (ctx.runtime.fs.statKind(mediaRoot) === 'directory') ctx.runtime.fs.removeDir(mediaRoot);
   } catch {}
   return count;
 }

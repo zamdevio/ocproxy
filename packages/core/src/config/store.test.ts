@@ -36,6 +36,18 @@ test('gets, sets and unsets dotted keys', () => {
   expect(store.get('clients.cursor.rate_limit.requests_per_minute')).toBeUndefined();
 });
 
+test('unsets array keys and addresses names that contain dots', () => {
+  const file = tempConfig();
+  const store = createConfigStore(file, runtime);
+  store.set('cors_origins', ['https://a.example', 'https://b.example']);
+  store.unset('cors_origins.0');
+  expect(store.get('cors_origins')).toEqual(['https://b.example']);
+  store.update((cfg) => {
+    cfg.clients['my.token'] = { protocol: 'openai', token_hash: 'dotted', scopes: ['proxy'] };
+  });
+  expect(store.get('clients.my.token.token_hash')).toBe('dotted');
+});
+
 test('writes atomically with 0600 permissions', () => {
   const file = tempConfig();
   const store = createConfigStore(file, runtime);

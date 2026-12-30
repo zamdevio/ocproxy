@@ -13,7 +13,7 @@ Options:
 
 Examples:
   ocproxy policy upstream openai
-  ocproxy policy upstream set openai --weight 2
+  ocproxy policy upstream set openai --rpm 60
 
 Related:
   policy token  ·  upstream  ·  policy rule

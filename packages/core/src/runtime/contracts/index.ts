@@ -19,6 +19,8 @@ export interface RuntimeFsPort {
   listDir(dirPath: string): RuntimeDirEntry[];
   mkdirp(dirPath: string): void;
   deleteFile(filePath: string): void;
+  /** Recursively remove a directory and everything under it. Missing paths are ignored. */
+  removeDir(dirPath: string): void;
   realpath(filePath: string): string;
   appendText(filePath: string, content: string): void;
   chmod(filePath: string, mode: number): void;

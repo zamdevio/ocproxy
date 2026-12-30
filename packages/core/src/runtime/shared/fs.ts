@@ -34,6 +34,7 @@ export const sharedFsRuntime: RuntimeFsPort = {
     }),
   mkdirp: (dirPath) => fs.mkdirSync(path.resolve(dirPath), { recursive: true }),
   deleteFile: (filePath) => fs.unlinkSync(filePath),
+  removeDir: (dirPath) => fs.rmSync(dirPath, { recursive: true, force: true }),
   realpath: (filePath) => fs.realpathSync.native(filePath),
   appendText: (filePath, content) => fs.appendFileSync(filePath, content, 'utf8'),
   chmod: (filePath, mode) => {

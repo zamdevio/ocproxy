@@ -117,7 +117,7 @@ export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL
     if (req.method !== 'PATCH') return json(405, { error: 'method not allowed' });
     const name = decodeURIComponent(policy[1] as string);
     const raw = await readBody(req);
-    const limits = { rpm: raw.rpm, concurrency: raw.concurrency, weight: raw.weight, enabled: raw.enabled };
+    const limits = { rpm: raw.rpm, concurrency: raw.concurrency, enabled: raw.enabled };
     return control(() => json(200, { ok: true, upstream: policyShape(patch(ctx, name, limits)) }));
   }
 

@@ -171,7 +171,8 @@ async function handlePolicies(ctx: CliContext, req: Request, url: URL): Promise<
       },
     });
   }
-  return jsonResponse(405, { error: 'method not allowed' });
+  if (path === '/api/policies' || nodeMatch) return jsonResponse(405, { error: 'method not allowed' });
+  return jsonResponse(404, { error: 'not found' });
 }
 
 function jsonResponse(status: number, body: unknown): Response {

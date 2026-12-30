@@ -26,6 +26,7 @@ export function ContextView() {
   const [keepTurns, setKeepTurns] = useState(3);
   const [keepTail, setKeepTail] = useState(8);
   const [resetOpen, setResetOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   const { showToast } = useToast();
 
@@ -44,7 +45,9 @@ export function ContextView() {
   const loadContext = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      apply(await api.getContextBudget());
+      const next = await api.getContextBudget();
+      if (!(soft && dirty)) apply(next);
+      else setData(next);
     } catch (err: any) {
       showToast(err.message || 'Failed to load context budgeting', 'error');
     } finally {
@@ -76,6 +79,7 @@ export function ContextView() {
           keep_tail: keepTail,
         }),
       );
+      setDirty(false);
       showToast('Context settings saved', 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to save context settings', 'error');
@@ -112,7 +116,11 @@ export function ContextView() {
         {data && !data.configured && ' Not configured yet: trimming is off until you save.'}
       </div>
 
-      <form onSubmit={handleSave} className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
+      <form
+        onSubmit={handleSave}
+        onInput={() => setDirty(true)}
+        className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4"
+      >
         <div className="flex items-center justify-between pb-4 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-sm">Enable Context Trimming</span>

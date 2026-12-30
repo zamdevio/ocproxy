@@ -1,4 +1,4 @@
-import { VERSION, createConfigStore, loadConfig, readUsage, redactConfig } from '@ocproxy/core';
+import { VERSION, loadConfig, readUsage } from '@ocproxy/core';
 import { readLogTail } from '../control/logs';
 import { nodeCounts, readNodes } from '../control/nodes';
 import { fetchMeshCatalog } from '../models/mesh';
@@ -7,7 +7,7 @@ import { type ServiceName, isRunning, readService, rebindSuggested } from '../se
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
 import { type ApiHooks, controlErrorResponse } from './hooks';
-import { json, readBody } from './util';
+import { json } from './util';
 
 async function control(work: () => Response): Promise<Response> {
   try {
@@ -20,9 +20,10 @@ async function control(work: () => Response): Promise<Response> {
 }
 
 /**
- * Read-oriented dashboard routes (`/api/status`, `/api/config`, `/api/models`,
+ * Read-oriented dashboard routes (`/api/status`, `/api/models`,
  * `/api/usage`, `/api/logs` tail, `/api/node-links`) plus the worker node-token
  * writes. Each write goes through `node-rotate.ts`, shared with `nodes rotate`.
+ * `/api/config` lives in `data.ts` so the local-only rule is not skipped.
  */
 export async function handleConfigApi(
   ctx: CliContext,
@@ -33,6 +34,7 @@ export async function handleConfigApi(
   const path = url.pathname;
 
   if (path === '/api/status') {
+    if (req.method !== 'GET') return json(405, { error: 'method not allowed' });
     const proxy = readService(ctx, 'proxy');
     const proxyRunning = isRunning(ctx, proxy);
     const tunnel = readService(ctx, 'cloudflared');
@@ -65,31 +67,25 @@ export async function handleConfigApi(
         mode: tunnelInfo?.mode ?? null,
       },
     ];
+    let port = proxyRunning ? proxy.port : 7410;
+    try {
+      port = loadConfig(ctx.configFile, ctx.runtime).port ?? port;
+    } catch {
+      /* status still answers on a broken config */
+    }
     return json(200, {
       version: VERSION,
       platform: ctx.runtime.system.platform,
       paths: ctx.paths,
+      port,
+      reload_error: hooks.reloadError ?? null,
       services,
       tunnel: { running: tunnelRunning, url: tunnelUrl },
       nodes: nodeCounts(readNodes(ctx), ctx.runtime.system.now()),
     });
   }
 
-  if (path === '/api/config') {
-    try {
-      const body = redactConfig(createConfigStore(ctx.configFile, ctx.runtime).read()) as Record<string, unknown>;
-      if (hooks.reloadError) body._reload_error = hooks.reloadError;
-      return json(200, body);
-    } catch (e) {
-      if (hooks.lastGood) {
-        const body = redactConfig(hooks.lastGood) as Record<string, unknown>;
-        body._reload_error = String((e as Error).message);
-        return json(200, body);
-      }
-      return json(500, { error: String((e as Error).message) });
-    }
-  }
-
+  if (path === '/api/models' && req.method !== 'GET') return json(405, { error: 'method not allowed' });
   if (path === '/api/models' && url.searchParams.has('mesh')) {
     const nodes = readNodes(ctx);
     const mesh = await fetchMeshCatalog(ctx, nodes, url.searchParams.has('refresh'));
@@ -114,26 +110,32 @@ export async function handleConfigApi(
   if (path === '/api/models') {
     const dir = ctx.runtime.path.join(ctx.paths.cache, 'models');
     const models: Record<string, string[]> = {};
-    if (ctx.runtime.fs.statKind(dir) === 'directory') {
-      for (const entry of ctx.runtime.fs.listDir(dir)) {
-        if (entry.kind !== 'file' || !entry.name.endsWith('.json')) continue;
-        try {
-          const parsed = JSON.parse(ctx.runtime.fs.readText(ctx.runtime.path.join(dir, entry.name))) as unknown;
-          const ids = Array.isArray(parsed)
-            ? parsed
-            : Array.isArray((parsed as { ids?: unknown }).ids)
-              ? (parsed as { ids: string[] }).ids
-              : [];
-          models[entry.name.replace(/\.json$/, '')] = ids as string[];
-        } catch {
-          /* skip broken cache */
-        }
+    let names: string[] = [];
+    try {
+      names = Object.keys(loadConfig(ctx.configFile, ctx.runtime).upstreams);
+    } catch {
+      names = [];
+    }
+    for (const name of names) {
+      const file = ctx.runtime.path.join(dir, `${name.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);
+      try {
+        if (ctx.runtime.fs.statKind(file) !== 'file') continue;
+        const parsed = JSON.parse(ctx.runtime.fs.readText(file)) as unknown;
+        const ids = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray((parsed as { ids?: unknown }).ids)
+            ? (parsed as { ids: string[] }).ids
+            : [];
+        models[name] = ids as string[];
+      } catch {
+        /* skip broken cache */
       }
     }
     return json(200, { models });
   }
 
   if (path === '/api/usage') {
+    if (req.method !== 'GET') return json(405, { error: 'method not allowed' });
     return json(200, readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000));
   }
 

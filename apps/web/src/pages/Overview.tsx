@@ -30,9 +30,19 @@ export function OverviewView() {
   const loadData = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const [s, c, u, up] = await Promise.all([api.getStatus(), api.getConfig(), api.getUsage(), api.getUpstreams()]);
+      const [s, tokens, u, up] = await Promise.all([
+        api.getStatus(),
+        api.listTokens(),
+        api.getUsage(),
+        api.getUpstreams(),
+      ]);
       setStatus(s);
-      setConfig({ ...c, upstreams: up?.upstreams || up || [] });
+      setConfig({
+        clients: Object.fromEntries((tokens.tokens ?? []).map((token) => [token.name, token])),
+        upstreams: up?.upstreams || up || [],
+        _reload_error: s.reload_error,
+        port: s.port || 7410,
+      });
       setUsage(u);
     } catch (err: any) {
       showToast(err.message || 'Failed to load status', 'error');

@@ -9,6 +9,14 @@ export interface MockRequest {
 }
 
 export function mockConfig<T>({ path, method, body }: MockRequest): T {
+  if (path === '/api/status' && method === 'GET') {
+    return {
+      ...mockDb.status,
+      port: mockDb.config.port,
+      reload_error: mockDb.config._reload_error ?? null,
+    } as unknown as T;
+  }
+
   if (path === '/api/config' && method === 'GET') {
     const cfgRedacted = {
       port: mockDb.config.port,

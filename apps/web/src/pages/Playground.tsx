@@ -152,8 +152,8 @@ export function PlaygroundView() {
                 void (async () => {
                   setPreparingToken(true);
                   try {
-                    const config = await api.getConfig();
-                    if (config?.clients?.[PLAYGROUND_TOKEN]) {
+                    const listed = await api.listTokens();
+                    if ((listed.tokens ?? []).some((item) => item.name === PLAYGROUND_TOKEN)) {
                       const rotated = await api.rotateToken(PLAYGROUND_TOKEN, 0);
                       setToken(rotated.token);
                     } else {

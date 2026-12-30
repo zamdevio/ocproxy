@@ -32,8 +32,11 @@ function parseValue(raw: string): unknown {
   return raw;
 }
 
-function isSecretKey(key: string): boolean {
-  return /(?:^|\.)(?:token|token_hash|api_key|session|proxy_token|authorization|password)(?:\.|$)/i.test(key);
+function isSecretKey(key: string, value?: unknown): boolean {
+  return (
+    value === '***' ||
+    /(?:^|\.)(?:token|token_hash|api_key|session|proxy_token|authorization|password)(?:\.|$)/i.test(key)
+  );
 }
 
 /** Raw config keys for settings without a dedicated form (get/set/unset, validate, import dry-run). */
@@ -52,9 +55,14 @@ export function ConfigView() {
   const load = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const [cfg, validation] = await Promise.all([api.getConfig(), api.validateConfig()]);
+      const cfg = await api.getConfig();
       setConfig(cfg);
-      if (!validation?.valid) showToast('Config validation failed', 'error');
+      try {
+        const validation = await api.validateConfig();
+        if (!validation?.valid) showToast('Config validation failed', 'error');
+      } catch {
+        showToast('Config validation failed', 'error');
+      }
     } catch (err: any) {
       showToast(err.message || 'Failed to load config', 'error');
     } finally {
@@ -75,7 +83,7 @@ export function ConfigView() {
   const select = (key: string) => {
     setSelected(key);
     const found = rows.find((row) => row.key === key);
-    setEditValue(isSecretKey(key) ? '' : stringify(found?.value));
+    setEditValue(isSecretKey(key, found?.value) ? '' : stringify(found?.value));
   };
 
   const saveKey = async (e: FormEvent) => {
@@ -87,6 +95,10 @@ export function ConfigView() {
         parsed = parseValue(editValue);
       } catch {
         showToast('Value is not valid JSON', 'error');
+        return;
+      }
+      if (isSecretKey(selected, current?.value) && (parsed === '' || parsed === '***')) {
+        showToast('Leave the secret blank to keep the stored value', 'error');
         return;
       }
       await api.setConfigKey(selected, parsed);
@@ -157,7 +169,7 @@ export function ConfigView() {
               >
                 <span className="text-[var(--ink)] truncate">{row.key}</span>
                 <span className="text-[var(--muted)] truncate max-w-[45%]">
-                  {isSecretKey(row.key) ? '***' : stringify(row.value)}
+                  {isSecretKey(row.key, row.value) ? '***' : stringify(row.value)}
                 </span>
               </button>
             ))}
@@ -169,7 +181,7 @@ export function ConfigView() {
           {current ? (
             <>
               <p className="text-[11px] text-[var(--muted)]">
-                {isSecretKey(current.key)
+                {isSecretKey(current.key, current.value)
                   ? 'Secret value hidden. Type a replacement or leave blank to keep.'
                   : 'Current value'}
               </p>
@@ -178,7 +190,7 @@ export function ConfigView() {
                   rows={4}
                   value={editValue}
                   onChange={(e) => setEditValue(e.target.value)}
-                  placeholder={isSecretKey(current.key) ? 'unchanged' : 'JSON or plain string'}
+                  placeholder={isSecretKey(current.key, current.value) ? 'unchanged' : 'JSON or plain string'}
                   className="w-full font-mono-data text-xs"
                 />
                 <div className="flex justify-end gap-2">

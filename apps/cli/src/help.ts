@@ -86,7 +86,7 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     related: ['policy upstream', 'policy rule', 'token'],
   },
   'policy upstream': {
-    examples: ['ocproxy policy upstream openai', 'ocproxy policy upstream set openai --weight 2'],
+    examples: ['ocproxy policy upstream openai', 'ocproxy policy upstream set openai --rpm 60'],
     related: ['policy token', 'upstream', 'policy rule'],
   },
   'policy rule': {

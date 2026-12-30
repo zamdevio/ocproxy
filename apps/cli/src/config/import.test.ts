@@ -98,6 +98,12 @@ describe('config import', () => {
     expect(fs.readFileSync(ctx.configFile, 'utf8')).toBe(before);
   });
 
+  test('import keeps failover settings from the file', () => {
+    const ctx = home();
+    importConfig(ctx, { failover: { enabled: false, max_retries: 7 } }, { merge: true });
+    expect(loadConfig(ctx.configFile, ctx.runtime).failover).toEqual({ enabled: false, max_retries: 7 });
+  });
+
   test('invalid config is a ControlError', () => {
     const ctx = home();
     expect(() => importConfig(ctx, { port: 'nope' }, { merge: true })).toThrow(ControlError);

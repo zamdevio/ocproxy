@@ -90,8 +90,8 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/api/session` | `{ "csrf": string }` |
-| GET | `/api/status` | version, platform, paths, services |
-| GET | `/api/config` | Redacted config; on a broken edit, the last good config plus `_reload_error` |
+| GET | `/api/status` | version, platform, paths, port, services, and `reload_error` when the live config failed to reload |
+| GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/upstreams` | Upstream views: `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
 | POST | `/api/upstreams` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
 | GET/PATCH/DELETE | `/api/upstreams/:name` | One upstream, same rules as `ocproxy upstream get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `enabled` toggles. Built-ins refuse DELETE |
@@ -117,7 +117,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and upstream change log, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
 | PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, upstreams, tools mode); `/api/policies/clients/:name` still works |
-| PATCH | `/api/policies/upstreams/:name` | Upstream policy (`rpm`, `concurrency`, `weight`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/upstreams/:name` |
+| PATCH | `/api/policies/upstreams/:name` | Upstream policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/upstreams/:name` |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
 | GET/POST | `/api/rules` | Ordered rules: list / add (`id`, `action`, `token`, `model`, `rpm`, `max_output_tokens`); a bad or duplicate id is a 400 |
 | PATCH/DELETE | `/api/rules/:id` | Edit a rule in place (any add field, `id` renames; `null` clears a limit or a match; only changed fields are audited) / remove it |
@@ -145,7 +145,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded upstream with its own auth; returns the upstream's real response |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |
-| GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset; secret-bearing keys are local-only |
+| GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset. GET redacts secrets unless `reveal=1` |
 | GET | `/api/config/validate` | Validate `config.json` |
 | GET | `/api/pair/status` | Dashboard URLs, admin token prefix, local-control flag |
 | POST | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once) |

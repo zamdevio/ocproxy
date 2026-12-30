@@ -79,6 +79,7 @@ export * as configStore from './config/store';
 export {
   createConfigStore,
   parseValue,
+  readConfigPath,
 } from './config/store';
 export type { ConfigStore } from './config/store';
 

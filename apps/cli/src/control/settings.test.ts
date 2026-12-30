@@ -106,11 +106,30 @@ describe('settings control', () => {
   });
 
   test('raw config keys get, set, and unset', () => {
-    const c = ctx({ port: 7410 });
+    const c = ctx({
+      port: 7410,
+      upstreams: {
+        go: {
+          type: 'openai-compatible',
+          base_url: 'https://go.example/v1',
+          api_key: 'secret-key',
+          headers: { Authorization: 'Bearer secret' },
+        },
+      },
+      clients: { cursor: { token_hash: 'hash', scopes: ['proxy'] } },
+    });
     expect(getConfigKey(c, 'port').value).toBe(7410);
     expect(setConfigKey(c, 'ui.revoke_on_unexpose', true).value).toBe(true);
     expect(loadConfig(c.configFile, c.runtime).ui?.revoke_on_unexpose).toBe(true);
     expect(unsetConfigKey(c, 'ui.revoke_on_unexpose').present).toBe(true);
     expect(() => getConfigKey(c, 'ui.revoke_on_unexpose')).toThrow(ControlError);
+    expect(() => setConfigKey(c, 'upstreams.go.api_key', '***')).toThrow(/redacted secret/);
+    expect(() => setConfigKey(c, 'clients.cursor.token', '')).toThrow(/redacted secret/);
+    expect(() => setConfigKey(c, 'upstreams.go.headers.Authorization', '***')).toThrow(/redacted secret/);
+    expect(getConfigKey(c, 'upstreams.go.api_key', { redact: true }).value).toBe('***');
+    expect(getConfigKey(c, 'upstreams.go.api_key').value).toBe('secret-key');
+    expect(getConfigKey(c, 'upstreams', { redact: true }).value).toMatchObject({
+      go: { api_key: '***', headers: { Authorization: '***' } },
+    });
   });
 });

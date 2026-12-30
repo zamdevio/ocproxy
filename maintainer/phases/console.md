@@ -87,7 +87,7 @@ Fix the dashboard entries in [`bugs.md`](./bugs.md) first, starting with BUG-014
 - [ ] Tunnel: "create and use" in one step, and cloudflared install as a local-only
       action.
 - [ ] Move tunnel list/create and tailscale serve reset into their control modules.
-- [ ] Config page: safe key edits (BUG-004, BUG-020).
+- [x] Config page: safe key edits (BUG-004, BUG-020).
 - [ ] Remove the remaining dead config keys (BUG-050) and `/api/expose`.
 - [ ] Show local-only controls disabled on remote surfaces (Overview service buttons,
       Settings autostart and import/export, Tunnel, Inspector replay and clear). Only

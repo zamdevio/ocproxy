@@ -68,6 +68,17 @@ as the map.
 | [console-ui](./console-ui.md) | Console-style dashboard restyle (`b7544e9`); final pass moved to [`console`](../phases/console.md) |
 | BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |
 | BUG-015 | Dashboard stop/restart reply with JSON first; restart uses `scheduleServiceRestart`; start is CLI-only. |
+| BUG-004 | `/api/config/key` is local-only; GET redacts secrets unless `reveal=1`. |
+| BUG-016 | Remote Overview and Playground read tokens and status instead of local-only `/api/config`. |
+| BUG-017 | Inspector clear is local-only and removes media directories through the fs port. |
+| BUG-018 | Unknown API routes return 404; known config routes method-check. |
+| BUG-019 | Dashboard binary assets are served as bytes; `robots.txt` is text. |
+| BUG-020 | Config key writes refuse redacted secrets; array unset and dotted names work; a failed validate no longer hides the page. |
+| BUG-021 | Config import keeps `failover`. |
+| BUG-022 | Settings, Failover, and Context skip form resets while the form is dirty. |
+| BUG-023 | Session and Settings confirm handlers toast errors. |
+| BUG-024 | Unused Policies weight field removed from the UI, API, and help. |
+| BUG-025 | `/api/models` reads cache files for configured providers only. |
 
 Durable maps live under [`../systems/`](../systems/).
 

@@ -14,6 +14,7 @@ export function FailoverView() {
   const [loading, setLoading] = useState(true);
   const [enabled, setEnabled] = useState(true);
   const [maxRetries, setMaxRetries] = useState(3);
+  const [dirty, setDirty] = useState(false);
   const { showToast } = useToast();
 
   const loadFailover = async (soft = false) => {
@@ -21,7 +22,7 @@ export function FailoverView() {
       if (!soft) setLoading(true);
       const res = await api.getFailover();
       setData(res);
-      if (res) {
+      if (res && !(soft && dirty)) {
         setEnabled(res.enabled ?? true);
         setMaxRetries(res.max_retries ?? 3);
       }
@@ -46,6 +47,7 @@ export function FailoverView() {
         max_retries: Number(maxRetries),
       });
       setData(res?.failover ?? { enabled, max_retries: Number(maxRetries) });
+      setDirty(false);
       showToast('Failover configuration saved successfully', 'success');
       void loadFailover(true);
     } catch (err: any) {
@@ -66,7 +68,11 @@ export function FailoverView() {
         </p>
       </div>
 
-      <form onSubmit={handleSave} className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4">
+      <form
+        onSubmit={handleSave}
+        onInput={() => setDirty(true)}
+        className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4"
+      >
         <h2 className="text-sm font-semibold text-[var(--ink)]">Failover Parameters</h2>
         <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
           <div>

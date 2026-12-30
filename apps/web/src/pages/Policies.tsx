@@ -75,7 +75,6 @@ async function fetchPoliciesBundle() {
       base_url: u.cfg?.base_url ?? u.baseUrl ?? null,
       rpm: u.cfg?.rate_limit?.requests_per_minute ?? null,
       concurrency: u.cfg?.concurrency ?? null,
-      weight: u.cfg?.weight ?? null,
       enabled: u.cfg?.enabled !== false && u.enabled !== false,
       builtin: Boolean(u.builtin),
       default: Boolean(u.default),
@@ -139,7 +138,6 @@ export function PoliciesView() {
   const [upstreamName, setUpstreamName] = useState('');
   const [upstreamRpm, setUpstreamRpm] = useState('');
   const [upstreamConcurrency, setUpstreamConcurrency] = useState('');
-  const [upstreamWeight, setUpstreamWeight] = useState('');
   const [upstreamEnabled, setUpstreamEnabled] = useState(true);
 
   const [nodeName, setNodeName] = useState('');
@@ -233,7 +231,6 @@ export function PoliciesView() {
       const name = pickEntityName(focusName, names);
       setUpstreamRpm('');
       setUpstreamConcurrency('');
-      setUpstreamWeight('');
       setUpstreamEnabled(true);
       const existing = (data?.upstreams ?? []).find((u: any) => u.name === name);
       if (existing) fillUpstreamForm(existing);
@@ -265,7 +262,6 @@ export function PoliciesView() {
     setUpstreamName(upstream.name);
     setUpstreamRpm(upstream.rpm != null ? String(upstream.rpm) : '');
     setUpstreamConcurrency(upstream.concurrency != null ? String(upstream.concurrency) : '');
-    setUpstreamWeight(upstream.weight != null ? String(upstream.weight) : '');
     setUpstreamEnabled(upstream.enabled !== false);
   };
 
@@ -312,7 +308,6 @@ export function PoliciesView() {
       await api.setUpstreamPolicy(upstreamName, {
         rpm: upstreamRpm.trim() ? Number(upstreamRpm) : null,
         concurrency: upstreamConcurrency.trim() ? Number(upstreamConcurrency) : null,
-        weight: upstreamWeight.trim() ? Number(upstreamWeight) : null,
         enabled: upstreamEnabled,
       });
       setCreateOpen(false);
@@ -483,7 +478,7 @@ export function PoliciesView() {
       {tab === 'upstreams' && (
         <>
           <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)]">
-            Upstream policy: rpm, concurrency, weight. Same fields as `ocproxy policy upstream set`.
+            Upstream policy: rpm, concurrency. Same fields as `ocproxy policy upstream set`.
           </div>
           {upstreams.length === 0 ? (
             <EmptyState
@@ -502,7 +497,6 @@ export function PoliciesView() {
                     <th className="py-3 px-3 font-semibold">Upstream</th>
                     <th className="py-3 px-3 font-semibold text-right">RPM</th>
                     <th className="py-3 px-3 font-semibold text-right">Concurrency</th>
-                    <th className="py-3 px-3 font-semibold text-right">Weight</th>
                     <th className="py-3 px-3 font-semibold">Enabled</th>
                     <th className="py-3 px-3 font-semibold text-right">Actions</th>
                   </tr>
@@ -524,9 +518,6 @@ export function PoliciesView() {
                       </td>
                       <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
                         {u.concurrency != null ? u.concurrency : '—'}
-                      </td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
-                        {u.weight != null ? u.weight : '—'}
                       </td>
                       <td className="py-3 px-3">
                         <label className="inline-flex items-center gap-2 text-[var(--muted)] cursor-pointer">
@@ -790,18 +781,6 @@ export function PoliciesView() {
               type="number"
               value={upstreamConcurrency}
               onChange={(e) => setUpstreamConcurrency(e.target.value)}
-              className="w-full font-mono-data"
-            />
-          </div>
-          <div>
-            <label htmlFor="Policies-up-weight" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Weight
-            </label>
-            <input
-              id="Policies-up-weight"
-              type="number"
-              value={upstreamWeight}
-              onChange={(e) => setUpstreamWeight(e.target.value)}
               className="w-full font-mono-data"
             />
           </div>

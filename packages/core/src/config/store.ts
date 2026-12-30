@@ -12,8 +12,29 @@ export interface ConfigStore {
   unset(dotPath: string): Config;
 }
 
-function splitPath(dotPath: string): string[] {
-  return dotPath.split('.').filter(Boolean);
+function splitPath(dotPath: string, root?: unknown): string[] {
+  if (root === undefined) return dotPath.split('.').filter(Boolean);
+  const parts: string[] = [];
+  let current: unknown = root;
+  let rest = dotPath;
+  while (rest) {
+    if (current && typeof current === 'object' && !Array.isArray(current)) {
+      const keys = Object.keys(current as Record<string, unknown>).sort((a, b) => b.length - a.length);
+      const hit = keys.find((key) => rest === key || rest.startsWith(`${key}.`));
+      if (hit) {
+        parts.push(hit);
+        rest = rest === hit ? '' : rest.slice(hit.length + 1);
+        current = (current as Record<string, unknown>)[hit];
+        continue;
+      }
+    }
+    const dot = rest.indexOf('.');
+    const part = dot < 0 ? rest : rest.slice(0, dot);
+    if (part) parts.push(part);
+    rest = dot < 0 ? '' : rest.slice(dot + 1);
+    current = current && typeof current === 'object' ? (current as Record<string, unknown>)[part] : undefined;
+  }
+  return parts;
 }
 
 function readAt(target: unknown, parts: string[]): unknown {
@@ -23,6 +44,11 @@ function readAt(target: unknown, parts: string[]): unknown {
     cur = (cur as Record<string, unknown>)[part];
   }
   return cur;
+}
+
+/** Read a dotted path, matching existing names that themselves contain dots. */
+export function readConfigPath(root: unknown, dotPath: string): unknown {
+  return readAt(root, splitPath(dotPath, root));
 }
 
 function writeAt(target: Record<string, unknown>, parts: string[], value: unknown): void {
@@ -37,20 +63,18 @@ function writeAt(target: Record<string, unknown>, parts: string[], value: unknow
 }
 
 function deleteAt(target: Record<string, unknown>, parts: string[]): void {
-  let cur: Record<string, unknown> = target;
+  let cur: unknown = target;
   for (let i = 0; i < parts.length - 1; i++) {
-    const next = cur[parts[i] as string];
-    if (next === null || typeof next !== 'object') return;
-    cur = next as Record<string, unknown>;
+    if (cur === null || typeof cur !== 'object') return;
+    cur = (cur as Record<string, unknown>)[parts[i] as string];
   }
   const last = parts[parts.length - 1] as string;
-  const parent = cur[last];
-  if (Array.isArray(parent)) {
-    const index = Number(parts[parts.length - 1]);
-    if (Number.isInteger(index)) parent.splice(index, 1);
+  if (Array.isArray(cur)) {
+    const index = Number(last);
+    if (Number.isInteger(index)) cur.splice(index, 1);
     return;
   }
-  delete cur[last];
+  if (cur && typeof cur === 'object') delete (cur as Record<string, unknown>)[last];
 }
 
 function parseValue(raw: string): unknown {
@@ -126,16 +150,17 @@ export function createConfigStore(filePath: string, runtime: RuntimeAdapters): C
       });
     },
     get(dotPath) {
-      return readAt(store.read(), splitPath(dotPath));
+      const cfg = store.read();
+      return readAt(cfg, splitPath(dotPath, cfg));
     },
     set(dotPath, value) {
       return store.update((cfg) => {
-        writeAt(cfg as unknown as Record<string, unknown>, splitPath(dotPath), value);
+        writeAt(cfg as unknown as Record<string, unknown>, splitPath(dotPath, cfg), value);
       });
     },
     unset(dotPath) {
       return store.update((cfg) => {
-        deleteAt(cfg as unknown as Record<string, unknown>, splitPath(dotPath));
+        deleteAt(cfg as unknown as Record<string, unknown>, splitPath(dotPath, cfg));
       });
     },
   };

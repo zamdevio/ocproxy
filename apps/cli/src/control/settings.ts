@@ -1,4 +1,11 @@
-import { type Config, createConfigStore, loadConfig, normalizeCorsOrigin } from '@ocproxy/core';
+import {
+  type Config,
+  createConfigStore,
+  loadConfig,
+  normalizeCorsOrigin,
+  readConfigPath,
+  redactConfig,
+} from '@ocproxy/core';
 import { ControlError } from '.';
 import { DEFAULT_TTL_MS } from '../auth/sessions';
 import type { CliContext } from '../types';
@@ -190,23 +197,28 @@ export interface ConfigKeyView {
   value: unknown;
 }
 
-function readKey(source: unknown, key: string): unknown {
-  let current: unknown = source;
-  for (const part of key.split('.')) {
-    if (!current || typeof current !== 'object') return undefined;
-    current = (current as Record<string, unknown>)[part];
-  }
-  return current;
+function containsRedacted(value: unknown): boolean {
+  if (value === '***') return true;
+  if (Array.isArray(value)) return value.some(containsRedacted);
+  if (value && typeof value === 'object') return Object.values(value).some(containsRedacted);
+  return false;
 }
 
-export function getConfigKey(ctx: CliContext, key: string): ConfigKeyView {
+export function getConfigKey(ctx: CliContext, key: string, opts?: { redact?: boolean }): ConfigKeyView {
   const store = createConfigStore(ctx.configFile, ctx.runtime);
-  const raw = store.get(key);
+  const cfg = store.read();
+  const raw = readConfigPath(cfg, key);
   if (raw === undefined) throw new ControlError(`no such key: ${key}`);
-  return { key, value: raw };
+  if (!opts?.redact) return { key, value: raw };
+  return { key, value: readConfigPath(redactConfig(cfg), key) };
 }
+
+const SECRET_KEY = /(?:^|\.)(?:token|token_hash|api_key|session|proxy_token|authorization|password)(?:\.|$)/i;
 
 export function setConfigKey(ctx: CliContext, key: string, value: unknown): ConfigKeyView {
+  if (containsRedacted(value) || (SECRET_KEY.test(key) && (value === '' || value === null))) {
+    throw new ControlError('refusing to write a blank or redacted secret');
+  }
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   try {
     store.set(key, value);

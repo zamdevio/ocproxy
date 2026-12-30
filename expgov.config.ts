@@ -122,6 +122,7 @@ export default defineConfig({
         'pruneDayFiles',
         'QrEcc',
         'qrMatrix',
+        'readConfigPath',
         'readNodeTokenSeen',
         'readPairingRecord',
         'readSecrets',

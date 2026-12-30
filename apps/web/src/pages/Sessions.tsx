@@ -515,7 +515,10 @@ export function SessionsView() {
         onConfirm={() => {
           const id = revokeId;
           if (!id) return;
-          void api.revokeSession(id).then(() => loadSessions());
+          void api
+            .revokeSession(id)
+            .then(() => loadSessions())
+            .catch((err: Error) => showToast(err.message || 'Could not revoke session', 'error'));
         }}
         title="Revoke session"
         message="That browser will need to sign in again."
@@ -526,10 +529,13 @@ export function SessionsView() {
         isOpen={revokeRemote}
         onClose={() => setRevokeRemote(false)}
         onConfirm={() => {
-          void api.revokeSessionsInScope('remote').then((res) => {
-            if (res.signed_out) window.location.href = '/login';
-            else void loadSessions();
-          });
+          void api
+            .revokeSessionsInScope('remote')
+            .then((res) => {
+              if (res.signed_out) window.location.href = '/login';
+              else void loadSessions();
+            })
+            .catch((err: Error) => showToast(err.message || 'Could not revoke remote sessions', 'error'));
         }}
         title="Revoke remote sessions"
         message={`Ends every session created through the tunnel, the tailnet, or another machine, plus sessions from before surfaces were recorded (shown as unknown). Local sessions stay.${
@@ -589,12 +595,15 @@ export function SessionsView() {
         onConfirm={() => {
           const surface = revokeSurface;
           if (!surface) return;
-          void api.revokeSessionsInScope(surface).then((res) => {
-            setRevokeSurface(null);
-            showToast(`${res.revoked} session(s) revoked`, 'success');
-            if (res.signed_out) window.location.href = '/login';
-            else void loadSessions();
-          });
+          void api
+            .revokeSessionsInScope(surface)
+            .then((res) => {
+              setRevokeSurface(null);
+              showToast(`${res.revoked} session(s) revoked`, 'success');
+              if (res.signed_out) window.location.href = '/login';
+              else void loadSessions();
+            })
+            .catch((err: Error) => showToast(err.message || 'Could not revoke sessions', 'error'));
         }}
         title={`Revoke ${revokeSurface === 'tailscale' ? 'tailnet' : 'tunnel'} sessions`}
         message={`End every session created on the ${revokeSurface === 'tailscale' ? 'tailnet' : 'tunnel'} (plus legacy unknown-surface sessions)?`}
@@ -605,7 +614,10 @@ export function SessionsView() {
         isOpen={revokeOthers}
         onClose={() => setRevokeOthers(false)}
         onConfirm={() => {
-          void api.revokeOtherSessions().then(() => loadSessions());
+          void api
+            .revokeOtherSessions()
+            .then(() => loadSessions())
+            .catch((err: Error) => showToast(err.message || 'Could not revoke other sessions', 'error'));
         }}
         title="Revoke other sessions"
         message="Every other signed-in browser will need to sign in again. This session stays active."

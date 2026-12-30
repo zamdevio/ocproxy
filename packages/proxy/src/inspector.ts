@@ -139,11 +139,7 @@ export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void
         const old = JSON.parse(line) as { id?: string };
         if (old.id) {
           const dir = mediaDir(runtime, old.id);
-          if (runtime.fs.statKind(dir) === 'directory') {
-            for (const entry of runtime.fs.listDir(dir)) {
-              runtime.fs.deleteFile(runtime.path.join(dir, entry.name));
-            }
-          }
+          if (runtime.fs.statKind(dir) === 'directory') runtime.fs.removeDir(dir);
         }
       } catch {}
     }
