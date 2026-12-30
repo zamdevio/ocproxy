@@ -295,7 +295,7 @@ export function OverviewView() {
                   <div className="absolute -top-10 bg-[var(--ink)] text-[var(--bg)] text-[10px] font-mono-data px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-20 shadow-md">
                     {s.day}: {s.requests} reqs ({s.errors} err)
                   </div>
-                  <div className="w-full max-w-[36px] bg-[var(--surface-2)] rounded-t-[4px] flex flex-col justify-end overflow-hidden transition-all group-hover:bg-[var(--rule-strong)]">
+                  <div className="w-full max-w-[36px] flex-1 min-h-0 bg-[var(--surface-2)] rounded-t-[4px] flex flex-col justify-end overflow-hidden transition-all group-hover:bg-[var(--rule-strong)]">
                     <div
                       className="w-full bg-[var(--danger)]"
                       style={{ height: `${errHeightPct}%` }}

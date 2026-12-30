@@ -119,6 +119,7 @@ as the map.
 | BUG-048 | `--default-model` is a declared provider flag. `provider probe NAME` defaults to openai; bare `probe` asks for a name or `--all`. `--requires-session` refuses requests until a session is set or the client sends one. |
 | BUG-049 | Runtime config overlays use `OCPROXY_PORT` and the other `OCPROXY_*` names. Generic `PORT` is ignored, and env overlays are not written back to `config.json`. |
 | BUG-052 | `provider test` sends the provider's custom headers and walks configured egress, matching model listing. |
+| BUG-053 | Overview Traffic over time bars get a used track height, so daily request columns paint. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

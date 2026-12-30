@@ -42,15 +42,6 @@ Next free ID: **BUG-056**
 
 ## Inspector
 
-### BUG-053 — Overview traffic chart stays empty
-- **Found:** 2026-12-30 · `apps/web/src/pages/Overview.tsx` · dashboard Overview
-- **Severity:** medium
-- **Repro:** open Overview with 7-day usage present. KPI cards and sparklines show
-  traffic; the Traffic over time panel stays blank.
-- **Notes:** bar fills use percentage heights inside a wrapper with no used height, so
-  the columns collapse. Give the bar track a real height.
-- **Related:** [`sweep.md`](./sweep.md) Monitor slice, if that phase is already open.
-
 ### BUG-054 — Avg latency is unlabeled TTFB
 - **Found:** 2026-12-30 · `packages/proxy/src/handler.ts:1423`, Overview and Usage pages
 - **Severity:** low
