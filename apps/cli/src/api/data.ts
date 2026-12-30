@@ -46,8 +46,15 @@ export async function handleDataApi(
     const capture = readMedia(ctx.runtime, traceId, fileName);
     if (!trace || !capture) return json(404, { error: 'media capture not found' });
     const mime = trace.media?.find((m) => m.name === fileName)?.mime ?? 'application/octet-stream';
+    const inline = /^(image\/(png|jpeg|gif|webp)|audio\/[a-z0-9.+-]+|video\/(mp4|webm|ogg))$/i.test(mime);
     return new Response(new Uint8Array(capture.bytes), {
-      headers: { 'content-type': mime, 'content-length': String(capture.bytes.length) },
+      headers: {
+        'content-type': mime,
+        'content-length': String(capture.bytes.length),
+        'content-security-policy': "sandbox; default-src 'none'",
+        'x-content-type-options': 'nosniff',
+        ...(inline ? {} : { 'content-disposition': `attachment; filename="${fileName}"` }),
+      },
     });
   }
 

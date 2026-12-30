@@ -174,6 +174,31 @@ describe('integration: fake upstream', () => {
     expect(upstream.calls.length).toBe(1);
   });
 
+  test('provider responses drop set-cookie and carry sandbox headers', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }), {
+          headers: {
+            'content-type': 'text/html',
+            'set-cookie': 'provider=secret',
+          },
+        }),
+    );
+    const { configPath, token } = setup({
+      upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      CHAT,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(res.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
   describe('free gate rejections', () => {
     const refusal = () =>
       new Response(

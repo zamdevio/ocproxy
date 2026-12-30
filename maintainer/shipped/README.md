@@ -89,6 +89,7 @@ as the map.
 | BUG-026 | A provider with no declared formats passes its adapter native wire. Declared formats still need a passed probe. |
 | BUG-027 | Format probes use the same adapter auth, headers, and egress as live traffic, pick a real model, accept a finish without text, and refresh stale or undeclared formats. |
 | BUG-003 | Loopback mint and session routes need the local control secret or a signed-in local dashboard session. CORS applies only to the data plane, `/health`, and `/api/node-info`. |
+| BUG-005 | Data-plane responses drop `set-cookie` and send sandbox CSP plus nosniff. Inspector media outside a raster/audio/video allowlist is served as an attachment. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

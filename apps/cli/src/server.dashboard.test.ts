@@ -8,9 +8,12 @@ import { createUnifiedHandler } from './server';
 import type { CliContext } from './types';
 
 const dirs: string[] = [];
+const outerHome = process.env.OCPROXY_HOME;
 
 afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  if (outerHome === undefined) Reflect.deleteProperty(process.env, 'OCPROXY_HOME');
+  else process.env.OCPROXY_HOME = outerHome;
 });
 
 const ADMIN = 'dashboard-admin-token';
@@ -18,6 +21,7 @@ const ADMIN = 'dashboard-admin-token';
 function setup() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-dash-'));
   dirs.push(home);
+  process.env.OCPROXY_HOME = home;
   const paths: PathSet = {
     config: path.join(home, 'config'),
     data: path.join(home, 'data'),
@@ -124,6 +128,59 @@ describe('dashboard bug regressions', () => {
     expect(cleared.status).toBe(200);
     expect(fs.existsSync(path.join(paths.data, 'inspector-media'))).toBe(false);
     expect(fs.readFileSync(path.join(paths.data, 'inspector.jsonl'), 'utf8').trim()).toBe('');
+  });
+
+  test('inspector media outside the raster/audio/video allowlist is an attachment', async () => {
+    const { handle, paths } = setup();
+    const auth = await signedIn(handle);
+    const dataDir = paths.data;
+    const mediaDir = path.join(dataDir, 'inspector-media', 'trace-html');
+    fs.mkdirSync(mediaDir, { recursive: true });
+    fs.writeFileSync(path.join(mediaDir, 'page.html'), '<script>alert(1)</script>');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dataDir, 'inspector.jsonl'),
+      `${JSON.stringify({
+        id: 'trace-html',
+        timestamp: '2026-12-30T00:00:00.000Z',
+        client: 'playground',
+        model: 'm',
+        upstream: 'go',
+        method: 'POST',
+        path: '/v1/chat/completions',
+        status: 200,
+        latency_ms: 1,
+        media: [{ kind: 'file', direction: 'response', name: 'page.html', mime: 'text/html', bytes: 25 }],
+      })}\n`,
+    );
+    const html = await api(handle, auth, '/api/inspector/media/trace-html/page.html');
+    expect(html.status).toBe(200);
+    expect(html.headers.get('content-disposition')).toContain('attachment');
+    expect(html.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(html.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+
+    const pngDir = path.join(dataDir, 'inspector-media', 'trace-png');
+    fs.mkdirSync(pngDir, { recursive: true });
+    fs.writeFileSync(path.join(pngDir, 'shot.png'), 'png');
+    fs.appendFileSync(
+      path.join(dataDir, 'inspector.jsonl'),
+      `${JSON.stringify({
+        id: 'trace-png',
+        timestamp: '2026-12-30T00:00:00.000Z',
+        client: 'playground',
+        model: 'm',
+        upstream: 'go',
+        method: 'POST',
+        path: '/v1/chat/completions',
+        status: 200,
+        latency_ms: 1,
+        media: [{ kind: 'image', direction: 'response', name: 'shot.png', mime: 'image/png', bytes: 3 }],
+      })}\n`,
+    );
+    const png = await api(handle, auth, '/api/inspector/media/trace-png/shot.png');
+    expect(png.status).toBe(200);
+    expect(png.headers.get('content-disposition')).toBeNull();
+    expect(png.headers.get('content-type')).toBe('image/png');
   });
 
   test('/api/models lists only configured providers from their cache files', async () => {

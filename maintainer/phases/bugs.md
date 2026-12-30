@@ -34,18 +34,6 @@ Next free ID: **BUG-053**
 
 ## Security
 
-### BUG-005 — Provider and inspector content runs on the dashboard origin
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts` (`outHeaders`),
-  `apps/cli/src/api/data.ts` (media route)
-- **Severity:** high
-- **Repro:** provider responses keep their `content-type` and `set-cookie` headers, and
-  inspector media is served inline with the MIME type the sender declared.
-- **Notes:** the data plane shares an origin with the dashboard and none of these
-  responses carry the dashboard's security headers. Drop `set-cookie` from outbound
-  responses, add `content-security-policy: sandbox; default-src 'none'` and
-  `x-content-type-options: nosniff` to data-plane and media responses, and serve any
-  media type outside a small raster/audio/video allowlist as an attachment.
-
 ### BUG-006 — Two different definitions of "local"
 - **Found:** 2026-12-29 · `apps/cli/src/api/local.ts`, `apps/cli/src/commands/ui.ts`
 - **Severity:** high

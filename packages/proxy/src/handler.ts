@@ -1478,6 +1478,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       res = sendJson(500, { error: 'Internal proxy error' });
     }
     const headers = new Headers(res.headers);
+    headers.delete('set-cookie');
+    headers.set('content-security-policy', "sandbox; default-src 'none'");
+    headers.set('x-content-type-options', 'nosniff');
     for (const [key, value] of Object.entries(corsHeaders(req))) {
       headers.set(key, value);
     }
