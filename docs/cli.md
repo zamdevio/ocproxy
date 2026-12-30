@@ -51,7 +51,7 @@ A newly minted token is shown once, including in `data.token`.
 | `settings show\|set` | Port, host, metrics, dashboard exposure, and session settings (`/api/settings`) |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `failover show\|set` | Failover settings in `config.json` (`--enabled true\|false`, `--max-retries N`); legacy `data/failover.json` migrates on load |
-| `inspector replay <id>` | Re-send a captured trace to its provider with the provider's own credentials |
+| `inspector replay <id>` | Re-send a captured trace to its provider with the provider's own credentials. The client path prefix is stripped, a converted trace is sent in the provider format, and configured egress is used |
 | `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Scan/paste (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
 | `egress add\|set\|remove\|list\|probe\|reset` | Exit rotation targets. **`set --from URL --to URL`** replaces one target |
 | `sessions list\|revoke` | Dashboard auth sessions (`revoke all`, `remote`, `cloudflared`, `tailscale`, `outside`, or `<id>`). `pair logout` is revoke-all |

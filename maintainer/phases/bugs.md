@@ -80,13 +80,6 @@ Next free ID: **BUG-053**
 
 ## Inspector
 
-### BUG-043 — Replay ignores the request format
-- **Found:** 2026-12-29 · `apps/cli/src/inspector/replay.ts`
-- **Severity:** medium
-- **Repro:** replaying a `/gemini/v1beta/...` or `/<provider>/v1/...` trace keeps the
-  prefix in the provider URL; translated traces are replayed in the client format.
-- **Notes:** reuse route parsing and format selection, and go through egress.
-
 ### BUG-044 — Inspector misses Gemini details and leaks empty media folders
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1310`, `packages/proxy/src/inspector.ts`
 - **Severity:** low

@@ -13,7 +13,7 @@ export function createNodeRuntimeAdapters(): RuntimeAdapters {
     fs: sharedFsRuntime,
     path: sharedPathRuntime,
     system: sharedSystemRuntime,
-    network: sharedNetworkRuntime,
+    network: { ...sharedNetworkRuntime },
     crypto: sharedCryptoRuntime,
     process: nodeProcessRuntime,
     server: nodeServerRuntime,

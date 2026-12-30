@@ -11,7 +11,7 @@ export * from './nodes/router';
 export * from './context';
 export { getUpstreamAdapter } from './upstreams';
 export { formatProbeRequest, formatProbeVerdict } from './probe/format';
-export { nativeFormatForType } from './translate';
+export { decodeRequest, encodeRequest, nativeFormatForType, selectFormat, translateResponse } from './translate';
 export type { FormatProbeRequest, FormatProbeResult } from './probe/format';
 export { freeSessionId } from './upstreams/free';
 export { freeCatalogEntries, isFreeLaneId } from './free-lane/catalog';

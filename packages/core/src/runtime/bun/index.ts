@@ -13,7 +13,7 @@ export function createBunRuntimeAdapters(): RuntimeAdapters {
     fs: sharedFsRuntime,
     path: sharedPathRuntime,
     system: sharedSystemRuntime,
-    network: bunNetworkRuntime,
+    network: { ...bunNetworkRuntime },
     crypto: sharedCryptoRuntime,
     process: bunProcessRuntime,
     server: bunServerRuntime,
