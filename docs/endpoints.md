@@ -132,6 +132,8 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
 | GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `tools_mode`. Global `catalog_url` is ignored; set it per provider |
+| GET | `/api/storage` | Byte counts for config, usage, inspector traces, media, logs, and audit |
+| POST | `/api/storage/sweep` | Local-only. Removes inspector media folders whose traces are gone |
 | GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
 | POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
 | POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |

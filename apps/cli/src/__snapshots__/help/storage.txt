@@ -1,0 +1,20 @@
+Usage:
+  ocproxy storage <command> [options]
+
+Disk usage and orphan inspector media
+
+Commands:
+  status  Show bytes used by config, usage, inspector, media, logs, and audit
+  sweep   Remove inspector media folders whose traces are gone
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy storage status
+
+Related:
+  help

@@ -270,6 +270,29 @@ describe('dashboard bug regressions', () => {
     expect(body.tokens.find((row) => row.name === 'alice')?.formats).toEqual(['openai']);
   });
 
+  test('GET /api/storage reports byte counts and sweep is local-only', async () => {
+    const { handle } = setup();
+    const auth = await signedIn(handle);
+    const res = await api(handle, auth, '/api/storage');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { total: number; media: number };
+    expect(body.total).toBeGreaterThanOrEqual(0);
+    expect(body.media).toBeGreaterThanOrEqual(0);
+    const sweep = await api(handle, auth, '/api/storage/sweep', 'POST');
+    expect(sweep.status).toBe(200);
+    const remote = await handle(
+      new Request('http://127.0.0.1:7410/api/storage/sweep', {
+        method: 'POST',
+        headers: {
+          cookie: auth.cookie,
+          'x-ocproxy-csrf': auth.csrf,
+          'x-ocproxy-peer': '203.0.113.9',
+        },
+      }),
+    );
+    expect(remote.status).toBe(403);
+  });
+
   test('/api/models lists only configured providers from their cache files', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

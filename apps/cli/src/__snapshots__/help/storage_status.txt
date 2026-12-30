@@ -1,0 +1,17 @@
+Usage:
+  ocproxy storage status [options]
+
+Show bytes used by config, usage, inspector, media, logs, and audit
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy storage status
+  ocproxy storage status --json
+
+Related:
+  storage

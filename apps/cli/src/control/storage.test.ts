@@ -1,0 +1,72 @@
+import { afterEach, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { PathSet } from '@ocproxy/core';
+import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
+import type { CliContext } from '../types';
+import { storageStatus, sweepStorageOrphans } from './storage';
+
+const dirs: string[] = [];
+const runtime = createBunRuntimeAdapters();
+const outerHome = process.env.OCPROXY_HOME;
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  if (outerHome === undefined) Reflect.deleteProperty(process.env, 'OCPROXY_HOME');
+  else process.env.OCPROXY_HOME = outerHome;
+});
+
+function home(): CliContext {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-storage-'));
+  dirs.push(root);
+  process.env.OCPROXY_HOME = root;
+  const paths: PathSet = {
+    config: root,
+    data: path.join(root, 'data'),
+    state: path.join(root, 'state'),
+    cache: path.join(root, 'cache'),
+    logs: path.join(root, 'logs'),
+    runtime: path.join(root, 'run'),
+  };
+  for (const dir of Object.values(paths)) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(paths.config, 'config.json'), '{"port":7410}\n');
+  fs.writeFileSync(path.join(paths.config, 'secrets.json'), '{"k":"v"}\n');
+  fs.mkdirSync(path.join(paths.state, 'usage'), { recursive: true });
+  fs.writeFileSync(path.join(paths.state, 'usage', '2026-12-30.jsonl'), 'usage\n');
+  fs.writeFileSync(path.join(paths.state, 'audit.jsonl'), 'audit\n');
+  fs.writeFileSync(path.join(paths.logs, 'proxy.log'), 'log\n');
+  fs.writeFileSync(path.join(paths.data, 'inspector.jsonl'), '{"id":"live"}\n');
+  fs.mkdirSync(path.join(paths.data, 'inspector-media', 'live'), { recursive: true });
+  fs.writeFileSync(path.join(paths.data, 'inspector-media', 'live', 'a.bin'), 'media');
+  fs.mkdirSync(path.join(paths.data, 'inspector-media', 'orphan'), { recursive: true });
+  return {
+    runtime,
+    paths,
+    configFile: path.join(paths.config, 'config.json'),
+    flags: {},
+    opts: { quiet: true },
+  };
+}
+
+test('storage status reports byte counts for each store', () => {
+  const ctx = home();
+  const status = storageStatus(ctx);
+  expect(status.config).toBeGreaterThan(0);
+  expect(status.usage).toBe(6);
+  expect(status.inspector).toBeGreaterThan(0);
+  expect(status.media).toBe(5);
+  expect(status.logs).toBe(4);
+  expect(status.audit).toBe(6);
+  expect(status.total).toBe(
+    status.config + status.usage + status.inspector + status.media + status.logs + status.audit,
+  );
+});
+
+test('storage sweep removes orphan media folders', () => {
+  const ctx = home();
+  const removed = sweepStorageOrphans(ctx);
+  expect(removed).toEqual(['orphan']);
+  expect(fs.existsSync(path.join(ctx.paths.data, 'inspector-media', 'orphan'))).toBe(false);
+  expect(fs.existsSync(path.join(ctx.paths.data, 'inspector-media', 'live'))).toBe(true);
+});

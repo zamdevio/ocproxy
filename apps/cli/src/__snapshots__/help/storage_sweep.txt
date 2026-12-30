@@ -1,0 +1,17 @@
+Usage:
+  ocproxy storage sweep [options]
+
+Remove inspector media folders whose traces are gone
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy storage sweep
+  ocproxy storage sweep --json
+
+Related:
+  storage

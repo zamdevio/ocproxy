@@ -15,7 +15,7 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`storage.md`](./storage.md) — **proposed.** Capture defaults, retention presets,
+1. [`storage.md`](./storage.md) — **in progress.** Capture defaults, retention presets,
    disk status, orphan media sweep. SQLite is the later half of the same phase.
    Lows 041, 044, 054 ride with this work.
 2. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so

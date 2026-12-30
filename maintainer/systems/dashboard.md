@@ -29,3 +29,4 @@ control, and control module. Host-level actions are marked local-only.
 | `cloudflare install\|login\|check` | `POST /api/tunnel/install`, `POST /api/tunnel/login`, `GET /api/tunnel/checks` | Tunnel | `tunnel/control.ts` | install, login |
 | `tailscale status\|serve\|serve-start\|serve-stop\|reset\|on\|off` | `GET/POST /api/tailscale` | Tailscale | `control/tailscale.ts` | on, off, reset, login |
 | `backup export\|import` | `/api/backup*` | Backup | backup module | secrets/nodes |
+| `storage status\|sweep` | `GET /api/storage`, `POST /api/storage/sweep` | Settings disk usage | `control/storage.ts` | sweep |

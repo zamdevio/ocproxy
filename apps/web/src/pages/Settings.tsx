@@ -32,6 +32,16 @@ export function SettingsView() {
   const [corsReset, setCorsReset] = useState(false);
   const [importReplace, setImportReplace] = useState(false);
   const [importPlan, setImportPlan] = useState<{ changed: string[]; kept: string[] } | null>(null);
+  const [storage, setStorage] = useState<{
+    config: number;
+    usage: number;
+    inspector: number;
+    media: number;
+    logs: number;
+    audit: number;
+    total: number;
+  } | null>(null);
+  const [sweeping, setSweeping] = useState(false);
 
   const { showToast } = useToast();
   const local = useLocalControl();
@@ -40,12 +50,14 @@ export function SettingsView() {
   const loadSettings = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const [s, st, cors, auto] = await Promise.all([
+      const [s, st, cors, auto, disk] = await Promise.all([
         api.getSettings(),
         api.getStatus(),
         api.getCors(),
         api.getAutostart(),
+        api.getStorage(),
       ]);
+      setStorage(disk ?? null);
       setCorsOrigins(cors?.origins ?? []);
       setCorsPolicy(cors?.policy ?? 'any');
       setSettings(s);
@@ -502,6 +514,50 @@ export function SettingsView() {
           </div>
         </form>
       </div>
+
+      {storage && (
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-[var(--ink)]">Disk usage</h2>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={sweeping || !local}
+              title={local ? undefined : LOCAL_ONLY_REASON}
+              onClick={() => {
+                setSweeping(true);
+                void api
+                  .sweepStorage()
+                  .then((res) => {
+                    showToast(`Removed ${res.removed?.length ?? 0} orphan media folders`, 'success');
+                    return api.getStorage();
+                  })
+                  .then((disk) => setStorage(disk ?? null))
+                  .catch((err: Error) => showToast(err.message || 'Could not sweep orphan media', 'error'))
+                  .finally(() => setSweeping(false));
+              }}
+            >
+              Sweep orphans
+            </button>
+          </div>
+          {(
+            [
+              ['config', storage.config],
+              ['usage', storage.usage],
+              ['inspector', storage.inspector],
+              ['media', storage.media],
+              ['logs', storage.logs],
+              ['audit', storage.audit],
+              ['total', storage.total],
+            ] as Array<[string, number]>
+          ).map(([label, value]) => (
+            <div key={label} className="flex justify-between py-1 border-b border-[var(--rule)]/50 text-xs">
+              <span className="text-[var(--muted)]">{label}</span>
+              <span className="font-mono-data text-[var(--ink)]">{value} B</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {status?.paths && (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 font-mono-data text-xs shadow-xs">

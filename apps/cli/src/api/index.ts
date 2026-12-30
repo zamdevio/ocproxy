@@ -13,6 +13,7 @@ import { type ApiHooks, controlErrorResponse, scheduleServiceRestart } from './h
 import { handleNodeLinksApi } from './node-links';
 import { handleNodesApi } from './nodes';
 import { handleRulesApi } from './rules';
+import { handleStorageApi } from './storage';
 import { handleTailscaleApi } from './tailscale';
 import { handleTokensApi } from './tokens';
 import { handleTunnelApi } from './tunnel';
@@ -94,6 +95,10 @@ export async function handleApi(
     }
     if (path === '/api/egress' || path === '/api/egress/probe') {
       const handled = await handleEgressApi(ctx, req, url);
+      if (handled) return handled;
+    }
+    if (path === '/api/storage' || path === '/api/storage/sweep') {
+      const handled = await handleStorageApi(ctx, req, url);
       if (handled) return handled;
     }
 

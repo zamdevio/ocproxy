@@ -16,5 +16,13 @@ export type { FormatProbeRequest, FormatProbeResult } from './probe/format';
 export { freeSessionId } from './upstreams/free';
 export { freeCatalogEntries, isFreeLaneId } from './free-lane/catalog';
 export { idsFromCatalogPayload } from './catalog';
-export { readTraces, readMedia, recordTrace, traceFile, type TraceRecord } from './inspector';
+export {
+  mediaRoot,
+  readTraces,
+  readMedia,
+  recordTrace,
+  sweepOrphanMedia,
+  traceFile,
+  type TraceRecord,
+} from './inspector';
 export { shouldFailOver, type FailoverConfig } from './failover';

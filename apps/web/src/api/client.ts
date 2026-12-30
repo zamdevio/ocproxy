@@ -410,6 +410,8 @@ export const api = {
   saveCors: (data: { action?: string; origin?: string; origins?: string[] }) =>
     apiFetch<any>('/api/cors', { method: 'POST', body: JSON.stringify(data) }),
   getSettings: () => apiFetch<any>('/api/settings'),
+  getStorage: () => apiFetch<any>('/api/storage'),
+  sweepStorage: () => apiFetch<any>('/api/storage/sweep', { method: 'POST' }),
   getPairing: () => apiFetch<any>('/api/pair/status'),
   mintPairing: () => apiFetch<any>('/api/pair/mint', { method: 'POST' }),
   setPairToken: (token: string, revokeSessions = false) =>

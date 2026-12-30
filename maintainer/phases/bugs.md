@@ -56,6 +56,6 @@ Next free ID: **BUG-056**
 - **Severity:** low
 - **Repro:** Gemini traces have no prompt, no media, and `streaming: false`; the reply
   parser in `Inspector.tsx` does not read Gemini parts.
-- **Notes:** `captureRequestMedia` creates a folder for every chat request even when
-  there is no media. Create it on first write.
+- **Notes:** Gemini traces still miss prompt, media, and stream details. Empty media
+  folders are gone: `captureRequestMedia` creates a folder only on first write.
 

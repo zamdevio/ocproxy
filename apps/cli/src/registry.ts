@@ -17,6 +17,7 @@ import { selftestCommand } from './commands/selftest';
 import { serveCommand, serviceCommand } from './commands/service';
 import { sessionsCommand } from './commands/sessions';
 import { settingsCommand } from './commands/settings';
+import { storageCommand } from './commands/storage';
 import { tailscaleCommand } from './commands/tailscale';
 import { tokenCommand } from './commands/token';
 import { tunnelCommand } from './commands/tunnel';
@@ -288,6 +289,15 @@ export function buildRegistry(): CommandSpec {
       leaf('usage', 'Show counters and quotas', usageCommand, [
         { flags: '--since <duration>', summary: 'Time window for counters (e.g. 7d, 24h)' },
       ]),
+      group(
+        'storage',
+        'Disk usage and orphan inspector media',
+        [
+          leaf('status', 'Show bytes used by config, usage, inspector, media, logs, and audit'),
+          leaf('sweep', 'Remove inspector media folders whose traces are gone'),
+        ],
+        storageCommand,
+      ),
       group(
         'settings',
         'Dashboard, session, and network settings',

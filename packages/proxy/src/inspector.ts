@@ -69,6 +69,25 @@ export function mediaDir(runtime: RuntimeAdapters, traceId: string): string {
   return runtime.path.join(resolvePathSet(runtime).data, 'inspector-media', traceId);
 }
 
+export function mediaRoot(runtime: RuntimeAdapters): string {
+  return runtime.path.join(resolvePathSet(runtime).data, 'inspector-media');
+}
+
+/** Drop media folders whose trace id is no longer in inspector.jsonl. */
+export function sweepOrphanMedia(runtime: RuntimeAdapters): string[] {
+  const root = mediaRoot(runtime);
+  if (runtime.fs.statKind(root) !== 'directory') return [];
+  const live = new Set(readTraces(runtime, 200).map((row) => row.id));
+  const removed: string[] = [];
+  for (const entry of runtime.fs.listDir(root)) {
+    if (entry.kind !== 'directory') continue;
+    if (live.has(entry.name)) continue;
+    runtime.fs.removeDir(runtime.path.join(root, entry.name));
+    removed.push(entry.name);
+  }
+  return removed;
+}
+
 export function sanitizeHeaders(headers: Headers): Record<string, string> {
   const out: Record<string, string> = {};
   headers.forEach((value, key) => {
@@ -387,11 +406,6 @@ export function captureRequestMedia(
 ): TraceMedia[] {
   const media: TraceMedia[] = [];
   if (!json || !Array.isArray(json.messages)) return media;
-  try {
-    runtime.fs.mkdirp(mediaDir(runtime, traceId));
-  } catch {
-    return media;
-  }
   let index = 0;
   for (const raw of json.messages as Array<{ content?: unknown }>) {
     const content = raw?.content;
@@ -415,6 +429,7 @@ export function captureRequestMedia(
         const bytes = Uint8Array.from(atob(match[2] ?? ''), (c) => c.charCodeAt(0));
         const name = `request-${index}.${extensionOf(mime)}`;
         index += 1;
+        runtime.fs.mkdirp(mediaDir(runtime, traceId));
         runtime.fs.writeBinary(runtime.path.join(mediaDir(runtime, traceId), name), bytes);
         media.push({
           kind,

@@ -86,6 +86,20 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
     Object.assign(mockDb.config, body);
     return { ok: true } as unknown as T;
   }
+  if (path === '/api/storage' && method === 'GET') {
+    return {
+      config: 1200,
+      usage: 830,
+      inspector: 300,
+      media: 0,
+      logs: 2000,
+      audit: 148,
+      total: 4478,
+    } as unknown as T;
+  }
+  if (path === '/api/storage/sweep' && method === 'POST') {
+    return { removed: [] } as unknown as T;
+  }
 
   throw MISS;
 }
