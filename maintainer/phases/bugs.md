@@ -34,15 +34,6 @@ Next free ID: **BUG-053**
 
 ## Security
 
-### BUG-007 — Gemini model policy can be bypassed
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:613-632`
-- **Severity:** high
-- **Repro:** reproduced. With `denied_models: ['bad']`, a request to
-  `/models/bad:generateContent` that also carries `"model": "ok"` in the body is allowed.
-- **Notes:** on Gemini routes the URL model is authoritative. Also enforce the policy
-  after alias stripping (`name/model`, `name-model`) and when the body is not parsed as
-  JSON.
-
 ### BUG-008 — `catalog_url` sends every provider's credentials to one host
 - **Found:** 2026-12-29 · `packages/proxy/src/upstreams/shared.ts` (`modelsAt`), Settings
 - **Severity:** high

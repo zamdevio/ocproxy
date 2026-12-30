@@ -193,6 +193,25 @@ function stripUpstreamAlias(name: string, value?: string): string | undefined {
   return value;
 }
 
+function geminiUrlModel(pathname: string): string {
+  const match = /\/models\/([^:]+)(?::|$)/.exec(pathname);
+  if (!match?.[1]) return '';
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
+function policyModel(raw: string, names: string[]): string {
+  const value = raw.includes(':') ? raw.split(':').slice(1).join(':') : raw;
+  for (const name of names) {
+    const stripped = stripUpstreamAlias(name, value);
+    if (stripped && stripped !== value) return stripped;
+  }
+  return value;
+}
+
 async function readCappedBody(req: Request, max: number): Promise<Uint8Array | null> {
   const declared = Number(req.headers.get('content-length') || '0');
   if (declared > max) return null;
@@ -622,17 +641,24 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         try {
           json = JSON.parse(new TextDecoder().decode(bodyBytes)) as Record<string, unknown>;
           requestedModel = typeof json.model === 'string' ? json.model : '';
-          // Gemini SDKs carry the model in the URL; policy checks must see it too.
-          if (!requestedModel && route.protocol === 'gemini') {
-            const match = /\/models\/([^/:]+)(?::[^/?]*)?/.exec(url.pathname);
-            if (match?.[1]) requestedModel = decodeURIComponent(match[1]).split('/').at(-1) ?? '';
-          }
         } catch {
           /* forward as-is */
         }
       }
+      // Gemini SDKs carry the model in the URL; that value is authoritative.
+      if (route.protocol === 'gemini') {
+        const urlModel = geminiUrlModel(url.pathname);
+        if (urlModel) requestedModel = urlModel;
+      }
 
-      const bareModel = requestedModel.includes(':') ? requestedModel.split(':').slice(1).join(':') : requestedModel;
+      const scopedNames = client.upstreams
+        ? Array.isArray(client.upstreams)
+          ? client.upstreams
+          : [client.upstreams]
+        : client.upstream
+          ? [client.upstream]
+          : [];
+      const bareModel = requestedModel ? policyModel(requestedModel, scopedNames) : '';
       const denied = client.denied_models ?? [];
       const allowed = client.allowed_models ?? [];
       if (bareModel && (denied.includes(bareModel) || (allowed.length > 0 && !allowed.includes(bareModel)))) {

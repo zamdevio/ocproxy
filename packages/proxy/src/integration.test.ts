@@ -734,6 +734,26 @@ describe('security: Gemini URL model policy enforcement', () => {
     expect(await denied.json()).toEqual({ error: 'Model not allowed for this client', model: 'gemini-2.5-pro' });
     const notAllowed = await chat(handler, `${base}gemini-1.5-pro:generateContent`, token, body);
     expect(notAllowed.status).toBe(403);
+
+    const spoofed = await chat(handler, `${base}gemini-2.5-pro:generateContent`, token, {
+      ...body,
+      model: 'gemini-2.5-flash',
+    });
+    expect(spoofed.status).toBe(403);
+
+    const aliased = await chat(handler, `${base}g/gemini-2.5-pro:generateContent`, token, body);
+    expect(aliased.status).toBe(403);
+    const dashed = await chat(handler, `${base}g-gemini-2.5-pro:generateContent`, token, body);
+    expect(dashed.status).toBe(403);
+
+    const raw = await handler(
+      new Request(`${base}gemini-2.5-pro:generateContent`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain' },
+        body: 'ping',
+      }),
+    );
+    expect(raw.status).toBe(403);
     expect(upstream.calls.length).toBe(1);
   });
 });
