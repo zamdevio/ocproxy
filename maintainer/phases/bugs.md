@@ -72,18 +72,6 @@ Next free ID: **BUG-053**
 
 ## Routing and translation
 
-### BUG-029 — Cross-format URL and auth are wrong
-- **Found:** 2026-12-29 · `packages/proxy/src/upstreams/index.ts`
-- **Severity:** high
-- **Repro:** reproduced. OpenAI to Gemini on an `openai-compatible` provider goes to
-  `/v1beta/models/:generateContent` with `Bearer` auth. OpenAI to Anthropic on the same
-  type sends no `anthropic-version`. Streaming to OpenAI on an `anthropic` provider adds
-  `?stream=1`. A native `/v1/messages/count_tokens` on a non-Anthropic type is rewritten
-  to `/v1/messages`.
-- **Notes:** the wrapper ignores `incomingPath` and uses `default_model`. Use the path the
-  handler already built, and choose auth and protocol headers from the target format.
-  Drop the client query string on convert routes (`?alt=sse` leaks onto OpenAI).
-
 ### BUG-030 — Gemini URL model prefixes are not stripped
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts`, `packages/proxy/src/translate/gemini.ts`
 - **Severity:** high

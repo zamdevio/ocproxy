@@ -5,7 +5,30 @@ import { opencodeFreeAdapter } from './free';
 import { opencodeGoAdapter } from './go';
 import { googleAdapter } from './google';
 import { openaiAdapter } from './openai';
-import { FORMAT_PATHS, type UpstreamAdapter, type Wire } from './types';
+import { bearer, genericUrl } from './shared';
+import { type AdapterContext, FORMAT_PATHS, type UpstreamAdapter, type Wire } from './types';
+
+/** Auth and protocol headers follow the target wire, not the adapter's native type. */
+export function applyWireAuth(wire: Wire, ctx: AdapterContext, headers: Headers): void {
+  if (wire === 'anthropic') {
+    headers.delete('authorization');
+    headers.delete('x-goog-api-key');
+    if (ctx.cfg.api_key) headers.set('x-api-key', ctx.cfg.api_key);
+    if (!headers.has('anthropic-version')) headers.set('anthropic-version', '2023-06-01');
+    return;
+  }
+  if (wire === 'gemini') {
+    headers.delete('authorization');
+    headers.delete('x-api-key');
+    if (ctx.cfg.api_key) headers.set('x-goog-api-key', ctx.cfg.api_key);
+    return;
+  }
+  headers.delete('x-api-key');
+  headers.delete('x-goog-api-key');
+  headers.delete('anthropic-version');
+  headers.delete('anthropic-beta');
+  if (ctx.cfg.api_key) headers.set('authorization', bearer(ctx.cfg.api_key));
+}
 
 const ADAPTERS: Record<string, UpstreamAdapter> = {
   [opencodeFreeAdapter.type]: opencodeFreeAdapter,
@@ -39,6 +62,7 @@ export function getUpstreamAdapter(type: string, nativeFormat?: Wire, stream = f
     ...base,
     wire: nativeFormat,
     buildUrl(ctx) {
+      if (ctx.incomingPath) return genericUrl(ctx, base.defaultBaseUrl);
       const root = (ctx.cfg.base_url ?? base.defaultBaseUrl ?? '') as string;
       const trimmed = root.replace(/\/+$/, '');
       const hasVersion = /\/(v\d+(?:beta)?)$/.test(trimmed);
@@ -48,6 +72,10 @@ export function getUpstreamAdapter(type: string, nativeFormat?: Wire, stream = f
         stream,
       );
       return new URL(trimmed + path);
+    },
+    applyAuth(ctx, headers) {
+      base.applyAuth(ctx, headers);
+      applyWireAuth(nativeFormat, ctx, headers);
     },
   };
 }

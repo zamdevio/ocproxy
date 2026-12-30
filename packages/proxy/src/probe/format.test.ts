@@ -17,9 +17,14 @@ describe('format probe', () => {
 
     const anthropic = formatProbeRequest(cfg, 'anthropic', 'model-a');
     expect(anthropic.url).toBe('https://example.test/v1/messages');
-    expect(anthropic.headers.authorization).toBe('Bearer sk-test');
-    expect(anthropic.headers['x-api-key']).toBeUndefined();
+    expect(anthropic.headers.authorization).toBeUndefined();
+    expect(anthropic.headers['x-api-key']).toBe('sk-test');
+    expect(anthropic.headers['anthropic-version']).toBe('2023-06-01');
     expect(anthropic.body.max_tokens).toBe(16);
+
+    const compatibleGemini = formatProbeRequest(cfg, 'gemini', 'model-a');
+    expect(compatibleGemini.headers.authorization).toBeUndefined();
+    expect(compatibleGemini.headers['x-goog-api-key']).toBe('sk-test');
 
     const nativeAnthropic = formatProbeRequest(
       { type: 'anthropic', base_url: 'https://api.anthropic.com/v1', api_key: 'sk-ant' },

@@ -883,13 +883,14 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const rewritten = converted.body as Record<string, unknown>;
         json = rewritten;
         body = new TextEncoder().encode(JSON.stringify(rewritten));
-        const suffix = outboundSearch(url.search);
+        // Convert routes speak the target format's path; client query strings
+        // such as `?alt=sse` must not leak onto OpenAI or Anthropic.
         usedPath =
           targetFormat === 'openai'
-            ? `/v1/chat/completions${suffix}`
+            ? '/v1/chat/completions'
             : targetFormat === 'anthropic'
-              ? `/v1/messages${suffix}`
-              : `/v1beta/models/${encodeURIComponent(String(rewritten.model ?? ''))}:${localStream ? 'streamGenerateContent?alt=sse' : `generateContent${suffix}`}`;
+              ? '/v1/messages'
+              : `/v1beta/models/${encodeURIComponent(String(rewritten.model ?? ''))}:${localStream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
       }
 
       const adapter = getUpstreamAdapter(upstreamType, targetFormat, clientStream);

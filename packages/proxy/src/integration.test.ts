@@ -757,3 +757,151 @@ describe('security: Gemini URL model policy enforcement', () => {
     expect(upstream.calls.length).toBe(1);
   });
 });
+
+describe('cross-format URL and auth', () => {
+  test('OpenAI to Gemini on a compatible provider uses the request model and Gemini auth', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'pong' }] }, finishReason: 'STOP' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['compat'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        compat: {
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'gemini', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions?alt=sse',
+      token,
+      { model: 'compat:real-model', messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls[0]?.path).toBe('/v1/models/real-model:generateContent');
+    expect(upstream.calls[0]?.search ?? '').not.toContain('alt=sse');
+    expect(upstream.calls[0]?.headers.authorization).toBeUndefined();
+    expect(upstream.calls[0]?.headers['x-goog-api-key']).toBe('sk-upstream');
+  });
+
+  test('OpenAI to Anthropic on a compatible provider sends Anthropic auth', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'm1',
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'text', text: 'pong' }],
+            model: 'real-model',
+            stop_reason: 'end_turn',
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['compat'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        compat: {
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions',
+      token,
+      { model: 'compat:real-model', messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls[0]?.path).toBe('/v1/messages');
+    expect(upstream.calls[0]?.headers['anthropic-version']).toBe('2023-06-01');
+    expect(upstream.calls[0]?.headers['x-api-key']).toBe('sk-upstream');
+    expect(upstream.calls[0]?.headers.authorization).toBeUndefined();
+  });
+
+  test('streaming OpenAI on an Anthropic provider does not add ?stream=1', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          [
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":"stop"}]}',
+            'data: [DONE]',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['anthropic'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        anthropic: {
+          type: 'anthropic',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions',
+      token,
+      { model: 'anthropic:m', messages: [{ role: 'user', content: 'hi' }], stream: true },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls[0]?.path).toBe('/v1/chat/completions');
+    expect(upstream.calls[0]?.search ?? '').toBe('');
+    expect(upstream.calls[0]?.headers.authorization).toBe('Bearer sk-upstream');
+  });
+
+  test('native Anthropic count_tokens keeps its path on a non-Anthropic type', async () => {
+    const upstream = fakeUpstream(
+      () => new Response(JSON.stringify({ input_tokens: 3 }), { headers: { 'content-type': 'application/json' } }),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['compat'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        compat: {
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/messages/count_tokens',
+      token,
+      { model: 'compat:real-model', messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls[0]?.path).toBe('/v1/messages/count_tokens');
+  });
+});

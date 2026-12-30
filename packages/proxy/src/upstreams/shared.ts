@@ -24,6 +24,12 @@ export function genericPath(ctx: AdapterContext): string {
   const root = baseUrl(ctx) ?? '';
   const version = root.match(/\/(v\d+(?:beta)?)$/)?.[1];
   if (version && pathPart.startsWith(`/${version}/`)) pathPart = pathPart.slice(version.length + 1);
+  else if (version) {
+    // A versioned base already owns the prefix; drop a different client version
+    // such as `/v1beta` on a `/v1` compatible root.
+    const other = pathPart.match(/^\/v\d+(?:beta)?(?=\/|$|\?)/);
+    if (other) pathPart = pathPart.slice(other[0].length) || '/';
+  }
   return pathPart;
 }
 
