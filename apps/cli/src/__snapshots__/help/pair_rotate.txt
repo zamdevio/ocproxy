@@ -1,7 +1,7 @@
 Usage:
   ocproxy pair rotate [options]
 
-Print a fresh pairing link (no restart)
+Print a fresh pairing link
 
 Options:
   --remote <mode>  Remote surface: auto, tailscale, cloudflared, or local (default: auto)

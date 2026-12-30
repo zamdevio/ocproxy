@@ -537,7 +537,7 @@ export function buildRegistry(): CommandSpec {
           leaf('status', 'Show dashboard status'),
           leaf('stop', 'Stop the dashboard'),
           leaf('logout', 'Revoke dashboard sessions (alias of sessions revoke all)'),
-          leaf('rotate', 'Print a fresh pairing link (no restart)', undefined, [
+          leaf('rotate', 'Print a fresh pairing link', undefined, [
             REMOTE,
             DASH_PORT,
             HOST,

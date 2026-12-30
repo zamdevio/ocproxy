@@ -2,7 +2,7 @@ import { loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../control/tailscale';
-import { fail, print } from '../output';
+import { fail, print, warn } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { localControlHeaders } from '../service/local-control';
 import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../service/services';
@@ -14,6 +14,20 @@ import { uiCommand } from './ui';
 
 function flagOn(ctx: CliContext, name: string): boolean {
   return ctx.flags[name] === true || ctx.flags[name] === 'true';
+}
+
+/** Explicit `--port`, then the running service, then config. */
+export function pairPreferredPort(
+  flagPort: string | boolean | undefined,
+  runningPort: number | undefined,
+  configPort: number,
+): number {
+  if (typeof flagPort === 'string' && flagPort.trim()) {
+    const parsed = Number(flagPort);
+    if (Number.isInteger(parsed) && parsed > 0) return parsed;
+  }
+  if (typeof runningPort === 'number' && runningPort > 0) return runningPort;
+  return configPort;
 }
 
 /**
@@ -167,8 +181,8 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
  * `pair start|rotate`: make sure the unified service is running, then mint a
  * fresh single-use pairing nonce over its loopback control route and print
  * the links (local, tailnet, tunnel) plus a terminal QR for the remote one.
- * The service keeps running: pair never restarts it, so existing dashboard
- * sessions survive; a restart (service restart) invalidates every link.
+ * Pair restarts the service only when the bind address must widen for
+ * Tailscale. That restart keeps the running port unless `--port` is set.
  */
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
@@ -202,27 +216,33 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   // A restart only happens when the bind address must change (tailscale needs
   // all interfaces) — that invalidates links, like any restart.
   const existing = readService(ctx, 'proxy');
+  const running = isRunning(ctx, existing) ? existing : null;
   const configHost = cfg.host ?? '127.0.0.1';
   const desiredHost =
     remote === 'tailscale' && ctx.flags.host === undefined ? '0.0.0.0' : String(ctx.flags.host ?? configHost);
   const bindReason: BindReason | undefined =
     desiredHost === configHost ? undefined : ctx.flags.host === undefined ? 'tailscale-direct' : 'flag';
+  const preferredPort = pairPreferredPort(ctx.flags.port, running?.port, Number(cfg.port ?? 7410));
   const start = () =>
     startService(ctx, 'proxy', {
       entryArgs: ['__serve'],
-      preferredPort: Number(ctx.flags.port ?? cfg.port ?? 7410),
+      preferredPort,
       host: desiredHost,
       bindReason,
       configFile: ctx.configFile,
       exactPort: true,
     });
-  if (!isRunning(ctx, existing)) {
+  if (!running) {
     await start();
-  } else if (existing && existing.host !== desiredHost && existing.host !== '0.0.0.0' && desiredHost === '0.0.0.0') {
+  } else if (running.host !== desiredHost && running.host !== '0.0.0.0' && desiredHost === '0.0.0.0') {
+    warn(
+      `pair is widening the listen address to 0.0.0.0 on port ${preferredPort}; existing links stop working`,
+      ctx.opts,
+    );
     await stopService(ctx, 'proxy');
     await start();
   }
-  const port = readService(ctx, 'proxy')?.port ?? Number(ctx.flags.port ?? cfg.port ?? 7410);
+  const port = readService(ctx, 'proxy')?.port ?? preferredPort;
   let tunnelWaitMs = 0;
   let serveWaitMs = 0;
   let tunnelStart: TunnelStart | null = null;

@@ -78,15 +78,6 @@ Next free ID: **BUG-056**
 
 ## CLI and config
 
-### BUG-046 — `pair start` and `pair rotate` ignore the running port
-- **Found:** 2026-12-29 · `apps/cli/src/commands/pair.ts:215`
-- **Severity:** medium
-- **Repro:** start the service with `--port 7450`, then run `pair rotate` with a tailscale
-  remote; it restarts on the config port.
-- **Notes:** explicit `--port`, then the running record, then config. Also fix the "no
-  restart" help text and print a line when pair widens the bind to `0.0.0.0`.
-- **Related:** [`console.md`](./console.md)
-
 ### BUG-047 — Argument parser swallows positionals and ignores `-q`
 - **Found:** 2026-12-29 · `apps/cli/src/args.ts`
 - **Severity:** medium

@@ -114,6 +114,7 @@ as the map.
 | BUG-012 | `redactConfig` masks `previous_token_hash` the same way as `token_hash`, including on `GET /api/config`. |
 | BUG-013 | Anonymous `GET /api/node-info` returns only `host_id`. Hostname and user require a node-session token; `nodes probe` sends that token and still stores `host_id` from the public payload. |
 | BUG-045 | `service start` and dashboard restart pass `--config` through to the background process. |
+| BUG-046 | Pairing uses `--port`, then the running service port, then config. A Tailscale bind widen keeps that port and warns that existing links stop working. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).
