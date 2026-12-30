@@ -34,12 +34,6 @@ Next free ID: **BUG-056**
 
 ## Security
 
-### BUG-011 — `/api/import` returns the unredacted config
-- **Found:** 2026-12-29 · `apps/cli/src/api/data.ts`
-- **Severity:** medium
-- **Repro:** a dry-run import response contains the full restored config with secrets.
-- **Notes:** return only `changed`, `kept`, and `merged`.
-
 ### BUG-012 — Redaction misses `previous_token_hash`
 - **Found:** 2026-12-29 · `packages/core/src/redact.ts`
 - **Severity:** low

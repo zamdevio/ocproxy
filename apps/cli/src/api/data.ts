@@ -112,13 +112,16 @@ export async function handleDataApi(
     if (!isLocalControl(req)) return json(403, { error: 'config import is local-only' });
     const body = await readBody(req);
     if (!body.config || typeof body.config !== 'object') return json(400, { error: 'config required' });
-    return control(() =>
-      json(200, {
+    return control(() => {
+      const plan = importConfig(ctx, body.config, { merge: body.replace !== true, dryRun: body.dry_run === true });
+      return json(200, {
         ok: true,
         dry_run: body.dry_run === true,
-        ...importConfig(ctx, body.config, { merge: body.replace !== true, dryRun: body.dry_run === true }),
-      }),
-    );
+        merged: plan.merged,
+        changed: plan.changed,
+        kept: plan.kept,
+      });
+    });
   }
 
   if (path === '/api/config') {
