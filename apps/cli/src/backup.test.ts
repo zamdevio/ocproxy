@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { PathSet } from '@ocproxy/core';
+import { type PathSet, readUsage, recordUsage } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import {
   BackupPasswordRequired,
@@ -85,6 +85,27 @@ describe('backup', () => {
     expect(result).toMatchObject({ written: 3, safety: null });
     expect(fs.readFileSync(path.join(target.paths.state, 'usage', '2026-12-28.jsonl'), 'utf8')).toBe('{"n":1}\n');
     if (process.platform !== 'win32') expect(fs.statSync(target.configFile).mode & 0o777).toBe(0o600);
+  });
+
+  test('state backup round-trips usage through the database', () => {
+    const source = home();
+    const ts = Date.now();
+    recordUsage(source.runtime, source.paths, {
+      ts,
+      client: 'local',
+      upstream: 'venice',
+      status: 200,
+      ms: 4,
+      bytesIn: 2,
+      bytesOut: 3,
+    });
+    const backup = createBackup(source, { bundles: ['state'] });
+    expect(backup.manifest.files.map((file) => file.name)).toContain('state/ocproxy.db');
+    fs.rmSync(path.join(source.paths.state, 'ocproxy.db'), { force: true });
+    fs.rmSync(path.join(source.paths.state, 'usage'), { recursive: true, force: true });
+    const opened = openBackup(backup.bytes);
+    applyRestore(source, opened, planRestore(source, opened));
+    expect(readUsage(source.runtime, source.paths, 7 * 86_400_000).totals.requests).toBe(1);
   });
 
   test('encrypted backups need the right password', () => {

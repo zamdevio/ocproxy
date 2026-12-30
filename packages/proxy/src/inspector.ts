@@ -278,6 +278,10 @@ function inspectorImported(db: Database): boolean {
 function importInspectorJsonl(runtime: RuntimeAdapters, paths: PathSet, db: Database): void {
   db.exec('BEGIN IMMEDIATE');
   try {
+    if (inspectorImported(db)) {
+      db.exec('COMMIT');
+      return;
+    }
     const file = traceFile(runtime, paths);
     if (runtime.fs.statKind(file) === 'file') {
       for (const line of runtime.fs.readText(file).split('\n')) {
@@ -291,9 +295,7 @@ function importInspectorJsonl(runtime: RuntimeAdapters, paths: PathSet, db: Data
         }
       }
     }
-    if (!inspectorImported(db)) {
-      db.query('INSERT INTO meta (key, value) VALUES (?, ?)').run(INSPECTOR_IMPORT, '1');
-    }
+    db.query('INSERT INTO meta (key, value) VALUES (?, ?)').run(INSPECTOR_IMPORT, '1');
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -345,34 +347,17 @@ export function clearInspectorRows(runtime: RuntimeAdapters, paths?: PathSet): n
 
 export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void {
   const paths = homePaths(runtime);
-  const file = traceFile(runtime, paths);
   try {
     const stored: TraceRecord = {
       ...record,
       request_body: redactPreview(record.request_body),
       response_body: redactPreview(record.response_body),
     };
-    try {
-      withStateDb(runtime, paths, (db) => {
-        importInspectorJsonl(runtime, paths, db);
-        upsertTrace(db, stored);
-        trimInspectorRows(runtime, paths, db);
-      });
-    } catch {
-      /* the JSONL rewrite below still records the trace if the database write fails */
-    }
-    let existing: string[] = [];
-    try {
-      if (runtime.fs.statKind(file) === 'file') existing = runtime.fs.readText(file).split('\n').filter(Boolean);
-    } catch {}
-    existing.push(JSON.stringify(stored));
-    const dropped = existing.slice(0, Math.max(existing.length - 200, 0));
-    const keep = existing.slice(-200);
-    const aged = dropExpiredTraces(runtime, keep);
-    runtime.fs.mkdirp(runtime.path.dirname(file));
-    runtime.fs.writeText(file, aged.keep.length ? `${aged.keep.join('\n')}\n` : '');
-    runtime.fs.chmod(file, 0o600);
-    for (const line of [...dropped, ...aged.dropped]) removeTraceMedia(runtime, line);
+    withStateDb(runtime, paths, (db) => {
+      importInspectorJsonl(runtime, paths, db);
+      upsertTrace(db, stored);
+      trimInspectorRows(runtime, paths, db);
+    });
   } catch {
     /* inspector must never break the data plane */
   }
@@ -396,25 +381,6 @@ function inspectorAgeMs(runtime: RuntimeAdapters): number | null {
   } catch {
     return retentionMs(DEFAULT_RETENTION.inspector);
   }
-}
-
-function dropExpiredTraces(runtime: RuntimeAdapters, lines: string[]): { keep: string[]; dropped: string[] } {
-  const maxAge = inspectorAgeMs(runtime);
-  if (maxAge === null) return { keep: lines, dropped: [] };
-  const cutoff = runtime.system.now() - maxAge;
-  const keep: string[] = [];
-  const dropped: string[] = [];
-  for (const line of lines) {
-    try {
-      const row = JSON.parse(line) as { timestamp?: string };
-      const ts = row.timestamp ? Date.parse(row.timestamp) : Number.NaN;
-      if (Number.isFinite(ts) && ts < cutoff) dropped.push(line);
-      else keep.push(line);
-    } catch {
-      keep.push(line);
-    }
-  }
-  return { keep, dropped };
 }
 
 /** Drop traces older than the inspector retention window, and their media. */

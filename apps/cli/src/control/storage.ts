@@ -13,6 +13,7 @@ import {
   pruneUsageRows,
   resolveRetention,
   retentionMs,
+  stateDbFile,
   usageDir,
 } from '@ocproxy/core';
 import { mediaRoot, pruneInspectorOlderThan, sweepOrphanMedia } from '@ocproxy/proxy';
@@ -27,6 +28,7 @@ export interface StorageStatus {
   media: number;
   logs: number;
   audit: number;
+  database: number;
   total: number;
 }
 
@@ -55,6 +57,7 @@ export function storageStatus(ctx: CliContext): StorageStatus {
   const media = treeBytes(runtime, mediaRoot(runtime));
   const logs = treeBytes(runtime, paths.logs);
   const audit = fileBytes(runtime, runtime.path.join(paths.state, 'audit.jsonl'));
+  const database = fileBytes(runtime, stateDbFile(runtime, paths));
   return {
     config,
     usage,
@@ -62,7 +65,8 @@ export function storageStatus(ctx: CliContext): StorageStatus {
     media,
     logs,
     audit,
-    total: config + usage + inspector + media + logs + audit,
+    database,
+    total: config + usage + inspector + media + logs + audit + database,
   };
 }
 

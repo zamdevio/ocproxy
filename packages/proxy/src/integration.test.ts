@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolvePathSet, usageDir } from '@ocproxy/core';
+import { readUsage, resolvePathSet } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { createProxyHandler } from './handler';
 import { readTraces } from './inspector';
@@ -1074,8 +1074,7 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
       },
     });
     const paths = resolvePathSet(runtime);
-    const usagePath = path.join(usageDir(runtime, paths), `${new Date().toISOString().slice(0, 10)}.jsonl`);
-    const usageBefore = fs.existsSync(usagePath) ? fs.readFileSync(usagePath, 'utf8') : '';
+    const usageBefore = readUsage(runtime, paths, 7 * 86_400_000).totals.requests;
     const before = new Set(readTraces(runtime, 200).map((row) => row.id));
     const handler = createProxyHandler({ configPath, runtime });
     const res = await chat(handler, 'http://127.0.0.1:7410/openai/v1/chat/completions', token, {
@@ -1085,9 +1084,9 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ choices: [{ message: { content: 'hi' } }] });
     expect(readTraces(runtime, 200).filter((row) => !before.has(row.id))).toEqual([]);
-    const usageAfter = fs.readFileSync(usagePath, 'utf8');
-    expect(usageAfter.length).toBeGreaterThan(usageBefore.length);
-    expect(usageAfter.slice(usageBefore.length)).toContain('"upstream":"mock"');
+    const usageAfter = readUsage(runtime, paths, 7 * 86_400_000);
+    expect(usageAfter.totals.requests).toBe(usageBefore + 1);
+    expect(usageAfter.byUpstream.mock?.requests).toBeGreaterThan(0);
 
     const stored = JSON.parse(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
     stored.storage = { inspector: { enabled: true } };

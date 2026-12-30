@@ -1,7 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { type UpstreamConfig, isBuiltinUpstream, loadConfig } from './config';
 import { openStateDb, stateDbFile } from './db';
-import { AUDIT_RETENTION, rotateIfNeeded } from './logs';
 import { type PathSet, configFile, resolvePathSet } from './paths';
 import { DEFAULT_RETENTION, pruneJsonlTree, resolveRetention, retentionMs } from './retention';
 import type { RuntimeAdapters } from './runtime/contracts';
@@ -151,7 +150,7 @@ export function clearAuditRows(runtime: RuntimeAdapters, paths: PathSet): number
   });
 }
 
-/** Append one line and one row; auditing must never break the command that triggers it. */
+/** Store one audit row. Existing JSONL is imported once. Never throws. */
 export function appendAudit(runtime: RuntimeAdapters, entry: AuditEntry): void {
   try {
     const paths = resolvePathSet(runtime);
@@ -164,17 +163,11 @@ export function appendAudit(runtime: RuntimeAdapters, entry: AuditEntry): void {
       ...(entry.prefix !== undefined ? { prefix: entry.prefix } : {}),
       ...(entry.detail !== undefined ? { detail: entry.detail } : {}),
     };
-    try {
-      withStateDb(runtime, paths, (db) => {
-        importAuditJsonl(runtime, paths, db);
-        insertAudit(db, record);
-      });
-    } catch {
-      /* the JSONL line below still records the event if the database write fails */
-    }
+    withStateDb(runtime, paths, (db) => {
+      importAuditJsonl(runtime, paths, db);
+      insertAudit(db, record);
+    });
     const file = runtime.path.join(paths.state, 'audit.jsonl');
-    rotateIfNeeded(runtime, file, AUDIT_RETENTION);
-    runtime.fs.appendText(file, `${JSON.stringify(record)}\n`);
     let preset = DEFAULT_RETENTION.audit;
     try {
       preset = resolveRetention(loadConfig(configFile(runtime, paths), runtime).storage?.retention).audit;

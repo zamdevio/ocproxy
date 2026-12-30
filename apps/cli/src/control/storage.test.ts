@@ -58,8 +58,9 @@ test('storage status reports byte counts for each store', () => {
   expect(status.media).toBe(5);
   expect(status.logs).toBe(4);
   expect(status.audit).toBe(6);
+  expect(status.database).toBeGreaterThanOrEqual(0);
   expect(status.total).toBe(
-    status.config + status.usage + status.inspector + status.media + status.logs + status.audit,
+    status.config + status.usage + status.inspector + status.media + status.logs + status.audit + status.database,
   );
 });
 

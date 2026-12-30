@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
-import { VERSION, loadConfig, secretsFileFor } from '@ocproxy/core';
+import { VERSION, loadConfig, openStateDb, secretsFileFor, stateDbFile } from '@ocproxy/core';
 import { ControlError } from './control';
 import type { CliContext } from './types';
 import { ZipError, readZip, writeZip } from './zip';
@@ -100,6 +100,7 @@ function members(ctx: CliContext): Member[] {
     { bundle: 'secrets', name: 'config/secrets.json', path: secretsFileFor(ctx.configFile, ctx.runtime) },
     { bundle: 'nodes', name: 'data/nodes.json', path: join(ctx.paths.data, 'nodes.json') },
     { bundle: 'state', name: 'state/usage', path: join(ctx.paths.state, 'usage'), dir: true },
+    { bundle: 'state', name: 'state/ocproxy.db', path: stateDbFile(ctx.runtime, ctx.paths) },
     { bundle: 'state', name: 'state/sessions.json', path: join(ctx.paths.state, 'sessions.json') },
     { bundle: 'state', name: 'state/tunnel-timing.json', path: join(ctx.paths.state, 'tunnel-timing.json') },
     { bundle: 'logs', name: 'logs', path: ctx.paths.logs, dir: true },
@@ -224,6 +225,25 @@ export interface CreatedBackup {
   filename: string;
 }
 
+/** Fold the WAL back into `ocproxy.db` so the copied file is complete. */
+function checkpointStateDb(ctx: CliContext): void {
+  const file = stateDbFile(ctx.runtime, ctx.paths);
+  if (ctx.runtime.fs.statKind(file) !== 'file') return;
+  const db = openStateDb(file);
+  try {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally {
+    db.close();
+  }
+}
+
+function dropStateWal(ctx: CliContext): void {
+  const file = stateDbFile(ctx.runtime, ctx.paths);
+  for (const side of [`${file}-wal`, `${file}-shm`]) {
+    if (ctx.runtime.fs.statKind(side) === 'file') ctx.runtime.fs.deleteFile(side);
+  }
+}
+
 export function createBackup(
   ctx: CliContext,
   options: { bundles: readonly Bundle[]; password?: string; plaintextSecrets?: boolean; kdf?: typeof KDF },
@@ -236,6 +256,7 @@ export function createBackup(
       `${sensitive.join(' and ')} hold credentials; set a password, or pass --plaintext to write them unencrypted`,
     );
   }
+  if (bundles.includes('state')) checkpointStateDb(ctx);
   const files = collect(ctx, bundles);
   const now = new Date(ctx.runtime.system.now());
   const manifest: Manifest = {
@@ -355,6 +376,14 @@ export function applyRestore(ctx: CliContext, backup: OpenedBackup, plan: Restor
 
   try {
     for (const item of changes) write(item.target, backup.files.get(item.name) as Uint8Array);
+    if (changes.some((item) => item.name === 'state/ocproxy.db')) dropStateWal(ctx);
+    const restoredState = changes.some((item) => item.bundle === 'state');
+    const restoredDb = backup.manifest.files.some((file) => file.name === 'state/ocproxy.db');
+    if (restoredState && !restoredDb) {
+      const file = stateDbFile(ctx.runtime, ctx.paths);
+      if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.deleteFile(file);
+      dropStateWal(ctx);
+    }
   } catch (e) {
     rollback();
     throw new ControlError(`restore failed and was rolled back: ${(e as Error).message}`);

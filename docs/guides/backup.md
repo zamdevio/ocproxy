@@ -18,11 +18,12 @@ ocproxy backup import ~/ocproxy.ocbackup --only config,secrets --yes
 | `config` | `config.json`: settings, clients (token hashes), policies | optional |
 | `secrets` | `secrets.json`: provider keys and the free-lane identity | required |
 | `nodes` | `nodes.json`: mesh nodes and their tokens | required |
-| `state` | usage history, dashboard sessions, tunnel timing | optional |
-| `logs` | service logs, audit log, inspector traces and media | optional |
+| `state` | `state/ocproxy.db`, leftover usage JSONL, dashboard sessions, tunnel timing | optional |
+| `logs` | service logs, leftover audit and inspector JSONL, inspector media | optional |
 
-Usage, audit, and inspector reads come from `state/ocproxy.db`. Backup still copies
-the JSONL files until the storage cleanup slice.
+Usage, audit, and inspector live in `state/ocproxy.db`. A backup that includes that
+file restores those rows. An older backup that only has the JSONL files is imported
+on the next read.
 
 `export` writes `config` and `state` by default. `--include` picks bundles
 (`--include config,secrets,nodes`), and `--all` takes every bundle.

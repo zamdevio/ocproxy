@@ -2,7 +2,15 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { UPSTREAM_TYPES, UpstreamError, type UpstreamFlags, createConfigStore, createUpstreamAccessor } from './index';
+import {
+  UPSTREAM_TYPES,
+  UpstreamError,
+  type UpstreamFlags,
+  createConfigStore,
+  createUpstreamAccessor,
+  readAuditEntries,
+  resolvePathSet,
+} from './index';
 import { createBunRuntimeAdapters } from './runtime/bun';
 
 const runtime = createBunRuntimeAdapters();
@@ -166,7 +174,9 @@ describe('upstream accessor', () => {
     const secretsFile = path.join(path.dirname(file), 'secrets.json');
     const secrets = fs.existsSync(secretsFile) ? fs.readFileSync(secretsFile, 'utf8') : '';
     expect(secrets).not.toContain('sk-secret');
-    const audit = fs.readFileSync(path.join(path.dirname(file), 'state', 'audit.jsonl'), 'utf8');
+    const audit = readAuditEntries(runtime, resolvePathSet(runtime))
+      .map((row) => row.detail ?? '')
+      .join('\n');
     expect(audit).not.toContain('sk-secret');
     expect(audit).not.toContain('Bearer abc');
     expect(audit).toContain('api_key=replaced');

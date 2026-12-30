@@ -28,6 +28,12 @@ afterEach(() => {
   else process.env.OCPROXY_HOME = outerHome;
 });
 
+test('appendAudit writes the database and leaves no audit JSONL', () => {
+  const root = tempHome();
+  appendAudit(runtime, { actor: 'cli', event: 'token.created', name: 'alice', prefix: 'ocp_alice' });
+  expect(fs.existsSync(path.join(root, 'state', 'audit.jsonl'))).toBe(false);
+});
+
 test('appendAudit stores the event in the state database', () => {
   tempHome();
   appendAudit(runtime, { actor: 'cli', event: 'token.created', name: 'alice', prefix: 'ocp_alice' });

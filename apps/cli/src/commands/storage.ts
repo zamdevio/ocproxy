@@ -21,6 +21,7 @@ export async function storageCommand(ctx: CliContext, args: string[]): Promise<v
         ['media', bytes(status.media)],
         ['logs', bytes(status.logs)],
         ['audit', bytes(status.audit)],
+        ['database', bytes(status.database)],
         ['total', bytes(status.total)],
       ],
       ctx.opts,

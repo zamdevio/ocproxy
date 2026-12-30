@@ -31,6 +31,22 @@ afterEach(() => {
   else process.env.OCPROXY_HOME = outerHome;
 });
 
+test('recordTrace writes the database and leaves no inspector JSONL', () => {
+  const root = tempHome();
+  recordTrace(runtime, {
+    id: 'trace-db-only',
+    timestamp: '2026-12-30T12:00:00.000Z',
+    client: 'local',
+    model: 'm',
+    upstream: 'venice',
+    method: 'POST',
+    path: '/v1/chat/completions',
+    status: 200,
+    latency_ms: 12,
+  });
+  expect(fs.existsSync(path.join(root, 'data', 'inspector.jsonl'))).toBe(false);
+});
+
 test('recordTrace stores the trace in the state database', () => {
   tempHome();
   recordTrace(runtime, {

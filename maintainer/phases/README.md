@@ -15,8 +15,7 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`storage.md`](./storage.md) — slices 0–5 landed. Next is slice 6, backup and JSONL cleanup.
-   Lows 041, 044, 054 ride with this work.
+1. [`storage.md`](./storage.md) — slices 0–6 landed. Lows 041, 044, 054 are still open.
 2. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
    with a `usage` scope. After storage.
 3. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so

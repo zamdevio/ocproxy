@@ -260,27 +260,16 @@ export function clearUsageRows(runtime: RuntimeAdapters, paths: PathSet): number
   });
 }
 
-/** Append-only JSONL plus a SQLite row. Never throws. JSONL writers stay until the cleanup slice. */
+/** Store one usage row. Existing JSONL is imported once. Never throws. */
 export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: UsageEvent): void {
   try {
-    const dir = usageDir(runtime, paths);
-    runtime.fs.mkdirp(dir);
-    try {
-      withStateDb(runtime, paths, (db) => {
-        importUsageJsonl(runtime, paths, db);
-        insertUsageEvent(db, event);
-      });
-    } catch {
-      /* the JSONL line below still records the event if the database write fails */
-    }
-    runtime.fs.appendText(runtime.path.join(dir, `${dayOf(event.ts)}.jsonl`), `${JSON.stringify(event)}\n`);
+    withStateDb(runtime, paths, (db) => {
+      importUsageJsonl(runtime, paths, db);
+      insertUsageEvent(db, event);
+    });
     const maxAge = usageRetentionMs(runtime, paths);
-    pruneUsageOlderThan(runtime, dir, maxAge, event.ts);
-    try {
-      pruneUsageRows(runtime, paths, maxAge, event.ts);
-    } catch {
-      /* pruning rows must not break a request */
-    }
+    pruneUsageOlderThan(runtime, usageDir(runtime, paths), maxAge, event.ts);
+    pruneUsageRows(runtime, paths, maxAge, event.ts);
   } catch {
     /* usage must never break a request */
   }

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { PathSet } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
+import { recordTrace } from '@ocproxy/proxy';
 import { createUnifiedHandler } from './server';
 import type { CliContext } from './types';
 
@@ -137,22 +138,18 @@ describe('dashboard bug regressions', () => {
     const mediaDir = path.join(dataDir, 'inspector-media', 'trace-html');
     fs.mkdirSync(mediaDir, { recursive: true });
     fs.writeFileSync(path.join(mediaDir, 'page.html'), '<script>alert(1)</script>');
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dataDir, 'inspector.jsonl'),
-      `${JSON.stringify({
-        id: 'trace-html',
-        timestamp: '2026-12-30T00:00:00.000Z',
-        client: 'playground',
-        model: 'm',
-        upstream: 'go',
-        method: 'POST',
-        path: '/v1/chat/completions',
-        status: 200,
-        latency_ms: 1,
-        media: [{ kind: 'file', direction: 'response', name: 'page.html', mime: 'text/html', bytes: 25 }],
-      })}\n`,
-    );
+    recordTrace(createBunRuntimeAdapters(), {
+      id: 'trace-html',
+      timestamp: '2026-12-30T00:00:00.000Z',
+      client: 'playground',
+      model: 'm',
+      upstream: 'go',
+      method: 'POST',
+      path: '/v1/chat/completions',
+      status: 200,
+      latency_ms: 1,
+      media: [{ kind: 'file', direction: 'response', name: 'page.html', mime: 'text/html', bytes: 25 }],
+    });
     const html = await api(handle, auth, '/api/inspector/media/trace-html/page.html');
     expect(html.status).toBe(200);
     expect(html.headers.get('content-disposition')).toContain('attachment');
@@ -162,21 +159,18 @@ describe('dashboard bug regressions', () => {
     const pngDir = path.join(dataDir, 'inspector-media', 'trace-png');
     fs.mkdirSync(pngDir, { recursive: true });
     fs.writeFileSync(path.join(pngDir, 'shot.png'), 'png');
-    fs.appendFileSync(
-      path.join(dataDir, 'inspector.jsonl'),
-      `${JSON.stringify({
-        id: 'trace-png',
-        timestamp: '2026-12-30T00:00:00.000Z',
-        client: 'playground',
-        model: 'm',
-        upstream: 'go',
-        method: 'POST',
-        path: '/v1/chat/completions',
-        status: 200,
-        latency_ms: 1,
-        media: [{ kind: 'image', direction: 'response', name: 'shot.png', mime: 'image/png', bytes: 3 }],
-      })}\n`,
-    );
+    recordTrace(createBunRuntimeAdapters(), {
+      id: 'trace-png',
+      timestamp: '2026-12-30T00:00:00.000Z',
+      client: 'playground',
+      model: 'm',
+      upstream: 'go',
+      method: 'POST',
+      path: '/v1/chat/completions',
+      status: 200,
+      latency_ms: 1,
+      media: [{ kind: 'image', direction: 'response', name: 'shot.png', mime: 'image/png', bytes: 3 }],
+    });
     const png = await api(handle, auth, '/api/inspector/media/trace-png/shot.png');
     expect(png.status).toBe(200);
     expect(png.headers.get('content-disposition')).toBeNull();

@@ -30,6 +30,13 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('recordUsage writes the database and leaves no JSONL day file', () => {
+  const paths = tempPaths();
+  const ts = Date.parse('2026-12-30T12:00:00Z');
+  recordUsage(runtime, paths, { ts, client: 'local', upstream: 'venice', status: 200 });
+  expect(fs.existsSync(path.join(paths.state, 'usage', '2026-12-30.jsonl'))).toBe(false);
+});
+
 test('recordUsage stores the event in the state database', () => {
   const paths = tempPaths();
   const ts = Date.parse('2026-12-30T12:00:00Z');
@@ -88,8 +95,6 @@ test('readUsage keeps recorded events after the JSONL day file is removed', () =
     bytesIn: 3,
     bytesOut: 4,
   });
-  const dayFile = path.join(paths.state, 'usage', `${new Date(ts).toISOString().slice(0, 10)}.jsonl`);
-  fs.rmSync(dayFile);
   const summary = readUsage(runtime, paths, 7 * 86_400_000);
   expect(summary.totals.requests).toBe(1);
   expect(summary.byUpstream.venice?.bytesIn).toBe(3);

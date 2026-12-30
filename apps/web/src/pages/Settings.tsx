@@ -42,6 +42,7 @@ export function SettingsView() {
     media: number;
     logs: number;
     audit: number;
+    database: number;
     total: number;
     inspector_enabled?: boolean;
     retention?: { usage: string; logs: string; audit: string; inspector: string };
@@ -632,6 +633,7 @@ export function SettingsView() {
               ['media', storage.media],
               ['logs', storage.logs],
               ['audit', storage.audit],
+              ['database', storage.database ?? 0],
               ['total', storage.total],
             ] as Array<[string, number]>
           ).map(([label, value]) => (

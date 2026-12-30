@@ -76,6 +76,7 @@ as the map.
 | [storage-3](./storage-3.md) | Storage slice 3: SQLite state database module, JSONL writers unchanged |
 | [storage-4](./storage-4.md) | Storage slice 4: usage reads from SQLite, JSONL writers stay until slice 6 |
 | [storage-5](./storage-5.md) | Storage slice 5: audit and inspector reads from SQLite, media stays on disk |
+| [storage-6](./storage-6.md) | Storage slice 6: backup includes the state database; JSONL writers removed |
 | [schema-guard](./schema-guard.md) | `schema_version` is read-only; a hand-edited future version can be restored |
 | [console-controls](./console-controls.md) | Dashboard chrome, Config deep links, site-wide toggles |
 | [console-controls-0](./console-controls-0.md) | Header Command Menu and sidebar theme/Cmds removed; Ctrl+K stays |

@@ -8,6 +8,7 @@ import { presentedClientToken } from '@ocproxy/proxy/src/handler';
 import { decodeGemini, encodeGemini } from '@ocproxy/proxy/src/translate/gemini';
 import { decodeRequest, encodeRequest } from '@ocproxy/proxy/src/translate/ir';
 import type { CliContext } from '../types';
+import { readAudit } from './token';
 import { clientFormats, probeUpstreamFormat, probeUpstreamsForRefresh } from './translation';
 
 const probeDirs: string[] = [];
@@ -438,7 +439,9 @@ describe('doctor format refresh — re-probe stale formats', () => {
     expect(calls.length).toBe(2);
     const cfg = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8'));
     expect(cfg.upstreams.local.formats.find((f: { type: string }) => f.type === 'openai').probe).toBe('passed');
-    const audit = fs.readFileSync(path.join(ctx.paths.state, 'audit.jsonl'), 'utf8');
+    const audit = readAudit(ctx)
+      .map((row) => row.detail)
+      .join('\n');
     expect(audit).toContain('probe anthropic:failed');
     expect(audit).toContain('probe gemini:failed');
     expect(audit).not.toContain('sk-test');

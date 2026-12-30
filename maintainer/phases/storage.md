@@ -1,6 +1,6 @@
 # Phase — Storage, capture, and retention
 
-**Status: OPEN.** Slices 0–5 landed ([0](../shipped/storage-0.md), [1](../shipped/storage-1.md), [2](../shipped/storage-2.md), [3](../shipped/storage-3.md), [4](../shipped/storage-4.md), [5](../shipped/storage-5.md)). Next is slice 6: backup through `state/ocproxy.db`, then remove the JSONL writers. Usage tracking stays on. Logs and inspector capture keep their explicit defaults, and retention still bounds recorded state.
+**Status: OPEN.** Slices 0–6 landed ([0](../shipped/storage-0.md), [1](../shipped/storage-1.md), [2](../shipped/storage-2.md), [3](../shipped/storage-3.md), [4](../shipped/storage-4.md), [5](../shipped/storage-5.md), [6](../shipped/storage-6.md)). Usage tracking stays on. Logs and inspector capture keep their explicit defaults, and retention still bounds recorded state.
 
 ## Goal
 
@@ -39,9 +39,8 @@ why Overview sat on skeletons. The disk problem is still real: empty media folde
 from [BUG-044](./bugs.md), orphan folders whose traces already left the 200-line
 window, and no user-facing retention controls.
 
-`readUsage()` reads `state/ocproxy.db` after a one-time JSONL import. Audit and
-inspector reads use the same database. JSONL writers stay until slice 6.
-`recordTrace()` still rewrites the inspector JSONL file, and also upserts the row.
+Usage, audit, and inspector reads and writes go through `state/ocproxy.db`.
+Existing JSONL is imported once. New events no longer append JSONL.
 
 Usage `ms` is time until the provider response starts ([D5](./checklist.md)), not
 full stream duration. Retention does not change that meaning.
@@ -50,9 +49,9 @@ full stream duration. Retention does not change that meaning.
 
 | Store | Default | Why |
 |---|---|---|
-| Usage rollups (`state/ocproxy.db` `requests`, JSONL still written) | **on** | Overview / Usage / `/metrics` need counts, latency, bytes. No bodies. |
+| Usage rollups (`state/ocproxy.db` `requests`) | **on** | Overview / Usage / `/metrics` need counts, latency, bytes. No bodies. |
 | Service logs (`proxy.log`, `cloudflared.log`) | **on** | Needed to debug the service. Size rotation already exists. |
-| Audit (`state/ocproxy.db` `audit`, JSONL still written) | **on** | Control-plane history. Small. |
+| Audit (`state/ocproxy.db` `audit`) | **on** | Control-plane history. Small. |
 | Inspector traces + bodies + media | **off until enabled** | Metadata lives in `inspector_traces`. Bodies and media stay files. The page stays empty until capture is on. |
 
 Turning inspector on is a Settings + `ocproxy config` switch, local-only to change.
@@ -82,15 +81,14 @@ Clear actions, separate from the preset:
 - clear all inspector
 - sweep orphan `inspector-media/` folders that no remaining trace references
 
-Settings shows bytes used by config, usage, inspector, media, logs, audit, and total.
-Until slice 6, those usage, audit, and inspector counts still measure the JSONL files.
+Settings shows bytes used by config, usage, inspector, media, logs, audit, `state/ocproxy.db`, and total.
+Usage, inspector, and audit counts still include leftover JSONL files. The database file is counted separately.
 CLI: `ocproxy storage status|clear`.
 
 ## SQLite
 
 `bun:sqlite`, one `state/ocproxy.db`, WAL. Usage, audit, and inspector metadata are
-in tables. Bodies and media stay files. Reads come from the database. JSONL writers
-stay until slice 6.
+in tables. Bodies and media stay files. Reads and writes use the database.
 
 ### Moves into the DB
 
@@ -106,8 +104,7 @@ stay until slice 6.
 - sessions, nodes, models cache, completions, fingerprint
 
 Config `schema_version` stays 6. The database version lives in `PRAGMA user_version`
-and is currently 2. Slice 6 moves backup onto the database and removes the JSONL
-writers.
+and is currently 2. Backup checkpoints the WAL and copies `state/ocproxy.db`.
 
 ## Slices
 
@@ -121,7 +118,7 @@ writers.
 - **Slice 3 — core db module.** `packages/core/src/db.ts`, schema, in-memory tests.
 - **Slice 4 — usage on SQLite.** Landed. Import JSONL, CLI + `/api/usage` + `/metrics`.
 - **Slice 5 — audit + inspector on SQLite.** Landed. Retention deletes rows and media together.
-- **Slice 6 — backup + cleanup.** Round-trip through the DB; remove JSONL writers.
+- **Slice 6 — backup + cleanup.** Landed. Round-trip through the DB; JSONL writers removed.
 
 Each slice ends with the full local CI gate green.
 
