@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 
 const PLAYGROUND_TOKEN = 'playground';
@@ -121,13 +122,15 @@ export function PlaygroundView() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Data Plane Playground</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Hits this machine’s <code className="font-mono-data">/v1</code> with a primary API token. Mesh is automatic —
-          the primary picks local or node backends. Optional pin is debug-only.
-        </p>
-      </div>
+      <PageHeader
+        title="Data Plane Playground"
+        description={
+          <>
+            Hits this machine’s <code className="font-mono-data">/v1</code> with a primary API token. Mesh is automatic
+            — the primary picks local or node backends. Optional pin is debug-only.
+          </>
+        }
+      />
 
       <form onSubmit={handleSend} className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <div>

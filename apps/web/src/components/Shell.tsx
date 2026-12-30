@@ -487,27 +487,34 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
                 </button>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = currentView === item.id;
-                return (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={() => {
-                      onNavigate(item.id);
-                      setMoreOpen(false);
-                    }}
-                    className={`flex items-center gap-2 p-2.5 rounded-md text-xs font-medium text-left ${
-                      isActive ? 'bg-[var(--surface-2)] text-[var(--ink)] font-semibold' : 'text-[var(--muted)]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
+            <div className="space-y-4">
+              {NAV_GROUPS.map((group) => (
+                <div key={group.label} className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-[var(--muted)] px-1">{group.label}</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = currentView === item.id;
+                      return (
+                        <button
+                          type="button"
+                          key={item.id}
+                          onClick={() => {
+                            onNavigate(item.id);
+                            setMoreOpen(false);
+                          }}
+                          className={`flex items-center gap-2 p-2.5 rounded-md text-xs font-medium text-left ${
+                            isActive ? 'bg-[var(--surface-2)] text-[var(--ink)] font-semibold' : 'text-[var(--muted)]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4" />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -100,17 +101,15 @@ export function EgressView() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div className="pb-6 border-b border-[var(--rule)] flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Egress Endpoints</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Outbound destinations upstream requests may leave through. Empty list = direct egress.
-          </p>
-        </div>
-        <button type="button" disabled={busy} onClick={() => void runProbe()} className="btn-secondary text-xs">
-          Probe {mode === 'direct' ? 'direct' : 'all'}
-        </button>
-      </div>
+      <PageHeader
+        title="Egress Endpoints"
+        description="Outbound destinations upstream requests may leave through. Empty list = direct egress."
+        actions={
+          <button type="button" disabled={busy} onClick={() => void runProbe()} className="btn-secondary text-xs">
+            Probe {mode === 'direct' ? 'direct' : 'all'}
+          </button>
+        }
+      />
 
       <form
         onSubmit={(e) => {

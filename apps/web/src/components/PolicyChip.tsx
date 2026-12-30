@@ -15,10 +15,10 @@ export function PolicyChip({
       onClick={() => {
         window.location.hash = `#/policies?type=${type}&name=${encodeURIComponent(name)}`;
       }}
-      className="inline-flex max-w-full items-center gap-1.5 rounded border border-[var(--rule)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--rule-strong)] transition-colors"
+      className="chip chip-muted max-w-full hover:text-[var(--ink)] hover:border-[var(--rule-strong)] transition-colors"
     >
-      <span className="uppercase tracking-wide text-[10px] text-[var(--accent)] shrink-0">policy</span>
-      <span className="truncate">{summary}</span>
+      <span className="text-[11px] text-[var(--accent)] shrink-0">policy</span>
+      <span className="truncate font-mono-data">{summary}</span>
     </button>
   );
 }

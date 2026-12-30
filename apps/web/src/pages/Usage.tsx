@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -37,15 +38,13 @@ export function UsageView() {
 
   return (
     <div className="space-y-10">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Usage & Quotas</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          7-day rolling window traffic analytics broken down by token and provider.
-        </p>
-      </div>
+      <PageHeader
+        title="Usage & Quotas"
+        description="7-day rolling window traffic analytics broken down by token and provider."
+      />
 
       {/* Totals Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-5 divide-x divide-y md:divide-y-0 divide-[var(--rule)] border border-[var(--rule)] rounded-lg bg-[var(--surface)] font-mono-data">
+      <div className="grid grid-cols-2 md:grid-cols-5 divide-x divide-y md:divide-y-0 divide-[var(--rule)] border border-[var(--rule)] rounded-lg bg-[var(--surface)]">
         <div className="p-4">
           <div className="text-[12px] text-[var(--muted)] mb-1">Total requests</div>
           <div className="text-[28px] font-semibold tabular-nums text-[var(--ink)] leading-none">

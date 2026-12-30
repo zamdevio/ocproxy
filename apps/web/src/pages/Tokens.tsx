@@ -3,6 +3,7 @@ import { type AuditRow, TOKEN_PROTOCOLS, type TokenPatch, type TokenView, api } 
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
 import { type ProviderChoice, ProviderPicker } from '../components/ProviderPicker';
 import { useToast } from '../components/Toasts';
@@ -250,24 +251,27 @@ export function TokensView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)] gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">API Tokens</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
+      <PageHeader
+        title="API Tokens"
+        description={
+          <>
             Manage authenticated `ocp_…` tokens and their provider permissions. Same store as `ocproxy token`.
-            {nodeTokenCount > 0 &&
-              ` ${nodeTokenCount} node token${nodeTokenCount === 1 ? '' : 's'} (mesh workers) are managed on the Nodes page.`}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => void openHistory(null)} className="btn-secondary">
-            Audit log
-          </button>
-          <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
-            Create Token
-          </button>
-        </div>
-      </div>
+            {nodeTokenCount > 0
+              ? ` ${nodeTokenCount} node token${nodeTokenCount === 1 ? '' : 's'} (mesh workers) are managed on the Nodes page.`
+              : ''}
+          </>
+        }
+        actions={
+          <>
+            <button type="button" onClick={() => void openHistory(null)} className="btn-secondary">
+              Audit log
+            </button>
+            <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+              Create Token
+            </button>
+          </>
+        }
+      />
 
       {tokenEntries.length === 0 ? (
         <EmptyState

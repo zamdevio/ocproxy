@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -61,12 +62,10 @@ export function FailoverView() {
 
   return (
     <div className="space-y-8 max-w-3xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Failover</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Automatic retries across a client&apos;s same-type providers on 429, 5xx, timeouts, and network errors.
-        </p>
-      </div>
+      <PageHeader
+        title="Failover"
+        description="Automatic retries across a client's same-type providers on 429, 5xx, timeouts, and network errors."
+      />
 
       <form
         onSubmit={handleSave}

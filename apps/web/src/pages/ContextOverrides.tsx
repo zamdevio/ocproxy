@@ -75,17 +75,17 @@ export function ContextOverrides({ global, onChanged }: { global: ContextBudget;
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-              <th className="py-2 px-2 font-semibold">Token</th>
-              <th className="py-2 px-2 font-semibold">Overrides</th>
-              <th className="py-2 px-2 font-semibold text-right">Actions</th>
+              <th className="py-2.5 px-2 font-semibold">Token</th>
+              <th className="py-2.5 px-2 font-semibold">Overrides</th>
+              <th className="py-2.5 px-2 font-semibold text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--rule)] font-mono-data">
             {overrides.map((item) => (
               <tr key={item.token}>
-                <td className="py-2 px-2 font-semibold text-[var(--ink)]">{item.token}</td>
-                <td className="py-2 px-2 text-[var(--muted)]">{describe(item.override)}</td>
-                <td className="py-2 px-2 text-right space-x-2 whitespace-nowrap">
+                <td className="py-2.5 px-2 font-semibold text-[var(--ink)]">{item.token}</td>
+                <td className="py-2.5 px-2 text-[var(--muted)]">{describe(item.override)}</td>
+                <td className="py-2.5 px-2 text-right space-x-2 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => setEditing(item)}

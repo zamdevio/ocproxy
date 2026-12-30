@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, subscribeEvents } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -69,53 +70,49 @@ export function LogsView() {
 
   return (
     <div className="space-y-4 flex flex-col h-[calc(100vh-120px)]">
-      <div className="flex justify-between items-center shrink-0 pb-4 border-b border-[var(--rule)]">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Service Logs</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">Real-time daemon streams and diagnostics.</p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <select
-            value={serviceName}
-            onChange={(e) => setServiceName(e.target.value)}
-            className="font-mono-data text-xs cursor-pointer"
-          >
-            <option value="proxy">proxy</option>
-            <option value="cloudflared">cloudflared</option>
-          </select>
-
-          <select
-            value={linesCount}
-            onChange={(e) => setLinesCount(Number(e.target.value))}
-            className="font-mono-data text-xs cursor-pointer"
-          >
-            <option value={100}>100 lines</option>
-            <option value={300}>300 lines</option>
-            <option value={1000}>1000 lines</option>
-          </select>
-
-          <button
-            type="button"
-            disabled={logs.length === 0}
-            onClick={() => setClearOpen(true)}
-            className="btn-secondary text-xs"
-          >
-            Clear log
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFollowing(!following)}
-            className={`btn-secondary text-xs flex items-center gap-2 ${
-              following ? 'border-[var(--live)] text-[var(--live)]' : ''
-            }`}
-          >
-            {following && <span className="w-2 h-2 rounded-full bg-[var(--live)] animate-pulse" />}
-            {following ? 'Following (Live)' : 'Follow Paused'}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Service Logs"
+        description="Real-time daemon streams and diagnostics."
+        actions={
+          <>
+            <select
+              value={serviceName}
+              onChange={(e) => setServiceName(e.target.value)}
+              className="font-mono-data text-xs cursor-pointer"
+            >
+              <option value="proxy">proxy</option>
+              <option value="cloudflared">cloudflared</option>
+            </select>
+            <select
+              value={linesCount}
+              onChange={(e) => setLinesCount(Number(e.target.value))}
+              className="font-mono-data text-xs cursor-pointer"
+            >
+              <option value={100}>100 lines</option>
+              <option value={300}>300 lines</option>
+              <option value={1000}>1000 lines</option>
+            </select>
+            <button
+              type="button"
+              disabled={logs.length === 0}
+              onClick={() => setClearOpen(true)}
+              className="btn-secondary text-xs"
+            >
+              Clear log
+            </button>
+            <button
+              type="button"
+              onClick={() => setFollowing(!following)}
+              className={`btn-secondary text-xs flex items-center gap-2 ${
+                following ? 'border-[var(--live)] text-[var(--live)]' : ''
+              }`}
+            >
+              {following && <span className="w-2 h-2 rounded-full bg-[var(--live)] animate-pulse" />}
+              {following ? 'Following (Live)' : 'Follow Paused'}
+            </button>
+          </>
+        }
+      />
 
       <ConfirmDialog
         isOpen={clearOpen}

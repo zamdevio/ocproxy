@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { type ContextBudget, api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 import { ContextOverrides } from './ContextOverrides';
@@ -101,12 +102,10 @@ export function ContextView() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Context Budget & Trimming</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Automated prompt and conversation history trimming to prevent context overflow errors.
-        </p>
-      </div>
+      <PageHeader
+        title="Context Budget & Trimming"
+        description="Automated prompt and conversation history trimming to prevent context overflow errors."
+      />
 
       <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)] leading-relaxed">
         Before a chat request goes upstream, ocproxy estimates its size against the budget (max tokens, or the

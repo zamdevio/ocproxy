@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
@@ -105,13 +106,10 @@ export function PairingView() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Pairing</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Sign in on another device or set a dashboard token. Minting a link or a token is local-only — it cannot be
-          done through a tunnel or tailnet session.
-        </p>
-      </div>
+      <PageHeader
+        title="Pairing"
+        description="Sign in on another device or set a dashboard token. Minting a link or a token is local-only — it cannot be done through a tunnel or tailnet session."
+      />
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-4 shadow-xs">
         <div className="flex items-center justify-between gap-3 flex-wrap">

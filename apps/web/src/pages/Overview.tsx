@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
+import { PageHeader } from '../components/PageHeader';
+import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
@@ -132,22 +134,16 @@ export function OverviewView() {
       )}
 
       {/* Header & Runtime status */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-[var(--rule)]">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--ink)]">Overview & Telemetry</h1>
-            <span className="text-xs font-mono-data px-2.5 py-0.5 rounded bg-[var(--surface-2)] border border-[var(--rule)] text-[var(--muted)]">
-              v{status?.version}
-            </span>
-          </div>
-          <p className="text-xs text-[var(--muted)] mt-1">
-            Real-time telemetry, traffic analytics, and active providers on this primary.
-          </p>
-        </div>
-        <button type="button" onClick={() => setPathsOpen(!pathsOpen)} className="btn-secondary text-xs">
-          {pathsOpen ? 'Hide Paths' : 'Show Runtime Paths'}
-        </button>
-      </div>
+      <PageHeader
+        title="Overview & Telemetry"
+        description="Real-time telemetry, traffic analytics, and active providers on this primary."
+        meta={<StatusChip>v{status?.version}</StatusChip>}
+        actions={
+          <button type="button" onClick={() => setPathsOpen(!pathsOpen)} className="btn-secondary text-xs">
+            {pathsOpen ? 'Hide Paths' : 'Show Runtime Paths'}
+          </button>
+        }
+      />
 
       {pathsOpen && status?.paths && (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 font-mono-data text-xs space-y-2">
@@ -462,13 +458,7 @@ export function OverviewView() {
                       <div className="font-semibold text-xs capitalize text-[var(--ink)]">{srv.name}</div>
                       <div className="text-[11px] text-[var(--muted)]">{detail}</div>
                     </div>
-                    <span
-                      className={`text-[10px] font-mono-data px-2 py-0.5 rounded ${
-                        isRunning ? 'text-[var(--live)] bg-[var(--live)]/10' : 'text-[var(--muted)] bg-[var(--surface)]'
-                      }`}
-                    >
-                      {isRunning ? 'Running' : 'Stopped'}
-                    </span>
+                    <StatusChip tone={isRunning ? 'live' : 'muted'}>{isRunning ? 'Running' : 'Stopped'}</StatusChip>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[10px] font-mono-data text-[var(--muted)]">
                     {isCloudflared ? (

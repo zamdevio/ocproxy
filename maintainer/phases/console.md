@@ -60,7 +60,7 @@ names. No CSS is copied wholesale.
 | `--surface` | `#1c1c1c` | `#fcfcfc` | raised surfaces / inputs |
 | `--surface-2` | `rgba(255,255,255,.059)` | `#f3f3f3` | `--background-weak` |
 | `--ink` | `rgba(255,255,255,.936)` | `#171717` | `--text-strong` |
-| `--muted` | `rgba(255,255,255,.494)` | `#6f6f6f` | icon-base / text-base |
+| `--muted` | `rgba(255,255,255,.494)` | `#666666` | icon-base / text-base; light value darkened from `#6f6f6f` so 12px muted copy clears AA on `--surface-2` |
 | `--rule` | `#282828` | `#e5e5e5` | `--border-weak-base` |
 | `--rule-strong` | `rgba(255,255,255,.195)` | `rgba(11,6,0,.162)` | `--border-base` |
 | `--accent` | `#9dbefe` | `#034cff` | selected/interactive |
@@ -102,22 +102,24 @@ and docs. Receipt: [`../shipped/console-2.md`](../shipped/console-2.md).
 
 ### 3. Final UI pass
 
-- [ ] Shared page-header block (H1 20px/670 and a one-line muted description) on every
+Receipt: [`../shipped/console-3.md`](../shipped/console-3.md).
+
+- [x] Shared page-header block (H1 20px/670 and a one-line muted description) on every
       view.
-- [ ] Restyle the login page in `apps/cli/src/commands/ui.ts` to the console tokens and
+- [x] Restyle the login page in `apps/cli/src/commands/ui.ts` to the console tokens and
       Inter, and add its favicon and an `apple-touch-icon`.
-- [ ] Update the anti-flash colors in `ui.ts` (`stampTheme`) and `apps/web/public/theme.js`,
+- [x] Update the anti-flash colors in `ui.ts` (`stampTheme`) and `apps/web/public/theme.js`,
       which still use `#0E0F12` and `#FAF9F5`.
-- [ ] Consistent table row padding (10–12px).
-- [ ] Softer focus-visible ring on dark.
-- [ ] Light-mode contrast audit on every page, especially `--muted`.
-- [ ] Light-mode scrollbar styling.
-- [ ] One chip style (11px, hairline, sentence case) for provider, node, and tunnel
+- [x] Consistent table row padding (10–12px).
+- [x] Softer focus-visible ring on dark.
+- [x] Light-mode contrast audit on every page, especially `--muted`.
+- [x] Light-mode scrollbar styling.
+- [x] One chip style (11px, hairline, sentence case) for provider, node, and tunnel
       states.
-- [ ] Playground and Inspector: mono only for code and payloads, Inter with tabular
+- [x] Playground and Inspector: mono only for code and payloads, Inter with tabular
       numbers for counts and timings.
-- [ ] Reduced-motion and keyboard-focus audit per component.
-- [ ] Mobile "More" drawer follows the sidebar grouping.
+- [x] Reduced-motion and keyboard-focus audit per component.
+- [x] Mobile "More" drawer follows the sidebar grouping.
 
 ## Done when
 

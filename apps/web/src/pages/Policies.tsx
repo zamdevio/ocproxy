@@ -4,6 +4,7 @@ import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { EntityPicker, isPickedEntity } from '../components/EntityPicker';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageQuery } from '../usePageQuery';
 import { RulesPanel } from './PolicyRules';
@@ -364,17 +365,15 @@ export function PoliciesView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)] gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Policies</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            One store, many doors. Start with a token RPM or an allow/deny rule; rule order matters.
-          </p>
-        </div>
-        <button type="button" onClick={openCreate} className="btn-primary shrink-0">
-          {addLabel}
-        </button>
-      </div>
+      <PageHeader
+        title="Policies"
+        description="One store, many doors. Start with a token RPM or an allow/deny rule; rule order matters."
+        actions={
+          <button type="button" onClick={openCreate} className="btn-primary shrink-0">
+            {addLabel}
+          </button>
+        }
+      />
 
       <div className="flex flex-wrap gap-1 p-1 rounded-md border border-[var(--rule)] bg-[var(--surface-2)] w-fit">
         {TABS.map((item) => (

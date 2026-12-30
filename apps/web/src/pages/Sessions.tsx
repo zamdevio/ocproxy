@@ -3,6 +3,7 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
@@ -220,14 +221,11 @@ export function SessionsView() {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div className="pb-6 border-b border-[var(--rule)] space-y-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Sessions</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Browser sessions for this dashboard, plus worker node-session tokens (`nodes rotate`) when this box mints
-            for primaries. Remote inventory stays under sidebar Nodes.
-          </p>
-        </div>
+      <PageHeader
+        title="Sessions"
+        description="Browser sessions for this dashboard, plus worker node-session tokens (`nodes rotate`) when this box mints for primaries. Remote inventory stays under sidebar Nodes."
+      />
+      <div className="space-y-4">
         <div
           className="flex flex-wrap gap-1 p-1 rounded-md border border-[var(--rule)] bg-[var(--surface-2)] w-fit"
           role="tablist"

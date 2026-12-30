@@ -23,7 +23,7 @@
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
   root.dataset.theme = dark ? 'dark' : 'light';
-  root.style.backgroundColor = dark ? '#0E0F12' : '#FAF9F5';
+  root.style.backgroundColor = dark ? '#101010' : '#f8f8f8';
   root.style.colorScheme = dark ? 'dark' : 'light';
   document.cookie = `theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
   document.cookie = `theme_resolved=${dark ? 'dark' : 'light'}; Path=/; Max-Age=31536000; SameSite=Lax`;

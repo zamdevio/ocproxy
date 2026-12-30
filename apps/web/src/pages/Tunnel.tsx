@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
+import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../lib/cache';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
@@ -145,10 +147,11 @@ export function TunnelView() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Cloudflare Tunnel</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">Quick tunnels, named tunnels, hostnames, and DNS routes.</p>
-      </div>
+      <PageHeader
+        title="Cloudflare Tunnel"
+        description="Quick tunnels, named tunnels, hostnames, and DNS routes."
+        meta={<StatusChip tone={data?.running ? 'live' : 'muted'}>{data?.running ? 'Running' : 'Stopped'}</StatusChip>}
+      />
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
         <div className="flex items-center justify-between gap-3">

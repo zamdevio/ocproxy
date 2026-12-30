@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -131,13 +132,15 @@ export function ConfigView() {
 
   return (
     <div className="space-y-6 max-w-5xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Config</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff.
-          Secret-bearing keys can only be read or changed from this machine.
-        </p>
-      </div>
+      <PageHeader
+        title="Config"
+        description={
+          <>
+            Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff.
+            Secret-bearing keys can only be read or changed from this machine.
+          </>
+        }
+      />
 
       {(config as any)?._reload_error ? (
         <div className="p-3 text-xs text-[var(--danger)] bg-[var(--danger)]/10 border border-[var(--danger)] rounded-md">

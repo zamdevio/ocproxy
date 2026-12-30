@@ -2,6 +2,7 @@ import { type ChangeEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 
 type BundleInfo = { name: string; default: boolean; sensitive: boolean; available: boolean; summary: string };
@@ -119,12 +120,10 @@ export function BackupView() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Backup</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Back up and restore config, secrets, nodes, and state. Same archives as ocproxy backup.
-        </p>
-      </div>
+      <PageHeader
+        title="Backup"
+        description="Back up and restore config, secrets, nodes, and state. Same archives as ocproxy backup."
+      />
 
       {!info.local ? (
         <div className="text-xs text-[var(--warn)] border border-[var(--rule)] rounded-md p-3">

@@ -36,6 +36,9 @@ function setup() {
   fs.writeFileSync(path.join(web, 'index.html'), '<html lang="en"><body>ok</body></html>');
   fs.writeFileSync(path.join(web, 'theme.js'), 'window.__theme = true;');
   fs.writeFileSync(path.join(web, 'robots.txt'), 'User-agent: *\n');
+  fs.writeFileSync(path.join(web, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+  fs.writeFileSync(path.join(web, 'apple-touch-icon.png'), Uint8Array.from([0x89, 0x50, 0x4e, 0x47]));
+  fs.writeFileSync(path.join(web, 'inter.woff2'), FONT_BYTES);
   fs.writeFileSync(path.join(web, 'assets', 'inter.woff2'), FONT_BYTES);
   process.env.OCPROXY_WEB_DIR = web;
   const runtime = createBunRuntimeAdapters();
@@ -77,5 +80,53 @@ describe('dashboard static assets', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('text/plain; charset=utf-8');
     expect(await res.text()).toContain('User-agent');
+  });
+
+  test('login page uses console tokens, Inter, favicon, and apple-touch-icon', async () => {
+    const { handle } = setup();
+    const res = await handle(new Request('http://127.0.0.1:7410/login'));
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('/favicon.svg');
+    expect(body).toContain('/apple-touch-icon.png');
+    expect(body).toContain('/inter.woff2');
+    expect(body).toContain('#f8f8f8');
+    expect(body).toContain('#101010');
+    expect(body).toContain('Inter Variable');
+    expect(body).not.toContain('#0b0b0c');
+    expect(body).not.toContain('#FAF9F5');
+  });
+
+  test('login assets are served without a session', async () => {
+    const { handle } = setup();
+    const favicon = await handle(new Request('http://127.0.0.1:7410/favicon.svg'));
+    expect(favicon.status).toBe(200);
+    expect(favicon.headers.get('content-type')).toBe('image/svg+xml');
+    const icon = await handle(new Request('http://127.0.0.1:7410/apple-touch-icon.png'));
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get('content-type')).toBe('image/png');
+    const font = await handle(new Request('http://127.0.0.1:7410/inter.woff2'));
+    expect(font.status).toBe(200);
+    expect(font.headers.get('content-type')).toBe('font/woff2');
+    expect(new Uint8Array(await font.arrayBuffer())).toEqual(FONT_BYTES);
+  });
+
+  test('hashed dashboard fonts still require a session', async () => {
+    const { handle } = setup();
+    const res = await handle(new Request('http://127.0.0.1:7410/assets/inter.woff2'));
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/login');
+  });
+
+  test('anti-flash stamp uses the console backgrounds', async () => {
+    const { handle } = setup();
+    const cookie = await cookieFor(handle);
+    const res = await handle(
+      new Request('http://127.0.0.1:7410/', { headers: { cookie: `${cookie}; theme=dark; theme_resolved=dark` } }),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('#101010');
+    expect(body).not.toContain('#0E0F12');
   });
 });

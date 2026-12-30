@@ -163,7 +163,7 @@ function stampTheme(html: string, cookieHeader: string | null): string {
   const dark = mode === 'dark' || (mode !== 'light' && resolved === 'dark');
   const light = mode === 'light' || (mode !== 'dark' && resolved === 'light');
   if (!dark && !light) return html;
-  const bg = dark ? '#0E0F12' : '#FAF9F5';
+  const bg = dark ? '#101010' : '#f8f8f8';
   const scheme = dark ? 'dark' : 'light';
   const cls = dark ? ' class="dark"' : '';
   return html
@@ -208,32 +208,45 @@ function escapeHtml(value: string): string {
   );
 }
 
+const LOGIN_PUBLIC = new Set(['/favicon.svg', '/apple-touch-icon.png', '/inter.woff2', '/theme.js']);
+
 function loginPage(error = '', notice = ''): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ocproxy login</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101010">
 <style>
-:root{color-scheme:dark light}
+@font-face{font-family:"Inter Variable";src:url("/inter.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+:root{--bg:#f8f8f8;--surface:#fcfcfc;--surface-2:#f3f3f3;--ink:#171717;--muted:#666666;--rule:#e5e5e5;--rule-strong:rgba(11,6,0,.162);--accent:#034cff;--warn:#95671b;--danger:#ed4831;--btn-primary-bg:#171717;--btn-primary-ink:#fcfcfc;--focus-ring:color-mix(in srgb,var(--accent) 72%,transparent);color-scheme:light}
+html.dark,html[data-theme="dark"]{--bg:#101010;--surface:#1c1c1c;--surface-2:rgba(255,255,255,.059);--ink:rgba(255,255,255,.936);--muted:rgba(255,255,255,.494);--rule:#282828;--rule-strong:rgba(255,255,255,.195);--accent:#9dbefe;--warn:#f5b238;--danger:#fc533a;--btn-primary-bg:#ededed;--btn-primary-ink:#171717;--focus-ring:color-mix(in srgb,var(--accent) 42%,transparent);color-scheme:dark}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]):not(.dark){--bg:#101010;--surface:#1c1c1c;--surface-2:rgba(255,255,255,.059);--ink:rgba(255,255,255,.936);--muted:rgba(255,255,255,.494);--rule:#282828;--rule-strong:rgba(255,255,255,.195);--accent:#9dbefe;--warn:#f5b238;--danger:#fc533a;--btn-primary-bg:#ededed;--btn-primary-ink:#171717;--focus-ring:color-mix(in srgb,var(--accent) 42%,transparent);color-scheme:dark}}
 *{box-sizing:border-box}
-body{font:15px/1.5 ui-sans-serif,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#0b0b0c;color:#eee}
+body{font:14px/1.5 "Inter Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:440;display:grid;place-items:center;min-height:100vh;margin:0;background:var(--bg);color:var(--ink)}
 main{width:min(380px,92vw);display:grid;gap:14px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:.2px}
-.brand .mark{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#eee,#888)}
-form{display:grid;gap:12px;padding:24px;border:1px solid #26262a;border-radius:14px;background:#141416}
-p{margin:0;color:#b9b9c0}
-code{background:#1d1d21;border:1px solid #2a2a2f;border-radius:5px;padding:1px 5px;font-size:13px}
-input,button{font:inherit;padding:11px 12px;border-radius:9px;border:1px solid #333;background:#0f0f11;color:#eee;width:100%}
-input:focus{outline:2px solid #4b4b55;outline-offset:1px}
-button{cursor:pointer;background:#eee;color:#111;border:0;font-weight:600}
-button:hover{background:#fff}
-.notice{color:#fbbf24}.err{color:#f87171;min-height:1.2em}
-.hint{font-size:13px;color:#8a8a92;text-align:center}
-.how{font-size:13px;color:#8a8a92}
-.how summary{cursor:pointer;color:#b9b9c0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:670;font-size:18px;letter-spacing:-.16px}
+.brand .mark{width:18px;height:18px;border-radius:5px;background:#171717;box-shadow:inset 0 0 0 1px var(--rule)}
+html.dark .brand .mark,html[data-theme="dark"] .brand .mark{background:#ededed}
+form{display:grid;gap:12px;padding:24px;border:1px solid var(--rule);border-radius:8px;background:var(--surface)}
+p{margin:0;color:var(--muted);font-size:13px}
+code{background:var(--surface-2);border:1px solid var(--rule);border-radius:4px;padding:1px 5px;font-size:12px;font-family:ui-monospace,"SF Mono",Menlo,monospace}
+input,button{font:inherit;padding:8px 12px;border-radius:6px;width:100%}
+input{height:36px;border:1px solid var(--rule);background:var(--surface);color:var(--ink)}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+button{cursor:pointer;background:var(--btn-primary-bg);color:var(--btn-primary-ink);border:0;font-weight:530;font-size:13px}
+button:hover{opacity:.92}
+.notice{color:var(--warn)}.err{color:var(--danger);min-height:1.2em}
+.hint{font-size:12px;color:var(--muted);text-align:center}
+.how{font-size:12px;color:var(--muted)}
+.how summary{cursor:pointer;color:var(--ink)}
 .how ol{margin:8px 0 0 18px;padding:0;display:grid;gap:8px}
 .how code{font-size:12px}
-.how li b{color:#ddd}
-</style></head>
+.how li b{color:var(--ink);font-weight:530}
+</style>
+<script src="/theme.js"></script>
+</head>
 <body><main>
 <div class="brand"><span class="mark"></span> ocproxy</div>
 <form method="post" action="/login">
@@ -259,9 +272,11 @@ which signs in and strips itself from the URL.</li>
 }
 
 function assetsMissingPage(): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ocproxy</title></head>
-<body style="font:15px/1.5 system-ui,sans-serif;background:#0b0b0c;color:#eee;display:grid;place-items:center;min-height:100vh;margin:0">
-<div><h1>ocproxy</h1><p>Dashboard assets are missing (run <code>pnpm web:build</code>).
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ocproxy</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>body{font:14px/1.5 "Inter Variable",ui-sans-serif,system-ui,sans-serif;background:#f8f8f8;color:#171717;display:grid;place-items:center;min-height:100vh;margin:0}h1{font-size:20px;font-weight:670;margin:0 0 8px}p{margin:0;color:#666666}code{font-family:ui-monospace,Menlo,monospace}</style>
+</head>
+<body><div><h1>ocproxy</h1><p>Dashboard assets are missing (run <code>pnpm web:build</code>).
 The API endpoints on this port still work.</p></div></body></html>`;
 }
 
@@ -462,7 +477,24 @@ export function createDashboardHandler(
 
     if (url.pathname === '/login' && req.method === 'GET') {
       const expired = url.searchParams.has('expired') ? 'your session expired; sign in again' : '';
-      return html(loginPage('', expired));
+      return html(stampTheme(loginPage('', expired), req.headers.get('cookie')));
+    }
+
+    if ((req.method === 'GET' || req.method === 'HEAD') && LOGIN_PUBLIC.has(url.pathname)) {
+      const root = webDist(ctx);
+      if (root) {
+        const file = ctx.runtime.path.join(root, url.pathname.replace(/^\/+/, ''));
+        if (ctx.runtime.fs.statKind(file) === 'file') {
+          const ext = ctx.runtime.path.extname(file);
+          const headers: Record<string, string> = {
+            'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream',
+            'cache-control': 'no-cache',
+          };
+          if (req.method === 'HEAD') return new Response(null, { headers });
+          if (TEXT_ASSET_EXTS.has(ext)) return new Response(ctx.runtime.fs.readText(file), { headers });
+          return new Response(ctx.runtime.fs.readBinary(file), { headers });
+        }
+      }
     }
 
     if (url.pathname === '/api/sessions/revoke-all' && req.method === 'POST') {
@@ -495,7 +527,7 @@ export function createDashboardHandler(
       const peer = peerOf(req);
       const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
       if (now < entry.blockedUntil) {
-        return html(loginPage('too many attempts, wait a moment'), 429);
+        return html(stampTheme(loginPage('too many attempts, wait a moment'), req.headers.get('cookie')), 429);
       }
       const form = new URLSearchParams(await req.text());
       const candidate = form.get('token') ?? '';
@@ -506,7 +538,7 @@ export function createDashboardHandler(
           entry.count = 0;
         }
         loginFailures.set(peer, entry);
-        return html(loginPage('invalid token'), 401);
+        return html(stampTheme(loginPage('invalid token'), req.headers.get('cookie')), 401);
       }
       loginFailures.delete(peer);
       return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });

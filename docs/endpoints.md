@@ -22,6 +22,7 @@ All JSON errors look like `{ "error": string }`.
 | GET | `?token=<dashboard token>` | Signs in on any path (including `/login`), sets the session cookie, redirects, and strips the token from the URL |
 | GET | `/`, SPA assets | Dashboard (session-protected; login page otherwise) |
 | GET/POST | `/login` | Login form / sets the session cookie. Accepts `?token=`; the page explains both sign-in paths (`ocproxy pair rotate`, `ocproxy pair token --new`) |
+| GET | `/favicon.svg`, `/apple-touch-icon.png`, `/inter.woff2`, `/theme.js` | Login chrome. Served without a session. Other SPA assets stay session-protected |
 | POST | `/logout` | Drops the session |
 | GET | `/metrics` | Prometheus text, only when `ui.metrics` is true |
 

@@ -3,8 +3,10 @@ import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { PolicyChip } from '../components/PolicyChip';
 import { QrSvg } from '../components/QrSvg';
+import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '../lib/nodeToken';
 import { usePageRefresh } from '../usePageRefresh';
@@ -279,56 +281,53 @@ export function NodesView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)] gap-3 flex-wrap">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Proxy Nodes</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Primary inventory: enroll, probe/wake, soft caps (default 150). Worker mint lives here too; ongoing token
-            list is under Sessions → Node tokens.
-          </p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          {nodes.length > 0 ? (
-            <>
+      <PageHeader
+        title="Proxy Nodes"
+        description="Primary inventory: enroll, probe/wake, soft caps (default 150). Worker mint lives here too; ongoing token list is under Sessions → Node tokens."
+        actions={
+          <>
+            {nodes.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void mutate(() => api.probeNode(), 'Probed all nodes')}
+                  className="btn-secondary text-xs"
+                >
+                  Probe all
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void mutate(() => api.wakeNode(), 'Woke all nodes')}
+                  className="btn-secondary text-xs"
+                >
+                  Wake all
+                </button>
+              </>
+            ) : null}
+            {nodes.length > 0 ? (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void mutate(() => api.probeNode(), 'Probed all nodes')}
-                className="btn-secondary text-xs"
+                onClick={() => {
+                  setResetChoice('');
+                  setResetOpen(true);
+                }}
+                className="btn-secondary"
               >
-                Probe all
+                Reset
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void mutate(() => api.wakeNode(), 'Woke all nodes')}
-                className="btn-secondary text-xs"
-              >
-                Wake all
-              </button>
-            </>
-          ) : null}
-          {nodes.length > 0 ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setResetChoice('');
-                setResetOpen(true);
-              }}
-              className="btn-secondary"
-            >
-              Reset
+            ) : null}
+            <button type="button" onClick={() => setScanOpen(true)} className="btn-secondary">
+              Enroll
             </button>
-          ) : null}
-          <button type="button" onClick={() => setScanOpen(true)} className="btn-secondary">
-            Enroll
-          </button>
-          <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
-            Add Node
-          </button>
-        </div>
-      </div>
+            <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+              Add Node
+            </button>
+          </>
+        }
+      />
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-4">
         <div>
@@ -400,27 +399,27 @@ export function NodesView() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                  <th className="py-2 px-3">Name</th>
-                  <th className="py-2 px-3">Prefix</th>
-                  <th className="py-2 px-3">Allowlist</th>
-                  <th className="py-2 px-3">Expires</th>
-                  <th className="py-2 px-3 text-right">Actions</th>
+                  <th className="py-2.5 px-3">Name</th>
+                  <th className="py-2.5 px-3">Prefix</th>
+                  <th className="py-2.5 px-3">Allowlist</th>
+                  <th className="py-2.5 px-3">Expires</th>
+                  <th className="py-2.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--rule)]">
                 {mintedLinks.map((row) => (
                   <tr key={row.name}>
-                    <td className="py-2 px-3 font-semibold">{row.name}</td>
-                    <td className="py-2 px-3 font-mono-data text-[var(--muted)]">{row.prefix}…</td>
-                    <td className="py-2 px-3 text-[var(--muted)] truncate max-w-xs">
+                    <td className="py-2.5 px-3 font-semibold">{row.name}</td>
+                    <td className="py-2.5 px-3 font-mono-data text-[var(--muted)]">{row.prefix}…</td>
+                    <td className="py-2.5 px-3 text-[var(--muted)] truncate max-w-xs">
                       {row.upstreams.length ? row.upstreams.join(', ') : 'all'}
                     </td>
-                    <td className="py-2 px-3 font-mono-data text-[var(--muted)]">
+                    <td className="py-2.5 px-3 font-mono-data text-[var(--muted)]">
                       {row.expires_at === 'never' || !row.expires_at
                         ? row.expires_at || '—'
                         : new Date(row.expires_at).toLocaleDateString()}
                     </td>
-                    <td className="py-2 px-3 text-right space-x-2">
+                    <td className="py-2.5 px-3 text-right space-x-2">
                       <button
                         type="button"
                         className="btn-secondary text-[11px] py-1 px-2"
@@ -502,13 +501,9 @@ export function NodesView() {
                             <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
                           )}
                         </span>
-                        <span
-                          className={
-                            !n.enabled ? 'text-[var(--muted)]' : cooling ? 'text-[var(--warn)]' : 'text-[var(--live)]'
-                          }
-                        >
+                        <StatusChip tone={!n.enabled ? 'muted' : cooling ? 'warn' : 'live'}>
                           {!n.enabled ? 'Disabled' : cooling ? 'Cooling' : 'Active'}
-                        </span>
+                        </StatusChip>
                       </span>
                       {n.lastProbe?.detail ? (
                         <div

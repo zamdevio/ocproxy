@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { EmptyState } from '../components/EmptyState';
+import { PageHeader } from '../components/PageHeader';
 import { PolicyChip } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../lib/cache';
@@ -227,29 +228,31 @@ export function ModelsView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[var(--rule)]">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Models</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
+      <PageHeader
+        title="Models"
+        description={
+          <>
             Provider-first merge: local providers and enrolled nodes
             {total > 0 ? ` · ${total} models` : ''}
             {meshStale ? ' · stale node data kept' : ''}
             {meshRows.length > 0 ? ' · provenance on each row' : ''}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search models…"
-            className="w-64 font-mono-data"
-          />
-          <button type="button" onClick={() => void load(true)} className="btn-secondary" disabled={refreshing}>
-            {refreshing ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search models…"
+              className="w-64 font-mono-data"
+            />
+            <button type="button" onClick={() => void load(true)} className="btn-secondary" disabled={refreshing}>
+              {refreshing ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </>
+        }
+      />
 
       {chips.length > 1 && (
         <div className="flex flex-wrap gap-2">
@@ -394,9 +397,7 @@ export function ModelsView() {
             <div className="p-6 space-y-5">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h2 className="text-xl font-semibold tracking-tight truncate">
-                    {selected.model.name ?? selected.model.id}
-                  </h2>
+                  <h2 className="page-title truncate">{selected.model.name ?? selected.model.id}</h2>
                   <div className="flex items-center gap-2 mt-1">
                     <code className="font-mono-data text-xs text-[var(--muted)]">{selected.model.id}</code>
                     <button

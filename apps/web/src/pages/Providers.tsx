@@ -4,7 +4,9 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormatEditor, formatChips } from '../components/FormatEditor';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
+import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
 import { ProviderEditDialog } from './ProviderEdit';
@@ -141,25 +143,25 @@ export function ProvidersView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)]">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Providers</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">Configure providers and route destinations.</p>
-        </div>
-        <div className="flex gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setDefaultOpen(true)}
-            disabled={upstreams.length === 0}
-            className="btn-secondary"
-          >
-            Default
-          </button>
-          <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
-            Add Provider
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Providers"
+        description="Configure providers and route destinations."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setDefaultOpen(true)}
+              disabled={upstreams.length === 0}
+              className="btn-secondary"
+            >
+              Default
+            </button>
+            <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+              Add Provider
+            </button>
+          </>
+        }
+      />
 
       {upstreams.length === 0 ? (
         <EmptyState
@@ -191,11 +193,7 @@ export function ProvidersView() {
                   <tr key={u.name} className="hover:bg-[var(--hover-fill)] transition-colors">
                     <td className="py-3 px-3 font-semibold text-[var(--ink)] flex items-center gap-2">
                       <span>{u.name}</span>
-                      {u.default && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)]">
-                          default
-                        </span>
-                      )}
+                      {u.default && <StatusChip tone="accent">default</StatusChip>}
                     </td>
                     <td className="py-3 px-3 font-mono-data text-[var(--muted)]">
                       {u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, '')}
@@ -211,13 +209,13 @@ export function ProvidersView() {
                             <span
                               key={entry.type}
                               title={`${entry.type}: ${entry.label}`}
-                              className={`text-[10px] px-1.5 py-0.5 rounded font-mono-data ${
+                              className={`chip ${
                                 entry.probe === 'passed'
-                                  ? 'bg-[var(--live)]/15 text-[var(--live)]'
+                                  ? 'chip-live'
                                   : entry.probe === 'failed'
-                                    ? 'bg-[var(--danger)]/15 text-[var(--danger)]'
-                                    : 'bg-[var(--surface-2)] text-[var(--muted)]'
-                              }`}
+                                    ? 'chip-danger'
+                                    : 'chip-muted'
+                              } font-mono-data`}
                             >
                               {entry.type}
                             </span>
@@ -236,9 +234,9 @@ export function ProvidersView() {
                             <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
                           )}
                         </span>
-                        <span className={isEnabled ? 'text-[var(--live)]' : 'text-[var(--muted)]'}>
+                        <StatusChip tone={isEnabled ? 'live' : 'muted'}>
                           {isEnabled ? 'Enabled' : 'Disabled'}
-                        </span>
+                        </StatusChip>
                         {results[u.name] ? (
                           <span className={results[u.name]?.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}>
                             {results[u.name]?.ok ? `${results[u.name]?.ms}ms` : 'unreachable'}

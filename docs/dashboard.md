@@ -36,4 +36,8 @@ the session and shows how to start that surface again. Check connection
 retries the current page.
 
 Theme is stored in the `theme` and `theme_resolved` cookies so a dark reload
-paints the dark background before the page loads.
+paints the dark background before the page loads. The login page uses the same
+tokens, Inter, favicon, and apple-touch icon. `/favicon.svg`,
+`/apple-touch-icon.png`, `/inter.woff2`, and `/theme.js` are served without a
+session so the login page can render them. Hashed dashboard assets still need a
+session.

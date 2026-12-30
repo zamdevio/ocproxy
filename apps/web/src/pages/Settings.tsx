@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
@@ -162,12 +163,10 @@ export function SettingsView() {
 
   return (
     <div className="space-y-8 max-w-2xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Networking, metrics, sessions, CORS, and a redacted config export (no secrets).
-        </p>
-      </div>
+      <PageHeader
+        title="Settings"
+        description="Networking, metrics, sessions, CORS, and a redacted config export (no secrets)."
+      />
 
       <form
         onSubmit={handleSave}

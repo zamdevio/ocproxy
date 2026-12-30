@@ -3,6 +3,8 @@ import { api, subscribeEvents } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
+import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
@@ -47,11 +49,8 @@ const GATE_REASON = 'free-gate-tools';
 
 function GateBadge() {
   return (
-    <span
-      className="font-mono-data px-1.5 py-0.5 rounded bg-[var(--danger)]/10 text-[var(--danger)] text-[10px] font-semibold"
-      title="The free gate refused the merged client tool roster (not a rate limit)"
-    >
-      gate
+    <span title="The free gate refused the merged client tool roster (not a rate limit)">
+      <StatusChip tone="danger">gate</StatusChip>
     </span>
   );
 }
@@ -132,10 +131,10 @@ function fmtMs(n?: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(2)} s` : `${Math.round(n)} ms`;
 }
 
-function statusTone(status: number): string {
-  if (status < 300) return 'bg-[var(--live)]/10 text-[var(--live)]';
-  if (status < 500) return 'bg-[var(--warn)]/10 text-[var(--warn)]';
-  return 'bg-[var(--danger)]/10 text-[var(--danger)]';
+function statusTone(status: number): 'live' | 'warn' | 'danger' {
+  if (status < 300) return 'live';
+  if (status < 500) return 'warn';
+  return 'danger';
 }
 
 function HeadersTable({ headers }: { headers: Record<string, string> }) {
@@ -168,7 +167,7 @@ function MediaBlock({
       <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--rule)]">
         <div className="min-w-0">
           <span className="text-xs font-semibold capitalize">{media.kind}</span>
-          <span className="ml-2 text-[10px] font-mono-data text-[var(--muted)]">
+          <span className="ml-2 text-[10px] tabular-nums text-[var(--muted)]">
             {media.direction} · {media.mime} · {fmtBytes(media.bytes)}
             {media.truncated ? ' (truncated)' : ''}
           </span>
@@ -302,41 +301,39 @@ export function InspectorView() {
 
   return (
     <div className="space-y-5">
-      <div className="pb-5 border-b border-[var(--rule)] flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Request Inspector</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Full HTTP transactions: timing, headers, bodies, media captures.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter by token, model, status…"
-            className="w-64 font-mono-data"
-          />
-          {gateCount > 0 && (
-            <label className="flex items-center gap-1.5 text-xs text-[var(--muted)] whitespace-nowrap">
-              <input type="checkbox" checked={gateOnly} onChange={(e) => setGateOnly(e.target.checked)} />
-              Gate rejected ({gateCount})
-            </label>
-          )}
-          <button type="button" onClick={() => void loadTraces()} className="btn-secondary">
-            Refresh
-          </button>
-          <button
-            type="button"
-            disabled={traces.length === 0 || !local}
-            title={local ? undefined : LOCAL_ONLY_REASON}
-            onClick={() => setClearOpen(true)}
-            className="btn-secondary text-xs"
-          >
-            Clear
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Request Inspector"
+        description="Full HTTP transactions: timing, headers, bodies, media captures."
+        actions={
+          <>
+            <input
+              type="text"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Filter by token, model, status…"
+              className="w-64 font-mono-data"
+            />
+            {gateCount > 0 && (
+              <label className="flex items-center gap-1.5 text-xs text-[var(--muted)] whitespace-nowrap">
+                <input type="checkbox" checked={gateOnly} onChange={(e) => setGateOnly(e.target.checked)} />
+                Gate rejected ({gateCount})
+              </label>
+            )}
+            <button type="button" onClick={() => void loadTraces()} className="btn-secondary">
+              Refresh
+            </button>
+            <button
+              type="button"
+              disabled={traces.length === 0 || !local}
+              title={local ? undefined : LOCAL_ONLY_REASON}
+              onClick={() => setClearOpen(true)}
+              className="btn-secondary text-xs"
+            >
+              Clear
+            </button>
+          </>
+        }
+      />
 
       <ConfirmDialog
         isOpen={clearOpen}
@@ -367,7 +364,7 @@ export function InspectorView() {
         <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5">
           {/* Trace list */}
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden flex flex-col h-[640px]">
-            <div className="p-3 bg-[var(--surface-2)] border-b border-[var(--rule)] text-xs font-mono-data font-semibold text-[var(--muted)]">
+            <div className="p-3 bg-[var(--surface-2)] border-b border-[var(--rule)] text-xs font-semibold tabular-nums text-[var(--muted)]">
               Captured traces ({visible.length})
             </div>
             <div className="overflow-y-auto divide-y divide-[var(--rule)] flex-1">
@@ -389,16 +386,14 @@ export function InspectorView() {
                       <span className="font-semibold text-[var(--ink)] truncate">{t.client}</span>
                       <span className="flex items-center gap-1">
                         {t.reason === GATE_REASON && <GateBadge />}
-                        <span className={`font-mono-data px-2 py-0.5 rounded font-semibold ${statusTone(t.status)}`}>
-                          {t.status}
-                        </span>
+                        <StatusChip tone={statusTone(t.status)}>{t.status}</StatusChip>
                       </span>
                     </div>
                     <div className="text-[11px] text-[var(--muted)] truncate mt-0.5">
                       {t.model} → {t.upstream}
                       {t.streaming ? ' · stream' : ''}
                     </div>
-                    <div className="flex justify-between text-[10px] text-[var(--muted)] pt-1 font-mono-data">
+                    <div className="flex justify-between text-[10px] text-[var(--muted)] pt-1 tabular-nums">
                       <span>{fmtMs(t.latency_ms)}</span>
                       <span>{new Date(t.timestamp).toLocaleTimeString()}</span>
                     </div>
@@ -415,16 +410,16 @@ export function InspectorView() {
                 <div className="p-4 border-b border-[var(--rule)] space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 font-mono-data text-[11px] text-[var(--muted)]">
-                        <span className={`px-2 py-0.5 rounded font-semibold ${statusTone(selected.status)}`}>
+                      <div className="flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                        <StatusChip tone={statusTone(selected.status)}>
                           {selected.status} {selected.status_text ?? ''}
-                        </span>
-                        <span>
+                        </StatusChip>
+                        <span className="font-mono-data">
                           {selected.method ?? 'POST'} {selected.path ?? '/openai/v1/chat/completions'}
                         </span>
                       </div>
                       <h2 className="text-base font-semibold mt-1 truncate">{selected.model}</h2>
-                      <div className="text-[11px] text-[var(--muted)] font-mono-data">
+                      <div className="text-[11px] text-[var(--muted)]">
                         {selected.client} → {selected.upstream}
                         {selected.egress ? ` · egress ${selected.egress}` : ''}
                         {selected.protocol ? ` · ${selected.protocol}` : ''}
@@ -475,17 +470,17 @@ export function InspectorView() {
                 <div className="flex-1 overflow-y-auto p-4 space-y-4">
                   {tab === 'timeline' && (
                     <div className="space-y-4">
-                      <div className="grid grid-cols-3 gap-4 font-mono-data text-sm">
+                      <div className="grid grid-cols-3 gap-4 text-sm tabular-nums">
                         <div>
-                          <div className="text-[10px] uppercase text-[var(--muted)]">Request received</div>
+                          <div className="text-[10px] text-[var(--muted)]">Request received</div>
                           <div>{new Date(selected.timestamp).toLocaleTimeString()}</div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase text-[var(--muted)]">First byte (TTFB)</div>
+                          <div className="text-[10px] text-[var(--muted)]">First byte (TTFB)</div>
                           <div>{fmtMs(selected.ttfb_ms)}</div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase text-[var(--muted)]">Total</div>
+                          <div className="text-[10px] text-[var(--muted)]">Total</div>
                           <div>{fmtMs(selected.latency_ms)}</div>
                         </div>
                       </div>
@@ -497,7 +492,7 @@ export function InspectorView() {
                           const render = Math.max(total - ttfb, 0);
                           const pct = (v: number) => `${Math.max((v / total) * 100, 2)}%`;
                           return (
-                            <div className="space-y-1.5 font-mono-data text-[10px] text-[var(--muted)]">
+                            <div className="space-y-1.5 text-[10px] text-[var(--muted)] tabular-nums">
                               <div className="flex items-center gap-2">
                                 <span className="w-24 shrink-0">auth+route</span>
                                 <div className="flex-1 h-4 bg-[var(--surface-2)] rounded overflow-hidden flex">
@@ -517,14 +512,14 @@ export function InspectorView() {
                           );
                         })()}
                       </div>
-                      <div className="grid grid-cols-2 gap-4 font-mono-data text-xs">
+                      <div className="grid grid-cols-2 gap-4 text-xs">
                         <div>
-                          <div className="text-[10px] uppercase text-[var(--muted)]">Request body</div>
-                          <div>{fmtBytes(selected.bytes ?? 0)}</div>
+                          <div className="text-[10px] text-[var(--muted)]">Request body</div>
+                          <div className="tabular-nums">{fmtBytes(selected.bytes ?? 0)}</div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase text-[var(--muted)]">Response type</div>
-                          <div className="truncate">{selected.response_content_type ?? '—'}</div>
+                          <div className="text-[10px] text-[var(--muted)]">Response type</div>
+                          <div className="truncate font-mono-data">{selected.response_content_type ?? '—'}</div>
                         </div>
                       </div>
                       {replayResult && (

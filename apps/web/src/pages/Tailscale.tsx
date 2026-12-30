@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { PageHeader } from '../components/PageHeader';
+import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../lib/cache';
 import { usePageRefresh } from '../usePageRefresh';
@@ -141,12 +143,15 @@ export function TailscaleView() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-xl font-semibold tracking-tight">Tailscale</h1>
-        <p className="text-xs text-[var(--muted)] mt-0.5">
-          Tailnet connection, ocproxy's serve handler, and where the proxy listens.
-        </p>
-      </div>
+      <PageHeader
+        title="Tailscale"
+        description="Tailnet connection, ocproxy's serve handler, and where the proxy listens."
+        meta={
+          <StatusChip tone={running ? 'live' : 'muted'}>
+            {data?.installed === false ? 'Not installed' : running ? 'Running' : (data?.state ?? 'Unknown')}
+          </StatusChip>
+        }
+      />
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-3 font-mono-data text-xs">
         <Row label="State">{data?.installed === false ? 'not installed' : (data?.state ?? 'unknown')}</Row>
