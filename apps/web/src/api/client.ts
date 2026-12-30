@@ -412,9 +412,13 @@ export const api = {
   getSettings: () => apiFetch<any>('/api/settings'),
   getPairing: () => apiFetch<any>('/api/pair/status'),
   mintPairing: () => apiFetch<any>('/api/pair/mint', { method: 'POST' }),
-  setPairToken: (token: string) =>
-    apiFetch<any>('/api/pair/token', { method: 'POST', body: JSON.stringify({ token }) }),
-  clearPairToken: () => apiFetch<any>('/api/pair/token', { method: 'DELETE' }),
+  setPairToken: (token: string, revokeSessions = false) =>
+    apiFetch<any>('/api/pair/token', {
+      method: 'POST',
+      body: JSON.stringify({ token, revoke_sessions: revokeSessions }),
+    }),
+  clearPairToken: (revokeSessions = false) =>
+    apiFetch<any>('/api/pair/token', { method: 'DELETE', body: JSON.stringify({ revoke_sessions: revokeSessions }) }),
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
   chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {
     if (USE_MOCK) {

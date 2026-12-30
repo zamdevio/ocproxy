@@ -57,7 +57,12 @@ async function peekBody(req: Request): Promise<Record<string, unknown>> {
  * Bodies are read only for routes this module owns; other POSTs stay unread
  * so later handlers still see them.
  */
-export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {
+export async function handleSettingsApi(
+  ctx: CliContext,
+  req: Request,
+  url: URL,
+  hooks: { revokeAllSessions?: () => number } = {},
+): Promise<Response | null> {
   const path = url.pathname;
   const owned = ownsSettingsRoute(path);
   const mutating = req.method === 'POST' || req.method === 'DELETE';
@@ -106,16 +111,26 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
 
   if (path === '/api/pair/token' && (req.method === 'POST' || req.method === 'DELETE')) {
     if (!isLocalControl(req)) return json(403, { error: 'dashboard tokens can only be changed from this machine' });
+    const revokeAfter = (sessionsRevoked: boolean): number =>
+      sessionsRevoked ? (hooks.revokeAllSessions?.() ?? 0) : 0;
     if (req.method === 'DELETE' || action.clear === true) {
-      return control(() => json(200, { ok: true, ...clearDashboardToken(ctx) }));
+      return control(() =>
+        json(200, {
+          ok: true,
+          ...clearDashboardToken(ctx),
+          sessions_revoked: revokeAfter(action.revoke_sessions === true),
+        }),
+      );
     }
     return control(() => {
       const minted = setDashboardToken(ctx, typeof action.token === 'string' ? action.token : null);
+      const sessionsRevoked = revokeAfter(action.revoke_sessions === true);
       const proxy = readService(ctx, 'proxy');
       const port = proxy?.port ?? 7410;
       return json(200, {
         ok: true,
         ...minted,
+        sessions_revoked: sessionsRevoked,
         url: minted.token ? `http://127.0.0.1:${port}/?token=${encodeURIComponent(minted.token)}` : undefined,
       });
     });

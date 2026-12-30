@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { QrSvg } from '../components/QrSvg';
@@ -34,6 +34,7 @@ export function PairingView() {
   const [confirmToken, setConfirmToken] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [tokenText, setTokenText] = useState('');
+  const [revokeSessions, setRevokeSessions] = useState(false);
   const [busy, setBusy] = useState(false);
   const { showToast } = useToast();
 
@@ -73,10 +74,11 @@ export function PairingView() {
   const clearToken = async () => {
     try {
       setBusy(true);
-      await api.clearPairToken();
+      await api.clearPairToken(revokeSessions);
       setConfirmClear(false);
-      showToast('Dashboard token cleared', 'success');
-      await load(true);
+      setRevokeSessions(false);
+      showToast(revokeSessions ? 'Dashboard token cleared and sessions ended' : 'Dashboard token cleared', 'success');
+      if (!revokeSessions) await load(true);
     } catch (err: any) {
       showToast(err.message || 'Could not clear the dashboard token', 'error');
     } finally {
@@ -87,12 +89,13 @@ export function PairingView() {
   const setToken = async () => {
     try {
       setBusy(true);
-      const res = await api.setPairToken(tokenText.trim());
+      const res = await api.setPairToken(tokenText.trim(), revokeSessions);
       setTokenText('');
+      setRevokeSessions(false);
       setConfirmToken(false);
       showToast(res?.shown_once ? 'Dashboard token minted — shown once' : 'Dashboard token saved', 'success');
       if (res?.token) setMinted({ nonce: res.token, expires_at: '', url: res.url ?? '' });
-      await load(true);
+      if (!revokeSessions) await load(true);
     } catch (err: any) {
       showToast(err.message || 'Could not set the dashboard token', 'error');
     } finally {
@@ -222,15 +225,37 @@ export function PairingView() {
         ) : null}
       </Dialog>
 
-      <ConfirmDialog
+      <Dialog
         isOpen={confirmClear}
-        onClose={() => setConfirmClear(false)}
-        onConfirm={() => void clearToken()}
+        onClose={() => {
+          setConfirmClear(false);
+          setRevokeSessions(false);
+        }}
         title="Clear dashboard token"
-        message="Pairing links still work. Anyone with a current session can stay signed in until it expires."
-        confirmText="Clear token"
-        isDanger
-      />
+      >
+        <p className="text-[13px] text-[var(--muted)] mb-4 leading-relaxed">
+          Pairing links still work. Current sessions stay signed in unless you end them.
+        </p>
+        <label className="flex items-center gap-2 text-xs text-[var(--muted)] mb-5">
+          <input type="checkbox" checked={revokeSessions} onChange={(e) => setRevokeSessions(e.target.checked)} />
+          End existing dashboard sessions
+        </label>
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => {
+              setConfirmClear(false);
+              setRevokeSessions(false);
+            }}
+          >
+            Cancel
+          </button>
+          <button type="button" className="btn-danger text-xs" disabled={busy} onClick={() => void clearToken()}>
+            {busy ? 'Clearing…' : 'Clear token'}
+          </button>
+        </div>
+      </Dialog>
 
       <Dialog isOpen={confirmToken} onClose={() => setConfirmToken(false)} title="Set dashboard token">
         <form
@@ -241,7 +266,8 @@ export function PairingView() {
           }}
         >
           <p className="text-xs text-[var(--muted)]">
-            Leave blank to generate a fresh token and see it once. Or paste a token to store its hash (shown once).
+            Leave blank to generate a fresh token and see it once. Or paste a token of at least 16 characters; custom
+            tokens are stored as a hash only, with no prefix.
           </p>
           <div>
             <label htmlFor="pair-token-input" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -257,6 +283,10 @@ export function PairingView() {
               className="w-full font-mono-data"
             />
           </div>
+          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <input type="checkbox" checked={revokeSessions} onChange={(e) => setRevokeSessions(e.target.checked)} />
+            End existing dashboard sessions
+          </label>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-secondary" onClick={() => setConfirmToken(false)}>
               Cancel

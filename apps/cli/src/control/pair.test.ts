@@ -41,6 +41,17 @@ describe('dashboard token control', () => {
     const custom = setDashboardToken(c, 'custom-dashboard-token');
     expect(custom.shown_once).toBe(false);
     expect(custom.token).toBeUndefined();
+    expect(custom.prefix).toBeNull();
+    expect(dashboardTokenStatus(c)).toEqual({ configured: true, prefix: null });
     expect(clearDashboardToken(c).configured).toBe(false);
+  });
+
+  test('custom dashboard tokens need 16 characters and never store a prefix', () => {
+    const c = ctx();
+    expect(() => setDashboardToken(c, 'short-token')).toThrow(/16/);
+    const custom = setDashboardToken(c, 'sixteen-chars-ok');
+    expect(custom.prefix).toBeNull();
+    const stored = JSON.parse(fs.readFileSync(c.configFile, 'utf8')) as { ui?: { token_prefix?: string } };
+    expect(stored.ui?.token_prefix).toBeUndefined();
   });
 });

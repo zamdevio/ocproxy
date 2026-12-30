@@ -26,9 +26,10 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
   if (path === '/api/pair/token' && method === 'POST') {
     return {
       ok: true,
-      prefix: 'ocproxy-adm',
+      prefix: body.token ? null : 'ocproxy-adm',
       token: body.token || 'mock-admin-token',
       shown_once: !body.token,
+      sessions_revoked: body.revoke_sessions ? 1 : 0,
     } as unknown as T;
   }
   if (path === '/api/pair/token' && method === 'DELETE') {

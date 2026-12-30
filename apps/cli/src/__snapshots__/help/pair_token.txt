@@ -4,12 +4,13 @@ Usage:
 Get a dashboard token (bare shows help; --new mints one)
 
 Options:
-  --new [token]  Mint (or set) a fresh dashboard token; shown once
-  --remove       Clear the dashboard token
-  -j, --json     Machine-readable output
-  -v, --verbose  Extra detail on stderr
-  -q, --quiet    Suppress success lines
-  -h, --help     Show help
+  --new [token]      Mint (or set) a fresh dashboard token; shown once
+  --remove           Clear the dashboard token
+  --revoke-sessions  End existing dashboard sessions after changing the token
+  -j, --json         Machine-readable output
+  -v, --verbose      Extra detail on stderr
+  -q, --quiet        Suppress success lines
+  -h, --help         Show help
 
 Examples:
   ocproxy pair token

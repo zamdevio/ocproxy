@@ -35,6 +35,7 @@ import {
   sessionLifetime,
   storedSurface,
 } from '../auth/sessions';
+import { controlOrFail } from '../control';
 import { clearDashboardToken, dashboardTokenStatus, setDashboardToken } from '../control/pair';
 import { revokeAllDashboardSessions } from '../control/session';
 import { tailscaleServeUrl } from '../control/tailscale';
@@ -716,7 +717,9 @@ export function createDashboardHandler(
       }
 
       if (url.pathname.startsWith('/api/')) {
-        const handled = await handleSettingsApi(ctx, req, url);
+        const handled = await handleSettingsApi(ctx, req, url, {
+          revokeAllSessions: () => revokeWhere(() => true),
+        });
         if (handled) return handled;
         return handleApi(ctx, req, url, {
           reloadError: configLoader.error(),
@@ -777,6 +780,7 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
   const setNew = ctx.flags.new === true || ctx.flags.new === 'true';
   const provided = typeof ctx.flags.new === 'string' && ctx.flags.new !== 'true' ? ctx.flags.new : args[0];
   const remove = ctx.flags.remove === true || ctx.flags.remove === 'true';
+  const revokeSessions = ctx.flags['revoke-sessions'] === true || ctx.flags['revoke-sessions'] === 'true';
 
   if (remove) {
     clearDashboardToken(ctx);
@@ -785,26 +789,30 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
       [
         ['token', 'unset'],
         ['pairing', 'links still work'],
+        ['sessions', revokeSessions ? 'revoking' : 'still valid; end them with --revoke-sessions'],
         ['next', 'ocproxy pair rotate'],
       ],
       ctx.opts,
       { token: null, prefix: null, removed: true },
     );
+    if (revokeSessions) await revokeAllDashboardSessions(ctx, 'pair token');
     return;
   }
 
   if (setNew || provided !== undefined) {
-    const minted = setDashboardToken(ctx, provided ?? null);
+    const minted = await controlOrFail(ctx, () => setDashboardToken(ctx, provided ?? null));
     if (ctx.opts.json) {
       print({ prefix: minted.prefix, token: minted.token, shown_once: minted.shown_once }, ctx.opts);
+      if (revokeSessions) await revokeAllDashboardSessions(ctx, 'pair token');
       return;
     }
     show(
       'pair token',
       [
-        ['prefix', minted.prefix],
+        ['prefix', minted.prefix ?? 'custom'],
         ['token', provided ? 'saved' : (minted.token ?? 'saved')],
         ['note', provided ? 'stored hash only' : 'shown once; only the hash is saved'],
+        ['sessions', revokeSessions ? 'revoking' : 'still valid; end them with --revoke-sessions'],
         ['next', 'sign in on the dashboard, or ocproxy pair token --new'],
       ],
       ctx.opts,
@@ -813,6 +821,7 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
       print('  store it now: it is shown once and only the hash is saved', ctx.opts);
       await printTokenLinks(ctx, minted.token);
     }
+    if (revokeSessions) await revokeAllDashboardSessions(ctx, 'pair token');
     return;
   }
 

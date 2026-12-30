@@ -34,15 +34,6 @@ Next free ID: **BUG-056**
 
 ## Security
 
-### BUG-010 — Custom dashboard token is shown back as its prefix
-- **Found:** 2026-12-29 · `apps/cli/src/api/settings.ts`, `apps/cli/src/commands/ui.ts`
-- **Severity:** medium
-- **Repro:** set a short custom dashboard token; `token_prefix` stores its first 12
-  characters and `/api/pair/status` returns them.
-- **Notes:** store a prefix only for generated tokens, and enforce a minimum length for
-  custom ones. Replacing or removing the dashboard token should also offer to end existing
-  sessions.
-
 ### BUG-011 — `/api/import` returns the unredacted config
 - **Found:** 2026-12-29 · `apps/cli/src/api/data.ts`
 - **Severity:** medium

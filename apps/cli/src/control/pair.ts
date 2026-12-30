@@ -1,7 +1,10 @@
 import { createConfigStore, hasAdminToken, mintAdminToken } from '@ocproxy/core';
+import { ControlError } from '../control';
 import type { CliContext } from '../types';
 
 /** Dashboard admin token, shared by `ocproxy pair token` and `/api/pair/token`. */
+
+const CUSTOM_DASHBOARD_TOKEN_MIN = 16;
 
 export interface DashboardTokenStatus {
   configured: boolean;
@@ -9,7 +12,7 @@ export interface DashboardTokenStatus {
 }
 
 export interface DashboardTokenMint {
-  prefix: string;
+  prefix: string | null;
   token?: string;
   shown_once: boolean;
 }
@@ -24,19 +27,23 @@ export function dashboardTokenStatus(ctx: CliContext): DashboardTokenStatus {
 
 export function setDashboardToken(ctx: CliContext, provided?: string | null): DashboardTokenMint {
   const custom = typeof provided === 'string' && provided ? provided : null;
+  if (custom !== null && custom.length < CUSTOM_DASHBOARD_TOKEN_MIN) {
+    throw new ControlError(`custom dashboard token must be at least ${CUSTOM_DASHBOARD_TOKEN_MIN} characters`);
+  }
   const minted = mintAdminToken(ctx.runtime);
   const token = custom ?? minted.token;
+  const prefix = custom ? undefined : token.slice(0, 12);
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   store.update((draft) => {
     draft.ui = {
       ...draft.ui,
       token_hash: ctx.runtime.crypto.sha256(token),
-      token_prefix: token.slice(0, 12),
+      token_prefix: prefix,
       token_expires_at: undefined,
       token: undefined,
     };
   });
-  return { prefix: token.slice(0, 12), token: custom ? undefined : token, shown_once: !custom };
+  return { prefix: prefix ?? null, token: custom ? undefined : token, shown_once: !custom };
 }
 
 export function clearDashboardToken(ctx: CliContext): DashboardTokenStatus {

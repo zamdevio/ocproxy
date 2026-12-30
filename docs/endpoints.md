@@ -151,7 +151,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset. GET redacts secrets unless `reveal=1` |
 | GET | `/api/config/validate` | Validate `config.json` |
 | GET | `/api/pair/status` | Dashboard URLs, admin token prefix, local-control flag |
-| POST/DELETE | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once). DELETE clears it |
+| POST/DELETE | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once). Custom tokens need 16 characters and store no prefix. Pass `revoke_sessions: true` to end existing dashboard sessions. DELETE clears the token |
 | GET/POST | `/api/service/autostart` | Local-only autostart toggle |
 | GET/POST | `/api/logs?name=` | Log tail; `DELETE` clears the named log |
 | POST | `/api/sessions/revoke-surface` | `{ surface: "remote"\|"cloudflared"\|"tailscale"\|"outside" }` — revoke sessions by surface |

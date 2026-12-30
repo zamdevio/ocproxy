@@ -558,6 +558,7 @@ export function buildRegistry(): CommandSpec {
           leaf('token', 'Get a dashboard token (bare shows help; --new mints one)', undefined, [
             { flags: '--new [token]', summary: 'Mint (or set) a fresh dashboard token; shown once' },
             { flags: '--remove', summary: 'Clear the dashboard token' },
+            { flags: '--revoke-sessions', summary: 'End existing dashboard sessions after changing the token' },
           ]),
           leaf('url', 'Print the dashboard URLs', undefined, [TUNNEL_ROTATE, PAIR_QUICK, SERVE_START]),
           leaf('assets', 'Check or reinstall the dashboard files', undefined, [
