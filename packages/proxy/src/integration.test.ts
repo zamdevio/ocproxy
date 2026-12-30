@@ -1257,6 +1257,99 @@ describe('failover settings', () => {
   });
 });
 
+describe('allow and deny model globs', () => {
+  test('deny gpt-* blocks matching models and hides them from /v1/models', async () => {
+    const upstream = fakeUpstream((req) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith('/models')) {
+        return Response.json({ data: [{ id: 'gpt-4o' }, { id: 'claude-3' }] });
+      }
+      return Response.json({
+        id: 'x',
+        object: 'chat.completion',
+        created: 1,
+        model: 'claude-3',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+      });
+    });
+    const { configPath, token } = setup({
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['paid'],
+          scopes: ['proxy'],
+          denied_models: ['gpt-*'],
+        },
+      },
+      upstreams: {
+        paid: { type: 'openai-compatible', base_url: `${upstream.base}/v1`, api_key: 'sk-paid', enabled: true },
+      },
+    });
+    const handler = createProxyHandler({ configPath, runtime });
+    const listed = await handler(
+      new Request('http://127.0.0.1:7410/v1/models', { headers: { authorization: `Bearer ${token}` } }),
+    );
+    expect(listed.status).toBe(200);
+    const models = (await listed.json()) as { data: Array<{ id: string }> };
+    expect(models.data.map((row) => row.id)).toEqual(['claude-3']);
+    const denied = await chat(handler, 'http://127.0.0.1:7410/v1/chat/completions', token, {
+      model: 'gpt-4o',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(denied.status).toBe(403);
+    const allowed = await chat(handler, 'http://127.0.0.1:7410/v1/chat/completions', token, {
+      model: 'claude-3',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(allowed.status).toBe(200);
+  });
+
+  test('allow gpt-* permits only matching models', async () => {
+    const upstream = fakeUpstream((req) => {
+      const url = new URL(req.url);
+      if (url.pathname.endsWith('/models')) {
+        return Response.json({ data: [{ id: 'gpt-4o' }, { id: 'claude-3' }] });
+      }
+      return Response.json({
+        id: 'x',
+        object: 'chat.completion',
+        created: 1,
+        model: 'gpt-4o',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+      });
+    });
+    const { configPath, token } = setup({
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['paid'],
+          scopes: ['proxy'],
+          allowed_models: ['gpt-*'],
+        },
+      },
+      upstreams: {
+        paid: { type: 'openai-compatible', base_url: `${upstream.base}/v1`, api_key: 'sk-paid', enabled: true },
+      },
+    });
+    const handler = createProxyHandler({ configPath, runtime });
+    const listed = await handler(
+      new Request('http://127.0.0.1:7410/v1/models', { headers: { authorization: `Bearer ${token}` } }),
+    );
+    const models = (await listed.json()) as { data: Array<{ id: string }> };
+    expect(models.data.map((row) => row.id)).toEqual(['gpt-4o']);
+    const allowed = await chat(handler, 'http://127.0.0.1:7410/v1/chat/completions', token, {
+      model: 'gpt-4o',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(allowed.status).toBe(200);
+    const denied = await chat(handler, 'http://127.0.0.1:7410/v1/chat/completions', token, {
+      model: 'claude-3',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(denied.status).toBe(403);
+  });
+});
+
 describe('provider id prefix', () => {
   test('id:model routes to the named provider and strips the id', async () => {
     const upstream = fakeUpstream(

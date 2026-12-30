@@ -101,6 +101,7 @@ as the map.
 | BUG-034 | Model routing accepts both the provider name and its `id` as the `prefix:model` form, and strips either prefix before forwarding. |
 | BUG-035 | Proxy catalogs read OpenAI `data` and Gemini `models`, strip `models/` prefixes, and refresh a legacy id-array cache that has no timestamp. |
 | BUG-036 | The data plane reads `failover` from the loaded config. Disabled failover stays on the first provider, and a hop is skipped when it cannot speak the chosen target format. |
+| BUG-037 | Token allow and deny lists match model globs, including on `/v1/models`. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

@@ -45,7 +45,9 @@ when at least one requested name exists, and a close typo gets a suggestion.
 If every name is unknown, the command fails.
 
 A token sees models only for the providers it can use. `/v1/models` and the
-playground model list follow that access.
+playground model list follow that access. `--allow` and `--deny` take model
+globs (`*` matches anything); a denied glob wins, and `/v1/models` hides
+models the token cannot call.
 
 ## Enrollment tokens (mesh)
 

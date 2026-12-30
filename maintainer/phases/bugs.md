@@ -80,13 +80,6 @@ Next free ID: **BUG-053**
 - **Notes:** translate SSE incrementally. Translated error responses are not recorded in
   the inspector.
 
-### BUG-037 — Allow and deny model globs are matched literally
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:630`
-- **Severity:** high
-- **Repro:** `--deny 'gpt-*'` blocks nothing.
-- **Notes:** CLI help and the Tokens page both say globs. Use `globMatch`, and filter
-  `/v1/models` with the same rule.
-
 ### BUG-038 — Output-token limit writes the wrong field on Anthropic and Gemini
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:732`
 - **Severity:** medium

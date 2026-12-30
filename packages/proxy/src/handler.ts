@@ -187,6 +187,14 @@ function globMatch(pattern: string, value: string): boolean {
   return new RegExp(`^${escaped.join('.*')}$`).test(value);
 }
 
+function modelPermitted(client: ClientConfig, model: string): boolean {
+  const denied = client.denied_models ?? [];
+  const allowed = client.allowed_models ?? [];
+  if (denied.some((pattern) => globMatch(pattern, model))) return false;
+  if (allowed.length > 0 && !allowed.some((pattern) => globMatch(pattern, model))) return false;
+  return true;
+}
+
 function stripUpstreamAlias(name: string, value?: string): string | undefined {
   if (!value || typeof value !== 'string') return value;
   for (const prefix of [`${name}-`, `${name}/`]) {
@@ -441,6 +449,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const cfg = config.upstreams[name] as UpstreamConfig;
       const provider = String(cfg.type ?? 'openai-compatible');
       for (const id of await loadModelIds(name, cfg, config)) {
+        const bare = policyModel(id, active, config.upstreams);
+        if (!modelPermitted(client, bare)) continue;
         if (!seen.has(id)) seen.set(id, { upstream: name, provider });
       }
     }
@@ -693,9 +703,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           ? [client.upstream]
           : [];
       const bareModel = requestedModel ? policyModel(requestedModel, scopedNames, config.upstreams) : '';
-      const denied = client.denied_models ?? [];
-      const allowed = client.allowed_models ?? [];
-      if (bareModel && (denied.includes(bareModel) || (allowed.length > 0 && !allowed.includes(bareModel)))) {
+      if (bareModel && !modelPermitted(client, bareModel)) {
         return sendJson(403, { error: 'Model not allowed for this client', model: bareModel });
       }
 
