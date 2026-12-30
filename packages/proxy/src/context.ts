@@ -41,6 +41,18 @@ function isPinned(message: unknown): boolean {
   return role === 'system' || role === 'developer';
 }
 
+function messageText(message: unknown): string {
+  if (!message || typeof message !== 'object') return '';
+  const record = message as { content?: unknown; parts?: unknown };
+  if (typeof record.content === 'string') return record.content;
+  if (Array.isArray(record.parts)) {
+    return record.parts
+      .map((part) => (part && typeof part === 'object' ? String((part as { text?: unknown }).text ?? '') : ''))
+      .join('');
+  }
+  return '';
+}
+
 export function applyContext(messages: unknown[], options: ContextOptions): ContextResult {
   const before = estimateTokens(messages);
   const budget = options.budgetTokens;
@@ -85,8 +97,8 @@ export function applyContext(messages: unknown[], options: ContextOptions): Cont
     let bestLength = 0;
     out.forEach((message, index) => {
       if (isPinned(message)) return;
-      const content = (message as { content?: unknown }).content;
-      if (typeof content === 'string' && content.length > bestLength) {
+      const content = messageText(message);
+      if (content.length > bestLength) {
         bestLength = content.length;
         bestIndex = index;
       }
@@ -95,8 +107,12 @@ export function applyContext(messages: unknown[], options: ContextOptions): Cont
     const excess = size() - budget;
     const keep = Math.max(0, bestLength - excess * 4 - 20);
     if (keep >= bestLength) break;
-    const content = (out[bestIndex] as { content: string }).content;
-    out[bestIndex] = { ...(out[bestIndex] as object), content: `${content.slice(0, keep)}\n…[truncated]` };
+    const content = messageText(out[bestIndex]);
+    const truncated = `${content.slice(0, keep)}\n…[truncated]`;
+    const current = out[bestIndex] as { content?: unknown; parts?: unknown };
+    out[bestIndex] = Array.isArray(current.parts)
+      ? { ...current, parts: [{ text: truncated }] }
+      : { ...current, content: truncated };
   }
 
   return {

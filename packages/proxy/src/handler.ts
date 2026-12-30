@@ -806,10 +806,23 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             if (!ruleRate.ok) return rateLimited(`rule:${rule.id}`, ruleRate.retryAfter);
           }
           if (json && rule.limit?.max_output_tokens) {
-            const current = Number(json.max_tokens ?? json.max_completion_tokens ?? Number.POSITIVE_INFINITY);
-            const capped = Math.min(current, rule.limit.max_output_tokens);
-            if (json.max_tokens !== undefined) json.max_tokens = capped;
-            else json.max_completion_tokens = capped;
+            const cap = rule.limit.max_output_tokens;
+            if (route.protocol === 'gemini') {
+              const generation =
+                json.generationConfig && typeof json.generationConfig === 'object'
+                  ? (json.generationConfig as Record<string, unknown>)
+                  : {};
+              const current = Number(generation.maxOutputTokens ?? Number.POSITIVE_INFINITY);
+              json.generationConfig = { ...generation, maxOutputTokens: Math.min(current, cap) };
+            } else if (route.protocol === 'anthropic') {
+              const current = Number(json.max_tokens ?? Number.POSITIVE_INFINITY);
+              json.max_tokens = Math.min(current, cap);
+            } else {
+              const current = Number(json.max_tokens ?? json.max_completion_tokens ?? Number.POSITIVE_INFINITY);
+              const capped = Math.min(current, cap);
+              if (json.max_tokens !== undefined) json.max_tokens = capped;
+              else json.max_completion_tokens = capped;
+            }
             rulesChangedBody = true;
           }
         }
@@ -831,20 +844,27 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         keep_turns?: number;
         keep_tail?: number;
       };
-      if (contextCfg.enabled !== false && json && Array.isArray(json.messages)) {
+      const conversation =
+        json && Array.isArray(json.messages)
+          ? json.messages
+          : json && Array.isArray(json.contents)
+            ? json.contents
+            : null;
+      if (contextCfg.enabled !== false && json && conversation) {
         const window = upstreamCfg.context_window;
         const budget =
           contextCfg.max_tokens ??
           (window ? window - (contextCfg.reserve_output ?? 1024) - (contextCfg.safety_margin ?? 256) : undefined);
         if (budget && budget > 0) {
-          const result = applyContext(json.messages, {
+          const result = applyContext(conversation, {
             strategy: contextCfg.strategy ?? 'passthrough',
             budgetTokens: budget,
             keepTurns: contextCfg.keep_turns,
             keepTail: contextCfg.keep_tail,
           });
           if (result.trimmed > 0) {
-            json.messages = result.messages;
+            if (Array.isArray(json.messages)) json.messages = result.messages;
+            else json.contents = result.messages;
             body = new TextEncoder().encode(JSON.stringify(json));
             audit(runtime, {
               id,

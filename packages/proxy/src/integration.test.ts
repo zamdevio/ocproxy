@@ -505,6 +505,116 @@ describe('integration: fake upstream', () => {
     expect(body.candidates[0]?.content.parts[0]?.text).toBe('pong');
   });
 
+  test('max_output_tokens caps Anthropic max_tokens and Gemini maxOutputTokens', async () => {
+    const anthropic = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'msg',
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'text', text: 'ok' }],
+            model: 'm',
+            stop_reason: 'end_turn',
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const gemini = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'ok' }] }, finishReason: 'STOP' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      rules: [{ id: 'cap', match: {}, action: 'limit', limit: { max_output_tokens: 8 } }],
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['anth', 'gem'],
+          scopes: ['proxy'],
+        },
+      },
+      upstreams: {
+        anth: {
+          type: 'anthropic',
+          base_url: `${anthropic.base}/v1`,
+          api_key: 'sk-anth',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+        gem: {
+          type: 'google',
+          base_url: `${gemini.base}/v1beta`,
+          api_key: 'sk-gem',
+          enabled: true,
+          formats: [{ type: 'gemini', probe: 'passed' }],
+        },
+      },
+    });
+    const handler = createProxyHandler({ configPath, runtime });
+    const anth = await chat(handler, 'http://127.0.0.1:7410/v1/messages', token, {
+      model: 'anth:m',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(anth.status).toBe(200);
+    const anthBody = JSON.parse(anthropic.calls[0]?.body ?? '{}');
+    expect(anthBody.max_tokens).toBe(8);
+    expect(anthBody.max_completion_tokens).toBeUndefined();
+    const gem = await chat(handler, 'http://127.0.0.1:7410/gemini/v1beta/models/gem:m:generateContent', token, {
+      contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+      generationConfig: { maxOutputTokens: 64 },
+    });
+    expect(gem.status).toBe(200);
+    const gemBody = JSON.parse(gemini.calls[0]?.body ?? '{}');
+    expect(gemBody.generationConfig?.maxOutputTokens).toBe(8);
+    expect(gemBody.max_completion_tokens).toBeUndefined();
+  });
+
+  test('context trimming shrinks an over-budget Gemini contents list', async () => {
+    const long = 'lorem ipsum dolor sit amet '.repeat(40);
+    const gemini = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'ok' }] }, finishReason: 'STOP' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      context: { enabled: true, strategy: 'trim-oldest', max_tokens: 120 },
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['gem'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        gem: {
+          type: 'google',
+          base_url: `${gemini.base}/v1beta`,
+          api_key: 'sk-gem',
+          enabled: true,
+          formats: [{ type: 'gemini', probe: 'passed' }],
+        },
+      },
+    });
+    const contents = Array.from({ length: 12 }, (_, i) => ({
+      role: i % 2 === 0 ? 'user' : 'model',
+      parts: [{ text: `${i}: ${long}` }],
+    }));
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/gemini/v1beta/models/m:generateContent',
+      token,
+      { contents },
+    );
+    expect(res.status).toBe(200);
+    const forwarded = JSON.parse(gemini.calls[0]?.body ?? '{}').contents as unknown[];
+    expect(forwarded.length).toBeLessThan(contents.length);
+  });
+
   test('undeclared formats pass the adapter native wire', async () => {
     const upstream = fakeUpstream(
       () =>

@@ -80,14 +80,6 @@ Next free ID: **BUG-053**
 - **Notes:** translate SSE incrementally. Translated error responses are not recorded in
   the inspector.
 
-### BUG-038 — Output-token limit writes the wrong field on Anthropic and Gemini
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:732`
-- **Severity:** medium
-- **Repro:** reproduced. A `max_output_tokens` rule adds `max_completion_tokens` to
-  Anthropic and Gemini bodies.
-- **Notes:** write `max_tokens` for Anthropic and `generationConfig.maxOutputTokens` for
-  Gemini. Context trimming also only sees `messages`.
-
 ### BUG-040 — Browser CORS rejects Anthropic and Gemini SDK headers
 - **Found:** 2026-12-29 · `apps/cli/src/server.ts`, `packages/proxy/src/handler.ts`
 - **Severity:** medium
