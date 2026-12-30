@@ -8,21 +8,50 @@ const cfg = {
 };
 
 describe('format probe', () => {
-  test('builds minimal 1-token requests for each declared format', () => {
+  test('builds adapter-auth requests for each declared format', () => {
     const openai = formatProbeRequest(cfg, 'openai', 'model-a');
     expect(openai.url).toBe('https://example.test/v1/chat/completions');
     expect(openai.headers.authorization).toBe('Bearer sk-test');
-    expect(openai.body.max_completion_tokens).toBe(1);
+    expect(openai.headers['x-api-key']).toBeUndefined();
+    expect(openai.body.max_completion_tokens).toBe(16);
 
     const anthropic = formatProbeRequest(cfg, 'anthropic', 'model-a');
     expect(anthropic.url).toBe('https://example.test/v1/messages');
-    expect(anthropic.headers['x-api-key']).toBe('sk-test');
-    expect(anthropic.body.max_tokens).toBe(1);
+    expect(anthropic.headers.authorization).toBe('Bearer sk-test');
+    expect(anthropic.headers['x-api-key']).toBeUndefined();
+    expect(anthropic.body.max_tokens).toBe(16);
 
-    const gemini = formatProbeRequest(cfg, 'gemini', 'models/model-a');
-    expect(gemini.url).toBe('https://example.test/v1beta/models/models%2Fmodel-a:generateContent');
+    const nativeAnthropic = formatProbeRequest(
+      { type: 'anthropic', base_url: 'https://api.anthropic.com/v1', api_key: 'sk-ant' },
+      'anthropic',
+      'model-a',
+    );
+    expect(nativeAnthropic.headers['x-api-key']).toBe('sk-ant');
+    expect(nativeAnthropic.headers['anthropic-version']).toBe('2023-06-01');
+
+    const gemini = formatProbeRequest(
+      { ...cfg, type: 'google', base_url: 'https://example.test/v1beta' },
+      'gemini',
+      'model-a',
+    );
+    expect(gemini.url).toBe('https://example.test/v1beta/models/model-a:generateContent');
     expect(gemini.headers['x-goog-api-key']).toBe('sk-test');
-    expect(gemini.body.generationConfig).toEqual({ maxOutputTokens: 1 });
+    expect(gemini.body.generationConfig).toEqual({ maxOutputTokens: 16 });
+  });
+
+  test('replays opencode-free identity headers from the loaded config', () => {
+    const req = formatProbeRequest({ type: 'opencode-free' }, 'openai', 'big-pickle', {
+      identity: { authorization: 'public', user_agent: 'opencode-cli', client: 'cli' },
+    } as never);
+    expect(req.headers.authorization).toBe('Bearer public');
+    expect(req.headers['user-agent']).toBe('opencode-cli');
+    expect(req.headers['x-opencode-client']).toBe('cli');
+    expect(req.headers['x-opencode-session']).toMatch(/^ses_/);
+  });
+
+  test('applies custom provider headers', () => {
+    const openai = formatProbeRequest({ ...cfg, headers: { 'x-custom': 'yes' } }, 'openai', 'model-a');
+    expect(openai.headers['x-custom']).toBe('yes');
   });
 
   test('passes only valid completions and decodes errors through the IR', () => {
@@ -31,6 +60,14 @@ describe('format probe', () => {
     });
     expect(formatProbeVerdict('openai', 200, openai, 'application/json').ok).toBe(true);
     expect(formatProbeVerdict('openai', 200, '{}', 'application/json').ok).toBe(false);
+    expect(
+      formatProbeVerdict(
+        'openai',
+        200,
+        JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }),
+        'application/json',
+      ).ok,
+    ).toBe(true);
     expect(
       formatProbeVerdict('openai', 401, JSON.stringify({ error: { message: 'bad key' } }), 'application/json'),
     ).toMatchObject({

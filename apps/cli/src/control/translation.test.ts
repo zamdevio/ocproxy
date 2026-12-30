@@ -1,14 +1,42 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { RuntimeNetworkPort } from '@ocproxy/core';
+import type { PathSet } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { presentedClientToken } from '@ocproxy/proxy/src/handler';
 import { decodeGemini, encodeGemini } from '@ocproxy/proxy/src/translate/gemini';
 import { decodeRequest, encodeRequest } from '@ocproxy/proxy/src/translate/ir';
 import type { CliContext } from '../types';
-import { clientFormats, probeUpstreamsForRefresh } from './translation';
+import { clientFormats, probeUpstreamFormat, probeUpstreamsForRefresh } from './translation';
+
+const probeDirs: string[] = [];
+const outerHome = process.env.OCPROXY_HOME;
+
+afterEach(() => {
+  for (const dir of probeDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  if (outerHome === undefined) Reflect.deleteProperty(process.env, 'OCPROXY_HOME');
+  else process.env.OCPROXY_HOME = outerHome;
+});
+
+function probeHome(config: Record<string, unknown>): CliContext {
+  const runtime = createBunRuntimeAdapters();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-probe-'));
+  probeDirs.push(root);
+  process.env.OCPROXY_HOME = root;
+  const paths: PathSet = {
+    config: root,
+    data: path.join(root, 'data'),
+    state: path.join(root, 'state'),
+    cache: path.join(root, 'cache'),
+    logs: path.join(root, 'logs'),
+    runtime: path.join(root, 'runtime'),
+  };
+  for (const dir of Object.values(paths)) fs.mkdirSync(dir, { recursive: true });
+  const configFile = path.join(root, 'config.json');
+  fs.writeFileSync(configFile, JSON.stringify(config), { mode: 0o600 });
+  return { runtime, paths, configFile, flags: {}, opts: { quiet: true } };
+}
 
 describe('token inherited formats', () => {
   test('tokens inherit only passed formats from their scoped upstreams', () => {
@@ -376,10 +404,22 @@ describe('Gemini response codec tool-call events', () => {
 describe('doctor format refresh — re-probe stale formats', () => {
   test('re-probes only untested/failed formats and preserves passed ones', async () => {
     const calls: string[] = [];
-    const runtime = createBunRuntimeAdapters();
-    const originalFetch = runtime.network.fetch;
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-probe-refresh-'));
-    const stub: RuntimeNetworkPort['fetch'] = async (input: string | URL | Request) => {
+    const ctx = probeHome({
+      upstreams: {
+        local: {
+          type: 'openai',
+          base_url: 'http://127.0.0.1:9999/v1',
+          api_key: 'sk-test',
+          enabled: true,
+          formats: [
+            { type: 'openai', probe: 'passed' },
+            { type: 'anthropic', probe: 'untested' },
+            { type: 'gemini', probe: 'failed' },
+          ],
+        },
+      },
+    });
+    ctx.runtime.network.fetch = async (input: string | URL | Request) => {
       const url = String(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
       calls.push(url);
       return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
@@ -387,44 +427,113 @@ describe('doctor format refresh — re-probe stale formats', () => {
         headers: { 'content-type': 'application/json' },
       });
     };
-    runtime.network.fetch = stub;
-    try {
-      const ctx = {
-        runtime,
-        configFile: path.join(root, 'config.json'),
-        paths: {} as never,
-        opts: {} as never,
-        flags: {} as Record<string, unknown>,
-        args: [],
-      } as unknown as CliContext;
-      fs.writeFileSync(
-        ctx.configFile,
-        JSON.stringify({
-          upstreams: {
-            local: {
-              type: 'openai',
-              base_url: 'http://127.0.0.1:9999/v1',
-              api_key: 'sk-test',
-              enabled: true,
-              formats: [
-                { type: 'openai', probe: 'passed' },
-                { type: 'anthropic', probe: 'untested' },
-                { type: 'gemini', probe: 'failed' },
-              ],
-            },
-          },
-        }),
-      );
-      fs.chmodSync(ctx.configFile, 0o600);
-      const outcomes = await probeUpstreamsForRefresh(ctx);
-      expect(outcomes.map((o) => `${o.format}:${o.probe}`).sort()).toEqual(['anthropic:failed', 'gemini:failed']);
-      expect(calls.length).toBe(2);
-      const cfg = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8'));
-      expect(cfg.upstreams.local.formats.find((f: { type: string }) => f.type === 'openai').probe).toBe('passed');
-    } finally {
-      runtime.network.fetch = originalFetch;
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    const outcomes = await probeUpstreamsForRefresh(ctx);
+    expect(outcomes.map((o) => `${o.format}:${o.probe}`).sort()).toEqual(['anthropic:failed', 'gemini:failed']);
+    expect(calls.length).toBe(2);
+    const cfg = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8'));
+    expect(cfg.upstreams.local.formats.find((f: { type: string }) => f.type === 'openai').probe).toBe('passed');
+    const audit = fs.readFileSync(path.join(ctx.paths.state, 'audit.jsonl'), 'utf8');
+    expect(audit).toContain('probe anthropic:failed');
+    expect(audit).toContain('probe gemini:failed');
+    expect(audit).not.toContain('sk-test');
+  });
+
+  test('probes an undeclared native format and skips disabled providers', async () => {
+    const calls: string[] = [];
+    const ctx = probeHome({
+      upstreams: {
+        local: {
+          type: 'openai-compatible',
+          base_url: 'http://127.0.0.1:9999/v1',
+          api_key: 'sk-test',
+          enabled: true,
+        },
+        off: {
+          type: 'openai-compatible',
+          base_url: 'http://127.0.0.1:9998/v1',
+          api_key: 'sk-off',
+          enabled: false,
+          formats: [{ type: 'openai', probe: 'untested' }],
+        },
+      },
+    });
+    ctx.runtime.network.fetch = async (input, init) => {
+      const url = String(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      calls.push(url);
+      const body = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
+      expect(body.model).toBe('gpt-4o-mini');
+      const headers = new Headers(init?.headers);
+      expect(headers.get('authorization')).toBe('Bearer sk-test');
+      return new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const outcomes = await probeUpstreamsForRefresh(ctx);
+    expect(outcomes).toEqual([expect.objectContaining({ upstream: 'local', format: 'openai', probe: 'passed' })]);
+    expect(calls).toEqual(['http://127.0.0.1:9999/v1/chat/completions']);
+  });
+});
+
+describe('format probe model, cache, and egress', () => {
+  test('uses a cached catalog model instead of a hardcoded Gemini id', async () => {
+    const ctx = probeHome({
+      upstreams: {
+        local: {
+          type: 'openai-compatible',
+          base_url: 'http://127.0.0.1:9999/v1',
+          api_key: 'sk-test',
+        },
+      },
+    });
+    fs.mkdirSync(path.join(ctx.paths.cache, 'models'), { recursive: true });
+    fs.writeFileSync(path.join(ctx.paths.cache, 'models', 'local.json'), JSON.stringify(['cached-model']));
+    let sentModel = '';
+    ctx.runtime.network.fetch = async (_input, init) => {
+      sentModel = (JSON.parse(String(init?.body ?? '{}')) as { model?: string }).model ?? '';
+      const headers = new Headers(init?.headers);
+      expect(headers.get('x-custom')).toBeNull();
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'pong' }, finish_reason: 'stop' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const outcome = await probeUpstreamFormat(ctx, 'local', 'openai');
+    expect(sentModel).toBe('cached-model');
+    expect(outcome.model).toBe('cached-model');
+    expect(outcome.probe).toBe('passed');
+  });
+
+  test('sends probes through configured egress', async () => {
+    const ctx = probeHome({
+      egress: 'http://127.0.0.1:9050',
+      upstreams: {
+        local: {
+          type: 'openai-compatible',
+          base_url: 'http://127.0.0.1:9999/v1',
+          api_key: 'sk-test',
+          headers: { 'x-custom': 'yes' },
+          default_model: 'local-model',
+        },
+      },
+    });
+    const proxied: string[] = [];
+    ctx.runtime.network.fetch = async () => {
+      throw new Error('direct fetch should not run');
+    };
+    ctx.runtime.network.fetchViaProxy = async (input, init, proxyUrl) => {
+      proxied.push(proxyUrl);
+      const headers = new Headers(init?.headers);
+      expect(headers.get('x-custom')).toBe('yes');
+      expect((JSON.parse(String(init?.body ?? '{}')) as { model?: string }).model).toBe('local-model');
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'pong' }, finish_reason: 'stop' }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const outcome = await probeUpstreamFormat(ctx, 'local', 'openai');
+    expect(proxied).toEqual(['http://127.0.0.1:9050']);
+    expect(outcome.probe).toBe('passed');
   });
 });
 

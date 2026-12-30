@@ -123,19 +123,6 @@ Next free ID: **BUG-053**
 
 ## Routing and translation
 
-### BUG-027 — Format probes do not match real traffic
-- **Found:** 2026-12-29 · `packages/proxy/src/probe/format.ts`, `apps/cli/src/control/translation.ts`
-- **Severity:** blocker
-- **Repro:** probe an OpenAI provider with no model; it sends `gemini-2.5-flash`.
-- **Notes:** the probe builds its own URL and auth, ignores custom headers, egress, and
-  adapter auth (`opencode-free` identity), and uses `x-api-key` where real traffic sends
-  `Bearer`. `catalogModel` reads a config field that does not exist. A 1-token budget can
-  return an empty completion and fail a working provider. Build the probe from the same
-  adapter path as `attemptUpstream`, pick the model from the cached catalog or a
-  per-format default, and accept a valid finish without text. `probeUpstreamsForRefresh`
-  skips providers with no formats, probes disabled ones, and records no audit entry.
-- **Related:** BUG-028, BUG-029
-
 ### BUG-028 — Editing formats erases passed probes
 - **Found:** 2026-12-29 · `apps/cli/src/upstream/control.ts:129`, `UpstreamEdit.tsx`
 - **Severity:** high
