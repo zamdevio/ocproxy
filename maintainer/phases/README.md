@@ -15,17 +15,20 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`storage.md`](./storage.md) — slices 0–6 landed. Lows 041, 044, 054 are still open.
+1. [`storage.md`](./storage.md) — slices 0–6 landed. Lows 041, 044, 054 are still open
+   (056: replay body cap landed 2026-12-31, verify once then move to shipped).
 2. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
    with a `usage` scope. After storage.
-3. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
-   navigation reuses the last payload; Refresh still refetches.
-4. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
+3. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
    Refresh and table row actions.
-5. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
-   sizes, and server-backed pagination. After compact controls.
-6. [`console-layout.md`](./console-layout.md) — **proposed.** Phone and tablet
-   layout, one sidebar group per slice.
+4. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
+   sizes, and server-backed pagination. After compact controls. Includes the
+   Overview tables (see its Deferred list).
+5. [`console-layout.md`](./console-layout.md) — **proposed.** Phone and tablet
+   layout, one sidebar group per slice. Its Deferred list has the toast stack cap
+   and Settings card reflow left from [console-polish-0](../shipped/console-polish-0.md).
+6. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
+   navigation reuses the last payload; Refresh still refetches.
 7. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
 8. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
 9. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
@@ -80,6 +83,7 @@ preserved there; receipts link to them from `shipped/README.md`):
 | [`console-controls.md`](../shipped/console-controls.md) | [`0`](../shipped/console-controls-0.md), [`1`](../shipped/console-controls-1.md), [`2`](../shipped/console-controls-2.md) |
 | [`port-conflict-design.md`](../shipped/port-conflict-design.md) | [`port-conflict`](../shipped/port-conflict.md) |
 | [`dashboard-pass.md`](../shipped/dashboard-pass.md) | [`dashboard-pass-receipt`](../shipped/dashboard-pass-receipt.md) |
+| — | [`console-polish-0`](../shipped/console-polish-0.md) (dialogs, git-style diff, retention dialog, replay cap, harness toggle; 2026-12-31) |
 
 ## Deferred: architecture review (not planned yet)
 

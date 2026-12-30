@@ -72,6 +72,12 @@ egress routes or nodes, and marks them "gate" in the inspector and
 ocproxy policy token set cursor --tools-mode template
 ```
 
+The global default is `client`: only the caller's tools go out. `merge`
+adds the caller's tools to the OpenCode roster; `template` sends the OpenCode
+roster only. `free_lane.harness_prompt: false` drops the OpenCode harness
+system prompt so the free lane answers as a clean model, but the gate may
+reject those requests.
+
 Clients that need their own tools to work should use a paid provider.
 
 Policies can set rate limits, body caps, model allow/deny lists, and ordered
