@@ -3,7 +3,7 @@
 A **node** is another machine’s ocproxy service that the **primary** can use as
 a **backend** for a model. The primary owns a merged catalog and picks a
 backend on **`/v1`**. Capability is whatever the worker’s stored enrollment
-token allows (upstreams and models)—not a hard-coded free-only lane.
+token allows (providers and models)—not a hard-coded free-only lane.
 
 ## Primary vs worker
 
@@ -28,9 +28,9 @@ for long-lived service credentials). Multiple tokens coexist until revoked.
 | **Primary** | `ocproxy nodes enroll '<json>'` | Add that token under one node entry in `nodes.json` (same as Nodes → Enroll). Same `host_id` merges into the existing node (“already exists as X”); does not create a duplicate. |
 
 ```bash
-# Worker: mint new session token + QR (default expiry 30d; upstreams: opencode-free)
-ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free
-ocproxy nodes rotate --expires never --upstreams opencode-free
+# Worker: mint new session token + QR (default expiry 30d; providers: opencode-free)
+ocproxy nodes rotate --url https://worker.example.com:7410 --providers opencode-free
+ocproxy nodes rotate --expires never --providers opencode-free
 
 # Primary: enroll (same host_id appends another token to the same node)
 ocproxy nodes enroll '<enrollment-json>'
@@ -61,8 +61,8 @@ Soft cap is a policy knob. Credential mint never clears `usedToday`.
 The primary never sees the worker’s full token list—only the secrets it enrolled
 into `nodes.json` (possibly several per host).
 
-Free-only is a mint-time choice (`--upstreams opencode-free`). Omit or widen
-upstreams when the node should use more providers.
+Free-only is a mint-time choice (`--providers opencode-free`). Omit or widen
+providers when the node should use more of them.
 
 ## Routing on `/v1`
 
@@ -70,7 +70,7 @@ upstreams when the node should use more providers.
 2. Primary merges catalogs by `(providerType, modelId)` (TTL ~10 minutes;
    probe on add/wake; manual refresh on Models/Nodes).
 3. Trust = advertised models ∩ token allowlist on the worker.
-4. Primary tries local upstreams, then node backends; instance cooldown on
+4. Primary tries local providers, then node backends; instance cooldown on
    **429/5xx**; whole-node cooldown on **unreachable / auth**.
 5. Hop presents the **stored** node token to the worker’s `/v1`; the worker
    enforces its own client policy.

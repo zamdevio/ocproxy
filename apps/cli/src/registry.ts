@@ -76,7 +76,7 @@ const UPSTREAM_FORMATS = {
 
 const UPSTREAM_TYPE = {
   flags: '--type <type>',
-  summary: 'Upstream type (gemini maps to google; format is separate from type)',
+  summary: 'Provider type (gemini maps to google; format is separate from type)',
 };
 
 const UPSTREAM_FIELDS = [
@@ -104,7 +104,8 @@ const TOKEN_LIMITS = [
 ];
 const TOKEN_EXPIRES = { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m' };
 const TOKEN_POLICY = [
-  { flags: '--upstreams <list>', summary: 'Comma-separated upstream names' },
+  { flags: '--providers <list>', summary: 'Comma-separated provider names' },
+  { flags: '--upstreams <list>', summary: 'Same as --providers (older name)' },
   TOKEN_EXPIRES,
   ...TOKEN_LIMITS,
 ];
@@ -114,7 +115,7 @@ const SERVE_START = { flags: '--serve', summary: 'Point tailscale serve at this 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
     name: 'ocproxy',
-    summary: 'Local proxy with API tokens, upstreams, policies, tunnels, and a dashboard.',
+    summary: 'Local proxy with API tokens, providers, policies, tunnels, and a dashboard.',
     commands: [
       group(
         'service',
@@ -142,10 +143,15 @@ export function buildRegistry(): CommandSpec {
             { flags: '--scopes <list>', summary: 'proxy', default: 'proxy' },
             { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m', default: 'never' },
             {
-              flags: '--upstreams <list>',
-              summary: 'Comma-separated upstream names (default: the default upstream, else all enabled)',
+              flags: '--providers <list>',
+              summary: 'Comma-separated provider names (default: the default provider, else all enabled)',
             },
-            { flags: '--upstream <name>', summary: 'Single upstream name' },
+            { flags: '--provider <name>', summary: 'Single provider name' },
+            {
+              flags: '--upstreams <list>',
+              summary: 'Same as --providers (older name)',
+            },
+            { flags: '--upstream <name>', summary: 'Same as --provider (older name)' },
             TOKEN_PROTOCOL,
             ...TOKEN_LIMITS,
           ]),
@@ -163,42 +169,72 @@ export function buildRegistry(): CommandSpec {
             { flags: '--no-grace', summary: 'Invalidate the old token immediately' },
           ]),
           leaf('migrate', 'Hash any legacy plaintext tokens'),
-          leaf('audit', 'Show the token/upstream audit trail (optionally for one NAME)', undefined, [
+          leaf('audit', 'Show the token/provider audit trail (optionally for one NAME)', undefined, [
             { flags: '--lines <n>', summary: 'How many recent entries', default: '50' },
           ]),
         ],
         tokenCommand,
       ),
       group(
-        'upstream',
-        'Manage upstream providers',
+        'provider',
+        'Manage providers',
         [
-          leaf('add', 'Add an upstream', undefined, UPSTREAM_FIELDS),
+          leaf('add', 'Add a provider', undefined, UPSTREAM_FIELDS),
           leaf('probe', 'Prove one wire format with a real 1-token completion', undefined, [
             { flags: '--format <type>', summary: 'Wire format: openai, anthropic, or gemini', default: 'openai' },
             { flags: '--model <id>', summary: 'Model id sent by the format probe' },
             { flags: '--all', summary: 'Re-probe all stale (untested/failed) formats' },
           ]),
-          leaf('list', 'List upstreams'),
-          leaf('get', 'Show one upstream (credentials masked)'),
-          leaf('set', 'Update an upstream; none clears a value', undefined, UPSTREAM_FIELDS),
-          leaf('remove', 'Remove an upstream (built-ins refuse)'),
-          leaf('enable', 'Enable an upstream'),
-          leaf('disable', 'Disable an upstream (requests get 403)'),
-          leaf('default', 'Set the default upstream, or clear it', undefined, [
-            { flags: '--clear', summary: 'No default: tokens without upstreams get every enabled one' },
+          leaf('list', 'List providers'),
+          leaf('get', 'Show one provider (credentials masked)'),
+          leaf('set', 'Update a provider; none clears a value', undefined, UPSTREAM_FIELDS),
+          leaf('remove', 'Remove a provider (built-ins refuse)'),
+          leaf('enable', 'Enable a provider'),
+          leaf('disable', 'Disable a provider (requests get 403)'),
+          leaf('default', 'Set the default provider, or clear it', undefined, [
+            { flags: '--clear', summary: 'No default: tokens without providers get every enabled one' },
           ]),
-          leaf('test', 'Test an upstream (models endpoint, its own credentials)'),
+          leaf('test', 'Test a provider (models endpoint, its own credentials)'),
         ],
         upstreamCommand,
       ),
+      {
+        ...group(
+          'upstream',
+          'Same as provider (older name)',
+          [
+            leaf('add', 'Add a provider', undefined, UPSTREAM_FIELDS),
+            leaf('probe', 'Prove one wire format with a real 1-token completion', undefined, [
+              { flags: '--format <type>', summary: 'Wire format: openai, anthropic, or gemini', default: 'openai' },
+              { flags: '--model <id>', summary: 'Model id sent by the format probe' },
+              { flags: '--all', summary: 'Re-probe all stale (untested/failed) formats' },
+            ]),
+            leaf('list', 'List providers'),
+            leaf('get', 'Show one provider (credentials masked)'),
+            leaf('set', 'Update a provider; none clears a value', undefined, UPSTREAM_FIELDS),
+            leaf('remove', 'Remove a provider (built-ins refuse)'),
+            leaf('enable', 'Enable a provider'),
+            leaf('disable', 'Disable a provider (requests get 403)'),
+            leaf('default', 'Set the default provider, or clear it', undefined, [
+              { flags: '--clear', summary: 'No default: tokens without providers get every enabled one' },
+            ]),
+            leaf('test', 'Test a provider (models endpoint, its own credentials)'),
+          ],
+          upstreamCommand,
+        ),
+        hidden: true,
+      },
       group(
         'policy',
         'Limits, allowlists, and rules',
         [
           leaf('token', 'Token policy: show or update one API token', undefined, TOKEN_POLICY),
           { ...leaf('client', 'Same as policy token (older name)', undefined, TOKEN_POLICY), hidden: true },
-          leaf('upstream', 'Upstream policy: show or update one upstream', undefined, UPSTREAM_LIMITS),
+          leaf('provider', 'Provider policy: show or update one provider', undefined, UPSTREAM_LIMITS),
+          {
+            ...leaf('upstream', 'Same as policy provider (older name)', undefined, UPSTREAM_LIMITS),
+            hidden: true,
+          },
           group('rule', 'Ordered rules (first match wins)', [
             leaf('list', 'Show the ordered rules'),
             leaf('add', 'Append a rule', undefined, [
@@ -220,7 +256,7 @@ export function buildRegistry(): CommandSpec {
         policyCommand,
       ),
       leaf('models', 'List model catalogs', modelsCommand, [
-        { flags: '--refresh', summary: 'Fetch model lists from upstreams again' },
+        { flags: '--refresh', summary: 'Fetch model lists from providers again' },
       ]),
       group(
         'context',
@@ -236,7 +272,7 @@ export function buildRegistry(): CommandSpec {
             },
             {
               flags: '--max-tokens <n|auto>',
-              summary: 'Token budget; auto uses the upstream window (with --token: inherit the global value)',
+              summary: 'Token budget; auto uses the provider window (with --token: inherit the global value)',
             },
             { flags: '--reserve-output <n>', summary: 'Tokens kept free for the reply' },
             { flags: '--safety-margin <n>', summary: 'Extra tokens kept free for estimate error' },
@@ -434,7 +470,10 @@ export function buildRegistry(): CommandSpec {
             undefined,
             [
               { flags: '--url <url>', summary: 'Worker URL written into the enrollment' },
-              { flags: '--upstreams <list>', summary: 'Comma-separated upstream allowlist' },
+              { flags: '--providers <list>', summary: 'Comma-separated provider allowlist' },
+              { flags: '--provider <name>', summary: 'Single provider name' },
+              { flags: '--upstreams <list>', summary: 'Same as --providers (older name)' },
+              { flags: '--upstream <name>', summary: 'Same as --provider (older name)' },
               { flags: '--label <text>', summary: 'Optional label in the enrollment' },
               {
                 flags: '--expires <when>',
@@ -541,19 +580,19 @@ export function buildRegistry(): CommandSpec {
         [
           leaf('list', 'List recent request traces'),
           leaf('show', 'Show one trace (prompt, status, latency)'),
-          leaf('replay', 'Re-send a captured trace to its upstream with its own credentials'),
+          leaf('replay', 'Re-send a captured trace to its provider with its own credentials'),
           leaf('clear', 'Delete stored traces'),
         ],
         inspectorCommand,
       ),
       group(
         'failover',
-        'Upstream failover',
+        'Provider failover',
         [
           leaf('show', 'Show failover settings'),
           leaf('set', 'Update failover settings', undefined, [
             { flags: '--enabled <true|false>', summary: 'Enable or disable failover' },
-            { flags: '--max-retries <n>', summary: 'Maximum candidate upstreams to try (1–20)' },
+            { flags: '--max-retries <n>', summary: 'Maximum candidate providers to try (1–20)' },
           ]),
         ],
         failoverCommand,
@@ -565,7 +604,7 @@ export function buildRegistry(): CommandSpec {
         'Environment checks',
         [
           leaf('check', 'Check the environment', undefined, [
-            { flags: '--refresh-formats', summary: 'Re-probe stale upstream formats during the check' },
+            { flags: '--refresh-formats', summary: 'Re-probe stale provider formats during the check' },
           ]),
           leaf('install', 'Create missing directories'),
         ],

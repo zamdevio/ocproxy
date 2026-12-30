@@ -97,7 +97,7 @@ export function mockRules<T>({ path, method, body }: MockRequest): T {
   if (path.startsWith('/api/policies/upstreams/') && method === 'PATCH') {
     const name = decodeURIComponent(path.split('/')[4] ?? '');
     const upstream = (mockDb.config.upstreams ?? []).find((u: any) => u.name === name);
-    if (!upstream) throw new Error('upstream not found');
+    if (!upstream) throw new Error('provider not found');
     upstream.cfg = upstream.cfg ?? {};
     if (body.rpm === null || body.rpm === '') upstream.cfg.rate_limit = undefined;
     else if (typeof body.rpm === 'number') upstream.cfg.rate_limit = { requests_per_minute: body.rpm };

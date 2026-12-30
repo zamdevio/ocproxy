@@ -54,24 +54,24 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   },
   token: {
     examples: ['ocproxy token add cursor', 'ocproxy token list', 'ocproxy token rotate cursor'],
-    related: ['upstream', 'policy', 'usage'],
+    related: ['provider', 'policy', 'usage'],
   },
-  upstream: {
-    examples: ['ocproxy upstream list', 'ocproxy upstream add', 'ocproxy upstream test'],
+  provider: {
+    examples: ['ocproxy provider list', 'ocproxy provider add', 'ocproxy provider test'],
     related: ['token', 'models', 'policy'],
   },
   policy: {
     examples: [
       'ocproxy policy rule list',
       'ocproxy policy token set cursor --rpm 60',
-      'ocproxy policy upstream set openai --concurrency 4',
+      'ocproxy policy provider set openai --concurrency 4',
       'ocproxy policy rule add --action deny --model demo',
     ],
-    related: ['token', 'upstream', 'nodes', 'usage'],
+    related: ['token', 'provider', 'nodes', 'usage'],
   },
   'token update': {
     examples: [
-      'ocproxy token update cursor --rpm 60 --upstreams go',
+      'ocproxy token update cursor --rpm 60 --providers go',
       'ocproxy token update cursor --rpm none --expires 30d',
       'ocproxy token update cursor --allow "gpt-*,claude-*"',
     ],
@@ -79,19 +79,19 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   },
   'token audit': {
     examples: ['ocproxy token audit', 'ocproxy token audit cursor --lines 20'],
-    related: ['token get', 'upstream list'],
+    related: ['token get', 'provider list'],
   },
   'policy token': {
     examples: ['ocproxy policy token cursor', 'ocproxy policy token set cursor --rpm 60 --allow gpt-4o'],
-    related: ['policy upstream', 'policy rule', 'token'],
+    related: ['policy provider', 'policy rule', 'token'],
   },
-  'policy upstream': {
-    examples: ['ocproxy policy upstream openai', 'ocproxy policy upstream set openai --rpm 60'],
-    related: ['policy token', 'upstream', 'policy rule'],
+  'policy provider': {
+    examples: ['ocproxy policy provider openai', 'ocproxy policy provider set openai --rpm 60'],
+    related: ['policy token', 'provider', 'policy rule'],
   },
   'policy rule': {
     examples: ['ocproxy policy rule list', 'ocproxy policy rule add --action deny', 'ocproxy policy rule rm ID'],
-    related: ['policy token', 'policy upstream'],
+    related: ['policy token', 'policy provider'],
   },
   pair: {
     examples: ['ocproxy pair start --remote local', 'ocproxy pair start --tunnel', 'ocproxy pair rotate --serve'],
@@ -232,7 +232,7 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   nodes: {
     examples: [
       'ocproxy nodes list',
-      'ocproxy nodes rotate --upstreams opencode-free',
+      'ocproxy nodes rotate --providers opencode-free',
       "ocproxy nodes enroll '<enrollment-json>'",
       'ocproxy nodes set worker --url https://worker.example.com:7410 --cap 150',
     ],
@@ -240,7 +240,7 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
   },
   'nodes rotate': {
     examples: [
-      'ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free',
+      'ocproxy nodes rotate --url https://worker.example.com:7410 --providers opencode-free',
       'ocproxy nodes rotate --json',
     ],
     related: ['nodes enroll', 'nodes reset', 'service start'],
@@ -306,7 +306,7 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
 };
 
 const WORKFLOWS = [
-  'First start          service start → token add → upstream list',
+  'First start          service start → token add → provider list',
   'Pair a phone         service start → pair start --remote auto',
   'Broken install       doctor check → service status → service logs',
 ];

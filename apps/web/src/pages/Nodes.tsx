@@ -364,11 +364,11 @@ export function NodesView() {
             />
           </div>
           <div className="sm:col-span-2">
-            <label htmlFor="mint-upstreams" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Upstreams allowlist
+            <label htmlFor="mint-providers" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Providers allowlist
             </label>
             <input
-              id="mint-upstreams"
+              id="mint-providers"
               className="w-full font-mono-data"
               value={mintUpstreams}
               onChange={(e) => setMintUpstreams(e.target.value)}
@@ -698,7 +698,7 @@ export function NodesView() {
               id="Nodes-field-token"
               type="password"
               autoComplete="off"
-              placeholder="upstream capability token"
+              placeholder="node capability token"
               value={token}
               onChange={(e) => setToken(e.target.value)}
               className="w-full font-mono-data"

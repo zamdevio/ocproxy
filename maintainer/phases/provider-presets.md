@@ -9,7 +9,7 @@ doc tracks the design only; no implementation has begun.
 
 - Three wire formats in `packages/proxy/src/translate/`: `openai`, `anthropic`, `gemini`.
   Any client format decodes to neutral `StreamEvent` and encodes to any upstream format.
-- Declared-and-probed upstream formats (`untested|passed|failed`), `upstream probe`
+- Declared-and-probed provider formats (`untested|passed|failed`), `provider probe`
   (including `--all`), `doctor check --refresh-formats`, and inherited effective formats
   for tokens — all landed in `12b019e` and must keep working.
 - Existing upstream types (`openai`, `openai-compatible`, `anthropic`, `google`,
@@ -104,9 +104,9 @@ data plane.
    `openai|anthropic|gemini`, migrate existing `openai-compatible` upstreams to `openai`
    with their existing base URL preserved, update CLI help/snapshots, format probe,
    and `--formats` parsing. Verify no wire behavior changes.
-3. **Preset-aware upstream creation.** CLI `upstream add --preset <id> [--format <fmt>]`
+3. **Preset-aware provider creation.** CLI `provider add --preset <id> [--format <fmt>]`
    pre-fills base URL and auth from the preset, still performs the live connection check,
-   and persists the chosen format with its probe verdict. `upstream add` without a preset
+   and persists the chosen format with its probe verdict. `provider add` without a preset
    keeps the direct-format path.
 4. **Dashboard preset gallery.** "Add provider" opens a preset gallery first; selecting a
    preset shows its format choices when it supports more than one, then the credential

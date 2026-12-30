@@ -194,7 +194,11 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
     }
     case 'rotate': {
       // Worker-side: mint a **new** node-session token (never replaces). Multiple coexist.
-      const upstreams = csvFlag(ctx.flags.upstreams) ?? csvFlag(ctx.flags.upstream);
+      const upstreams =
+        csvFlag(ctx.flags.providers) ??
+        csvFlag(ctx.flags.provider) ??
+        csvFlag(ctx.flags.upstreams) ??
+        csvFlag(ctx.flags.upstream);
       const from = typeof args[1] === 'string' && args[1].trim() ? args[1].trim() : undefined;
       const expiresFlag =
         typeof ctx.flags.expires === 'string' ? ctx.flags.expires : ctx.flags['never-expires'] ? 'never' : undefined;

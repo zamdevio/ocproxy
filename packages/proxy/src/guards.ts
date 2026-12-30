@@ -18,17 +18,17 @@ export function checkUpstreamUrl(raw: string | URL, selfOrigin?: string): Upstre
   try {
     url = raw instanceof URL ? raw : new URL(raw);
   } catch {
-    return { ok: false, kind: 'protocol', message: 'upstream is not a valid URL' };
+    return { ok: false, kind: 'protocol', message: 'provider is not a valid URL' };
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return { ok: false, kind: 'protocol', message: `unsupported upstream protocol '${url.protocol}'` };
+    return { ok: false, kind: 'protocol', message: `unsupported provider protocol '${url.protocol}'` };
   }
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (METADATA_HOSTS.has(host)) {
-    return { ok: false, kind: 'metadata', message: 'upstream points at a cloud metadata endpoint' };
+    return { ok: false, kind: 'metadata', message: 'provider points at a cloud metadata endpoint' };
   }
   if (selfOrigin && url.origin === selfOrigin) {
-    return { ok: false, kind: 'self', message: 'Loop detected: upstream is this proxy' };
+    return { ok: false, kind: 'self', message: 'Loop detected: provider is this proxy' };
   }
   return { ok: true };
 }

@@ -1,0 +1,30 @@
+Usage:
+  ocproxy provider <command> [options]
+
+Manage providers
+
+Commands:
+  add      Add a provider
+  probe    Prove one wire format with a real 1-token completion
+  list     List providers
+  get      Show one provider (credentials masked)
+  set      Update a provider; none clears a value
+  remove   Remove a provider (built-ins refuse)
+  enable   Enable a provider
+  disable  Disable a provider (requests get 403)
+  default  Set the default provider, or clear it
+  test     Test a provider (models endpoint, its own credentials)
+
+Options:
+  -j, --json     Machine-readable output
+  -v, --verbose  Extra detail on stderr
+  -q, --quiet    Suppress success lines
+  -h, --help     Show help
+
+Examples:
+  ocproxy provider list
+  ocproxy provider add
+  ocproxy provider test
+
+Related:
+  token  ·  models  ·  policy

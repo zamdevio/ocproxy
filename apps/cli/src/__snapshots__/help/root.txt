@@ -1,12 +1,12 @@
 Usage:
   ocproxy <command> [options]
 
-Local proxy with API tokens, upstreams, policies, tunnels, and a dashboard.
+Local proxy with API tokens, providers, policies, tunnels, and a dashboard.
 
 Commands:
   service      The unified background service (dashboard + data plane on one port)
   token        Manage API tokens
-  upstream     Manage upstream providers
+  provider     Manage providers
   policy       Limits, allowlists, and rules
   models       List model catalogs
   context      Context budget and trimming
@@ -23,7 +23,7 @@ Commands:
   pair         Pair a browser with the dashboard
   sessions     Dashboard auth sessions
   inspector    Request inspector (traces + replay)
-  failover     Upstream failover
+  failover     Provider failover
   capture      Refresh the free-lane fingerprint
   selftest     Offline fingerprint check
   doctor       Environment checks
@@ -47,6 +47,6 @@ Related:
   service  ·  pair  ·  doctor
 
 Workflows:
-  First start          service start → token add → upstream list
+  First start          service start → token add → provider list
   Pair a phone         service start → pair start --remote auto
   Broken install       doctor check → service status → service logs

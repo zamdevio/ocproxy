@@ -1,7 +1,7 @@
 Usage:
-  ocproxy upstream enable [options]
+  ocproxy provider disable [options]
 
-Enable an upstream
+Disable a provider (requests get 403)
 
 Options:
   -j, --json     Machine-readable output
@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy upstream enable
-  ocproxy upstream enable --json
+  ocproxy provider disable
+  ocproxy provider disable --json
 
 Related:
-  upstream
+  provider

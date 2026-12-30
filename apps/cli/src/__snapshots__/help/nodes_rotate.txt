@@ -5,7 +5,10 @@ Mint a new worker node-session token (coexists; show-once + QR). Optional FROM c
 
 Options:
   --url <url>         Worker URL written into the enrollment
-  --upstreams <list>  Comma-separated upstream allowlist
+  --providers <list>  Comma-separated provider allowlist
+  --provider <name>   Single provider name
+  --upstreams <list>  Same as --providers (older name)
+  --upstream <name>   Same as --provider (older name)
   --label <text>      Optional label in the enrollment
   --expires <when>    never, ISO date, or 30d/12h/30m (default 30d) (default: 30d)
   --never-expires     Same as --expires never (service credential)
@@ -15,7 +18,7 @@ Options:
   -h, --help          Show help
 
 Examples:
-  ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free
+  ocproxy nodes rotate --url https://worker.example.com:7410 --providers opencode-free
   ocproxy nodes rotate --json
 
 Related:

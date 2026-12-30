@@ -1,21 +1,21 @@
 import { useMemo, useState } from 'react';
 
-export interface UpstreamChoice {
+export interface ProviderChoice {
   name: string;
   type: string;
   enabled: boolean;
   builtin: boolean;
 }
 
-export function UpstreamPicker({
+export function ProviderPicker({
   options,
   selected,
   onChange,
   loading,
   error,
-  emptyNote = 'Nothing selected: the token gets the default upstream, else every enabled one.',
+  emptyNote = 'Nothing selected: the token gets the default provider, else every enabled one.',
 }: {
-  options: UpstreamChoice[];
+  options: ProviderChoice[];
   selected: string[];
   onChange: (next: string[]) => void;
   loading: boolean;
@@ -38,7 +38,7 @@ export function UpstreamPicker({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[12px] font-medium text-[var(--muted)]">Allowed upstreams</span>
+        <span className="text-[12px] font-medium text-[var(--muted)]">Allowed providers</span>
         <div className="flex gap-2">
           <button
             type="button"
@@ -63,17 +63,17 @@ export function UpstreamPicker({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Filter providers"
-        aria-label="Filter upstreams"
+        aria-label="Filter providers"
         className="w-full font-mono-data"
       />
       <div className="max-h-52 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
         {loading ? (
-          <output className="block px-3 py-3 text-xs text-[var(--muted)] animate-pulse">Loading upstreams</output>
+          <output className="block px-3 py-3 text-xs text-[var(--muted)] animate-pulse">Loading providers</output>
         ) : error ? (
           <p className="px-3 py-3 text-xs text-[var(--danger)]">{error}</p>
         ) : visible.length === 0 ? (
           <p className="px-3 py-3 text-xs text-[var(--muted)]">
-            {options.length === 0 ? 'No upstreams configured.' : 'No upstreams match that filter.'}
+            {options.length === 0 ? 'No providers configured.' : 'No providers match that filter.'}
           </p>
         ) : (
           visible.map((item) => {

@@ -378,9 +378,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     const active = names.filter((name) => config.upstreams[name] && config.upstreams[name]?.enabled !== false);
     if (names.length > 0 && active.length === 0) {
       return sendJson(403, {
-        error: 'All upstreams for this client are disabled',
+        error: 'All providers for this client are disabled',
         disabled,
-        hint: disabled.map((name) => `ocproxy upstream enable ${name}`).join(' ; '),
+        hint: disabled.map((name) => `ocproxy provider enable ${name}`).join(' ; '),
       });
     }
     // id → { upstream name, provider type } — type is ignored by OpenAI clients but
@@ -547,7 +547,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     if (!route) {
       return sendJson(404, {
         error: 'unsupported path',
-        hint: 'use /openai/v1, /anthropic/v1, /gemini/v1beta, /google/v1beta, or /<upstream>/v1/*',
+        hint: 'use /openai/v1, /anthropic/v1, /gemini/v1beta, /google/v1beta, or /<provider>/v1/*',
       });
     }
     const forcedUpstream = 'upstream' in route ? (route.upstream as string) : undefined;
@@ -692,20 +692,20 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           (name) => config.upstreams[name]?.enabled === false,
         );
         return sendJson(400, {
-          error: 'Model not found in any configured upstream',
+          error: 'Model not found in any configured provider',
           model: requestedModel,
           upstreams: forcedUpstream ? [forcedUpstream] : (resolved?.names ?? []),
           ...(disabledNames.length > 0 ? { disabled_upstreams: disabledNames } : {}),
           ...(disabledNames.length > 0
-            ? { hint: `Enable: ${disabledNames.map((n) => `ocproxy upstream enable ${n}`).join(' ; ')}` }
-            : { hint: 'Use <upstream>:<model> to force an upstream' }),
+            ? { hint: `Enable: ${disabledNames.map((n) => `ocproxy provider enable ${n}`).join(' ; ')}` }
+            : { hint: 'Use <provider>:<model> to force a provider' }),
         });
       }
       if (resolved.cfg.enabled === false) {
         return sendJson(403, {
-          error: `Upstream '${resolved.name}' is disabled`,
+          error: `Provider '${resolved.name}' is disabled`,
           upstream: resolved.name,
-          hint: `Enable it with: ocproxy upstream enable ${resolved.name}`,
+          hint: `Enable it with: ocproxy provider enable ${resolved.name}`,
         });
       }
 
@@ -820,11 +820,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const formatSelection = selectFormat(protocol, upstreamCfg);
       if (formatSelection.kind === 'none') {
         return sendJson(400, {
-          error: 'no usable upstream format',
+          error: 'no usable provider format',
           client_format: protocol,
           upstream: upstreamName,
           formats: upstreamCfg.formats ?? [],
-          hint: `Run: ocproxy upstream probe ${upstreamName} --format ${protocol}`,
+          hint: `Run: ocproxy provider probe ${upstreamName} --format ${protocol}`,
         });
       }
       const targetFormat: FormatType = formatSelection.kind === 'native' ? protocol : formatSelection.to;
@@ -864,7 +864,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         usedPath = `${route.rest}${url.search}`;
       }
       const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
-      if (!baseUrl) return sendJson(500, { error: 'Upstream has no base URL' });
+      if (!baseUrl) return sendJson(500, { error: 'Provider has no base URL' });
 
       const upstreamCheck = checkUpstreamUrl(baseUrl, url.origin);
       if (!upstreamCheck.ok) {
@@ -873,7 +873,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
 
       const upstreamKey =
         upstreamCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
-      if (!upstreamKey && upstreamType !== 'opencode-free') return sendJson(500, { error: 'Upstream has no API key' });
+      if (!upstreamKey && upstreamType !== 'opencode-free') return sendJson(500, { error: 'Provider has no API key' });
 
       const upstreamRate = rateAllowed(`upstream:${upstreamName}`, upstreamCfg.rate_limit?.requests_per_minute);
       if (!upstreamRate.ok) return rateLimited(`upstream:${upstreamName}`, upstreamRate.retryAfter);
@@ -1142,7 +1142,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           ms: system.now() - startedAt,
           ...(failoverFrom ? { detail: `failover from ${failoverFrom} exhausted` } : {}),
         });
-        return timedOut ? sendJson(504, { error: 'Upstream timeout' }) : sendJson(502, { error: 'Upstream error' });
+        return timedOut ? sendJson(504, { error: 'Provider timeout' }) : sendJson(502, { error: 'Provider error' });
       }
 
       // Free lane fallback: if the gate rejects the merged tool roster, retry

@@ -5,7 +5,7 @@ Limits, allowlists, and rules
 
 Commands:
   token     Token policy: show or update one API token
-  upstream  Upstream policy: show or update one upstream
+  provider  Provider policy: show or update one provider
   rule      Ordered rules (first match wins)
 
 Options:
@@ -17,8 +17,8 @@ Options:
 Examples:
   ocproxy policy rule list
   ocproxy policy token set cursor --rpm 60
-  ocproxy policy upstream set openai --concurrency 4
+  ocproxy policy provider set openai --concurrency 4
   ocproxy policy rule add --action deny --model demo
 
 Related:
-  token  ·  upstream  ·  nodes  ·  usage
+  token  ·  provider  ·  nodes  ·  usage

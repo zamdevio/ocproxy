@@ -27,7 +27,7 @@ function rows(view: ContextView): Array<[string, string]> {
   return [
     ['enabled', view.enabled ? 'yes' : 'no'],
     ['strategy', view.strategy],
-    ['max tokens', view.max_tokens?.toString() ?? '(from upstream window)'],
+    ['max tokens', view.max_tokens?.toString() ?? '(from provider window)'],
     ['reserve output', String(view.reserve_output)],
     ['safety margin', String(view.safety_margin)],
     ['keep turns', String(view.keep_turns)],
@@ -42,7 +42,7 @@ function tokenRows(view: TokenContextView): Array<[string, string]> {
     ['token', view.token],
     ['enabled', mark('enabled', view.effective.enabled ? 'yes' : 'no')],
     ['strategy', mark('strategy', view.effective.strategy)],
-    ['max tokens', mark('max_tokens', view.effective.max_tokens?.toString() ?? '(from upstream window)')],
+    ['max tokens', mark('max_tokens', view.effective.max_tokens?.toString() ?? '(from provider window)')],
     ['reserve output', mark('reserve_output', String(view.effective.reserve_output))],
     ['safety margin', mark('safety_margin', String(view.effective.safety_margin))],
     ['keep turns', mark('keep_turns', String(view.effective.keep_turns))],
@@ -60,7 +60,8 @@ function patchFromFlags(ctx: CliContext, forToken = false): TokenContextPatch {
     const value = ctx.flags[flag];
     if (value === undefined) continue;
     if (forToken && value === 'inherit') (patch as Record<string, null>)[key] = null;
-    else if (key === 'max_tokens' && (value === 'auto' || value === 'upstream')) patch.max_tokens = null;
+    else if (key === 'max_tokens' && (value === 'auto' || value === 'upstream' || value === 'provider'))
+      patch.max_tokens = null;
     else (patch as Record<string, unknown>)[key] = key === 'strategy' ? String(value) : value;
   }
   return patch;

@@ -7,7 +7,7 @@ Options:
   --token <name>         One API token's override instead of the global settings (a field set to inherit drops it)
   --on | --off           Turn trimming on or off
   --strategy <name>      passthrough, drop-tool-results, trim-oldest, or truncate-middle
-  --max-tokens <n|auto>  Token budget; auto uses the upstream window (with --token: inherit the global value)
+  --max-tokens <n|auto>  Token budget; auto uses the provider window (with --token: inherit the global value)
   --reserve-output <n>   Tokens kept free for the reply
   --safety-margin <n>    Extra tokens kept free for estimate error
   --keep-turns <n>       Recent turns truncate-middle always keeps

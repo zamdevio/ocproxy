@@ -144,10 +144,10 @@ export const api = {
       `/api/tokens/${encodeURIComponent(name)}/rotate`,
       { method: 'POST', body: JSON.stringify({ grace_hours: graceHours }) },
     ),
-  getUpstreams: () => apiFetch<{ types: string[]; upstreams: UpstreamInfo[] }>('/api/upstreams'),
-  getUpstream: (name: string) => apiFetch<UpstreamInfo>(`/api/upstreams/${encodeURIComponent(name)}`),
+  getUpstreams: () => apiFetch<{ types: string[]; upstreams: UpstreamInfo[] }>('/api/providers'),
+  getUpstream: (name: string) => apiFetch<UpstreamInfo>(`/api/providers/${encodeURIComponent(name)}`),
   createUpstream: (data: UpstreamCreate) =>
-    apiFetch<{ ok: boolean; upstream: UpstreamInfo }>('/api/upstreams', {
+    apiFetch<{ ok: boolean; upstream: UpstreamInfo }>('/api/providers', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -165,19 +165,19 @@ export const api = {
   tunnelLogin: () => apiFetch<any>('/api/tunnel/login', { method: 'POST' }),
   tailscaleLogin: () => apiFetch<any>('/api/tailscale/login', { method: 'POST' }),
   updateUpstream: (name: string, patch: UpstreamPatch) =>
-    apiFetch<{ ok: boolean; upstream: UpstreamInfo }>(`/api/upstreams/${encodeURIComponent(name)}`, {
+    apiFetch<{ ok: boolean; upstream: UpstreamInfo }>(`/api/providers/${encodeURIComponent(name)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
-  deleteUpstream: (name: string) => apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  deleteUpstream: (name: string) => apiFetch<any>(`/api/providers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   setDefaultUpstream: (name: string) =>
-    apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}/default`, { method: 'POST' }),
+    apiFetch<any>(`/api/providers/${encodeURIComponent(name)}/default`, { method: 'POST' }),
   clearDefaultUpstream: (name: string) =>
-    apiFetch<any>(`/api/upstreams/${encodeURIComponent(name)}/default`, { method: 'DELETE' }),
+    apiFetch<any>(`/api/providers/${encodeURIComponent(name)}/default`, { method: 'DELETE' }),
   testUpstream: (name: string) =>
-    apiFetch<UpstreamHealth>(`/api/upstreams/${encodeURIComponent(name)}/test`, { method: 'POST' }),
+    apiFetch<UpstreamHealth>(`/api/providers/${encodeURIComponent(name)}/test`, { method: 'POST' }),
   probeUpstreamFormat: (name: string, format: UpstreamFormat, model?: string) =>
-    apiFetch<ProbeOutcome>(`/api/upstreams/${encodeURIComponent(name)}/probe`, {
+    apiFetch<ProbeOutcome>(`/api/providers/${encodeURIComponent(name)}/probe`, {
       method: 'POST',
       body: JSON.stringify({ format, ...(model?.trim() ? { model: model.trim() } : {}) }),
     }),
@@ -387,7 +387,7 @@ export const api = {
       body: JSON.stringify(data),
     }),
   setUpstreamPolicy: (name: string, data: Record<string, unknown>) =>
-    apiFetch<any>(`/api/policies/upstreams/${encodeURIComponent(name)}`, {
+    apiFetch<any>(`/api/policies/providers/${encodeURIComponent(name)}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),

@@ -20,7 +20,7 @@ daemon). With mock off, all requests are same-origin `fetch` with
 
 ## Features
 
-- **Views**: Overview, Inspector, Failover, Clients, Upstreams, Models,
+- **Views**: Overview, Inspector, Failover, API Tokens, Providers, Models,
   Nodes, Policies, Context, Cloudflared, Tailscale, Sessions, Logs, Usage,
   Settings, Playground, and Egress.
 - **Live push**: `GET /api/events` streams log lines, inspector traces and

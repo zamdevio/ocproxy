@@ -232,7 +232,7 @@ export function PlaygroundView() {
                 className="w-full font-mono-data cursor-pointer"
               >
                 <option value="">Auto mesh (default)</option>
-                <option value="local">Local upstreams only</option>
+                <option value="local">Local providers only</option>
                 {nodeNames.map((name) => (
                   <option key={name} value={name}>
                     Prefer node: {name}

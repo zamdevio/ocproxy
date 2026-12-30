@@ -6,8 +6,10 @@ Create a token
 Options:
   --scopes <list>          proxy (default: proxy)
   --expires <when>         never, an ISO date, or 30d/12h/30m (default: never)
-  --upstreams <list>       Comma-separated upstream names (default: the default upstream, else all enabled)
-  --upstream <name>        Single upstream name
+  --providers <list>       Comma-separated provider names (default: the default provider, else all enabled)
+  --provider <name>        Single provider name
+  --upstreams <list>       Same as --providers (older name)
+  --upstream <name>        Same as --provider (older name)
   --protocol <p>           openai, anthropic, or google (default: openai)
   --rpm <n|none>           Requests per minute; none clears it
   --allow <list>           Allowed model globs (comma-separated); bare --allow clears

@@ -6,7 +6,7 @@ Request inspector (traces + replay)
 Commands:
   list    List recent request traces
   show    Show one trace (prompt, status, latency)
-  replay  Re-send a captured trace to its upstream with its own credentials
+  replay  Re-send a captured trace to its provider with its own credentials
   clear   Delete stored traces
 
 Options:

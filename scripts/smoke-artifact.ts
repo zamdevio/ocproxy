@@ -36,7 +36,8 @@ try {
   await step('config path', ['config', 'path']);
   await step('token add', ['token', 'add', 'smoke', '--json']);
   await step('token list', ['token', 'list', '--json']);
-  await step('upstream list', ['upstream', 'list']);
+  await step('provider list', ['provider', 'list']);
+  await step('upstream list alias', ['upstream', 'list']);
   await step('config validate', ['config', 'validate']);
   await step('service start', ['service', 'start', '--remote', 'local']);
   await step('service status', ['service', 'status']);

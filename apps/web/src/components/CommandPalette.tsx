@@ -10,8 +10,8 @@ import {
   IconOverview,
   IconPlayground,
   IconPolicies,
+  IconProviders,
   IconSettings,
-  IconUpstreams,
   IconUsage,
 } from './Icons';
 
@@ -26,7 +26,7 @@ const VIEWS = [
   { id: 'inspector', label: 'Inspector', icon: IconLogs },
   { id: 'failover', label: 'Failover', icon: IconPolicies },
   { id: 'tokens', label: 'API Tokens', icon: IconClients },
-  { id: 'upstreams', label: 'Upstreams', icon: IconUpstreams },
+  { id: 'providers', label: 'Providers', icon: IconProviders },
   { id: 'models', label: 'Models Catalog', icon: IconModels },
   { id: 'nodes', label: 'Nodes', icon: IconNodes },
   { id: 'policies', label: 'Policies', icon: IconPolicies },

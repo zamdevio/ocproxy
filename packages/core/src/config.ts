@@ -31,7 +31,7 @@ export const FormatSchema = z.object({
 
 export const UpstreamSchema = z.object({
   /** Lowercase alphanumeric model-prefix id, derived from the upstream name. */
-  id: z.string().regex(UPSTREAM_ID_RE, 'upstream id must be lowercase letters and digits only').optional(),
+  id: z.string().regex(UPSTREAM_ID_RE, 'provider id must be lowercase letters and digits only').optional(),
   type: z.enum([
     'opencode-free',
     'opencode-go',

@@ -126,7 +126,7 @@ export function FormatEditor({
         </div>
       ) : (
         <p className="text-[11px] text-[var(--muted)]">
-          Declare the wire formats this upstream speaks. Save first, then probe each format to enable protocol
+          Declare the wire formats this provider speaks. Save first, then probe each format to enable protocol
           translation.
         </p>
       )}

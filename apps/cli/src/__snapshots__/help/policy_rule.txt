@@ -22,4 +22,4 @@ Examples:
   ocproxy policy rule rm ID
 
 Related:
-  policy token  ·  policy upstream
+  policy token  ·  policy provider

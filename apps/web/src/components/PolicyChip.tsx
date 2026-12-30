@@ -4,7 +4,7 @@ export function PolicyChip({
   name,
   summary,
 }: {
-  type: 'tokens' | 'upstreams' | 'nodes' | 'rules';
+  type: 'tokens' | 'providers' | 'upstreams' | 'nodes' | 'rules';
   name: string;
   summary: string;
 }) {
@@ -36,7 +36,7 @@ export function tokenPolicySummary(data: {
     data.allowed_models?.length ? `allow ${data.allowed_models.length}` : null,
     data.denied_models?.length ? `deny ${data.denied_models.length}` : null,
     (data.upstreams?.length ? data.upstreams : data.upstream ? [data.upstream] : []).length
-      ? `up ${(data.upstreams ?? (data.upstream ? [data.upstream] : [])).length}`
+      ? `prv ${(data.upstreams ?? (data.upstream ? [data.upstream] : [])).length}`
       : null,
   ].filter(Boolean);
   return parts.join(' · ');

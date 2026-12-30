@@ -40,7 +40,7 @@ export function UsageView() {
       <div className="pb-6 border-b border-[var(--rule)]">
         <h1 className="text-xl font-semibold tracking-tight">Usage & Quotas</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
-          7-day rolling window traffic analytics broken down by token and upstream.
+          7-day rolling window traffic analytics broken down by token and provider.
         </p>
       </div>
 
@@ -113,14 +113,14 @@ export function UsageView() {
         </div>
       </div>
 
-      {/* By Upstream Table */}
+      {/* By provider table */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by upstream</h2>
+        <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by provider</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                <th className="py-3 px-3 font-semibold">Upstream name</th>
+                <th className="py-3 px-3 font-semibold">Provider name</th>
                 <th className="py-3 px-3 font-semibold text-right">Requests</th>
                 <th className="py-3 px-3 font-semibold text-right">Errors</th>
                 <th className="py-3 px-3 font-semibold text-right">Avg latency</th>

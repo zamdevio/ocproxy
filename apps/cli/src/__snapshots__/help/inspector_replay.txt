@@ -1,7 +1,7 @@
 Usage:
   ocproxy inspector replay [options]
 
-Re-send a captured trace to its upstream with its own credentials
+Re-send a captured trace to its provider with its own credentials
 
 Options:
   -j, --json     Machine-readable output

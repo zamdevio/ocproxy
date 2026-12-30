@@ -1,5 +1,5 @@
 Usage:
-  ocproxy upstream probe [options]
+  ocproxy provider probe [options]
 
 Prove one wire format with a real 1-token completion
 
@@ -13,8 +13,8 @@ Options:
   -h, --help       Show help
 
 Examples:
-  ocproxy upstream probe
-  ocproxy upstream probe --json
+  ocproxy provider probe
+  ocproxy provider probe --json
 
 Related:
-  upstream
+  provider

@@ -8,7 +8,7 @@ export interface MockRequest {
 export function mockPlayground<T>({ path, method, body }: MockRequest): T {
   if (path === '/openai/v1/chat/completions' && method === 'POST') {
     const model = body.model || 'claude-3-5-sonnet-20241022';
-    const content = `Mock reply from ocproxy routing model [${model}]. Your prompt was received successfully and routed through upstream provider.`;
+    const content = `Mock reply from ocproxy routing model [${model}]. Your prompt was received successfully and routed through a provider.`;
     return {
       id: `chatcmpl-${Date.now()}`,
       object: 'chat.completion',

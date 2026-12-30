@@ -98,7 +98,7 @@ Fix the dashboard entries in [`bugs.md`](./bugs.md) first, starting with BUG-014
 ### 2. Provider naming
 
 Apply decision D1 from [`checklist.md`](./checklist.md) across the CLI, API, dashboard,
-and docs.
+and docs. Receipt: [`../shipped/console-2.md`](../shipped/console-2.md).
 
 ### 3. Final UI pass
 

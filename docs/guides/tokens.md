@@ -6,8 +6,8 @@ API tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
 only. The plaintext is shown once; stored credentials are hashes.
 
 ```bash
-ocproxy token add cursor --upstream go --protocol openai
-ocproxy token add ci --upstreams go,console
+ocproxy token add cursor --provider go --protocol openai
+ocproxy token add ci --providers go,console
 ocproxy token list
 ocproxy token list --json
 ocproxy token rotate cursor --grace 24
@@ -16,12 +16,12 @@ ocproxy token rename cursor cursor-laptop
 ocproxy token audit cursor
 ```
 
-Without `--upstreams`, `token add` gives the token the default upstream, or
+Without `--providers`, `token add` gives the token the default provider, or
 every enabled one when no default is set (leaving out `opencode-free` when
 others exist). The dashboard's Create Token follows the same rule and says
-which upstreams it picked.
+which providers it picked.
 
-`token update` changes any of upstreams, expiry, protocol, rpm, allow/deny
+`token update` changes any of providers, expiry, protocol, rpm, allow/deny
 lists, body cap, and tools mode in one call; `--rpm none` and `--max-body none`
 clear a limit, `--tools-mode default` clears the mode, and a bare `--allow` or
 `--deny` clears that list. `token audit [name]` shows who changed what and
@@ -37,14 +37,14 @@ list` shows `grace` while both work. The dashboard's Rotate uses the same
 `--expires` takes `never`, an ISO date, or a span such as `30d`, `12h`, or
 `30m`, here, in `policy token`, and in the dashboard.
 
-`token list` prints name, prefix, scopes, expiry, status, and upstreams.
+`token list` prints name, prefix, scopes, expiry, status, and providers.
 `--json` returns those same fields in `data.tokens`.
 
-`--upstreams` limits a token to those providers. An unknown name is dropped
+`--providers` limits a token to those providers. An unknown name is dropped
 when at least one requested name exists, and a close typo gets a suggestion.
 If every name is unknown, the command fails.
 
-A token sees models only for the upstreams it can use. `/v1/models` and the
+A token sees models only for the providers it can use. `/v1/models` and the
 playground model list follow that access.
 
 ## Enrollment tokens (mesh)
@@ -54,7 +54,7 @@ Worker node-session tokens are a different product surface: mint with
 primary with **`nodes enroll`** (same `host_id` keeps one node with multiple
 tokens). The browser never holds them. See [Nodes and mesh](./nodes.md).
 
-The built-in `opencode-free` upstream lists only free models: `big-pickle`
+The built-in `opencode-free` provider lists only free models: `big-pickle`
 and ids that end in `-free`.
 
 The free gate can reject a request because of the tools it carries. With
@@ -69,7 +69,7 @@ egress routes or nodes, and marks them "gate" in the inspector and
 ocproxy policy token set cursor --tools-mode template
 ```
 
-Clients that need their own tools to work should use a paid upstream.
+Clients that need their own tools to work should use a paid provider.
 
 Policies can set rate limits, body caps, model allow/deny lists, and ordered
 rules:

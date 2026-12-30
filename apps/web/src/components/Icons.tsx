@@ -38,7 +38,7 @@ export function IconClients({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-export function IconUpstreams({ className = 'w-4 h-4' }: { className?: string }) {
+export function IconProviders({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"

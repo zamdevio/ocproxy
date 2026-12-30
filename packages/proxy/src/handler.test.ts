@@ -65,7 +65,7 @@ describe('disabled built-in upstream', () => {
     expect(res.status).toBe(403);
     const body = (await res.json()) as { error: string; hint: string };
     expect(body.error).toContain('disabled');
-    expect(body.hint).toContain('ocproxy upstream enable opencode-free');
+    expect(body.hint).toContain('ocproxy provider enable opencode-free');
   });
 
   test('an enabled upstream passes the gate and fails at the (fake) upstream', async () => {

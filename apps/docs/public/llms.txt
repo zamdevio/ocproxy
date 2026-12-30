@@ -1,6 +1,6 @@
 # ocproxy
 
-> Local multi-upstream proxy for coding agents. Client tokens, policies, OpenCode free models, Tailscale, cloudflared tunnels, provider-first node mesh on `/v1`, and a private dashboard share one service (default `127.0.0.1:7410`).
+> Local multi-provider proxy for coding agents. Client tokens, policies, OpenCode free models, Tailscale, cloudflared tunnels, provider-first node mesh on `/v1`, and a private dashboard share one service (default `127.0.0.1:7410`).
 
 Canonical docs: https://theocproxy.pages.dev/
 

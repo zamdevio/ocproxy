@@ -10,7 +10,7 @@ secrets already stored in `nodes.json`.
 When the primary has registered nodes and a merged catalog:
 
 1. You pick a model and send a completion with a primary API token.
-2. The primary resolves a local upstream if it can serve that model.
+2. The primary resolves a local provider if it can serve that model.
 3. If needed, it hops to a **node backend** that still advertises the same
    `(providerType, modelId)`, using the **stored** node token server-side.
 4. Instance cooldown applies on 429/5xx; whole-node cooldown on unreachable/auth.
@@ -31,7 +31,7 @@ The Playground **Backend pin** control is for debugging routing — not day-to-d
 | Pin | Behavior |
 |-----|----------|
 | **Auto mesh** (default) | Primary picks local or node backends as usual |
-| **Local upstreams only** | Skips node hops (`x-ocproxy-pin-node: local`) |
+| **Local providers only** | Skips node hops (`x-ocproxy-pin-node: local`) |
 | **Prefer node: *name*** | Only hops to that registered node when mesh is used |
 
 Pin is sent as the request header `x-ocproxy-pin-node`. Apps can send the same

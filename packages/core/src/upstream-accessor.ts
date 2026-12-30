@@ -133,7 +133,7 @@ function checkWhole(label: string, value: number | null | undefined): void {
 
 function checkFlags(flags: UpstreamFlags): void {
   if (flags.id !== undefined && !UPSTREAM_ID_RE.test(flags.id)) {
-    throw new UpstreamError('upstream id must be lowercase letters and digits only');
+    throw new UpstreamError('provider id must be lowercase letters and digits only');
   }
   checkWhole('context window', flags.contextWindow);
   checkWhole('rpm', flags.requestsPerMinute);
@@ -187,7 +187,7 @@ export function createUpstreamAccessor(
   const readAll = (): Record<string, UpstreamConfig> => store.read().upstreams;
 
   const assertKnown = (name: string): void => {
-    if (!readAll()[name]) throw new UpstreamError(`upstream '${name}' not found`);
+    if (!readAll()[name]) throw new UpstreamError(`provider '${name}' not found`);
   };
 
   const applyFlags = (target: UpstreamConfig, flags: UpstreamFlags): void => {
@@ -239,7 +239,7 @@ export function createUpstreamAccessor(
       }
     }
     if (flags.baseUrl === null && target.type === 'openai-compatible') {
-      throw new UpstreamError('openai-compatible upstreams need a base URL');
+      throw new UpstreamError('openai-compatible providers need a base URL');
     }
   };
 
@@ -271,23 +271,23 @@ export function createUpstreamAccessor(
     },
     create(name, flags: UpstreamFlags & { allowPassedFormats?: boolean }, actor: 'cli' | 'dashboard' = 'cli') {
       if (!name) throw new UpstreamError('a name is required');
-      if (/[\s/]/.test(name)) throw new UpstreamError('upstream names cannot contain spaces or /');
+      if (/[\s/]/.test(name)) throw new UpstreamError('provider names cannot contain spaces or /');
       assertType(flags.type);
       checkFlags(flags);
       if (isBuiltinUpstream(name)) {
         throw new UpstreamError(`'${name}' is built in and always present; override it with an update instead`);
       }
       const all = readAll();
-      if (all[name]) throw new UpstreamError(`upstream '${name}' already exists`);
+      if (all[name]) throw new UpstreamError(`provider '${name}' already exists`);
       const id = flags.id ?? upstreamIdFromName(name);
-      if (!UPSTREAM_ID_RE.test(id)) throw new UpstreamError('upstream id must be lowercase letters and digits only');
+      if (!UPSTREAM_ID_RE.test(id)) throw new UpstreamError('provider id must be lowercase letters and digits only');
       for (const [otherName, other] of Object.entries(all)) {
         const otherId = other.id ?? upstreamIdFromName(otherName);
-        if (otherId === id) throw new UpstreamError(`upstream id '${id}' already used by '${otherName}'`);
+        if (otherId === id) throw new UpstreamError(`provider id '${id}' already used by '${otherName}'`);
       }
       const baseUrl = normalizeBaseUrl(flags.baseUrl ?? undefined);
       if ((!flags.type || flags.type === 'openai-compatible') && !baseUrl) {
-        throw new UpstreamError('openai-compatible upstreams need a base URL');
+        throw new UpstreamError('openai-compatible providers need a base URL');
       }
       let created: UpstreamConfig | null = null;
       store.update((draft) => {
@@ -318,13 +318,13 @@ export function createUpstreamAccessor(
         for (const [otherName, other] of Object.entries(readAll())) {
           const otherId = other.id ?? upstreamIdFromName(otherName);
           if (otherName !== name && otherId === flags.id) {
-            throw new UpstreamError(`upstream id '${flags.id}' already used by '${otherName}'`);
+            throw new UpstreamError(`provider id '${flags.id}' already used by '${otherName}'`);
           }
         }
       }
       const defaults = builtinDefaults(name);
       if (defaults && flags.type !== undefined && flags.type !== defaults.type) {
-        throw new UpstreamError(`upstream '${name}' is built in as type '${defaults.type}'; the type cannot change`);
+        throw new UpstreamError(`provider '${name}' is built in as type '${defaults.type}'; the type cannot change`);
       }
       if (defaults) {
         // Built-ins persist only the user delta; compiled defaults stay in code.

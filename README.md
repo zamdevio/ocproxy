@@ -15,11 +15,11 @@
   [![Anthropic](https://img.shields.io/badge/API-Anthropic-D4A27F)](https://docs.anthropic.com/)
   [![Gemini](https://img.shields.io/badge/API-Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 
-  <p><strong>Multi-upstream proxy · provider mesh · API tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
+  <p><strong>Multi-provider proxy · provider mesh · API tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
   <p>
     One local CLI puts coding agents behind hashed API tokens and routes
     them to OpenCode Go, OpenCode Console, or any OpenAI, Anthropic, or
-    Gemini-compatible upstream. Each token can be limited to chosen providers,
+    Gemini-compatible provider. Each token can be limited to chosen providers,
     rate limits, and model rules. Registered worker nodes join the same
     <code>/v1</code> path as mesh backends (catalog merge, cooldown, failover)—no
     separate gateway port. The optional OpenCode free lane lists only the free
@@ -42,7 +42,7 @@
 | **Multi-token node sessions** | `nodes rotate` mints a **new** coexisting worker token (show-once + QR). `nodes enroll` on the primary merges by host fingerprint (`host_id`). Soft caps stay separate from mint. |
 | **Sessions (single page)** | Dashboard browser sessions plus a **Node tokens** tab on workers (list / mint / revoke). Sidebar **Nodes** stays inventory + enroll. |
 | **Playground auto-mesh** | Completions use a primary API token; the primary picks local or node backends. Optional **Backend pin** (`x-ocproxy-pin-node`) for debug. |
-| **Client tokens & policies** | Hashed secrets, expiry, rotation, upstream allowlists, rate limits, ordered rules. |
+| **Client tokens & policies** | Hashed secrets, expiry, rotation, provider allowlists, rate limits, ordered rules. |
 | **OpenCode free lane** | Optional built-in provider that lists only free model ids. |
 | **Exposure** | Tailscale serve and cloudflared quick/named tunnels on the same port. |
 | **SDK governance** | `@ocproxy/core` uses inventoriable named + namespace barrels; [expgov](https://github.com/zamdevio/expgov) validates the public surface. |
@@ -136,8 +136,8 @@ documentation site.
 ### Single machine
 
 ```bash
-ocproxy upstream add go --type opencode-go --api-key oc_sk_...
-ocproxy token add cursor my-cursor-secret --upstream go --protocol openai
+ocproxy provider add go --type opencode-go --api-key oc_sk_...
+ocproxy token add cursor my-cursor-secret --provider go --protocol openai
 ocproxy service start
 ocproxy completions auto
 ```
@@ -145,15 +145,15 @@ ocproxy completions auto
 Point your app at `http://127.0.0.1:7410/v1` and use the API token as
 the API key.
 
-`ocproxy token add NAME --upstreams a,b` limits a token to those upstreams.
+`ocproxy token add NAME --providers a,b` limits a token to those providers.
 Unknown names are ignored when at least one name is real. The command prints
-the available upstreams and suggests a close match for a typo. If every name
+the available providers and suggests a close match for a typo. If every name
 is unknown, the command fails.
 
-`ocproxy upstream add NAME --header "Name: value"` stores custom headers.
+`ocproxy provider add NAME --header "Name: value"` stores custom headers.
 Repeat `--header` for more than one.
 
-`ocproxy models --refresh` asks each upstream for its catalog again. A failed
+`ocproxy models --refresh` asks each provider for its catalog again. A failed
 refresh keeps the last successful list.
 
 ### Mesh (primary + worker)
@@ -161,7 +161,7 @@ refresh keeps the last successful list.
 On the **worker** (service already running on 7410):
 
 ```bash
-ocproxy nodes rotate --url https://worker.example.com:7410 --upstreams opencode-free
+ocproxy nodes rotate --url https://worker.example.com:7410 --providers opencode-free
 # optional: --expires never for a long-lived service credential
 ```
 
@@ -209,7 +209,7 @@ The dashboard includes:
 - Request inspector with copy actions and parsed stream views
 - Models catalog with refresh, model-id copy, and a side panel
 - Playground that lists models for the token in use, including a default token
-- API tokens, upstreams with custom headers, policies, nodes, usage, and logs
+- API tokens, providers with custom headers, policies, nodes, usage, and logs
 - Cloudflared and Tailscale pages for tunnel and serve controls
 - Sessions (single page): dashboard browser sessions plus a Node tokens tab on workers
 - Models catalog merged across local + node backends; playground auto-mesh with optional pin

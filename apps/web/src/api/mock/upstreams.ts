@@ -17,7 +17,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
   const upstreamItem = path.match(/^\/api\/upstreams\/([^/]+)(?:\/(default|test|probe))?$/);
   if (upstreamItem && !(upstreamItem[2] === 'default' && method === 'POST') && method !== 'DELETE') {
     const u = mockDb.config.upstreams.find((x) => x.name === decodeURIComponent(upstreamItem[1] as string));
-    if (!u) throw new Error('upstream not found');
+    if (!u) throw new Error('provider not found');
     const cfg = u.cfg as Record<string, any>;
     if (upstreamItem[2] === 'test') {
       return { ok: true, status: 200, ms: u.health?.latency_ms ?? 100, checkedAt: Date.now() } as unknown as T;
@@ -42,13 +42,13 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
     if (method === 'PATCH') {
       if (body.id !== undefined) {
         if (!/^[a-z0-9]+$/.test(String(body.id)))
-          throw new Error('upstream id must be lowercase letters and digits only');
+          throw new Error('provider id must be lowercase letters and digits only');
         for (const other of mockDb.config.upstreams) {
           if (
             other.name !== u.name &&
             (other.cfg?.id ?? other.name.toLowerCase().replace(/[^a-z0-9]/g, '')) === body.id
           ) {
-            throw new Error(`upstream id '${body.id}' already used by '${other.name}'`);
+            throw new Error(`provider id '${body.id}' already used by '${other.name}'`);
           }
         }
         cfg.id = body.id;
@@ -83,17 +83,17 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
 
   if (path === '/api/upstreams' && method === 'POST') {
     const { name, type, base_url, api_key } = body;
-    if (!name) throw new Error('Upstream name required');
+    if (!name) throw new Error('Provider name required');
     if (!UPSTREAM_TYPES.includes(type)) throw new Error(`type must be one of ${UPSTREAM_TYPES.join(', ')}`);
     if (mockDb.config.upstreams.some((u) => u.name === name)) {
-      const err = new Error('Upstream already exists');
+      const err = new Error('Provider already exists');
       (err as any).status = 409;
       throw err;
     }
     const id = body.id ?? name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (!/^[a-z0-9]+$/.test(id)) throw new Error('upstream id must be lowercase letters and digits only');
+    if (!/^[a-z0-9]+$/.test(id)) throw new Error('provider id must be lowercase letters and digits only');
     if (mockDb.config.upstreams.some((u) => (u.cfg?.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, '')) === id)) {
-      throw new Error(`upstream id '${id}' already used by another upstream`);
+      throw new Error(`provider id '${id}' already used by another provider`);
     }
     mockDb.config.upstreams.push({
       name,
@@ -125,7 +125,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
     const name = path.split('/')[3];
     const u = mockDb.config.upstreams.find((x) => x.name === name);
     if (u?.builtin) {
-      throw new Error('Cannot delete built-in upstream');
+      throw new Error('Cannot delete built-in provider');
     }
     mockDb.config.upstreams = mockDb.config.upstreams.filter((x) => x.name !== name);
     return { ok: true } as unknown as T;

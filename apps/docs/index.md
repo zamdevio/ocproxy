@@ -2,11 +2,11 @@
 layout: home
 
 title: ocproxy — local proxy for coding agents
-description: Multi-upstream local proxy with API tokens, policies, OpenCode free models, Tailscale, cloudflared tunnels, and a dashboard.
+description: Multi-provider local proxy with API tokens, policies, OpenCode free models, Tailscale, cloudflared tunnels, and a dashboard.
 
 hero:
   name: ocproxy
-  text: One port for every upstream
+  text: One port for every provider
   tagline: Client tokens, several providers, the OpenCode free lane, Tailscale, cloudflared, and a dashboard on your machine.
   image:
     src: /opencode.svg
@@ -23,10 +23,10 @@ hero:
       link: /dashboard
 
 features:
-  - title: Several upstreams
+  - title: Several providers
     details: Route one client across OpenCode Go, Console, and any OpenAI, Anthropic, or Gemini-compatible provider.
   - title: Tokens you control
-    details: Hashed API tokens with scopes, expiry, rotation, and an upstream allowlist for each client.
+    details: Hashed API tokens with scopes, expiry, rotation, and a provider allowlist for each client.
   - title: OpenCode free lane
     details: The built-in free provider lists only the free models, and stays optional.
   - title: Tailscale and cloudflared

@@ -71,7 +71,12 @@ export async function handleApi(
       const handled = await handleTokensApi(ctx, req, url);
       if (handled) return handled;
     }
-    if (path.startsWith('/api/upstreams') || path.startsWith('/api/policies/upstreams/')) {
+    if (
+      path.startsWith('/api/providers') ||
+      path.startsWith('/api/upstreams') ||
+      path.startsWith('/api/policies/providers/') ||
+      path.startsWith('/api/policies/upstreams/')
+    ) {
       const handled = await handleUpstreamsApi(ctx, req, url);
       if (handled) return handled;
     }

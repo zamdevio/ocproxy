@@ -4,7 +4,7 @@ Usage:
 List model catalogs
 
 Options:
-  --refresh      Fetch model lists from upstreams again
+  --refresh      Fetch model lists from providers again
   -j, --json     Machine-readable output
   -v, --verbose  Extra detail on stderr
   -q, --quiet    Suppress success lines

@@ -52,7 +52,7 @@ const PROVIDER_COLORS: Record<string, string> = {
   opencode: 'bg-[#EAB308]/15 text-[#EAB308]',
 };
 
-function providerOf(model: ModelInfo, upstream: string): string {
+function vendorOf(model: ModelInfo, upstream: string): string {
   const owned = model.owned_by?.toLowerCase();
   if (owned) return owned;
   const lower = model.id.toLowerCase();
@@ -231,7 +231,7 @@ export function ModelsView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Models</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Provider-first merge: local upstreams and enrolled nodes
+            Provider-first merge: local providers and enrolled nodes
             {total > 0 ? ` · ${total} models` : ''}
             {meshStale ? ' · stale node data kept' : ''}
             {meshRows.length > 0 ? ' · provenance on each row' : ''}
@@ -298,15 +298,15 @@ export function ModelsView() {
           description={
             query
               ? 'No model matches your search.'
-              : 'Model catalogs populate automatically as requests flow through ocproxy upstreams.'
+              : 'Model catalogs populate automatically as requests flow through ocproxy providers.'
           }
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {flat.map(({ model, upstream, via }) => {
-            const provider = providerOf(model, upstream);
+            const vendor = vendorOf(model, upstream);
             const label = model.name ?? model.id;
-            const colors = PROVIDER_COLORS[provider] ?? 'bg-[var(--surface-2)] text-[var(--muted)]';
+            const colors = PROVIDER_COLORS[vendor] ?? 'bg-[var(--surface-2)] text-[var(--muted)]';
             const caps = model.capabilities ?? [];
             return (
               <div
@@ -427,7 +427,7 @@ export function ModelsView() {
               <p className="text-sm text-[var(--ink)] leading-relaxed">
                 {selected.model.description ?? (
                   <span className="italic text-[var(--muted)] opacity-70">
-                    This upstream does not publish a model description — showing what the provider reports.
+                    This provider does not publish a model description — showing what the vendor reports.
                   </span>
                 )}
               </p>

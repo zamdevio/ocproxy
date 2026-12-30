@@ -13,7 +13,7 @@ export async function replayTrace(
   if (!trace.request_body) throw new ControlError('trace has no captured request body');
   const config = createConfigStore(ctx.configFile, ctx.runtime).read();
   const cfg = config.upstreams[trace.upstream];
-  if (!cfg) throw new ControlError(`upstream '${trace.upstream}' no longer configured`);
+  if (!cfg) throw new ControlError(`provider '${trace.upstream}' no longer configured`);
   let payload: Record<string, unknown>;
   try {
     payload = JSON.parse(trace.request_body) as Record<string, unknown>;

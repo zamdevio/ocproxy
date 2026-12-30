@@ -41,7 +41,7 @@ export function selectFormat(clientFormat: FormatType, cfg: UpstreamConfig): For
   if (alternatives.length === 1) return { kind: 'convert', from: clientFormat, to: alternatives[0] as FormatType };
   const reason =
     passed.length === 0
-      ? 'this upstream has no passed format probes'
+      ? 'this provider has no passed format probes'
       : `${passed.length} passed formats could be the conversion target`;
   return { kind: 'none', reason };
 }

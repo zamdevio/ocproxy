@@ -144,6 +144,10 @@ describe('upstreams API', () => {
     expect((await call(ctx, 'DELETE', '/api/upstreams/opencode-free'))?.status).toBe(400);
     expect((await call(ctx, 'DELETE', '/api/upstreams/local'))?.status).toBe(200);
     expect(await call(ctx, 'GET', '/api/upstreamsx')).toBeNull();
+    const providers = (await (await call(ctx, 'GET', '/api/providers'))?.json()) as {
+      upstreams: Array<{ name: string }>;
+    };
+    expect(providers.upstreams.some((row) => row.name === 'paid')).toBe(true);
   });
 
   test('POST /api/upstreams requires a real name and type, and accepts declared formats', async () => {

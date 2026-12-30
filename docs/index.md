@@ -1,6 +1,6 @@
 # ocproxy
 
-A local proxy that lets coding agents use several upstream providers through
+A local proxy that lets coding agents use several providers through
 one port. Client tokens, policies, model catalogs, registered **nodes** as
 provider-first mesh backends on `/v1`, Tailscale, cloudflared tunnels, and a
 dashboard share that service. There is no separate gateway listen port.
@@ -27,7 +27,7 @@ lists only the free models.
 
 A client sends its token to `http://127.0.0.1:7410` (OpenAI-compatible
 `/v1`, or Anthropic / Google paths). The proxy checks the token (`proxy`
-scope), applies that client's upstream list and policies, then forwards—or,
+scope), applies that client's provider list and policies, then forwards—or,
 on a **primary** with registered nodes, may hop to a worker backend for the
 same model. The dashboard and the admin API use the same port after pairing.
 

@@ -16,8 +16,8 @@ import {
   IconOverview,
   IconPlayground,
   IconPolicies,
+  IconProviders,
   IconSettings,
-  IconUpstreams,
   IconUsage,
 } from './Icons';
 import { useToast } from './Toasts';
@@ -56,7 +56,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: 'Routing',
     items: [
       { id: 'tokens', label: 'API tokens', icon: IconClients },
-      { id: 'upstreams', label: 'Upstreams', icon: IconUpstreams },
+      { id: 'providers', label: 'Providers', icon: IconProviders },
       { id: 'models', label: 'Models', icon: IconModels },
       { id: 'nodes', label: 'Nodes', icon: IconNodes },
       { id: 'failover', label: 'Failover', icon: IconPolicies },
@@ -92,7 +92,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
 
 const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
-const MOBILE_PRIMARY = ['overview', 'inspector', 'failover', 'tokens', 'upstreams', 'playground'];
+const MOBILE_PRIMARY = ['overview', 'inspector', 'failover', 'tokens', 'providers', 'playground'];
 
 function IconRefresh({ className = 'w-4 h-4' }: { className?: string }) {
   return (

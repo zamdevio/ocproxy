@@ -426,8 +426,8 @@ describe('integration: fake upstream', () => {
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.error).toBe('no usable upstream format');
-    expect(String(body.hint)).toContain('ocproxy upstream probe');
+    expect(body.error).toBe('no usable provider format');
+    expect(String(body.hint)).toContain('ocproxy provider probe');
     expect(upstream.calls.length).toBe(0);
   });
 

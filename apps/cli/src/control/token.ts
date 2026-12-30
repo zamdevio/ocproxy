@@ -154,7 +154,7 @@ function applyPatch(cfg: Config, client: ClientConfig, patch: TokenPatch, nowMs:
   const changed: string[] = [];
   if (patch.upstreams !== undefined) {
     const names = models(patch.upstreams);
-    if (!names.length) throw new ControlError('pick at least one upstream');
+    if (!names.length) throw new ControlError('pick at least one provider');
     const problem = unknownUpstreamError(names, cfg.upstreams);
     if (problem) throw new ControlError(problem);
     client.upstreams = names;

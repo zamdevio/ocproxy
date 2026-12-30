@@ -17,7 +17,7 @@ All JSON errors look like `{ "error": string }`.
 | * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane; may hop to a registered node under the stored node token |
 | * | `/anthropic/v1/*` | Anthropic data plane |
 | * | `/gemini/v1beta/*`, `/google/v1beta/*` | Google data plane |
-| * | `/<upstream>/v1/*`, `/<upstream>/<format>/*` | Force an upstream by path (e.g. `/opencode-free/v1/...`) |
+| * | `/<provider>/v1/*`, `/<provider>/<format>/*` | Force a provider by path (e.g. `/opencode-free/v1/...`) |
 | GET | `/?pair=<nonce>` | One-time pairing link: session cookie + redirect to `/`; second use redirects to `/login` |
 | GET | `?token=<dashboard token>` | Signs in on any path (including `/login`), sets the session cookie, redirects, and strips the token from the URL |
 | GET | `/`, SPA assets | Dashboard (session-protected; login page otherwise) |
@@ -35,7 +35,7 @@ Optional debug header on primary `/v1`:
 
 | Header | Values |
 |--------|--------|
-| `x-ocproxy-pin-node` | omit / empty = **auto mesh**; `local` = local upstreams only; `<nodeName>` = prefer that worker when hopping |
+| `x-ocproxy-pin-node` | omit / empty = **auto mesh**; `local` = local providers only; `<nodeName>` = prefer that worker when hopping |
 
 CORS applies to the data plane, `/health`, and dashboard responses.
 `OPTIONS` preflight returns `204` without authentication and sets
@@ -47,33 +47,33 @@ reflects the request `Origin`, or `*` when the request has no origin.
 the list contains `*`. Reflected origins also set `Vary: Origin`. Credentials
 are not allowed cross-origin.
 
-Every upstream has a lowercase alphanumeric `id` auto-derived from its name
-(`My OpenAI` → `myopenai`), unique across upstreams. A model field of
-`<id>:<model>` routes to that upstream directly, so clients can distinguish two
+Every provider has a lowercase alphanumeric `id` auto-derived from its name
+(`My OpenAI` → `myopenai`), unique across providers. A model field of
+`<id>:<model>` routes to that provider directly, so clients can distinguish two
 providers offering the same model name when a token can access both. Legacy
-configs get IDs automatically on load; `ocproxy upstream add|set --id <id>`
-overrides the derived value and `upstream list|get` shows it.
+configs get IDs automatically on load; `ocproxy provider add|set --id <id>`
+overrides the derived value and `provider list|get` shows it.
 
 `POST /api/tokens` accepts `{ name, upstreams?, expires?, protocol? }`. With
-no upstreams the token gets the default upstream, else every enabled one
+no providers the token gets the default provider, else every enabled one
 (leaving out `opencode-free` when others exist), the same rule as `token add`;
 the response says so with `upstreams_defaulted: true`. Names are
-matched case-insensitively to configured upstreams. An unknown name returns
-`400` with the available upstreams and a close-match suggestion when the
+matched case-insensitively to configured providers. An unknown name returns
+`400` with the available providers and a close-match suggestion when the
 value looks like a typo. `expires` takes `never`, an ISO date, or `30d` /
 `12h` / `30m`; anything else is a `400`.
 
-- Status: `400` no upstream/model, `401` bad or expired token, `403` model or
-  rule denied, disabled upstream, or missing scope, `413` body over the cap,
-  `429` rate/concurrency limit (with `Retry-After`), `500` bad config/upstream,
-  `502` upstream failure, `508` loop detected.
-- Disabled upstreams return a clear 403 naming the upstream and the enable
-  command; a client whose upstreams are all disabled gets the same on `/models`.
+- Status: `400` no provider/model, `401` bad or expired token, `403` model or
+  rule denied, disabled provider, or missing scope, `413` body over the cap,
+  `429` rate/concurrency limit (with `Retry-After`), `500` bad config/provider,
+  `502` provider failure, `508` loop detected.
+- Disabled providers return a clear 403 naming the provider and the enable
+  command; a client whose providers are all disabled gets the same on `/models`.
 - Streaming responses are passed through unchanged.
 - **Local failover:** on `429`, `5xx`, network error or timeout, the request walks the
-  client's remaining same-type upstreams (`failover.enabled` and
+  client's remaining same-type providers (`failover.enabled` and
   `failover.max_retries` in `config.json`; legacy `data/failover.json` is
-  migrated on load); the upstream's own error response reaches the
+  migrated on load); the provider's own error response reaches the
   client when every candidate fails.
 - **Mesh failover:** after local candidates are exhausted (or none apply), the
   primary may hop to node backends that still advertise the model. Instance
@@ -92,11 +92,11 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/session` | `{ "csrf": string, "local": boolean }` |
 | GET | `/api/status` | version, platform, paths, port, services, and `reload_error` when the live config failed to reload |
 | GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
-| GET | `/api/upstreams` | Upstream views: `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
-| POST | `/api/upstreams` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
-| GET/PATCH/DELETE | `/api/upstreams/:name` | One upstream, same rules as `ocproxy upstream get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `enabled` toggles. Built-ins refuse DELETE |
-| POST/DELETE | `/api/upstreams/:name/default` | Set the default upstream / clear it (DELETE refuses when `:name` is not the default) |
-| POST | `/api/upstreams/:name/test` | Probe the models endpoint with the upstream's own credentials, like `upstream test`: `{ ok, status, ms, error? }` |
+| GET | `/api/providers` | Provider views (`/api/upstreams` is the older path): `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
+| POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
+| GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `enabled` toggles. Built-ins refuse DELETE |
+| POST/DELETE | `/api/providers/:name/default` | Set the default provider / clear it (DELETE refuses when `:name` is not the default) |
+| POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, like `provider test`: `{ ok, status, ms, error? }` |
 | GET/POST | `/api/nodes` | List / create nodes. Soft-cap default **150**. Responses use `has_token`; the token secret is never returned |
 | PATCH | `/api/nodes/:name` | Change URL, label, soft cap, enabled, or replace/clear token |
 | POST | `/api/nodes/:name/enable`, `/disable`, `/probe`, `/wake`, `/reset` | Enable/disable, health probe/wake, reset **usage** counters + cooldown (not enrollment) |
@@ -114,15 +114,15 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST/DELETE | `/api/tokens` | API tokens. `/api/clients` is the older path and still works |
 | GET/PATCH/DELETE | `/api/tokens/:name` | One API token. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
-| GET | `/api/audit` | `?name=&lines=` (max 500) — token and upstream change log, newest last; with `name`, follows the token through renames |
+| GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
-| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, upstreams, tools mode); `/api/policies/clients/:name` still works |
-| PATCH | `/api/policies/upstreams/:name` | Upstream policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/upstreams/:name` |
-| GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = upstream window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
+| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode); `/api/policies/clients/:name` still works |
+| PATCH | `/api/policies/providers/:name` | Provider policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/providers/:name`. `/api/policies/upstreams/:name` is the older path |
+| GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = provider window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
 | GET/POST | `/api/rules` | Ordered rules: list / add (`id`, `action`, `token`, `model`, `rpm`, `max_output_tokens`); a bad or duplicate id is a 400 |
 | PATCH/DELETE | `/api/rules/:id` | Edit a rule in place (any add field, `id` renames; `null` clears a limit or a match; only changed fields are audited) / remove it |
 | POST | `/api/rules/:id/move` | `{ to }` — move a rule to a position (0 = checked first; clamped to the end) |
-| GET/POST | `/api/policies` | Policy board (rules, tokens, upstreams, nodes) / add a rule (older path; `POST /api/rules` is the current one) |
+| GET/POST | `/api/policies` | Policy board (rules, tokens, providers, nodes) / add a rule (older path; `POST /api/rules` is the current one) |
 | DELETE | `/api/policies/:id` | Remove a rule (older path; `DELETE /api/rules/:id` is the current one) |
 | GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `create` with `use` or `hostname` selects the new tunnel. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
 | POST | `/api/tunnel/install` | Local-only cloudflared presence check. Missing binary returns the install hint |
@@ -136,13 +136,13 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/logs?name=&lines=` | Log tail (`proxy`, `cloudflared`) |
 | POST | `/api/service` | `{ name: "proxy", action: "stop"\|"restart" }`. The reply is sent first; stop then ends the process, restart schedules `ocproxy service restart`. Start is CLI-only because the dashboard is unreachable while the service is down |
 | GET | `/api/events` | Server-Sent Events (`text/event-stream`): `{ type: "log"\|"request"\|"health" }` frames; recent snapshot first, 20s heartbeat |
-| GET | `/api/models?rich=1[&refresh=1]` | Normalized per-upstream model catalog (name, description, pricing, context, capabilities) with cache |
+| GET | `/api/models?rich=1[&refresh=1]` | Normalized per-provider model catalog (name, description, pricing, context, capabilities) with cache |
 | GET | `/api/models?mesh=1[&refresh=1]` | Merged catalog: `(providerType, modelId)` → local + node backends; probes workers with stored tokens (TTL ~10m; stale keeps last-known) |
 | GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`). Empty allowlist = direct. `POST { reset: true }` clears to direct; `POST { replace: { from, to } }` edits one URL |
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
 | GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
 | GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs); `DELETE` clears traces and media (local-only) |
-| POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded upstream with its own auth; returns the upstream's real response |
+| POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |
 | GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset. GET redacts secrets unless `reveal=1` |
@@ -170,5 +170,5 @@ at the current port.
 - Client tokens: `Authorization: Bearer …`.
 - JSON in, JSON out for the management API; form posts only for login/logout.
 - Secrets are never returned: config output is redacted, tokens are shown once,
-  upstream views strip credentials. Node enrollment secrets are write-only on
+  provider views strip credentials. Node enrollment secrets are write-only on
   the primary (`has_token`).

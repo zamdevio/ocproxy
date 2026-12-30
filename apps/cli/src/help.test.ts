@@ -80,3 +80,18 @@ test('every parsed flag appears in the help output for its command', () => {
   }
   expect(missing).toEqual([]);
 });
+
+/** Visible help uses "provider". Older names may still mention upstream. */
+test('visible CLI help does not call a provider an upstream', () => {
+  const hits: string[] = [];
+  for (const entry of entries) {
+    const target = resolveCommand(root, entry.path);
+    const rendered = renderHelp(root, target?.path.length ? target : undefined);
+    for (const line of rendered.split('\n')) {
+      if (!/\bupstream/i.test(line)) continue;
+      if (/older name/i.test(line)) continue;
+      hits.push(`${entry.path.join(' ') || 'root'}: ${line.trim()}`);
+    }
+  }
+  expect(hits).toEqual([]);
+});

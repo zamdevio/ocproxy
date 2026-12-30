@@ -104,13 +104,24 @@ function patch(ctx: CliContext, name: string, raw: Record<string, unknown>): Ups
   return getUpstream(ctx, name);
 }
 
+/** Map `/api/providers*` onto the handler paths, which still use the stored key. */
+function providerApiPath(path: string): string {
+  if (path === '/api/providers' || path.startsWith('/api/providers/')) {
+    return `/api/upstreams${path.slice('/api/providers'.length)}`;
+  }
+  if (path.startsWith('/api/policies/providers/')) {
+    return `/api/policies/upstreams/${path.slice('/api/policies/providers/'.length)}`;
+  }
+  return path;
+}
+
 /**
- * `/api/upstreams*` and `/api/policies/upstreams/:name`: the dashboard side of
- * `ocproxy upstream` / `policy upstream`, through `upstream-control.ts`.
- * Returns null for paths it does not own.
+ * `/api/providers*` and `/api/policies/providers/:name`: the dashboard side of
+ * `ocproxy provider` / `policy provider`, through `upstream/control.ts`.
+ * Older `/api/upstreams*` paths still work. Returns null for paths it does not own.
  */
 export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {
-  const path = url.pathname;
+  const path = providerApiPath(url.pathname);
 
   const policy = path.match(/^\/api\/policies\/upstreams\/([^/]+)$/);
   if (policy) {
@@ -145,7 +156,7 @@ export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL
     }
     if (req.method === 'DELETE') {
       return control(() => {
-        if (!getUpstream(ctx, name).default) throw new ControlError(`'${name}' is not the default upstream`);
+        if (!getUpstream(ctx, name).default) throw new ControlError(`'${name}' is not the default provider`);
         return json(200, { ok: true, previous: clearDefaultUpstream(ctx, 'dashboard') });
       });
     }

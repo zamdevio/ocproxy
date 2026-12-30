@@ -13,8 +13,8 @@ control, and control module. Host-level actions are marked local-only.
 | `config export` | `GET /api/export` | Settings export | `redactConfig` | yes |
 | `config import` | `POST /api/import` | Settings import | `config/import.ts` | yes |
 | `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | `/api/tokens*` `/api/audit` | API Tokens | `control/token.ts` | no |
-| `upstream add\|set\|get\|list\|enable\|disable\|default\|test\|remove` | `/api/upstreams*` | Upstreams | `upstream/control.ts` | no |
-| `policy token\|upstream\|rule` | `/api/policies*` `/api/rules*` | Policies | token/upstream/rules control | no |
+| `provider add\|set\|get\|list\|enable\|disable\|default\|test\|remove` | `/api/providers*` | Providers | `upstream/control.ts` | no |
+| `policy token\|provider\|rule` | `/api/policies*` `/api/rules*` | Policies | token/upstream/rules control | no |
 | `context show\|set\|reset` | `GET/POST/DELETE /api/context` | Context | `control/context.ts` | no |
 | `failover show\|set` | `GET/POST /api/failover` | Failover | `control/failover.ts` | no |
 | `models` | `GET /api/models` | Models | models cache + mesh | no |

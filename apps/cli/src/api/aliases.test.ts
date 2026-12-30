@@ -9,10 +9,17 @@ test('legacy client paths map to tokens', () => {
   expect(path('/api/policies/clients/cursor')).toBe('/api/policies/tokens/cursor');
 });
 
+test('legacy upstream paths map to providers', () => {
+  expect(path('/api/upstreams')).toBe('/api/providers');
+  expect(path('/api/upstreams/go/test')).toBe('/api/providers/go/test');
+  expect(path('/api/policies/upstreams/openai')).toBe('/api/policies/providers/openai');
+});
+
 test('other paths pass through', () => {
   expect(path('/api/tokens')).toBe('/api/tokens');
   expect(path('/api/clientsx')).toBe('/api/clientsx');
-  expect(path('/api/policies/upstreams/openai')).toBe('/api/policies/upstreams/openai');
+  expect(path('/api/providers')).toBe('/api/providers');
+  expect(path('/api/upstreamsx')).toBe('/api/upstreamsx');
 });
 
 test('query string survives', () => {

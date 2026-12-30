@@ -8,12 +8,12 @@ import { useToast } from '../components/Toasts';
 import { usePageQuery } from '../usePageQuery';
 import { RulesPanel } from './PolicyRules';
 
-type PolicyTab = 'rules' | 'tokens' | 'upstreams' | 'nodes';
+type PolicyTab = 'rules' | 'tokens' | 'providers' | 'nodes';
 
 const TABS: { id: PolicyTab; label: string }[] = [
   { id: 'rules', label: 'Rules' },
   { id: 'tokens', label: 'Tokens' },
-  { id: 'upstreams', label: 'Upstreams' },
+  { id: 'providers', label: 'Providers' },
   { id: 'nodes', label: 'Nodes' },
 ];
 
@@ -24,7 +24,8 @@ function parseDeepLink(): { tab: PolicyTab; name: string } {
   const type = params.get('type') ?? params.get('tab');
   const name = params.get('name') ?? '';
   if (type === 'token' || type === 'tokens' || type === 'client' || type === 'clients') return { tab: 'tokens', name };
-  if (type === 'upstream' || type === 'upstreams') return { tab: 'upstreams', name };
+  if (type === 'provider' || type === 'providers' || type === 'upstream' || type === 'upstreams')
+    return { tab: 'providers', name };
   if (type === 'node' || type === 'nodes') return { tab: 'nodes', name };
   if (type === 'rule' || type === 'rules') return { tab: 'rules', name };
   return { tab: 'rules', name: '' };
@@ -192,7 +193,7 @@ export function PoliciesView() {
       reload();
       showToast(`${name} ${enabled ? 'enabled' : 'disabled'}`, 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to toggle upstream', 'error');
+      showToast(err.message || 'Failed to toggle provider', 'error');
     }
   };
 
@@ -226,7 +227,7 @@ export function PoliciesView() {
       const existing = (data?.clients ?? []).find((c: any) => c.name === name);
       if (existing) fillClientForm(existing);
       else setClientName(name);
-    } else if (tab === 'upstreams') {
+    } else if (tab === 'providers') {
       const names = (data?.upstreams ?? []).map((u: any) => String(u.name));
       const name = pickEntityName(focusName, names);
       setUpstreamRpm('');
@@ -301,7 +302,7 @@ export function PoliciesView() {
   const handleSaveUpstream = async (e: FormEvent) => {
     e.preventDefault();
     if (!isPickedEntity(upstreamName, upstreamOptions)) {
-      showToast('Pick an existing upstream', 'error');
+      showToast('Pick an existing provider', 'error');
       return;
     }
     try {
@@ -312,12 +313,12 @@ export function PoliciesView() {
       });
       setCreateOpen(false);
       setEditUpstream(null);
-      writeDeepLink('upstreams', upstreamName);
+      writeDeepLink('providers', upstreamName);
       setFocusName(upstreamName);
       reload();
-      showToast(`Upstream policy updated for ${upstreamName}`, 'success');
+      showToast(`Provider policy updated for ${upstreamName}`, 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to update upstream policy', 'error');
+      showToast(err.message || 'Failed to update provider policy', 'error');
     }
   };
 
@@ -357,8 +358,8 @@ export function PoliciesView() {
       ? 'Add Rule'
       : tab === 'tokens'
         ? 'Edit Token'
-        : tab === 'upstreams'
-          ? 'Edit Upstream'
+        : tab === 'providers'
+          ? 'Edit Provider'
           : 'Edit Node';
 
   return (
@@ -408,7 +409,7 @@ export function PoliciesView() {
       {tab === 'tokens' && (
         <>
           <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)]">
-            Token policy lives on the token record (`rpm`, model allow/deny, body cap, expires, upstreams). Same fields
+            Token policy lives on the token record (`rpm`, model allow/deny, body cap, expires, providers). Same fields
             as `ocproxy policy token set`.
           </div>
           {clients.length === 0 ? (
@@ -428,7 +429,7 @@ export function PoliciesView() {
                     <th className="py-3 px-3 font-semibold">Token</th>
                     <th className="py-3 px-3 font-semibold text-right">RPM</th>
                     <th className="py-3 px-3 font-semibold">Allow / Deny</th>
-                    <th className="py-3 px-3 font-semibold">Upstreams</th>
+                    <th className="py-3 px-3 font-semibold">Providers</th>
                     <th className="py-3 px-3 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
@@ -475,18 +476,18 @@ export function PoliciesView() {
         </>
       )}
 
-      {tab === 'upstreams' && (
+      {tab === 'providers' && (
         <>
           <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)]">
-            Upstream policy: rpm, concurrency. Same fields as `ocproxy policy upstream set`.
+            Provider policy: rpm, concurrency. Same fields as `ocproxy policy provider set`.
           </div>
           {upstreams.length === 0 ? (
             <EmptyState
-              title="No upstreams"
-              description="Add an upstream provider first."
-              actionText="Open Upstreams"
+              title="No providers"
+              description="Add a provider first."
+              actionText="Open Providers"
               onAction={() => {
-                window.location.hash = '#/upstreams';
+                window.location.hash = '#/providers';
               }}
             />
           ) : (
@@ -494,7 +495,7 @@ export function PoliciesView() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                    <th className="py-3 px-3 font-semibold">Upstream</th>
+                    <th className="py-3 px-3 font-semibold">Provider</th>
                     <th className="py-3 px-3 font-semibold text-right">RPM</th>
                     <th className="py-3 px-3 font-semibold text-right">Concurrency</th>
                     <th className="py-3 px-3 font-semibold">Enabled</th>
@@ -538,7 +539,7 @@ export function PoliciesView() {
                             fillUpstreamForm(u);
                             setEditUpstream(u);
                             setCreateOpen(true);
-                            writeDeepLink('upstreams', u.name);
+                            writeDeepLink('providers', u.name);
                             setFocusName(u.name);
                           }}
                         >
@@ -721,7 +722,7 @@ export function PoliciesView() {
           </div>
           <div>
             <label htmlFor="Policies-client-up" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Upstreams (comma-separated names)
+              Providers (comma-separated names)
             </label>
             <input
               id="Policies-client-up"
@@ -751,15 +752,15 @@ export function PoliciesView() {
       </Dialog>
 
       <Dialog
-        isOpen={createOpen && tab === 'upstreams'}
+        isOpen={createOpen && tab === 'providers'}
         onClose={() => {
           setCreateOpen(false);
           setEditUpstream(null);
         }}
-        title={editUpstream ? `Edit upstream policy · ${editUpstream.name}` : 'Edit upstream policy'}
+        title={editUpstream ? `Edit provider policy · ${editUpstream.name}` : 'Edit provider policy'}
       >
         <form onSubmit={handleSaveUpstream} className="space-y-4">
-          <EntityPicker label="Upstream" options={upstreamOptions} value={upstreamName} onChange={setUpstreamName} />
+          <EntityPicker label="Provider" options={upstreamOptions} value={upstreamName} onChange={setUpstreamName} />
           <div>
             <label htmlFor="Policies-up-rpm" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               RPM

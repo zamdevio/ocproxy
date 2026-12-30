@@ -100,8 +100,8 @@ function patchFor(info: UpstreamInfo, form: EditForm): UpstreamPatch {
   return patch;
 }
 
-/** Edit one upstream through `PATCH /api/upstreams/:name` (same rules as `ocproxy upstream set`). */
-export function UpstreamEditDialog({
+/** Edit one provider through `PATCH /api/providers/:name` (same rules as `ocproxy provider set`). */
+export function ProviderEditDialog({
   name,
   onClose,
   onSaved,
@@ -131,7 +131,7 @@ export function UpstreamEditDialog({
         setInfo(loaded);
         setForm(formFor(loaded));
       })
-      .catch((err: Error) => loadFailed.current(err.message || 'Failed to load upstream'));
+      .catch((err: Error) => loadFailed.current(err.message || 'Failed to load provider'));
   }, [name]);
 
   const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) =>
@@ -150,9 +150,9 @@ export function UpstreamEditDialog({
       setSaving(true);
       try {
         await api.updateUpstream(info.name, patch);
-        showToast(`Upstream ${info.name} saved`, 'success');
+        showToast(`Provider ${info.name} saved`, 'success');
       } catch (err: any) {
-        showToast(err.message || 'Failed to save upstream', 'error');
+        showToast(err.message || 'Failed to save provider', 'error');
         return;
       } finally {
         setSaving(false);
@@ -181,7 +181,7 @@ export function UpstreamEditDialog({
   };
 
   return (
-    <Dialog isOpen={Boolean(name)} onClose={onClose} title={`Edit upstream · ${name ?? ''}`} wide>
+    <Dialog isOpen={Boolean(name)} onClose={onClose} title={`Edit provider · ${name ?? ''}`} wide>
       {info && form ? (
         <form onSubmit={handleSave} className="space-y-4">
           <p className="text-[11px] text-[var(--muted)] font-mono-data">
@@ -189,11 +189,11 @@ export function UpstreamEditDialog({
             {info.default ? ' · default' : ''}
           </p>
           <div>
-            <label htmlFor="Upstreams-edit-id" className={FIELD_LABEL}>
+            <label htmlFor="Providers-edit-id" className={FIELD_LABEL}>
               Model prefix ID (auto-derived from name)
             </label>
             <input
-              id="Upstreams-edit-id"
+              id="Providers-edit-id"
               type="text"
               readOnly
               value={info.id ?? info.name.toLowerCase().replace(/[^a-z0-9]/g, '')}
@@ -204,15 +204,15 @@ export function UpstreamEditDialog({
               <span className="font-mono-data">
                 {info.id ?? info.name.toLowerCase().replace(/[^a-z0-9]/g, '')}:&lt;model&gt;
               </span>{' '}
-              to force this upstream when a token can access several providers with the same model name.
+              to force this provider when a token can access several providers with the same model name.
             </p>
           </div>
           <div>
-            <label htmlFor="Upstreams-edit-base" className={FIELD_LABEL}>
+            <label htmlFor="Providers-edit-base" className={FIELD_LABEL}>
               Base URL {info.type === 'openai-compatible' ? '' : '(blank: adapter default)'}
             </label>
             <input
-              id="Upstreams-edit-base"
+              id="Providers-edit-base"
               type="text"
               value={form.baseUrl}
               onChange={(e) => setField('baseUrl', e.target.value)}
@@ -221,11 +221,11 @@ export function UpstreamEditDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="Upstreams-edit-key" className={FIELD_LABEL}>
+              <label htmlFor="Providers-edit-key" className={FIELD_LABEL}>
                 API key {info.has_api_key ? '(stored; type to replace)' : '(not set)'}
               </label>
               <input
-                id="Upstreams-edit-key"
+                id="Providers-edit-key"
                 type="password"
                 autoComplete="off"
                 placeholder={info.has_api_key ? 'unchanged' : 'sk-…'}
@@ -246,14 +246,14 @@ export function UpstreamEditDialog({
               ) : null}
             </div>
             <div>
-              <label htmlFor="Upstreams-edit-session" className={FIELD_LABEL}>
+              <label htmlFor="Providers-edit-session" className={FIELD_LABEL}>
                 Session {info.has_session ? '(stored; type to replace)' : '(not set)'}
               </label>
               <input
-                id="Upstreams-edit-session"
+                id="Providers-edit-session"
                 type="password"
                 autoComplete="off"
-                placeholder={info.has_session ? 'unchanged' : 'only for session-based upstreams'}
+                placeholder={info.has_session ? 'unchanged' : 'only for session-based providers'}
                 value={form.session}
                 disabled={form.clearSession}
                 onChange={(e) => setField('session', e.target.value)}
@@ -273,11 +273,11 @@ export function UpstreamEditDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label htmlFor="Upstreams-edit-context" className={FIELD_LABEL}>
+              <label htmlFor="Providers-edit-context" className={FIELD_LABEL}>
                 Context window
               </label>
               <input
-                id="Upstreams-edit-context"
+                id="Providers-edit-context"
                 type="number"
                 min={1}
                 placeholder="adapter default"
@@ -287,11 +287,11 @@ export function UpstreamEditDialog({
               />
             </div>
             <div>
-              <label htmlFor="Upstreams-edit-rpm" className={FIELD_LABEL}>
+              <label htmlFor="Providers-edit-rpm" className={FIELD_LABEL}>
                 Requests per minute
               </label>
               <input
-                id="Upstreams-edit-rpm"
+                id="Providers-edit-rpm"
                 type="number"
                 min={1}
                 placeholder="no limit"
@@ -301,11 +301,11 @@ export function UpstreamEditDialog({
               />
             </div>
             <div>
-              <label htmlFor="Upstreams-edit-concurrency" className={FIELD_LABEL}>
+              <label htmlFor="Providers-edit-concurrency" className={FIELD_LABEL}>
                 Concurrency
               </label>
               <input
-                id="Upstreams-edit-concurrency"
+                id="Providers-edit-concurrency"
                 type="number"
                 min={1}
                 placeholder="no limit"

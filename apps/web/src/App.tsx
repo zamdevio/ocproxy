@@ -19,18 +19,23 @@ import { OverviewView } from './pages/Overview';
 import { PairingView } from './pages/Pairing';
 import { PlaygroundView } from './pages/Playground';
 import { PoliciesView } from './pages/Policies';
+import { ProvidersView } from './pages/Providers';
 import { SessionsView } from './pages/Sessions';
 import { SettingsView } from './pages/Settings';
 import { TailscaleView } from './pages/Tailscale';
 import { TokensView } from './pages/Tokens';
 import { TunnelView } from './pages/Tunnel';
-import { UpstreamsView } from './pages/Upstreams';
 import { UsageView } from './pages/Usage';
 
 const REFRESH_MS = 30_000;
 
 /** Older hash routes, so saved links keep working. */
-const VIEW_ALIASES: Record<string, string> = { clients: 'tokens', cloudflared: 'tunnel', expose: 'tunnel' };
+const VIEW_ALIASES: Record<string, string> = {
+  clients: 'tokens',
+  cloudflared: 'tunnel',
+  expose: 'tunnel',
+  upstreams: 'providers',
+};
 
 function canonicalView(view: string): string {
   return VIEW_ALIASES[view] ?? view;
@@ -52,8 +57,8 @@ function renderNamed(view: string) {
       return <FailoverView />;
     case 'tokens':
       return <TokensView />;
-    case 'upstreams':
-      return <UpstreamsView />;
+    case 'providers':
+      return <ProvidersView />;
     case 'models':
       return <ModelsView />;
     case 'nodes':

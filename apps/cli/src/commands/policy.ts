@@ -35,11 +35,12 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   let [scope, name, ...rest] = args;
 
-  // `client` is the older name for `token`.
+  // `client` is the older name for `token`; `upstream` is the older name for `provider`.
   if (scope === 'client') scope = 'token';
+  if (scope === 'upstream') scope = 'provider';
   // `set` is the explicit edit verb next to add/rm (same as `nodes set`).
   // `policy token set NAME …` and legacy `policy token NAME …` both update in place.
-  if ((scope === 'token' || scope === 'upstream') && name === 'set') {
+  if ((scope === 'token' || scope === 'provider') && name === 'set') {
     name = rest[0] ?? '';
     rest = rest.slice(1);
   }
@@ -54,7 +55,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
         'policy token',
         [
           ['token', name],
-          ['upstreams', view.upstreams.join(', ') || '-'],
+          ['providers', view.upstreams.join(', ') || '-'],
           ['rpm', String(view.rpm ?? '-')],
           ['allow', view.allowed_models.join(', ') || '-'],
           ['deny', view.denied_models.join(', ') || '-'],
@@ -90,8 +91,8 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
         ['token', name],
         ['before rpm', String(before.rpm ?? '-')],
         ['after rpm', String(after.rpm ?? '-')],
-        ['before upstreams', before.upstreams.join(', ') || '-'],
-        ['after upstreams', after.upstreams.join(', ') || '-'],
+        ['before providers', before.upstreams.join(', ') || '-'],
+        ['after providers', after.upstreams.join(', ') || '-'],
         ['tools mode', after.tools_mode ?? `default (${globalToolsMode})`],
         ['expires', after.expires_at],
       ],
@@ -105,17 +106,17 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     return;
   }
 
-  if (scope === 'upstream') {
-    if (!name) fail('usage: ocproxy policy upstream [set] NAME [flags]', ctx.opts);
+  if (scope === 'provider') {
+    if (!name) fail('usage: ocproxy policy provider [set] NAME [flags]', ctx.opts);
     const shape = (info: UpstreamInfo) => ({ rpm: info.rpm, concurrency: info.concurrency });
     const label = (value: number | null) => (value === null ? '-' : String(value));
     const hasFlags = ['rpm', 'concurrency'].some((key) => ctx.flags[key] !== undefined);
     if (!hasFlags) {
       const info = await controlOrFail(ctx, () => getUpstream(ctx, name));
       show(
-        'policy upstream',
+        'policy provider',
         [
-          ['upstream', name],
+          ['provider', name],
           ['rpm', label(info.rpm)],
           ['concurrency', label(info.concurrency)],
         ],
@@ -128,9 +129,9 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     const flags = { requestsPerMinute: all.requestsPerMinute, concurrency: all.concurrency };
     const { before, after } = await controlOrFail(ctx, () => updateUpstream(ctx, name, flags, 'cli'));
     show(
-      'policy upstream',
+      'policy provider',
       [
-        ['upstream', name],
+        ['provider', name],
         ['before rpm', label(before.rpm)],
         ['after rpm', label(after.rpm)],
         ['before concurrency', label(before.concurrency)],
@@ -239,5 +240,5 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
     fail(`policy rule ${action}: unknown action`, ctx.opts);
   }
 
-  fail('usage: ocproxy policy token|upstream|rule …  (token/upstream support set)', ctx.opts);
+  fail('usage: ocproxy policy token|provider|rule …  (token/provider support set)', ctx.opts);
 }

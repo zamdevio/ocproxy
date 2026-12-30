@@ -201,7 +201,7 @@ function OverrideDialog({
 
   const label = 'block text-[12px] font-medium text-[var(--muted)] mb-1';
   const globalNumber = (key: (typeof NUMBER_FIELDS)[number][0]) =>
-    key === 'max_tokens' && global.max_tokens === null ? 'upstream window' : String(global[key]);
+    key === 'max_tokens' && global.max_tokens === null ? 'provider window' : String(global[key]);
   return (
     <Dialog
       isOpen={Boolean(target)}

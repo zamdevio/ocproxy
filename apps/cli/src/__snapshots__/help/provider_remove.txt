@@ -1,7 +1,7 @@
 Usage:
-  ocproxy upstream list [options]
+  ocproxy provider remove [options]
 
-List upstreams
+Remove a provider (built-ins refuse)
 
 Options:
   -j, --json     Machine-readable output
@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy upstream list
-  ocproxy upstream list --json
+  ocproxy provider remove
+  ocproxy provider remove --json
 
 Related:
-  upstream
+  provider

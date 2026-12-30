@@ -1,7 +1,9 @@
-/** Older dashboard API paths, kept for one release after the rename to "tokens". */
+/** Older dashboard API paths, kept for one release after each rename. */
 const LEGACY_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ['/api/policies/clients', '/api/policies/tokens'],
   ['/api/clients', '/api/tokens'],
+  ['/api/policies/upstreams', '/api/policies/providers'],
+  ['/api/upstreams', '/api/providers'],
 ];
 
 /** Maps a legacy path onto its current name; other paths pass through unchanged. */

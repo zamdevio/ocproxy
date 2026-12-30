@@ -279,7 +279,7 @@ export function InspectorView() {
       const res = await api.replayInspectorTrace(id);
       setReplayResult(res);
       showToast(
-        res?.ok ? 'Replay sent to upstream' : `Replay returned ${res?.status ?? 'error'}`,
+        res?.ok ? 'Replay sent to provider' : `Replay returned ${res?.status ?? 'error'}`,
         res?.ok ? 'success' : 'error',
       );
     } catch (err: any) {

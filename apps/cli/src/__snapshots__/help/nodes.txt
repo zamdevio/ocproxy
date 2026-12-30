@@ -25,7 +25,7 @@ Options:
 
 Examples:
   ocproxy nodes list
-  ocproxy nodes rotate --upstreams opencode-free
+  ocproxy nodes rotate --providers opencode-free
   ocproxy nodes enroll '<enrollment-json>'
   ocproxy nodes set worker --url https://worker.example.com:7410 --cap 150
 

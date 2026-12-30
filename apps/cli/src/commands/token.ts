@@ -36,7 +36,10 @@ function limitFlag(ctx: CliContext, key: string): number | null | undefined {
 
 /** Every token setting the shared flags can express (`token add|update`, `policy token`). */
 export function tokenPatchFromFlags(ctx: CliContext): TokenPatch {
-  const upstreams = acceptUpstreamNames(ctx, csv(ctx.flags.upstreams) ?? csv(ctx.flags.upstream));
+  const upstreams = acceptUpstreamNames(
+    ctx,
+    csv(ctx.flags.providers) ?? csv(ctx.flags.provider) ?? csv(ctx.flags.upstreams) ?? csv(ctx.flags.upstream),
+  );
   const toolsMode = ctx.flags['tools-mode'];
   return {
     ...(upstreams ? { upstreams } : {}),
@@ -57,7 +60,7 @@ function viewRows(view: TokenView): Array<[string, string]> {
     ['prefix', view.prefix ?? '-'],
     ['status', view.grace_expires_at ? `grace until ${view.grace_expires_at}` : view.status],
     ['protocol', view.protocol],
-    ['upstreams', view.upstreams.join(', ') || '-'],
+    ['providers', view.upstreams.join(', ') || '-'],
     ['expires', view.expires_at],
     ['rpm', view.rpm === null ? '-' : String(view.rpm)],
     ['allow', view.allowed_models.join(', ') || '-'],
@@ -82,7 +85,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
     }));
     showTable(
       'tokens',
-      ['name', 'prefix', 'scopes', 'expires', 'status', 'upstreams'],
+      ['name', 'prefix', 'scopes', 'expires', 'status', 'providers'],
       rows.map((r) => [r.name, r.prefix, r.scopes.join(','), r.expires, r.status, r.upstreams.join(',')]),
       ctx.opts,
       { tokens: rows },
@@ -94,7 +97,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
   if (sub === 'add') {
     const name = args[1];
     if (!name)
-      fail('usage: ocproxy token add NAME [VALUE] [--scopes proxy] [--upstreams a,b] [--expires never|30d]', ctx.opts);
+      fail('usage: ocproxy token add NAME [VALUE] [--scopes proxy] [--providers a,b] [--expires never|30d]', ctx.opts);
     if (createConfigStore(ctx.configFile, ctx.runtime).read().clients[name])
       fail(`token '${name}' already exists`, ctx.opts);
     const provided = args[2];
@@ -124,7 +127,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
         ['prefix', view.prefix ?? '-'],
         ['scopes', view.scopes.join(', ')],
         ['expires', view.expires_at],
-        ['upstreams', `${view.upstreams.join(', ') || '-'}${added.upstreams_defaulted ? ' (default)' : ''}`],
+        ['providers', `${view.upstreams.join(', ') || '-'}${added.upstreams_defaulted ? ' (default)' : ''}`],
         ['token', added.token ?? 'saved'],
         ['note', added.token ? 'shown once; only the hash is saved' : 'stored hash only'],
       ],

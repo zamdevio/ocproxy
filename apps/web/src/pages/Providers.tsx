@@ -7,7 +7,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
-import { UpstreamEditDialog } from './UpstreamEdit';
+import { ProviderEditDialog } from './ProviderEdit';
 
 const TYPE_LABELS: Record<string, string> = {
   'openai-compatible': 'openai-compatible (any OpenAI-style API: Ollama, vLLM, gateways)',
@@ -19,7 +19,7 @@ const TYPE_LABELS: Record<string, string> = {
   'opencode-free': 'opencode-free',
 };
 
-export function UpstreamsView() {
+export function ProvidersView() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -46,7 +46,7 @@ export function UpstreamsView() {
       const res = await api.getUpstreams();
       setData(res);
     } catch (err: any) {
-      showToast(err.message || 'Failed to load upstreams', 'error');
+      showToast(err.message || 'Failed to load providers', 'error');
     } finally {
       setLoading(false);
     }
@@ -56,7 +56,7 @@ export function UpstreamsView() {
     void loadUpstreams(false);
   }, []);
 
-  usePageRefresh(() => loadUpstreams(true), 'upstreams');
+  usePageRefresh(() => loadUpstreams(true), 'providers');
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
@@ -81,9 +81,9 @@ export function UpstreamsView() {
       setFormats([]);
       setHeaders([{ id: 'header-0', name: '', value: '' }]);
       loadUpstreams();
-      showToast('Upstream created successfully', 'success');
+      showToast('Provider created successfully', 'success');
     } catch (err: any) {
-      showToast(err.message || 'Failed to create upstream', 'error');
+      showToast(err.message || 'Failed to create provider', 'error');
     }
   };
 
@@ -100,12 +100,12 @@ export function UpstreamsView() {
       loadUpstreams(true);
       showToast(
         choice
-          ? `Default upstream set to ${choice}`
-          : 'No default upstream: new tokens without upstreams get every enabled one',
+          ? `Default provider set to ${choice}`
+          : 'No default provider: new tokens without providers get every enabled one',
         'success',
       );
     } catch (err: any) {
-      showToast(err.message || 'Failed to change the default upstream', 'error');
+      showToast(err.message || 'Failed to change the default provider', 'error');
     }
   };
 
@@ -127,14 +127,14 @@ export function UpstreamsView() {
     try {
       await api.deleteUpstream(upstreamName);
       loadUpstreams();
-      showToast(`Upstream ${upstreamName} deleted`, 'success');
+      showToast(`Provider ${upstreamName} deleted`, 'success');
     } catch (err: any) {
-      showToast(err.message || 'Cannot delete built-in upstream', 'error');
+      showToast(err.message || 'Cannot delete built-in provider', 'error');
     }
   };
 
   if (loading && !data) {
-    return <LoadingBlock label="Loading upstreams" />;
+    return <LoadingBlock label="Loading providers" />;
   }
 
   const upstreams = data?.upstreams || [];
@@ -143,10 +143,8 @@ export function UpstreamsView() {
     <div className="space-y-6">
       <div className="flex justify-between items-center pb-6 border-b border-[var(--rule)]">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Upstream Providers</h1>
-          <p className="text-xs text-[var(--muted)] mt-0.5">
-            Configure upstream AI model providers and route destinations.
-          </p>
+          <h1 className="text-xl font-semibold tracking-tight">Providers</h1>
+          <p className="text-xs text-[var(--muted)] mt-0.5">Configure providers and route destinations.</p>
         </div>
         <div className="flex gap-2 shrink-0">
           <button
@@ -158,16 +156,16 @@ export function UpstreamsView() {
             Default
           </button>
           <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
-            Add Upstream
+            Add Provider
           </button>
         </div>
       </div>
 
       {upstreams.length === 0 ? (
         <EmptyState
-          title="No upstreams configured"
-          description="Add an upstream provider like Anthropic, OpenAI, or a custom LLM gateway."
-          actionText="Add Upstream"
+          title="No providers configured"
+          description="Add a provider like Anthropic, OpenAI, or a custom LLM gateway."
+          actionText="Add Provider"
           onAction={() => setCreateOpen(true)}
         />
       ) : (
@@ -249,7 +247,7 @@ export function UpstreamsView() {
                       </span>
                     </td>
                     <td className="py-3 px-3">
-                      <PolicyChip type="upstreams" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />
+                      <PolicyChip type="providers" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />
                     </td>
                     <td className="py-3 px-3 text-[var(--muted)]">{u.builtin ? 'Built-in' : 'Custom'}</td>
                     <td className="py-3 px-3 text-right space-x-2 whitespace-nowrap">
@@ -286,15 +284,15 @@ export function UpstreamsView() {
         </div>
       )}
 
-      {/* Create Upstream Modal */}
-      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Add Upstream Provider">
+      {/* Create provider modal */}
+      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Add Provider">
         <form onSubmit={handleCreate} className="space-y-4">
           <div>
-            <label htmlFor="Upstreams-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Upstream Name
+            <label htmlFor="Providers-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Provider Name
             </label>
             <input
-              id="Upstreams-field-0"
+              id="Providers-field-0"
               type="text"
               required
               placeholder="e.g. custom-llm, corporate-proxy"
@@ -304,11 +302,11 @@ export function UpstreamsView() {
             />
           </div>
           <div>
-            <label htmlFor="Upstreams-field-id" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+            <label htmlFor="Providers-field-id" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Model prefix ID (auto-derived from name)
             </label>
             <input
-              id="Upstreams-field-id"
+              id="Providers-field-id"
               type="text"
               readOnly
               value={name.toLowerCase().replace(/[^a-z0-9]/g, '')}
@@ -317,15 +315,15 @@ export function UpstreamsView() {
             />
             <p className="text-[11px] text-[var(--muted)] mt-1">
               Lowercase letters and digits only. Use <span className="font-mono-data">id:model</span> to target this
-              upstream when two providers share a model name.
+              provider when two providers share a model name.
             </p>
           </div>
           <div>
-            <label htmlFor="Upstreams-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+            <label htmlFor="Providers-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Type
             </label>
             <select
-              id="Upstreams-field-1"
+              id="Providers-field-1"
               value={type}
               onChange={(e) => setType(e.target.value)}
               className="w-full font-mono-data cursor-pointer"
@@ -338,11 +336,11 @@ export function UpstreamsView() {
             </select>
           </div>
           <div>
-            <label htmlFor="Upstreams-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+            <label htmlFor="Providers-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Base URL (optional)
             </label>
             <input
-              id="Upstreams-field-2"
+              id="Providers-field-2"
               type="text"
               placeholder="https://api.openai.com/v1"
               value={baseUrl}
@@ -351,11 +349,11 @@ export function UpstreamsView() {
             />
           </div>
           <div>
-            <label htmlFor="Upstreams-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+            <label htmlFor="Providers-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               API Key (password)
             </label>
             <input
-              id="Upstreams-field-3"
+              id="Providers-field-3"
               type="password"
               placeholder="sk-..."
               value={apiKey}
@@ -410,7 +408,7 @@ export function UpstreamsView() {
               Cancel
             </button>
             <button type="submit" className="btn-primary">
-              Save Upstream
+              Save Provider
             </button>
           </div>
         </form>
@@ -423,15 +421,15 @@ export function UpstreamsView() {
         onChoose={handleDefaultChoice}
       />
 
-      <UpstreamEditDialog name={editTarget} onClose={() => setEditTarget(null)} onSaved={() => loadUpstreams(true)} />
+      <ProviderEditDialog name={editTarget} onClose={() => setEditTarget(null)} onSaved={() => loadUpstreams(true)} />
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
-        title="Delete Upstream Provider"
-        message={`Are you sure you want to delete upstream "${deleteTarget}"?`}
-        confirmText="Delete Upstream"
+        title="Delete Provider"
+        message={`Are you sure you want to delete provider "${deleteTarget}"?`}
+        confirmText="Delete Provider"
         isDanger
       />
     </div>
@@ -480,7 +478,7 @@ function DefaultUpstreamDialog({
     >
       <input
         type="radio"
-        name="Upstreams-default"
+        name="Providers-default"
         value={value}
         checked={choice === value}
         disabled={disabled}
@@ -495,11 +493,11 @@ function DefaultUpstreamDialog({
   );
 
   return (
-    <Dialog isOpen={isOpen} onClose={onClose} title="Default upstream">
+    <Dialog isOpen={isOpen} onClose={onClose} title="Default provider">
       <form onSubmit={handleSubmit} className="space-y-3">
         <p className="text-[11px] text-[var(--muted)]">
-          New tokens created without upstreams get the default. Same as{' '}
-          <span className="font-mono-data">ocproxy upstream default</span>.
+          New tokens created without providers get the default. Same as{' '}
+          <span className="font-mono-data">ocproxy provider default</span>.
         </p>
         <div className="space-y-2 max-h-80 overflow-y-auto">
           {upstreams.map((u) =>
@@ -513,7 +511,7 @@ function DefaultUpstreamDialog({
                     .join(' · '),
                 ),
           )}
-          {option('', 'No default', 'Tokens without upstreams get every enabled upstream')}
+          {option('', 'No default', 'Tokens without providers get every enabled provider')}
         </div>
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onClose} className="btn-secondary">

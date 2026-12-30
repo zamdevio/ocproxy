@@ -4,7 +4,7 @@ Usage:
 Check the environment
 
 Options:
-  --refresh-formats  Re-probe stale upstream formats during the check
+  --refresh-formats  Re-probe stale provider formats during the check
   -j, --json         Machine-readable output
   -v, --verbose      Extra detail on stderr
   -q, --quiet        Suppress success lines

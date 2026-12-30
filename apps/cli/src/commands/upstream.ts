@@ -38,7 +38,7 @@ function textFlag(value: unknown): string | null {
 }
 
 /**
- * `upstream add|set` and `policy upstream set` flags, parsed once. `none`
+ * `provider add|set` and `policy provider set` flags, parsed once. `none`
  * clears a value (`--base-url none` falls back to the adapter default);
  * `--header none` drops every custom header.
  */
@@ -117,7 +117,7 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
   if (sub === 'list') {
     const rows = listUpstreams(ctx);
     showTable(
-      'upstreams',
+      'providers',
       ['name', 'id', 'type', 'enabled', 'default', 'base'],
       rows.map((r) => [
         r.name,
@@ -139,23 +139,23 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
           default: r.default ? 'yes' : '',
         })),
       },
-      'no upstreams. add one with: ocproxy upstream add NAME --type TYPE',
+      'no providers. add one with: ocproxy provider add NAME --type TYPE',
     );
     return;
   }
 
   if (sub === 'get') {
-    if (!name) fail('usage: ocproxy upstream get NAME', ctx.opts);
+    if (!name) fail('usage: ocproxy provider get NAME', ctx.opts);
     const info = await controlOrFail(ctx, () => getUpstream(ctx, name));
-    show('upstream', infoRows(info), ctx.opts, info);
+    show('provider', infoRows(info), ctx.opts, info);
     return;
   }
 
   if (sub === 'add') {
-    if (!name) fail('usage: ocproxy upstream add NAME --type TYPE [--base-url URL] [--api-key KEY]', ctx.opts);
+    if (!name) fail('usage: ocproxy provider add NAME --type TYPE [--base-url URL] [--api-key KEY]', ctx.opts);
     const info = await controlOrFail(ctx, () => addUpstream(ctx, name, upstreamFlagsFrom(ctx), 'cli'));
     show(
-      'upstream add',
+      'provider add',
       [
         ['name', name],
         ['id', info.id],
@@ -170,15 +170,15 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
   }
 
   if (sub === 'set') {
-    if (!name) fail('usage: ocproxy upstream set NAME [flags]', ctx.opts);
+    if (!name) fail('usage: ocproxy provider set NAME [flags]', ctx.opts);
     const flags = await controlOrFail(ctx, () => upstreamFlagsFrom(ctx));
     const changed = Object.entries(flags)
       .filter(([, value]) => value !== undefined)
       .map(([key]) => key);
-    if (!changed.length) fail('nothing to update; see ocproxy upstream set --help', ctx.opts);
+    if (!changed.length) fail('nothing to update; see ocproxy provider set --help', ctx.opts);
     await controlOrFail(ctx, () => updateUpstream(ctx, name, flags, 'cli'));
     show(
-      'upstream set',
+      'provider set',
       [
         ['name', name],
         ['changed', changed.join(', ')],
@@ -190,13 +190,13 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
   }
 
   if (sub === 'remove') {
-    if (!name) fail('usage: ocproxy upstream remove NAME', ctx.opts);
+    if (!name) fail('usage: ocproxy provider remove NAME', ctx.opts);
     await controlOrFail(ctx, () => removeUpstream(ctx, name, 'cli'));
     show(
-      'upstream remove',
+      'provider remove',
       [
         ['name', name],
-        ['next', 'ocproxy upstream list'],
+        ['next', 'ocproxy provider list'],
       ],
       ctx.opts,
       { name, removed: true },
@@ -205,10 +205,10 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
   }
 
   if (sub === 'enable' || sub === 'disable') {
-    if (!name) fail(`usage: ocproxy upstream ${sub} NAME`, ctx.opts);
+    if (!name) fail(`usage: ocproxy provider ${sub} NAME`, ctx.opts);
     await controlOrFail(ctx, () => setUpstreamEnabled(ctx, name, sub === 'enable', 'cli'));
     show(
-      `upstream ${sub}`,
+      `provider ${sub}`,
       [
         ['name', name],
         ['enabled', sub === 'enable' ? 'yes' : 'no'],
@@ -222,24 +222,24 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
 
   if (sub === 'default') {
     if (ctx.flags.clear !== undefined) {
-      if (name) fail('usage: ocproxy upstream default --clear (no NAME)', ctx.opts);
+      if (name) fail('usage: ocproxy provider default --clear (no NAME)', ctx.opts);
       const previous = await controlOrFail(ctx, () => clearDefaultUpstream(ctx, 'cli'));
       show(
-        'upstream default',
+        'provider default',
         [
           ['previous', previous ?? '-'],
           ['default', '-'],
-          ['tokens', 'new tokens without --upstreams get every enabled upstream'],
+          ['tokens', 'new tokens without --providers get every enabled provider'],
         ],
         ctx.opts,
         { previous, default: null },
       );
       return;
     }
-    if (!name) fail('usage: ocproxy upstream default NAME | --clear', ctx.opts);
+    if (!name) fail('usage: ocproxy provider default NAME | --clear', ctx.opts);
     const previous = await controlOrFail(ctx, () => setDefaultUpstream(ctx, name, 'cli'));
     show(
-      'upstream default',
+      'provider default',
       [
         ['previous', previous ?? '-'],
         ['default', name],
@@ -254,7 +254,7 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
     if (ctx.flags.all !== undefined || (name === undefined && ctx.flags.format === undefined)) {
       const outcomes = await controlOrFail(ctx, () => probeUpstreamsForRefresh(ctx));
       show(
-        'upstream probe --all',
+        'provider probe --all',
         [
           ['re-probed', String(outcomes.length)],
           ['passed', String(outcomes.filter((o) => o.probe === 'passed').length)],
@@ -267,16 +267,16 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
         fail('some format probes failed; inspect the outcome rows', ctx.opts);
       return;
     }
-    if (!name) fail('usage: ocproxy upstream probe NAME --format openai|anthropic|gemini [--model ID]', ctx.opts);
+    if (!name) fail('usage: ocproxy provider probe NAME --format openai|anthropic|gemini [--model ID]', ctx.opts);
     const format = ctx.flags.format !== undefined ? String(ctx.flags.format) : '';
-    if (!format) fail('usage: ocproxy upstream probe NAME --format openai|anthropic|gemini', ctx.opts);
+    if (!format) fail('usage: ocproxy provider probe NAME --format openai|anthropic|gemini', ctx.opts);
     const outcome = await controlOrFail(ctx, () =>
       probeUpstreamFormat(ctx, name, format, ctx.flags.model !== undefined ? String(ctx.flags.model) : undefined),
     );
     show(
-      `upstream probe ${outcome.format}`,
+      `provider probe ${outcome.format}`,
       [
-        ['upstream', outcome.upstream],
+        ['provider', outcome.upstream],
         ['format', outcome.format],
         ['probe', outcome.probe],
         ['status', outcome.status === null ? '-' : `HTTP ${outcome.status}`],
@@ -292,11 +292,11 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
   }
 
   if (sub === 'test') {
-    if (!name) fail('usage: ocproxy upstream test NAME', ctx.opts);
+    if (!name) fail('usage: ocproxy provider test NAME', ctx.opts);
     const health = await controlOrFail(ctx, () => testUpstream(ctx, name));
     if (!health.ok) fail(`${name}: ${health.error ?? 'unhealthy'} in ${health.ms}ms`, ctx.opts);
     show(
-      'upstream test',
+      'provider test',
       [
         ['name', name],
         ['reachable', 'yes'],
@@ -310,5 +310,5 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
     return;
   }
 
-  fail(`upstream ${sub}: unknown subcommand`, ctx.opts);
+  fail(`provider ${sub}: unknown subcommand`, ctx.opts);
 }

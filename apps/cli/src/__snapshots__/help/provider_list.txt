@@ -1,7 +1,7 @@
 Usage:
-  ocproxy upstream get [options]
+  ocproxy provider list [options]
 
-Show one upstream (credentials masked)
+List providers
 
 Options:
   -j, --json     Machine-readable output
@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy upstream get
-  ocproxy upstream get --json
+  ocproxy provider list
+  ocproxy provider list --json
 
 Related:
-  upstream
+  provider

@@ -43,7 +43,7 @@ function keepFree(ids: string[], free: boolean): string[] {
 export async function modelsCommand(ctx: CliContext): Promise<void> {
   const config = loadConfig(ctx.configFile, ctx.runtime);
   const names = Object.keys(config.upstreams);
-  if (names.length === 0) fail('no upstreams configured: ocproxy upstream add …', ctx.opts);
+  if (names.length === 0) fail('no providers configured: ocproxy provider add …', ctx.opts);
 
   const cacheDir = ctx.runtime.path.join(ctx.paths.cache, 'models');
   const rows: Array<{
@@ -105,7 +105,7 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
 
   showTable(
     'models',
-    ['upstream', 'enabled', 'models', 'sample'],
+    ['provider', 'enabled', 'models', 'sample'],
     rows.map((row) => [
       row.upstream,
       row.enabled ? 'yes' : 'no',
@@ -120,7 +120,7 @@ export async function modelsCommand(ctx: CliContext): Promise<void> {
   const disabled = rows.filter((row) => !row.enabled);
   if (disabled.length > 0) {
     print(
-      `\ndisabled: ${disabled.map((row) => row.upstream).join(', ')} — enable with ocproxy upstream enable <name>`,
+      `\ndisabled: ${disabled.map((row) => row.upstream).join(', ')} — enable with ocproxy provider enable <name>`,
       ctx.opts,
     );
   }

@@ -53,7 +53,7 @@ export async function handleDataApi(
 
   if (path === '/api/inspector/replay' && req.method === 'POST') {
     if (!isLocalControl(req))
-      return json(403, { error: 'inspector replay uses upstream credentials and is local-only' });
+      return json(403, { error: 'inspector replay uses provider credentials and is local-only' });
     const body = await readBody(req);
     return control(async () => json(200, await replayTrace(ctx, String(body.id ?? ''))));
   }

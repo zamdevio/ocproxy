@@ -17,7 +17,7 @@ export async function inspectorCommand(ctx: CliContext, args: string[]): Promise
     const recent = traces.slice(0, limit);
     showTable(
       'inspector',
-      ['id', 'time', 'status', 'latency', 'upstream'],
+      ['id', 'time', 'status', 'latency', 'provider'],
       recent.map((t) => [t.id, t.timestamp, String(t.status), `${t.latency_ms}ms`, t.upstream]),
       ctx.opts,
       {
@@ -51,7 +51,7 @@ export async function inspectorCommand(ctx: CliContext, args: string[]): Promise
         ['time', trace.timestamp],
         ['status', String(trace.status)],
         ['latency', `${trace.latency_ms}ms`],
-        ['upstream', trace.upstream],
+        ['provider', trace.upstream],
         ['token', trace.client],
         ['model', trace.model],
         ['preview', preview],

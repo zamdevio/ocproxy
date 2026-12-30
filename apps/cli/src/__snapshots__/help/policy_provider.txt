@@ -1,7 +1,7 @@
 Usage:
-  ocproxy policy upstream [options]
+  ocproxy policy provider [options]
 
-Upstream policy: show or update one upstream
+Provider policy: show or update one provider
 
 Options:
   --rpm <n|none>          Requests per minute; none clears it
@@ -12,8 +12,8 @@ Options:
   -h, --help              Show help
 
 Examples:
-  ocproxy policy upstream openai
-  ocproxy policy upstream set openai --rpm 60
+  ocproxy policy provider openai
+  ocproxy policy provider set openai --rpm 60
 
 Related:
-  policy token  ·  upstream  ·  policy rule
+  policy token  ·  provider  ·  policy rule

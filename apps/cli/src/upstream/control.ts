@@ -17,7 +17,7 @@ import type { FormatEntry } from '../control/translation';
 import type { CliContext } from '../types';
 
 /**
- * Upstream operations shared by `ocproxy upstream` / `policy upstream` and the
+ * Provider operations shared by `ocproxy provider` / `policy provider` and the
  * dashboard API. Every write goes through the core upstream accessor; nothing
  * here prints or exits. Credentials never leave in a view.
  */
@@ -96,7 +96,7 @@ export function listUpstreams(ctx: CliContext): UpstreamInfo[] {
 
 export function getUpstream(ctx: CliContext, name: string): UpstreamInfo {
   const view = accessorFor(ctx, 'cli').get(name);
-  if (!view) throw new ControlError(`upstream '${name}' not found`);
+  if (!view) throw new ControlError(`provider '${name}' not found`);
   return infoOf(view, defaultName(ctx));
 }
 
@@ -157,12 +157,12 @@ export function clearDefaultUpstream(ctx: CliContext, actor: Actor): string | nu
 export async function testUpstream(ctx: CliContext, name: string): Promise<UpstreamHealth> {
   const accessor = accessorFor(ctx, 'cli');
   const view = accessor.get(name);
-  if (!view) throw new ControlError(`upstream '${name}' not found`);
+  if (!view) throw new ControlError(`provider '${name}' not found`);
   const config = createConfigStore(ctx.configFile, ctx.runtime).read();
   const adapter = getUpstreamAdapter(view.type);
   const adapterCtx = { cfg: view.cfg, config, protocol: 'openai', incomingPath: '', now: ctx.runtime.system.now() };
   const endpoint = adapter.modelsUrl(adapterCtx);
-  if (!endpoint) throw new ControlError('this upstream has no models endpoint');
+  if (!endpoint) throw new ControlError('this provider has no models endpoint');
   return accessor.health(name, async () => {
     const started = ctx.runtime.system.now();
     try {

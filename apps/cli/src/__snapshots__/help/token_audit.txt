@@ -1,7 +1,7 @@
 Usage:
   ocproxy token audit [options]
 
-Show the token/upstream audit trail (optionally for one NAME)
+Show the token/provider audit trail (optionally for one NAME)
 
 Options:
   --lines <n>    How many recent entries (default: 50)
@@ -15,4 +15,4 @@ Examples:
   ocproxy token audit cursor --lines 20
 
 Related:
-  token get  ·  upstream list
+  token get  ·  provider list

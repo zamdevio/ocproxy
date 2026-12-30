@@ -506,7 +506,7 @@ export function SettingsView() {
           <div className="flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
               <input type="checkbox" checked={importReplace} onChange={(e) => setImportReplace(e.target.checked)} />
-              Replace the whole config (tokens and upstreams not in the file are removed)
+              Replace the whole config (tokens and providers not in the file are removed)
             </label>
             <button
               type="submit"

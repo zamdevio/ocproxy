@@ -50,7 +50,7 @@ export async function usageCommand(ctx: CliContext): Promise<void> {
     showTable('tokens', headerRow, rows('token', summary.byClient), ctx.opts);
   }
   if (Object.keys(summary.byUpstream).length) {
-    showTable('upstreams', headerRow, rows('upstream', summary.byUpstream), ctx.opts);
+    showTable('providers', headerRow, rows('provider', summary.byUpstream), ctx.opts);
   }
   if (summary.totals.requests === 0) print('  no recorded traffic yet', ctx.opts);
 }

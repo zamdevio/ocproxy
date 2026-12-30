@@ -6,7 +6,8 @@ Update token settings
 Options:
   --scopes <list>          proxy
   --protocol <p>           openai, anthropic, or google
-  --upstreams <list>       Comma-separated upstream names
+  --providers <list>       Comma-separated provider names
+  --upstreams <list>       Same as --providers (older name)
   --expires <when>         never, an ISO date, or 30d/12h/30m
   --rpm <n|none>           Requests per minute; none clears it
   --allow <list>           Allowed model globs (comma-separated); bare --allow clears
@@ -19,7 +20,7 @@ Options:
   -h, --help               Show help
 
 Examples:
-  ocproxy token update cursor --rpm 60 --upstreams go
+  ocproxy token update cursor --rpm 60 --providers go
   ocproxy token update cursor --rpm none --expires 30d
   ocproxy token update cursor --allow "gpt-*,claude-*"
 

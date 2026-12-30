@@ -64,7 +64,7 @@ export function FailoverView() {
       <div className="pb-6 border-b border-[var(--rule)]">
         <h1 className="text-xl font-semibold tracking-tight">Failover</h1>
         <p className="text-xs text-[var(--muted)] mt-0.5">
-          Automatic retries across a client&apos;s same-type upstreams on 429, 5xx, timeouts, and network errors.
+          Automatic retries across a client&apos;s same-type providers on 429, 5xx, timeouts, and network errors.
         </p>
       </div>
 
@@ -78,7 +78,7 @@ export function FailoverView() {
           <div>
             <span className="font-semibold text-xs">Enable Automatic Failover</span>
             <p className="text-xs text-[var(--muted)]">
-              Route requests to secondary upstreams on timeout or rate limit
+              Route requests to secondary providers on timeout or rate limit
             </p>
           </div>
           <input

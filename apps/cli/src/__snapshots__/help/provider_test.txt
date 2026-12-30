@@ -1,7 +1,7 @@
 Usage:
-  ocproxy upstream test [options]
+  ocproxy provider test [options]
 
-Test an upstream (models endpoint, its own credentials)
+Test a provider (models endpoint, its own credentials)
 
 Options:
   -j, --json     Machine-readable output
@@ -10,8 +10,8 @@ Options:
   -h, --help     Show help
 
 Examples:
-  ocproxy upstream test
-  ocproxy upstream test --json
+  ocproxy provider test
+  ocproxy provider test --json
 
 Related:
-  upstream
+  provider

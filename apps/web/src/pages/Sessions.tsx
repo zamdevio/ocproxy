@@ -73,7 +73,7 @@ function writeTab(tab: SessionTab) {
 function allowlistSummary(row: NodeTokenRow): string {
   const parts: string[] = [];
   if (row.upstreams.length) parts.push(row.upstreams.join(', '));
-  else parts.push('all upstreams');
+  else parts.push('all providers');
   if (row.allowed_models?.length) parts.push(`models: ${row.allowed_models.join(', ')}`);
   if (row.denied_models?.length) parts.push(`deny: ${row.denied_models.join(', ')}`);
   if (row.rate_limit_rpm != null) parts.push(`${row.rate_limit_rpm} rpm`);
@@ -428,7 +428,7 @@ export function SessionsView() {
               </div>
               <div>
                 <label htmlFor="sess-mint-up" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-                  Upstreams allowlist
+                  Providers allowlist
                 </label>
                 <input
                   id="sess-mint-up"

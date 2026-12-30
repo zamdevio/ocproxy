@@ -64,7 +64,7 @@ export function ContextView() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     if (!useWindow && !(Number(maxTokens) > 0)) {
-      showToast("Enter a max token budget, or use the upstream's context window", 'error');
+      showToast("Enter a max token budget, or use the provider's context window", 'error');
       return;
     }
     try {
@@ -110,7 +110,7 @@ export function ContextView() {
 
       <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)] leading-relaxed">
         Before a chat request goes upstream, ocproxy estimates its size against the budget (max tokens, or the
-        upstream's context window, minus the reply reserve and safety margin). Over budget, the strategy trims messages;
+        provider's context window, minus the reply reserve and safety margin). Over budget, the strategy trims messages;
         system prompts and the newest messages are kept. Same settings as{' '}
         <span className="font-mono-data text-[var(--ink)]">ocproxy context set</span>.
         {data && !data.configured && ' Not configured yet: trimming is off until you save.'}
@@ -124,7 +124,7 @@ export function ContextView() {
         <div className="flex items-center justify-between pb-4 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-sm">Enable Context Trimming</span>
-            <p className="text-xs text-[var(--muted)]">Active enforcement on upstream chat requests</p>
+            <p className="text-xs text-[var(--muted)]">Active enforcement on provider chat requests</p>
           </div>
           <input
             type="checkbox"
@@ -165,7 +165,7 @@ export function ContextView() {
                   onChange={(e) => setUseWindow(e.target.checked)}
                   className="accent-[var(--accent)]"
                 />
-                use upstream window
+                use provider window
               </label>
             </div>
             <input
@@ -174,7 +174,7 @@ export function ContextView() {
               min={1}
               step={1}
               disabled={useWindow}
-              placeholder={useWindow ? "each upstream's context window" : 'tokens'}
+              placeholder={useWindow ? "each provider's context window" : 'tokens'}
               value={useWindow ? '' : maxTokens}
               onChange={(e) => setMaxTokens(e.target.value)}
               className="w-full font-mono-data disabled:opacity-60"

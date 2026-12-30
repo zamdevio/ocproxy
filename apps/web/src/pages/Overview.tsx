@@ -141,7 +141,7 @@ export function OverviewView() {
             </span>
           </div>
           <p className="text-xs text-[var(--muted)] mt-1">
-            Real-time telemetry, traffic analytics, and active upstreams on this primary.
+            Real-time telemetry, traffic analytics, and active providers on this primary.
           </p>
         </div>
         <button type="button" onClick={() => setPathsOpen(!pathsOpen)} className="btn-secondary text-xs">
@@ -324,10 +324,10 @@ export function OverviewView() {
           </div>
         </div>
 
-        {/* Donut Chart: Upstream Share */}
+        {/* Donut chart: provider share */}
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between shadow-xs">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--ink)]">Upstream share</h2>
+            <h2 className="text-sm font-semibold text-[var(--ink)]">Provider share</h2>
             <p className="text-xs text-[var(--muted)]">Request distribution by provider</p>
           </div>
 
@@ -632,7 +632,7 @@ function TopologyPanel({
         </div>
         <TopologyHubLines side="right" count={Math.max(upstreamRank.shown.length, 1)} />
         <TopologyColumn
-          title={`Upstreams (${upstreamRank.total})`}
+          title={`Providers (${upstreamRank.total})`}
           items={upstreamRank.shown.map((item) => {
             const meta = upstreamMeta.get(item.name);
             return {
@@ -666,7 +666,7 @@ function TopologyPanel({
         </div>
         <div className="flex justify-center text-[10px] font-mono-data text-[var(--muted)]">↓</div>
         <TopologyColumn
-          title={`Upstreams (${upstreamRank.total})`}
+          title={`Providers (${upstreamRank.total})`}
           items={upstreamRank.shown.map((item) => {
             const meta = upstreamMeta.get(item.name);
             return {

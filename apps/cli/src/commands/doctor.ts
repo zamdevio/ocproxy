@@ -52,7 +52,7 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
   if (ctx.flags['refresh-formats'] !== undefined) {
     const results = await probeUpstreamsForRefresh(ctx);
     checks.push({
-      name: 'upstream formats',
+      name: 'provider formats',
       ok: results.every((r) => r.probe === 'passed'),
       optional: true,
       detail: results.length

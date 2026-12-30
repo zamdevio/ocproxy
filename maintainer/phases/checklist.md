@@ -53,53 +53,53 @@ Runs as slice 2 of [`console.md`](./console.md).
 
 ### CLI
 
-- [ ] `ocproxy upstream` → `ocproxy provider` in `apps/cli/src/registry.ts`; keep
+- [x] `ocproxy upstream` → `ocproxy provider` in `apps/cli/src/registry.ts`; keep
       `upstream` as a hidden alias group.
-- [ ] `policy upstream` → `policy provider`, with the old name hidden
+- [x] `policy upstream` → `policy provider`, with the old name hidden
       (`apps/cli/src/commands/policy.ts`).
-- [ ] `--upstreams` / `--upstream` → `--providers` / `--provider` on `token add|update`,
+- [x] `--upstreams` / `--upstream` → `--providers` / `--provider` on `token add|update`,
       `policy token`, and `nodes rotate`; accept the old flags.
-- [ ] Help summaries, examples, related links, and the "First start" line in
+- [x] Help summaries, examples, related links, and the "First start" line in
       `apps/cli/src/help.ts`; regenerate help snapshots.
-- [ ] Human output in `commands/upstream.ts`, `token.ts`, `policy.ts`, `models.ts`,
+- [x] Human output in `commands/upstream.ts`, `token.ts`, `policy.ts`, `models.ts`,
       `usage.ts`, `inspector.ts`, and `doctor.ts`.
-- [ ] Error messages in `upstream/control.ts`, `upstream/names.ts`, `control/token.ts`,
+- [x] Error messages in `upstream/control.ts`, `upstream/names.ts`, `control/token.ts`,
       `control/translation.ts`, `inspector/replay.ts`, and
       `packages/core/src/upstream-accessor.ts`.
-- [ ] Check `commands/completions.ts` lists `provider` and hides the alias.
+- [x] Check `commands/completions.ts` lists `provider` and hides the alias.
 
 ### API and data plane
 
-- [ ] `/api/providers*` and `/api/policies/providers/:name`; map the old paths in
+- [x] `/api/providers*` and `/api/policies/providers/:name`; map the old paths in
       `apps/cli/src/api/aliases.ts`.
-- [ ] Data-plane errors and hints in `packages/proxy/src/handler.ts`
+- [x] Data-plane errors and hints in `packages/proxy/src/handler.ts`
       (`ocproxy provider enable …`, `<provider>:<model>`, `/<provider>/v1/*`).
-- [ ] Provider-related errors in `packages/proxy/src/guards.ts` and
+- [x] Provider-related errors in `packages/proxy/src/guards.ts` and
       `translate/index.ts`.
 
 ### Dashboard
 
 Parity and UI work is tracked in [`console.md`](./console.md).
 
-- [ ] Nav and mobile bar in `components/Shell.tsx`, `components/CommandPalette.tsx`,
+- [x] Nav and mobile bar in `components/Shell.tsx`, `components/CommandPalette.tsx`,
       and the view in `App.tsx`: **Providers** at `#/providers`, with `#/upstreams`
       aliased.
-- [ ] `Upstreams.tsx` → `Providers.tsx`, `UpstreamEdit.tsx` → `ProviderEdit.tsx`,
+- [x] `Upstreams.tsx` → `Providers.tsx`, `UpstreamEdit.tsx` → `ProviderEdit.tsx`,
       `UpstreamPicker.tsx` → `ProviderPicker.tsx`, `IconUpstreams` → `IconProviders`.
-- [ ] Policies tab and deep link `type=providers` (old `type=upstreams` still works),
+- [x] Policies tab and deep link `type=providers` (old `type=upstreams` still works),
       plus `components/PolicyChip.tsx`.
-- [ ] Labels, buttons, toasts, and empty states on Tokens, Models, Overview, Usage,
+- [x] Labels, buttons, toasts, and empty states on Tokens, Models, Overview, Usage,
       Inspector, Nodes, Sessions, Failover, Context, Playground, and `FormatEditor`.
-- [ ] Web API methods in `apps/web/src/api/client.ts` and the mocks in `api/mock/`.
-- [ ] Audit event labels shown in the token history.
+- [x] Web API methods in `apps/web/src/api/client.ts` and the mocks in `api/mock/`.
+- [x] Audit event labels shown in the token history.
 
 ### Docs
 
-- [ ] `README.md`, `docs/*.md`, `docs/guides/*.md`, `apps/docs/index.md`, and
+- [x] `README.md`, `docs/*.md`, `docs/guides/*.md`, `apps/docs/index.md`, and
       `apps/docs/public/llms*.txt`.
-- [ ] `maintainer/systems/upstreams.md` and the open phase docs that describe user-facing
+- [x] `maintainer/systems/upstreams.md` and the open phase docs that describe user-facing
       names.
-- [ ] Add a check that fails when "upstream" reappears in dashboard copy or CLI help.
+- [x] Add a check that fails when "upstream" reappears in dashboard copy or CLI help.
 
 ---
 

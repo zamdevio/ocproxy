@@ -70,7 +70,7 @@ export async function probeUpstreamFormat(
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   const cfg = store.read();
   const upstream = cfg.upstreams[name];
-  if (!upstream) throw new ControlError(`upstream '${name}' not found`);
+  if (!upstream) throw new ControlError(`provider '${name}' not found`);
   const model = probeModel(cfg, name, modelOverride);
   const request = formatProbeRequest(upstream, format, model);
   const started = ctx.runtime.system.now();

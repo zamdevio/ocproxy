@@ -4,7 +4,8 @@ Usage:
 Token policy: show or update one API token
 
 Options:
-  --upstreams <list>       Comma-separated upstream names
+  --providers <list>       Comma-separated provider names
+  --upstreams <list>       Same as --providers (older name)
   --expires <when>         never, an ISO date, or 30d/12h/30m
   --rpm <n|none>           Requests per minute; none clears it
   --allow <list>           Allowed model globs (comma-separated); bare --allow clears
@@ -21,4 +22,4 @@ Examples:
   ocproxy policy token set cursor --rpm 60 --allow gpt-4o
 
 Related:
-  policy upstream  ·  policy rule  ·  token
+  policy provider  ·  policy rule  ·  token

@@ -4,11 +4,11 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
+import { type ProviderChoice, ProviderPicker } from '../components/ProviderPicker';
 import { useToast } from '../components/Toasts';
-import { type UpstreamChoice, UpstreamPicker } from '../components/UpstreamPicker';
 import { usePageRefresh } from '../usePageRefresh';
 
-function upstreamChoices(payload: any): UpstreamChoice[] {
+function providerChoices(payload: any): ProviderChoice[] {
   const list = Array.isArray(payload) ? payload : Array.isArray(payload?.upstreams) ? payload.upstreams : [];
   return list
     .map((item: any) => ({
@@ -17,7 +17,7 @@ function upstreamChoices(payload: any): UpstreamChoice[] {
       enabled: item?.enabled !== false && item?.cfg?.enabled !== false,
       builtin: Boolean(item?.builtin),
     }))
-    .filter((item: UpstreamChoice) => item.name.length > 0);
+    .filter((item: ProviderChoice) => item.name.length > 0);
 }
 
 function when(value: string | null): string {
@@ -86,7 +86,7 @@ export function TokensView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUpstreams, setNewUpstreams] = useState<string[]>([]);
-  const [upstreamOptions, setUpstreamOptions] = useState<UpstreamChoice[]>([]);
+  const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
   const [upstreamsLoading, setUpstreamsLoading] = useState(false);
   const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
   const [newExpires, setNewExpires] = useState('');
@@ -130,10 +130,10 @@ export function TokensView() {
     api
       .getUpstreams()
       .then((res) => {
-        if (!cancelled) setUpstreamOptions(upstreamChoices(res));
+        if (!cancelled) setUpstreamOptions(providerChoices(res));
       })
       .catch((err: any) => {
-        if (!cancelled) setUpstreamsError(err.message || 'Failed to load upstreams');
+        if (!cancelled) setUpstreamsError(err.message || 'Failed to load providers');
       })
       .finally(() => {
         if (!cancelled) setUpstreamsLoading(false);
@@ -160,7 +160,7 @@ export function TokensView() {
       void loadTokens(true);
       showToast(
         res.upstreams_defaulted
-          ? `Token ${res.name} created; upstreams: ${res.upstreams.join(', ') || 'none'} (default)`
+          ? `Token ${res.name} created; providers: ${res.upstreams.join(', ') || 'none'} (default)`
           : `Token ${res.name} created`,
         'success',
       );
@@ -254,7 +254,7 @@ export function TokensView() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight">API Tokens</h1>
           <p className="text-xs text-[var(--muted)] mt-0.5">
-            Manage authenticated `ocp_…` tokens and their upstream permissions. Same store as `ocproxy token`.
+            Manage authenticated `ocp_…` tokens and their provider permissions. Same store as `ocproxy token`.
             {nodeTokenCount > 0 &&
               ` ${nodeTokenCount} node token${nodeTokenCount === 1 ? '' : 's'} (mesh workers) are managed on the Nodes page.`}
           </p>
@@ -284,7 +284,7 @@ export function TokensView() {
                 <th className="py-3 px-3 font-semibold">Name</th>
                 <th className="py-3 px-3 font-semibold">Prefix</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
-                <th className="py-3 px-3 font-semibold">Upstreams</th>
+                <th className="py-3 px-3 font-semibold">Providers</th>
                 <th className="py-3 px-3 font-semibold">Policy</th>
                 <th className="py-3 px-3 font-semibold">Expires</th>
                 <th className="py-3 px-3 font-semibold text-right">Actions</th>
@@ -373,7 +373,7 @@ export function TokensView() {
               className="w-full font-mono-data"
             />
           </div>
-          <UpstreamPicker
+          <ProviderPicker
             options={upstreamOptions}
             selected={newUpstreams}
             onChange={setNewUpstreams}
@@ -445,13 +445,13 @@ export function TokensView() {
                 </select>
               </div>
             </div>
-            <UpstreamPicker
+            <ProviderPicker
               options={upstreamOptions}
               selected={editForm.upstreams}
               onChange={(next) => setField('upstreams', next)}
               loading={upstreamsLoading}
               error={upstreamsError}
-              emptyNote="Pick at least one upstream; a token with none fails every request."
+              emptyNote="Pick at least one provider; a token with none fails every request."
             />
             <div>
               <label htmlFor="Tokens-edit-expires" className={FIELD_LABEL}>
@@ -560,7 +560,7 @@ export function TokensView() {
       >
         <div className="space-y-3">
           <p className="text-[11px] text-[var(--muted)]">
-            Token and upstream changes, newest first. Same log as `ocproxy token audit`. Secrets never appear here.
+            Token and provider changes, newest first. Same log as `ocproxy token audit`. Secrets never appear here.
           </p>
           {!history?.rows ? (
             <LoadingBlock label="Loading history" />
@@ -572,7 +572,7 @@ export function TokensView() {
                 <div key={`${row.time}-${index}`} className="px-3 py-2 text-[11px] font-mono-data">
                   <div className="flex justify-between gap-3">
                     <span className="text-[var(--ink)]">
-                      {row.action}
+                      {row.action.replace(/^upstream\./, 'provider.')}
                       {history.name ? '' : ` · ${row.subject || '—'}`}
                     </span>
                     <span className="text-[var(--muted)] shrink-0">

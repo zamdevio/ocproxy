@@ -83,18 +83,18 @@ export function acceptUpstreamNames(ctx: CliContext, requested: string[] | undef
   const resolved = resolveUpstreamNames(requested, upstreams);
   for (const item of resolved.ignored) {
     const hint = item.suggestion ? `; did you mean '${item.suggestion}'?` : '';
-    process.stderr.write(`⚠ ignoring unknown upstream '${item.name}'${hint}\n`);
+    process.stderr.write(`⚠ ignoring unknown provider '${item.name}'${hint}\n`);
   }
   if (resolved.ignored.length > 0) {
-    process.stderr.write(`available upstreams: ${availableLine(resolved.available)}\n`);
+    process.stderr.write(`available providers: ${availableLine(resolved.available)}\n`);
   }
   if (resolved.kept.length === 0) {
-    fail(`no known upstreams in that list. available: ${availableLine(resolved.available)}`, ctx.opts);
+    fail(`no known providers in that list. available: ${availableLine(resolved.available)}`, ctx.opts);
   }
   for (const name of resolved.kept) {
     if (upstreams[name]?.enabled === false) {
       process.stderr.write(
-        `⚠ upstream '${name}' is disabled; requests will 403 until you run: ocproxy upstream enable ${name}\n`,
+        `⚠ provider '${name}' is disabled; requests will 403 until you run: ocproxy provider enable ${name}\n`,
       );
     }
   }
@@ -110,5 +110,5 @@ export function unknownUpstreamError(
   const parts = resolved.ignored.map((item) =>
     item.suggestion ? `'${item.name}' (did you mean '${item.suggestion}'?)` : `'${item.name}'`,
   );
-  return `unknown upstream ${parts.join(', ')}. available: ${availableLine(resolved.available)}`;
+  return `unknown provider ${parts.join(', ')}. available: ${availableLine(resolved.available)}`;
 }

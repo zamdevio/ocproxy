@@ -67,6 +67,7 @@ as the map.
 | [dashboard-config-5](./dashboard-config-5.md) | Slice 5: shared nodes and egress control modules |
 | [console-ui](./console-ui.md) | Console-style dashboard restyle (`b7544e9`); final pass moved to [`console`](../phases/console.md) |
 | [console-1](./console-1.md) | Console slice 1: settings CLI, session revoke-all, pairing token control, tunnel create-and-use, local-only UI, dead keys, `/api/expose` removed |
+| [console-2](./console-2.md) | Console slice 2: provider naming (D1) across CLI, API, dashboard, and docs; old names aliased for one release |
 | BUG-050 | Schema 6 drops unused `nodes`, `expose`, `ui.port`, and `proxy_token` so defaults cannot restore them. |
 | BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |
 | BUG-015 | Dashboard stop/restart reply with JSON first; restart uses `scheduleServiceRestart`; start is CLI-only. |

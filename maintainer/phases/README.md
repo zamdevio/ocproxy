@@ -6,7 +6,7 @@ Open work only. Shipped phase designs and receipts live in [`../shipped/README.m
 
 - [`bugs.md`](./bugs.md) — open defects. Blocker and high entries gate the next release.
 - [`checklist.md`](./checklist.md) — decisions, small features, tweaks, and cleanup,
-  including the upstream → provider rename.
+  including the provider rename.
 
 ## Open
 

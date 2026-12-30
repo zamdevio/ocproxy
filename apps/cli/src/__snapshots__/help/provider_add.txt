@@ -1,7 +1,7 @@
 Usage:
-  ocproxy upstream add [options]
+  ocproxy provider add [options]
 
-Add an upstream
+Add a provider
 
 Options:
   --id <id>                        Model-prefix id (lowercase letters/digits; derived from name by default)
@@ -14,15 +14,15 @@ Options:
   --rpm <n|none>                   Requests per minute; none clears it
   --concurrency <n|none>           Requests in flight at once; none clears it
   --formats <list>                 Declared wire formats as type:probe (openai|anthropic|gemini:untested|passed|failed; comma-separated; none clears)
-  --type <type>                    Upstream type (gemini maps to google; format is separate from type)
+  --type <type>                    Provider type (gemini maps to google; format is separate from type)
   -j, --json                       Machine-readable output
   -v, --verbose                    Extra detail on stderr
   -q, --quiet                      Suppress success lines
   -h, --help                       Show help
 
 Examples:
-  ocproxy upstream add
-  ocproxy upstream add --json
+  ocproxy provider add
+  ocproxy provider add --json
 
 Related:
-  upstream
+  provider
