@@ -12,7 +12,7 @@ All JSON errors look like `{ "error": string }`.
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/health` | `{"ok":true}` only |
-| GET | `/api/node-info` | Compact host fingerprint: `{ os, arch, hostname, user }` (no session; for `nodes probe`) |
+| GET | `/api/node-info` | Public callers get `{ host_id }` only. A node-session bearer token also returns `{ os, arch, hostname, user }` for `nodes probe` |
 | POST | `/api/pair/mint` | Loopback only. CLI callers send the local control secret; a signed-in local dashboard session can mint too |
 | * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane; may hop to a registered node under the stored node token |
 | * | `/anthropic/v1/*` | Anthropic data plane |

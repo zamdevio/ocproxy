@@ -94,9 +94,10 @@ ocproxy nodes probe
 ocproxy nodes wake worker
 ```
 
-After a successful probe the node record stores a compact **host fingerprint**
-and stable **`host_id`** from the worker’s `GET /api/node-info`, and refreshes
-the mesh model cache under an enrolled bearer token.
+After a successful probe the node record stores the stable **`host_id`** from
+the worker’s `GET /api/node-info`. Hostname and user are included only when the
+probe sends an enrolled node-session token. The same probe refreshes the mesh
+model cache under that token.
 
 ## One port
 

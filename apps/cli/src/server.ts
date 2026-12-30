@@ -4,7 +4,10 @@ import {
   collectCorsOrigins,
   createConfigLoader,
   dataPlaneCorsHeaders,
+  isExpired,
   loadConfig,
+  verifyPreviousToken,
+  verifyToken,
 } from '@ocproxy/core';
 import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
@@ -21,6 +24,31 @@ import type { CliContext } from './types';
  *   and `/:upstream/<format>/*` — the provider data plane (client tokens),
  *   including provider-first mesh hops to registered nodes.
  */
+function bearerToken(req: Request): string {
+  const auth = req.headers.get('authorization') ?? '';
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  return match?.[1]?.trim() ?? '';
+}
+
+function nodeSessionAuthorized(req: Request, ctx: CliContext, loader: ConfigLoader): boolean {
+  const presented = bearerToken(req);
+  if (!presented) return false;
+  let cfg: Config;
+  try {
+    cfg = loader.load();
+  } catch {
+    return false;
+  }
+  const now = ctx.runtime.system.now();
+  for (const client of Object.values(cfg.clients ?? {})) {
+    if (client.node_link !== true) continue;
+    if (isExpired(now, client.expires_at)) continue;
+    if (verifyToken(ctx.runtime.crypto, presented, client, now)) return true;
+    if (verifyPreviousToken(ctx.runtime.crypto, presented, client, now)) return true;
+  }
+  return false;
+}
+
 export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise<Response> {
   // One shared loader: routing, the dashboard and the data plane all agree on
   // the same config, and a bad edit keeps every surface on the last good one.
@@ -74,11 +102,13 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
       return withCors(req, new Response(JSON.stringify({ ok: true }), { headers: healthHeaders() }));
     }
 
-    // Compact host fingerprint for primary `nodes probe` (no session required).
+    // host_id is public for primary `nodes probe`; hostname and user need a node-session token.
     if (req.method === 'GET' && url.pathname === '/api/node-info') {
+      const full = nodeInfoPayload(ctx.runtime);
+      const body = nodeSessionAuthorized(req, ctx, configLoader) ? full : { host_id: full.host_id };
       return withCors(
         req,
-        new Response(JSON.stringify(nodeInfoPayload(ctx.runtime)), {
+        new Response(JSON.stringify(body), {
           headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
         }),
       );

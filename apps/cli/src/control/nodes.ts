@@ -133,10 +133,23 @@ function find(nodes: NodeRecord[], name: string): NodeRecord {
   return found;
 }
 
+function nodeInfoHeaders(token?: string): Record<string, string> | undefined {
+  return token ? { authorization: `Bearer ${token}` } : undefined;
+}
+
+function hostIdFromInfo(record: Record<string, unknown>): string | undefined {
+  return typeof record.host_id === 'string' && record.host_id ? record.host_id : undefined;
+}
+
 /** Best-effort host_id fingerprint; failures are ignored on add. */
-async function probeHostId(ctx: CliContext, url: string): Promise<{ host_id?: string; fingerprint?: NodeFingerprint }> {
+async function probeHostId(
+  ctx: CliContext,
+  url: string,
+  token?: string,
+): Promise<{ host_id?: string; fingerprint?: NodeFingerprint }> {
   try {
     const res = await ctx.runtime.network.fetch(new URL('/api/node-info', url), {
+      headers: nodeInfoHeaders(token),
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return {};
@@ -144,7 +157,7 @@ async function probeHostId(ctx: CliContext, url: string): Promise<{ host_id?: st
     if (!fp || typeof fp !== 'object') return {};
     const record = fp as Record<string, unknown>;
     return {
-      host_id: typeof record.host_id === 'string' && record.host_id ? record.host_id : undefined,
+      host_id: hostIdFromInfo(record),
       fingerprint: parseNodeFingerprint(record) ?? undefined,
     };
   } catch {
@@ -167,7 +180,7 @@ export async function addNode(ctx: CliContext, input: AddNodeInput, actor: 'cli'
   const cap = input.cap === undefined ? 150 : checkCap(input.cap);
   const nodes = readNodes(ctx);
   if (nodes.some((node) => node.name === name)) throw new ControlError(`node '${name}' already exists`);
-  const { host_id, fingerprint } = await probeHostId(ctx, url);
+  const { host_id, fingerprint } = await probeHostId(ctx, url, input.token);
   if (host_id) {
     const clash = nodes.find((node) => node.host_id === host_id);
     if (clash) throw new ControlError(`node already exists as '${clash.name}' (host_id ${host_id})`);
@@ -347,17 +360,19 @@ async function probeOne(ctx: CliContext, node: NodeRecord, nodes: NodeRecord[]):
       node.lastError = undefined;
       try {
         const infoRes = await ctx.runtime.network.fetch(new URL('/api/node-info', node.url), {
+          headers: nodeInfoHeaders(nodeBearerTokens(node)[0]),
           signal: AbortSignal.timeout(5000),
         });
         if (infoRes.ok) {
-          const parsed = parseNodeFingerprint(await infoRes.json().catch(() => null));
-          if (parsed) {
-            node.fingerprint = parsed;
-            if (parsed.host_id) {
-              node.host_id = parsed.host_id;
-              for (const other of nodes) {
-                if (other !== node && other.host_id === parsed.host_id) other.host_id = undefined;
-              }
+          const body = await infoRes.json().catch(() => null);
+          const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+          const parsed = parseNodeFingerprint(record);
+          const hostId = parsed?.host_id ?? (record ? hostIdFromInfo(record) : undefined);
+          if (parsed) node.fingerprint = parsed;
+          if (hostId) {
+            node.host_id = hostId;
+            for (const other of nodes) {
+              if (other !== node && other.host_id === hostId) other.host_id = undefined;
             }
           }
         }

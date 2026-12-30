@@ -32,15 +32,6 @@ Next free ID: **BUG-056**
 
 ---
 
-## Security
-
-### BUG-013 — `/api/node-info` publishes hostname and username without auth
-- **Found:** 2026-12-29 · `apps/cli/src/server.ts`, `apps/cli/src/nodes/info.ts`
-- **Severity:** medium
-- **Repro:** `GET /api/node-info` on a public tunnel returns the OS user and hostname.
-- **Notes:** require the node token, or return only `host_id` to anonymous callers and
-  update `nodes probe` to match.
-
 ## Routing and translation
 
 ### BUG-041 — Mesh failover hop drops Anthropic headers
