@@ -99,7 +99,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `default_model`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
 | GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `catalog_url` is that provider's model list; `formats` keeps a stored probe verdict for formats that stay declared; `enabled` toggles. Built-ins refuse DELETE |
 | POST/DELETE | `/api/providers/:name/default` | Set the default provider / clear it (DELETE refuses when `:name` is not the default) |
-| POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, like `provider test`: `{ ok, status, ms, error? }` |
+| POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, custom headers, and configured egress, like `provider test`: `{ ok, status, ms, error? }` |
 | GET/POST | `/api/nodes` | List / create nodes. Soft-cap default **150**. Responses use `has_token`; the token secret is never returned |
 | PATCH | `/api/nodes/:name` | Change URL, label, soft cap, enabled, or replace/clear token |
 | POST | `/api/nodes/:name/enable`, `/disable`, `/probe`, `/wake`, `/reset` | Enable/disable, health probe/wake, reset **usage** counters + cooldown (not enrollment) |

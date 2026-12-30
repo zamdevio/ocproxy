@@ -173,11 +173,30 @@ export async function testUpstream(ctx: CliContext, name: string): Promise<Upstr
   if (!endpoint) throw new ControlError('this provider has no models endpoint');
   return accessor.health(name, async () => {
     const started = ctx.runtime.system.now();
+    const init = {
+      headers: { ...adapter.modelsHeaders(adapterCtx), ...(view.cfg.headers ?? {}) },
+      signal: AbortSignal.timeout(15_000),
+    };
+    const egressSeq = (config.egress ?? 'direct')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const sequence = egressSeq.length > 0 ? egressSeq : ['direct'];
+    let lastError: unknown;
     try {
-      const res = await ctx.runtime.network.fetch(endpoint, {
-        headers: adapter.modelsHeaders(adapterCtx),
-        signal: AbortSignal.timeout(15_000),
-      });
+      let res: Response | undefined;
+      for (const egress of sequence) {
+        try {
+          res =
+            egress !== 'direct' && ctx.runtime.network.fetchViaProxy
+              ? await ctx.runtime.network.fetchViaProxy(endpoint, init, egress)
+              : await ctx.runtime.network.fetch(endpoint, init);
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!res) throw lastError instanceof Error ? lastError : new Error('provider test fetch failed');
       const ms = ctx.runtime.system.now() - started;
       return { ok: res.ok, status: res.status, ms, error: res.ok ? undefined : `HTTP ${res.status}` };
     } catch (e) {

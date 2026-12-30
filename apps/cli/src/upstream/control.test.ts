@@ -14,6 +14,7 @@ import {
   getUpstream,
   listUpstreams,
   setDefaultUpstream,
+  testUpstream,
   updateUpstream,
 } from './control';
 
@@ -73,6 +74,38 @@ describe('upstream control', () => {
     expect(paid.headers).toEqual({ 'X-Org': 'acme', Authorization: '***' });
     expect(JSON.stringify(listUpstreams(ctx))).not.toContain('sk-live');
     expect(() => getUpstream(ctx, 'ghost')).toThrow(ControlError);
+  });
+
+  test('provider test sends custom headers and walks configured egress', async () => {
+    const seen: Array<{ header: string | null; via: string }> = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        seen.push({ header: req.headers.get('x-org'), via: 'direct' });
+        if (req.headers.get('x-org') !== 'acme') return new Response('missing header', { status: 401 });
+        return Response.json({ data: [{ id: 'm1' }] });
+      },
+    });
+    try {
+      const ctx = home();
+      const stored = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8')) as {
+        upstreams: { paid: { base_url?: string } };
+        egress?: string;
+      };
+      stored.upstreams.paid.base_url = `http://127.0.0.1:${server.port}/v1`;
+      stored.egress = 'http://127.0.0.1:9';
+      fs.writeFileSync(ctx.configFile, JSON.stringify(stored), { mode: 0o600 });
+      ctx.runtime.network.fetchViaProxy = async (input, init, proxyUrl) => {
+        seen.push({ header: new Headers(init?.headers).get('x-org'), via: String(proxyUrl) });
+        return fetch(input, init);
+      };
+      const health = await testUpstream(ctx, 'paid');
+      expect(health.ok).toBe(true);
+      expect(seen.some((row) => row.header === 'acme')).toBe(true);
+      expect(seen.some((row) => row.via === 'http://127.0.0.1:9')).toBe(true);
+    } finally {
+      server.stop(true);
+    }
   });
 
   test('CLI flags: none clears, bad numbers fail in the accessor', () => {

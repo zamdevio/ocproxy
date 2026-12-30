@@ -76,11 +76,3 @@ Next free ID: **BUG-056**
 - **Notes:** `captureRequestMedia` creates a folder for every chat request even when
   there is no media. Create it on first write.
 
-## CLI and config
-
-### BUG-052 — Provider test ignores custom headers
-- **Found:** 2026-12-29 · `apps/cli/src/upstream/control.ts` (`testUpstream`)
-- **Severity:** low
-- **Repro:** a provider that needs a custom header fails `upstream test` while model
-  listing works.
-- **Notes:** apply `cfg.headers` and egress like the data plane does.
