@@ -80,14 +80,6 @@ Next free ID: **BUG-053**
 - **Notes:** translate SSE incrementally. Translated error responses are not recorded in
   the inspector.
 
-### BUG-033 — Free-lane shaping runs before translation
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:791`
-- **Severity:** high
-- **Repro:** reproduced. An Anthropic request to `opencode-free` is shaped as OpenAI and
-  then translated, and a non-streaming client gets SSE back. A Gemini request skips
-  shaping entirely.
-- **Notes:** translate to OpenAI first, then shape, then aggregate or re-encode.
-
 ### BUG-034 — Provider `id` prefix is advertised but not honored
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts` (`resolveUpstream`)
 - **Severity:** high

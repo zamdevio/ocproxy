@@ -414,17 +414,21 @@ describe('integration: fake upstream', () => {
   test('native multi-format: a passed Anthropic format passes through untouched', async () => {
     const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['compat'], scopes: ['proxy'] },
+      },
       upstreams: {
-        'opencode-free': {
-          type: 'opencode-free',
+        compat: {
+          type: 'openai-compatible',
           base_url: `${upstream.base}/v1`,
+          api_key: 'sk-local',
           enabled: true,
           formats: [{ type: 'anthropic', probe: 'passed' }],
         },
       },
     });
     const res = await chat(createProxyHandler({ configPath, runtime }), 'http://127.0.0.1:7410/v1/messages', token, {
-      model: 'opencode-free:test-model',
+      model: 'compat:test-model',
       max_tokens: 8,
       messages: [{ role: 'user', content: 'hi' }],
     });
@@ -544,9 +548,14 @@ describe('integration: fake upstream', () => {
     });
     expect(res.status).toBe(200);
     expect(upstream.calls.length).toBe(1);
+    expect(upstream.calls[0]?.path).toBe('/v1/chat/completions');
     const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}');
     expect(Array.isArray(forwarded.messages)).toBe(true);
-    expect(forwarded.max_tokens).toBe(8);
+    expect(forwarded.max_completion_tokens).toBe(8);
+    expect(String(forwarded.messages[0]?.content ?? '')).toContain('# Your Model');
+    expect(res.headers.get('content-type') ?? '').toContain('application/json');
+    const clientBody = (await res.json()) as { type?: string; content?: unknown };
+    expect(clientBody.type).toBe('message');
   });
 });
 
@@ -1064,5 +1073,53 @@ describe('Gemini stream chunks', () => {
     expect(
       chunks.map((chunk) => chunk.candidates[0].content.parts.map((part: { text?: string }) => part.text).join('')),
     ).toEqual(expect.arrayContaining(['one', 'two', 'three']));
+  });
+});
+
+describe('free-lane shaping after translation', () => {
+  const openaiSse = [
+    'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{"content":"pong"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}',
+    'data: [DONE]',
+    '',
+  ].join('\n');
+
+  test('Anthropic non-stream free-lane request is shaped as OpenAI and returned as Anthropic JSON', async () => {
+    const upstream = fakeUpstream(() => new Response(openaiSse, { headers: { 'content-type': 'text/event-stream' } }));
+    const { configPath, token } = setup({
+      upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+    });
+    const res = await chat(createProxyHandler({ configPath, runtime }), 'http://127.0.0.1:7410/v1/messages', token, {
+      model: 'opencode-free:test-model',
+      messages: [{ role: 'user', content: 'hi' }],
+      max_tokens: 8,
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type') ?? '').toContain('application/json');
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}');
+    expect(upstream.calls[0]?.path).toBe('/v1/chat/completions');
+    expect(forwarded.stream).toBe(true);
+    expect(String(forwarded.messages[0]?.content ?? '')).toContain('# Your Model');
+    const body = (await res.json()) as { type: string; content: Array<{ text: string }> };
+    expect(body.type).toBe('message');
+    expect(body.content[0]?.text).toBe('pong');
+  });
+
+  test('Gemini free-lane request is translated then shaped', async () => {
+    const upstream = fakeUpstream(() => new Response(openaiSse, { headers: { 'content-type': 'text/event-stream' } }));
+    const { configPath, token } = setup({
+      upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/gemini/v1beta/models/opencode-free:test-model:generateContent',
+      token,
+      { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+    );
+    expect(res.status).toBe(200);
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}');
+    expect(upstream.calls[0]?.path).toBe('/v1/chat/completions');
+    expect(String(forwarded.messages[0]?.content ?? '')).toContain('# Your Model');
+    const body = (await res.json()) as { candidates: Array<{ content: { parts: Array<{ text: string }> } }> };
+    expect(body.candidates[0]?.content.parts[0]?.text).toBe('pong');
   });
 });

@@ -33,6 +33,7 @@ import {
   decodeRequest,
   encodeRequest,
   estimateRequestTokens,
+  passedFormats,
   selectFormat,
   translateError,
   translateResponse,
@@ -822,43 +823,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         }
       }
 
-      // Free lane: shape the body like the CLI's agent request — harness
-      // system prompt first, template tool roster merged, forced streaming
-      // with usage in the stream. Non-streaming clients get the SSE
-      // aggregated back into one completion.
-      let freeLaneAggregate = false;
-      let freeLaneMergedTools = false;
-      let freeLaneTools: { total: number; client: number } | undefined;
-      if (upstreamCfg.type === 'opencode-free' && json && Array.isArray(json.messages)) {
-        const clientWantsStream = json.stream === true;
-        const sanitized = sanitizeMessages(json.messages);
-        const { body: freeBody, merged } = buildFreeBody(
-          resolvedModel,
-          sanitized,
-          json.tools,
-          Number(json.max_completion_tokens ?? json.max_tokens) || undefined,
-          client.tools_mode ?? config.tools_mode ?? 'merge',
-        );
-        freeLaneTools = {
-          total: freeBody.tools.length,
-          client: Array.isArray(json.tools) ? json.tools.length : 0,
-        };
-        json = { ...json, ...freeBody } as typeof json;
-        freeLaneAggregate = !clientWantsStream;
-        freeLaneMergedTools = merged;
-        const cachedShape = preferredShape();
-        if (cachedShape && cachedShape !== 'both') {
-          applyToolShape(json.messages as Record<string, unknown>[], cachedShape);
-        }
-        body = new TextEncoder().encode(JSON.stringify(json));
-      }
-
       let upstreamType = upstreamCfg.type ?? 'openai-compatible';
       const protocol = route.protocol;
       const clientRequestUrl = url.toString();
+      const clientWantsStream =
+        json?.stream === true || (protocol === 'gemini' && /:streamGenerateContent(?:$|\?)/.test(url.pathname));
       // Format selection is derived from the route (client format) and the
       // upstream's passed probes — never configured per client-upstream pair.
-      const formatSelection = selectFormat(protocol, upstreamCfg);
+      let formatSelection = selectFormat(protocol, upstreamCfg);
+      if (upstreamType === 'opencode-free' && protocol !== 'openai') {
+        // The free lane gate only accepts the CLI's OpenAI-shaped request.
+        if (!passedFormats(upstreamCfg).includes('openai')) {
+          formatSelection = { kind: 'none', reason: 'the free lane needs a passed openai probe' };
+        } else {
+          formatSelection = { kind: 'convert', from: protocol, to: 'openai' };
+        }
+      }
       if (formatSelection.kind === 'none') {
         return sendJson(400, {
           error: 'no usable provider format',
@@ -872,8 +852,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       let translated = false;
       let inputTokens = 0;
       let usedPath: string = route.rest;
-      const clientStream =
-        json?.stream === true || (protocol === 'gemini' && /:streamGenerateContent(?:$|\?)/.test(url.pathname));
+      const clientStream = clientWantsStream;
       if (formatSelection.kind === 'convert' && json && typeof json === 'object') {
         const localStream = clientStream;
         const model = json.model === undefined ? undefined : String(json.model);
@@ -905,6 +884,35 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             : targetFormat === 'anthropic'
               ? '/v1/messages'
               : `/v1beta/models/${encodeURIComponent(String(targetModel ?? rewritten.model ?? ''))}:${localStream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
+      }
+
+      // Free lane: translate to OpenAI first, then shape the body like the
+      // CLI's agent request. Non-streaming clients get the SSE aggregated
+      // back into one completion, then re-encoded if the client is not OpenAI.
+      let freeLaneAggregate = false;
+      let freeLaneMergedTools = false;
+      let freeLaneTools: { total: number; client: number } | undefined;
+      if (upstreamCfg.type === 'opencode-free' && json && Array.isArray(json.messages)) {
+        const sanitized = sanitizeMessages(json.messages);
+        const { body: freeBody, merged } = buildFreeBody(
+          resolvedModel,
+          sanitized,
+          json.tools,
+          Number(json.max_completion_tokens ?? json.max_tokens) || undefined,
+          client.tools_mode ?? config.tools_mode ?? 'merge',
+        );
+        freeLaneTools = {
+          total: freeBody.tools.length,
+          client: Array.isArray(json.tools) ? json.tools.length : 0,
+        };
+        json = { ...json, ...freeBody } as typeof json;
+        freeLaneAggregate = !clientWantsStream;
+        freeLaneMergedTools = merged;
+        const cachedShape = preferredShape();
+        if (cachedShape && cachedShape !== 'both') {
+          applyToolShape(json.messages as Record<string, unknown>[], cachedShape);
+        }
+        body = new TextEncoder().encode(JSON.stringify(json));
       }
 
       const adapter = getUpstreamAdapter(upstreamType, targetFormat, clientStream);
@@ -1380,6 +1388,35 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         tools: freeLaneTools,
       };
 
+      if (upstreamType === 'opencode-free' && freeLaneAggregate && upstreamRes.ok && upstreamRes.body) {
+        // The upstream is always streamed (gate fingerprint); clients that
+        // asked for stream:false get one aggregated completion back.
+        const full = await upstreamRes.text();
+        release();
+        const aggregated = aggregateStream(full, resolvedModel);
+        const payload =
+          protocol === 'openai'
+            ? aggregated
+            : (JSON.parse(
+                translateResponse('openai', protocol, JSON.stringify(aggregated), 'application/json', {
+                  stream: false,
+                  inputTokens,
+                  includeUsage: true,
+                }).body,
+              ) as Record<string, unknown>);
+        recordTrace(runtime, {
+          ...baseTrace,
+          status: upstreamRes.status,
+          status_text: upstreamRes.statusText || undefined,
+          response_headers: sanitizeHeaders(upstreamRes.headers),
+          response_content_type: 'application/json',
+          response_body: JSON.stringify(payload).slice(0, TEXT_PREVIEW_LIMIT),
+          latency_ms: system.now() - startedAt,
+          ttfb_ms: ttfbMs,
+        });
+        return sendJson(200, payload);
+      }
+
       if (translated && upstreamRes.body) {
         if (!upstreamRes.ok) {
           const errBody = await upstreamRes.text();
@@ -1398,7 +1435,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           raw,
           upstreamRes.headers.get('content-type') ?? '',
           {
-            stream: clientStream,
+            stream: clientWantsStream,
             inputTokens,
             includeUsage: true,
           },
@@ -1417,24 +1454,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           status: upstreamRes.status,
           headers: { 'content-type': converted.contentType },
         });
-      }
-
-      if (upstreamType === 'opencode-free' && freeLaneAggregate && upstreamRes.ok && upstreamRes.body) {
-        // The upstream is always streamed (gate fingerprint); clients that
-        // asked for stream:false get one aggregated completion back.
-        const full = await upstreamRes.text();
-        release();
-        recordTrace(runtime, {
-          ...baseTrace,
-          status: upstreamRes.status,
-          status_text: upstreamRes.statusText || undefined,
-          response_headers: sanitizeHeaders(upstreamRes.headers),
-          response_content_type: upstreamRes.headers.get('content-type') ?? undefined,
-          response_body: full.slice(0, TEXT_PREVIEW_LIMIT),
-          latency_ms: system.now() - startedAt,
-          ttfb_ms: ttfbMs,
-        });
-        return sendJson(200, aggregateStream(full, resolvedModel));
       }
 
       const capture = captureUpstreamResponse(
