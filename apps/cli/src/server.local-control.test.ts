@@ -71,7 +71,7 @@ describe('local control secret and dashboard CORS', () => {
 
     const secret = fs.readFileSync(localControlFile(ctx), 'utf8').trim();
     expect(secret.length).toBeGreaterThan(16);
-    expect(fs.statSync(localControlFile(ctx)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect(fs.statSync(localControlFile(ctx)).mode & 0o777).toBe(0o600);
 
     const headers = { [LOCAL_CONTROL_HEADER]: secret };
     const minted = await handle(new Request('http://127.0.0.1:7410/api/pair/mint', { method: 'POST', headers }));
