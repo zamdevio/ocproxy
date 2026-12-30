@@ -2,6 +2,7 @@ import { type Config, type ConfigLoader, createConfigLoader, loadConfig } from '
 import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
 import { nodeInfoPayload } from './nodes/info';
+import { healthHeaders } from './service/side';
 import type { CliContext } from './types';
 
 /**
@@ -79,10 +80,7 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
     }
 
     if (url.pathname === '/health') {
-      return withCors(
-        req,
-        new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } }),
-      );
+      return withCors(req, new Response(JSON.stringify({ ok: true }), { headers: healthHeaders() }));
     }
 
     // Compact host fingerprint for primary `nodes probe` (no session required).

@@ -118,6 +118,15 @@ describe('dashboard static assets', () => {
     expect(res.headers.get('location')).toBe('/login');
   });
 
+  test('/health body stays {ok:true} and names the side in headers', async () => {
+    const { handle } = setup();
+    const res = await handle(new Request('http://127.0.0.1:7410/health'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(res.headers.get('x-ocproxy')).toBe('1');
+    expect(res.headers.get('x-ocproxy-side')).toMatch(/^(win32|wsl1|wsl2|linux|darwin)$/);
+  });
+
   test('anti-flash stamp uses the console backgrounds', async () => {
     const { handle } = setup();
     const cookie = await cookieFor(handle);

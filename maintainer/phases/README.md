@@ -10,12 +10,11 @@ Open work only. Shipped phase designs and receipts live in [`../shipped/README.m
 
 ## Open
 
-1. [`console.md`](./console.md) — **in progress.** Merged dashboard-config and
-   console-ui: finish CLI parity in the dashboard, apply the provider rename, and do the
-   final UI pass.
-2. [`port-conflict.md`](./port-conflict.md) — **queued.** Windows and WSL both default to
-   7410: fail fast on address-in-use (never fall back), and name the occupant when it is
-   another ocproxy ("from WSL" / "from Windows"). Verify WSL networking claims before code.
+1. [`console.md`](./console.md) — **in progress.** Slices 1–3 landed. Remaining
+   done-when items: a browser pass and restarting the production service on the new
+   bundle.
+2. [`port-conflict.md`](./port-conflict.md) — **done.** Receipt:
+   [`../shipped/port-conflict.md`](../shipped/port-conflict.md).
 3. [`tailscale.md`](./tailscale.md) — **open follow-up:** bind to the tailnet IP only.
    Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 4. [`sweep.md`](./sweep.md) — **parallel-safe, proposed.** Route-by-route and page-by-page

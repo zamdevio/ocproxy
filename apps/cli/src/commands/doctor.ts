@@ -4,6 +4,7 @@ import { probeUpstreamsForRefresh } from '../control/translation';
 import { print, showTable, warn } from '../output';
 import { ensurePathSet } from '../paths';
 import { isRunning, readService, rebindSuggested } from '../service/services';
+import { detectOcproxySide, doctorPortDetail, probeOcproxyHealth } from '../service/side';
 import { style, symbols } from '../style';
 import { tunnelChecks } from '../tunnel/control';
 import type { CliContext } from '../types';
@@ -132,7 +133,11 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
   const configuredPort = loadConfig(ctx.configFile, runtime).port;
   for (const [name, port] of [['proxy port', configuredPort]] as Array<[string, number]>) {
     const free = await runtime.server.isPortAvailable(port, '127.0.0.1');
-    checks.push({ name, ok: true, detail: free ? `${port} free` : `${port} in use` });
+    const self = detectOcproxySide({ platform: runtime.system.platform, env: process.env });
+    const probe = free
+      ? null
+      : await probeOcproxyHealth((url, init) => runtime.network.fetch(url, init), '127.0.0.1', port);
+    checks.push({ name, ok: true, detail: doctorPortDetail(port, free, self, probe) });
   }
 
   const cf = await cloudflaredVersion(runtime.process);

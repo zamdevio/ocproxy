@@ -34,6 +34,20 @@ WSL follows the Linux path. If the WSL instance has no user systemd session,
 the autostart entry is written, and `service start` remains the reliable way
 to bring the proxy back after the VM restarts.
 
+## Windows and WSL on the same PC
+
+Windows and WSL can both want port 7410. A busy port fails; ocproxy does not
+move to another port. Pick a different port on one side:
+`ocproxy config set port 7411`.
+
+On WSL2 NAT, each side has its own stack, so both can bind 7410. Windows
+`localhost:7410` still reaches the WSL listener when localhost forwarding is
+on, through `wslrelay`. A Windows browser can therefore open the WSL
+instance even when a Windows install is also running. On WSL1, or WSL2
+mirrored mode, the two sides share ports and the second start fails. The
+error names the other ocproxy and the side when `/health` identifies it.
+`--yes` only stops an ocproxy on the same OS.
+
 ## Updates
 
 ```bash

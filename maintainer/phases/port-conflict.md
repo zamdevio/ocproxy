@@ -1,8 +1,7 @@
 # Phase — Port conflicts across Windows and WSL (proposed)
 
-**Status: QUEUED 2026-12-28 — next after [`console.md`](./console.md). Do not start
-before it is done.** Pick up as its own phase. Verify the WSL
-networking claims below on a real machine before writing code.
+**Status: DONE 2026-12-30.** Receipt: [`../shipped/port-conflict.md`](../shipped/port-conflict.md).
+WSL networking claims were verified on this machine before the code landed.
 
 ## Problem
 

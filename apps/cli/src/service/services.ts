@@ -5,6 +5,7 @@ import { formatUptime, report, stateLabel, style } from '../style';
 import type { CliContext } from '../types';
 import { autostartEnabled } from './autostart';
 import { findPortOwners, stopInstructions } from './port';
+import { conflictLead, detectOcproxySide, otherSide, probeOcproxyHealth } from './side';
 
 export type ServiceName = 'proxy' | 'cloudflared';
 
@@ -134,8 +135,16 @@ export async function claimPort(ctx: CliContext, port: number, host: string): Pr
 
   const owners = await findPortOwners(ctx, port);
   const platform = ctx.runtime.system.platform;
+  const self = detectOcproxySide({ platform, env: process.env });
+  const probe =
+    (await probeOcproxyHealth((url, init) => ctx.runtime.network.fetch(url, init), '127.0.0.1', port)) ??
+    (host !== '127.0.0.1' && host !== 'localhost'
+      ? await probeOcproxyHealth((url, init) => ctx.runtime.network.fetch(url, init), host, port)
+      : null);
+  const other = otherSide(self, probe?.side ?? null);
   const onlyOcproxy = owners.length > 0 && owners.every((owner) => owner.ocproxy);
-  if (onlyOcproxy && yesFlag(ctx)) {
+  const sameSideOcproxy = onlyOcproxy && !other;
+  if (sameSideOcproxy && yesFlag(ctx)) {
     for (const owner of owners) {
       warn(`port ${port} is held by ocproxy pid ${owner.pid}; stopping it`, ctx.opts);
       await stopOwner(ctx, owner.pid);
@@ -147,6 +156,8 @@ export async function claimPort(ctx: CliContext, port: number, host: string): Pr
   }
 
   const lines = [`port ${port} on ${host} is already in use`];
+  const lead = conflictLead(port, self, probe);
+  if (lead) lines.push(lead);
   if (owners.length === 0) {
     lines.push('the owning process could not be identified');
   }
@@ -155,10 +166,11 @@ export async function claimPort(ctx: CliContext, port: number, host: string): Pr
     lines.push(`held by pid ${owner.pid} (${kind})`);
     if (owner.ocproxy) lines.push('this looks like ocproxy, including an older instance');
     else lines.push('this process is not ocproxy, so it was left running');
-    lines.push(...stopInstructions(platform, owner.pid, port));
+    if (!other) lines.push(...stopInstructions(platform, owner.pid, port));
   }
-  if (owners.length === 0) lines.push(...stopInstructions(platform, null, port));
-  if (onlyOcproxy) lines.push('or rerun with --yes to stop that ocproxy process and use this port');
+  if (owners.length === 0 || other) lines.push(...stopInstructions(platform, null, port));
+  if (other) lines.push('--yes only stops an ocproxy it can see on this OS');
+  else if (sameSideOcproxy) lines.push('or rerun with --yes to stop that ocproxy process and use this port');
   fail(lines.join('\n'), ctx.opts);
 }
 
