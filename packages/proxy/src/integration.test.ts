@@ -1076,6 +1076,51 @@ describe('Gemini stream chunks', () => {
   });
 });
 
+describe('provider id prefix', () => {
+  test('id:model routes to the named provider and strips the id', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'x',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['my-prov'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        'my-prov': {
+          id: 'myprov',
+          type: 'openai-compatible',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-local',
+          enabled: true,
+        },
+      },
+    });
+    const handler = createProxyHandler({ configPath, runtime });
+    const byId = await chat(handler, 'http://127.0.0.1:7410/v1/chat/completions', token, {
+      model: 'myprov:m',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(byId.status).toBe(200);
+    expect(JSON.parse(upstream.calls[0]?.body ?? '{}').model).toBe('m');
+    const byName = await chat(handler, 'http://127.0.0.1:7410/v1/chat/completions', token, {
+      model: 'my-prov:m',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(byName.status).toBe(200);
+    expect(JSON.parse(upstream.calls[1]?.body ?? '{}').model).toBe('m');
+  });
+});
+
 describe('free-lane shaping after translation', () => {
   const openaiSse = [
     'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{"content":"pong"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}',

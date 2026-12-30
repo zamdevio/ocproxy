@@ -80,13 +80,6 @@ Next free ID: **BUG-053**
 - **Notes:** translate SSE incrementally. Translated error responses are not recorded in
   the inspector.
 
-### BUG-034 — Provider `id` prefix is advertised but not honored
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts` (`resolveUpstream`)
-- **Severity:** high
-- **Repro:** reproduced. For provider `my-prov` with id `myprov`, `myprov:m` fails with
-  "Model not found" while `my-prov:m` works.
-- **Notes:** accept both `id` and name as the prefix.
-
 ### BUG-035 — Proxy cannot read Gemini model catalogs
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts` (`loadModelIds`)
 - **Severity:** high

@@ -10,6 +10,7 @@ import {
   recordUsage,
   resolvePathSet,
   touchNodeTokenSeen,
+  upstreamIdFromName,
   verifyPreviousToken,
   verifyToken,
 } from '@ocproxy/core';
@@ -211,10 +212,25 @@ function rewriteGeminiModel(path: string, model: string): string {
   );
 }
 
-function policyModel(raw: string, names: string[]): string {
+function providerId(name: string, cfg?: UpstreamConfig): string {
+  return cfg?.id ?? upstreamIdFromName(name);
+}
+
+function stripProviderPrefix(name: string, cfg: UpstreamConfig | undefined, value?: string): string | undefined {
+  const byName = stripUpstreamAlias(name, value);
+  if (byName && value && byName !== value) return byName;
+  const id = providerId(name, cfg);
+  if (id !== name) {
+    const byId = stripUpstreamAlias(id, value);
+    if (byId && value && byId !== value) return byId;
+  }
+  return byName;
+}
+
+function policyModel(raw: string, names: string[], upstreams: Config['upstreams'] = {}): string {
   const value = raw.includes(':') ? raw.split(':').slice(1).join(':') : raw;
   for (const name of names) {
-    const stripped = stripUpstreamAlias(name, value);
+    const stripped = stripProviderPrefix(name, upstreams[name], value);
     if (stripped && stripped !== value) return stripped;
   }
   return value;
@@ -541,14 +557,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     if (model?.includes(':')) {
       const parts = model.split(':');
       const prefix = parts[0] as string;
-      const forced = known[prefix];
-      if (forced) {
-        return { name: prefix, cfg: forced, model: stripUpstreamAlias(prefix, parts.slice(1).join(':')) ?? model };
+      const rest = parts.slice(1).join(':');
+      const forcedName = known[prefix]
+        ? prefix
+        : names.find((name) => known[name] && providerId(name, known[name]) === prefix);
+      const forced = forcedName ? known[forcedName] : undefined;
+      if (forcedName && forced) {
+        return {
+          name: forcedName,
+          cfg: forced,
+          model: stripProviderPrefix(forcedName, forced, rest) ?? rest,
+        };
       }
     }
     if (names.length === 1 || !model) {
       const name = names[0] as string;
-      return { name, cfg: known[name] ?? null, model: stripUpstreamAlias(name, model) ?? model };
+      return { name, cfg: known[name] ?? null, model: stripProviderPrefix(name, known[name], model) ?? model };
     }
     if (model) {
       // Disabled upstreams are invisible to catalog matching.
@@ -556,7 +580,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const cfg = known[name];
         if (!cfg || cfg.enabled === false) continue;
         const ids = await loadModelIds(name, cfg, config);
-        const candidate = stripUpstreamAlias(name, model);
+        const candidate = stripProviderPrefix(name, cfg, model);
         if (ids.includes(model)) return { name, cfg, model };
         if (candidate && candidate !== model && ids.includes(candidate)) return { name, cfg, model: candidate };
       }
@@ -666,7 +690,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         : client.upstream
           ? [client.upstream]
           : [];
-      const bareModel = requestedModel ? policyModel(requestedModel, scopedNames) : '';
+      const bareModel = requestedModel ? policyModel(requestedModel, scopedNames, config.upstreams) : '';
       const denied = client.denied_models ?? [];
       const allowed = client.allowed_models ?? [];
       if (bareModel && (denied.includes(bareModel) || (allowed.length > 0 && !allowed.includes(bareModel)))) {
