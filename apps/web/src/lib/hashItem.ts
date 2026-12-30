@@ -56,5 +56,42 @@ export function configNames(value: unknown): string[] {
 }
 
 export function isManagedConfigKey(key: string): boolean {
-  return key.startsWith('clients.') || key.startsWith('upstreams.') || key === 'clients' || key === 'upstreams';
+  return (
+    key.startsWith('clients.') ||
+    key.startsWith('upstreams.') ||
+    key === 'clients' ||
+    key === 'upstreams' ||
+    configPage(key) !== null
+  );
+}
+
+const PAGE_PREFIXES: Array<{ prefix: string; view: string; label: string }> = [
+  { prefix: 'cloudflared', view: 'tunnel', label: 'Tunnel' },
+  { prefix: 'ui.', view: 'settings', label: 'Settings' },
+  { prefix: 'storage.', view: 'settings', label: 'Settings' },
+  { prefix: 'rules', view: 'policies', label: 'Policies' },
+  { prefix: 'context', view: 'context', label: 'Context' },
+  { prefix: 'failover', view: 'failover', label: 'Failover' },
+  { prefix: 'defaults.upstream', view: 'providers', label: 'Providers' },
+];
+
+const PAGE_KEYS: Record<string, { view: string; label: string }> = {
+  port: { view: 'settings', label: 'Settings' },
+  host: { view: 'settings', label: 'Settings' },
+  cors_origins: { view: 'settings', label: 'Settings' },
+  tools_mode: { view: 'settings', label: 'Settings' },
+  egress: { view: 'egress', label: 'Egress' },
+  'ui.token': { view: 'pairing', label: 'Pairing' },
+  'ui.token_hash': { view: 'pairing', label: 'Pairing' },
+  'ui.token_prefix': { view: 'pairing', label: 'Pairing' },
+  'ui.token_expires_at': { view: 'pairing', label: 'Pairing' },
+};
+
+/** Dedicated dashboard page that owns a config key, if one exists. */
+export function configPage(key: string): { view: string; label: string } | null {
+  if (PAGE_KEYS[key]) return PAGE_KEYS[key];
+  const match = PAGE_PREFIXES.find((row) =>
+    row.prefix.endsWith('.') ? key.startsWith(row.prefix) : key === row.prefix || key.startsWith(`${row.prefix}.`),
+  );
+  return match ? { view: match.view, label: match.label } : null;
 }

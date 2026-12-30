@@ -1,6 +1,6 @@
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { api } from '../api';
-import { ConfirmDialog } from '../components/Dialog';
+import { Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
@@ -269,15 +269,44 @@ export function BackupView() {
         </div>
       </div>
 
-      <ConfirmDialog
-        isOpen={confirming}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => void check(true)}
-        title="Restore backup"
-        message={`Write ${changes} file(s) from ${archive?.name ?? 'the backup'}? Files it replaces are saved first, and the restore is rolled back if the config does not load.`}
-        confirmText="Restore"
-        isDanger
-      />
+      <Dialog isOpen={confirming} onClose={() => setConfirming(false)} title="Restore backup" wide>
+        <div className="space-y-3">
+          <p className="text-[13px] text-[var(--muted)] leading-relaxed">
+            Write {changes} file(s) from {archive?.name ?? 'the backup'}? Files it replaces are saved first, and the
+            restore is rolled back if the config does not load.
+          </p>
+          {plan ? (
+            <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-lg text-xs max-h-[40dvh] overflow-y-auto">
+              {plan.plan.map((item) => (
+                <div key={item.name} className="flex gap-3 px-3 py-2">
+                  <span
+                    className={`w-20 shrink-0 ${item.action === 'overwrite' ? 'text-[var(--warn)]' : item.action === 'create' ? 'text-[var(--live)]' : 'text-[var(--muted)]'}`}
+                  >
+                    {item.action}
+                  </span>
+                  <span className="font-mono-data break-all flex-1">{item.name}</span>
+                  <span className="text-[var(--muted)]">{formatSize(item.size)}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" className="btn-secondary text-xs" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-danger text-xs"
+              onClick={() => {
+                setConfirming(false);
+                void check(true);
+              }}
+            >
+              Restore
+            </button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

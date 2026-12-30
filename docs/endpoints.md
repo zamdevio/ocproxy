@@ -93,7 +93,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/api/session` | `{ "csrf": string, "local": boolean }` |
-| GET | `/api/status` | version, hostname, platform, `os` (`family`, `distro`, `label`), paths, port, services, and `reload_error` when the live config failed to reload. `os.family` is `windows`, `macos`, `linux`, `android`, `ios`, or null. Linux `distro` is a known id such as `ubuntu`, otherwise null |
+| GET | `/api/status` | version, hostname, platform, `os` (`family`, `distro`, `label`), paths, port, services, and `reload_error` when the live config failed to reload. The proxy service is running whenever this route answers. `os.family` is `windows`, `macos`, `linux`, `android`, `ios`, or null. Linux `distro` is a known id such as `ubuntu`, otherwise null |
 | GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/providers` | Provider views (`/api/upstreams` is the older path): `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
 | POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `default_model`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
@@ -149,7 +149,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
 | GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
 | GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) and `enabled` for capture. `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (local-only) |
-| POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response |
+| POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response. JSON request bodies up to 256 KB are stored whole; larger captures cannot be replayed and the error says so |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |
 | GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset. GET redacts secrets unless `reveal=1` |
@@ -160,7 +160,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/POST | `/api/logs?name=` | Log tail; `DELETE` clears the named log |
 | POST | `/api/sessions/revoke-surface` | `{ surface: "remote"\|"cloudflared"\|"tailscale"\|"outside" }` — revoke sessions by surface |
 | POST | `/api/sessions/revoke-host` | `{ host }` — revoke sessions by hostname or wildcard suffix |
-| POST | `/api/import` | `{ config, replace?, dry_run? }` — merge (default) or replace the config; `***` values keep the current secret at that path. Returns `{ changed, kept }`; a `***` with nothing to keep is a 400 |
+| POST | `/api/import` | `{ config, replace?, dry_run? }` — merge (default) or replace the config; `***` values keep the current secret at that path. Returns `{ changed, kept, unknown }` where `unknown` lists schema-unknown keys that are dropped; a `***` with nothing to keep is a 400 |
 
 `POST /api/pair/mint` returns `{ nonce, expires_at }` on loopback when the
 caller presents the local control secret stored next to the service record, or

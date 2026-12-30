@@ -141,7 +141,13 @@ export const ConfigSchema = z.object({
   // any origin, so local web UIs and tunnels work without configuration.
   cors_origins: z.array(z.string()).default([]),
   catalog_url: z.string().optional(),
-  tools_mode: z.enum(['merge', 'template', 'client']).default('merge'),
+  tools_mode: z.enum(['merge', 'template', 'client']).default('client'),
+  /** Free-lane extras. `harness_prompt: false` drops the OpenCode harness system prompt. */
+  free_lane: z
+    .object({
+      harness_prompt: z.boolean().default(true),
+    })
+    .optional(),
   failover: z
     .object({
       enabled: z.boolean().default(true),

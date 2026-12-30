@@ -44,18 +44,23 @@ export async function handleConfigApi(
     const tunnelInfo = tunnelRunning ? tunnelState(ctx) : null;
     const tunnelUrl = tunnelInfo?.url ?? null;
     let configuredHost = '127.0.0.1';
+    let configuredPort = 7410;
     try {
-      configuredHost = loadConfig(ctx.configFile, ctx.runtime).host ?? configuredHost;
+      const cfg = loadConfig(ctx.configFile, ctx.runtime);
+      configuredHost = cfg.host ?? configuredHost;
+      configuredPort = cfg.port ?? configuredPort;
     } catch {
       /* status still answers on a broken config */
     }
+    const requestPort = Number(url.port) || configuredPort;
+    const servingPid = ctx.runtime.system.pid;
     const services = [
       {
         name: 'proxy' as const,
-        running: proxyRunning,
-        pid: proxyRunning ? proxy.pid : null,
-        port: proxyRunning ? proxy.port : null,
-        host: proxyRunning ? proxy.host : null,
+        running: true,
+        pid: proxyRunning ? proxy.pid : servingPid,
+        port: proxyRunning ? proxy.port : requestPort,
+        host: proxyRunning ? proxy.host : configuredHost,
         configured_host: configuredHost,
         bind_reason: proxyRunning ? (proxy.bindReason ?? null) : null,
         rebind_suggested: rebindSuggested(proxy, configuredHost, proxyRunning),
@@ -69,12 +74,7 @@ export async function handleConfigApi(
         mode: tunnelInfo?.mode ?? null,
       },
     ];
-    let port = proxyRunning ? proxy.port : 7410;
-    try {
-      port = loadConfig(ctx.configFile, ctx.runtime).port ?? port;
-    } catch {
-      /* status still answers on a broken config */
-    }
+    const port = proxyRunning ? proxy.port : requestPort;
     return json(200, {
       version: VERSION,
       hostname: os.hostname(),

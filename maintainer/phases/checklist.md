@@ -173,6 +173,11 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 - [ ] Cache the CSRF token instead of fetching `/api/session` before every write.
 - [x] Fix the "Service proxy stoped successfully" toast on Overview.
 - [ ] Add the first `apps/web` tests for the API client and routing.
+- [ ] Toast stack cap at 3 with collapse, and above the bottom bar on small screens
+      (see [`console-layout.md`](./console-layout.md) deferred list).
+- [x] Free-lane harness toggle (`free_lane.harness_prompt`, default on) with the
+      OpenCode free-lane badge on the global tools mode (2026-12-31).
+- [x] Tools mode default is `client` (schema default changed from `merge`).
 
 ### Translation
 

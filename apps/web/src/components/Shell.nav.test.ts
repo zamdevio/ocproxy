@@ -17,10 +17,17 @@ test('sidebar and command palette give each page a unique icon', () => {
   expect(new Set(paletteIcons).size).toBe(paletteIcons.length);
 });
 
-test('collapsed sidebar keeps search, collapse, and nav scroll compact', () => {
+test('collapsed sidebar keeps collapse and nav scroll compact', () => {
   const source = fs.readFileSync(path.join(import.meta.dir, 'Shell.tsx'), 'utf8');
-  expect(source).toContain('sidebar-search');
   expect(source).toContain('sidebar-nav');
   expect(source).toContain('sidebar-collapse-btn');
-  expect(source).toContain('sidebar-search is-collapsed');
+  expect(source).not.toContain('sidebar-search');
+});
+
+test('header search sits next to refresh and shrinks on small screens', () => {
+  const source = fs.readFileSync(path.join(import.meta.dir, 'Shell.tsx'), 'utf8');
+  const header = source.slice(source.indexOf('<header'));
+  expect(header).toContain('aria-label="Search"');
+  expect(header).toContain('md:hidden');
+  expect(header.indexOf('aria-label="Search"')).toBeLessThan(header.indexOf('aria-label={refreshing'));
 });

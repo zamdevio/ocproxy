@@ -87,6 +87,7 @@ as the map.
 | [console](./console.md) | Console phase design; close-out receipt is [`console-close`](./console-close.md) |
 | [dashboard-pass](./dashboard-pass.md) | Dashboard pass design: toasts, timezone, overview, chrome, models |
 | [dashboard-pass-receipt](./dashboard-pass-receipt.md) | Dashboard pass landed |
+| [console-polish-0](./console-polish-0.md) | Config dialogs + git-style import diff, backup preview, settings retention dialog + byte units, inspector Manage, toast hold, replay 256 KB bodies, harness toggle + client default |
 | BUG-050 | Schema 6 drops unused `nodes`, `expose`, `ui.port`, and `proxy_token` so defaults cannot restore them. |
 | BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |
 | BUG-015 | Dashboard stop/restart reply with JSON first; restart uses `scheduleServiceRestart`; start is CLI-only. |

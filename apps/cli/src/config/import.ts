@@ -26,6 +26,8 @@ export interface ConfigImport {
   changed: string[];
   /** Dotted paths whose redacted value was kept from the current config. */
   kept: string[];
+  /** Dotted paths the schema does not know; they are dropped from the import. */
+  unknown: string[];
 }
 
 function deepMerge(base: unknown, incoming: unknown): unknown {
@@ -75,6 +77,33 @@ function restoreRedacted(node: unknown, current: unknown, path: string[], kept: 
   return node;
 }
 
+/** Collect dotted paths present in `node` but missing from the parsed copy. */
+function findUnknown(node: unknown, parsed: unknown, path: string[], out: string[]): void {
+  if (isRecord(node)) {
+    if (!isRecord(parsed)) {
+      out.push(path.join('.') || '(root)');
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (!(key in parsed)) {
+        out.push([...path, key].join('.'));
+        continue;
+      }
+      findUnknown(value, parsed[key], [...path, key], out);
+    }
+    return;
+  }
+  if (Array.isArray(node)) {
+    if (!Array.isArray(parsed)) {
+      out.push(path.join('.'));
+      return;
+    }
+    for (const [index, item] of node.entries()) {
+      findUnknown(item, parsed[index], [...path, String(index)], out);
+    }
+  }
+}
+
 /** Work out the config an import would produce, without writing it. */
 export function planConfigImport(current: Config, incoming: unknown, merge: boolean): ConfigImport {
   if (!isRecord(incoming)) throw new ControlError('config must be a JSON object');
@@ -94,6 +123,10 @@ export function planConfigImport(current: Config, incoming: unknown, merge: bool
   }
   const parsed = ConfigSchema.safeParse(restored);
   if (!parsed.success) throw new ControlError(`invalid config: ${parsed.error.message}`);
+  // The schema drops keys it does not know; report them so the caller can warn.
+  const unknown: string[] = [];
+  findUnknown(restored, parsed.data, [], unknown);
+  unknown.sort();
   const stripped = stripDefaultedBuiltins(parsed.data.upstreams);
   const normalized: Config = {
     ...parsed.data,
@@ -104,7 +137,7 @@ export function planConfigImport(current: Config, incoming: unknown, merge: bool
   const after = redactConfig(normalized) as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
   const changed = keys.filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
-  return { config: normalized, merged: merge, changed, kept };
+  return { config: normalized, merged: merge, changed, kept, unknown };
 }
 
 /** Import `incoming` into the config file (unless `dryRun`). */

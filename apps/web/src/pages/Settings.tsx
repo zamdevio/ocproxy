@@ -1,13 +1,27 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
-import { ConfirmDialog } from '../components/Dialog';
+import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
+import { formatBytes } from '../lib/bytes';
 import { setConfiguredTimeZone, timezoneChoices } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
+
+type StoreName = 'usage' | 'logs' | 'audit' | 'inspector';
+type ClearStore = StoreName | 'all';
+
+const STORE_LABELS: Record<ClearStore, string> = {
+  usage: 'Usage records (request history behind Overview and Usage charts)',
+  logs: 'Service logs (proxy, cloudflared, rotated files)',
+  audit: 'Audit trail (who changed what, no secrets)',
+  inspector: 'Inspector traces and their captured media',
+  all: 'Every store: usage, logs, audit, and inspector',
+};
+
+const CLEAR_WINDOWS = ['7d', '14d', '30d', '90d', '6mo'] as const;
 
 export function SettingsView() {
   const [settings, setSettings] = useState<any>(null);
@@ -24,17 +38,15 @@ export function SettingsView() {
   const [sessionRemoteHours, setSessionRemoteHours] = useState('');
   const [sessionMaxAgeHours, setSessionMaxAgeHours] = useState('');
   const [revokeOnUnexpose, setRevokeOnUnexpose] = useState(false);
-  const [toolsMode, setToolsMode] = useState('merge');
+  const [toolsMode, setToolsMode] = useState('client');
+  const [harnessPrompt, setHarnessPrompt] = useState(true);
   const [timezone, setTimezone] = useState('');
   const [autostart, setAutostart] = useState(false);
-  const [importText, setImportText] = useState('');
   const [corsOrigins, setCorsOrigins] = useState<string[]>([]);
   const [corsOrigin, setCorsOrigin] = useState('');
   const [corsPolicy, setCorsPolicy] = useState('any');
   const [corsRemove, setCorsRemove] = useState<string | null>(null);
   const [corsReset, setCorsReset] = useState(false);
-  const [importReplace, setImportReplace] = useState(false);
-  const [importPlan, setImportPlan] = useState<{ changed: string[]; kept: string[] } | null>(null);
   const [storage, setStorage] = useState<{
     config: number;
     usage: number;
@@ -52,6 +64,9 @@ export function SettingsView() {
   const [sweeping, setSweeping] = useState(false);
   const [savingRetention, setSavingRetention] = useState<string | null>(null);
   const [clearing, setClearing] = useState<string | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [clearStoreSel, setClearStoreSel] = useState<ClearStore>('usage');
+  const [clearWindow, setClearWindow] = useState<(typeof CLEAR_WINDOWS)[number]>('30d');
 
   const { showToast } = useToast();
   const local = useLocalControl();
@@ -60,12 +75,13 @@ export function SettingsView() {
   const loadSettings = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const [s, st, cors, auto, disk] = await Promise.all([
+      const [s, st, cors, auto, disk, harness] = await Promise.all([
         api.getSettings(),
         api.getStatus(),
         api.getCors(),
         api.getAutostart(),
         api.getStorage(),
+        api.getConfigKey('free_lane.harness_prompt').catch(() => null),
       ]);
       setStorage(disk ?? null);
       setCorsOrigins(cors?.origins ?? []);
@@ -73,6 +89,7 @@ export function SettingsView() {
       setSettings(s);
       setAutostart(Boolean(auto?.enabled));
       setStatus(st);
+      setHarnessPrompt(harness?.value !== false);
       if (s && !(soft && dirty)) {
         setPort(s.port || 7410);
         setHost(s.host || '127.0.0.1');
@@ -84,7 +101,7 @@ export function SettingsView() {
         setSessionRemoteHours(s.session_ttl_remote_ms ? String(s.session_ttl_remote_ms / 3_600_000) : '');
         setSessionMaxAgeHours(s.session_max_age_ms ? String(s.session_max_age_ms / 3_600_000) : '');
         setRevokeOnUnexpose(s.revoke_on_unexpose === true);
-        setToolsMode(s.tools_mode ?? 'merge');
+        setToolsMode(s.tools_mode ?? 'client');
         setTimezone(s.timezone ?? '');
         setConfiguredTimeZone(s.timezone ?? null);
       }
@@ -135,55 +152,17 @@ export function SettingsView() {
       .finally(() => setPendingSwitch(null));
   };
 
-  const handleExport = async () => {
-    try {
-      const bundle = await api.exportConfig();
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `ocproxy-config-${Date.now()}.json`;
-      a.click();
-      showToast('Redacted config exported (secrets omitted)', 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Export failed', 'error');
-    }
-  };
-
-  const parseImport = (): unknown | null => {
-    try {
-      const parsed = JSON.parse(importText);
-      return parsed?.config && typeof parsed.config === 'object' ? parsed.config : parsed;
-    } catch {
-      showToast('Not valid JSON', 'error');
-      return null;
-    }
-  };
-
-  const previewImport = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const config = parseImport();
-    if (!config) return;
-    try {
-      const plan = await api.importConfig(config, { replace: importReplace, dryRun: true });
-      setImportPlan({ changed: plan.changed ?? [], kept: plan.kept ?? [] });
-    } catch (err: any) {
-      showToast(err.message || 'Import check failed', 'error');
-    }
-  };
-
-  const handleImport = async () => {
-    const config = parseImport();
-    if (!config) return;
-    try {
-      const result = await api.importConfig(config, { replace: importReplace });
-      const kept = result.kept?.length ? `; kept ${result.kept.length} existing secret(s)` : '';
-      showToast(`Config imported (${result.changed?.length ?? 0} key(s) changed${kept})`, 'success');
-      setImportText('');
-      loadSettings();
-    } catch (err: any) {
-      showToast(err.message || 'Import failed', 'error');
-    }
+  const runClear = (store: ClearStore, olderThan: string | null, all: boolean) => {
+    setClearing(store);
+    void api
+      .clearStorage({ store, older_than: all ? undefined : (olderThan ?? undefined), all })
+      .then((res) => {
+        showToast(`Removed ${res.removed ?? 0} ${store === 'all' ? 'record(s)' : `${store} record(s)`}`, 'success');
+        return api.getStorage();
+      })
+      .then((disk) => setStorage(disk ?? null))
+      .catch((err: Error) => showToast(err.message || 'Could not clear storage', 'error'))
+      .finally(() => setClearing(null));
   };
 
   if (loading && !settings) {
@@ -192,10 +171,7 @@ export function SettingsView() {
 
   return (
     <div className="space-y-8 max-w-2xl">
-      <PageHeader
-        title="Settings"
-        description="Networking, metrics, sessions, CORS, and a redacted config export (no secrets)."
-      />
+      <PageHeader title="Settings" description="Networking, sessions, tools, CORS, and disk usage with retention." />
 
       <form
         onSubmit={handleSave}
@@ -324,7 +300,10 @@ export function SettingsView() {
           </div>
           <div>
             <label htmlFor="Settings-tools-mode" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Global tools mode
+              Global tools mode{' '}
+              <span className="ml-1 align-middle inline-flex items-center rounded-full border border-[var(--accent)] px-2 py-px text-[10px] font-medium text-[var(--accent)]">
+                OpenCode free lane
+              </span>
             </label>
             <select
               id="Settings-tools-mode"
@@ -332,16 +311,38 @@ export function SettingsView() {
               onChange={(e) => setToolsMode(e.target.value)}
               className="w-full font-mono-data cursor-pointer"
             >
+              <option value="client">client (recommended)</option>
               <option value="merge">merge</option>
               <option value="template">template</option>
-              <option value="client">client</option>
             </select>
             <p className="text-xs text-[var(--muted)] mt-1">
-              Free-lane tool roster. merge adds the caller&apos;s tools to the OpenCode roster. template sends the
-              OpenCode roster only. client sends only the caller&apos;s tools. A token&apos;s own tools mode overrides
-              this.
+              How free-lane providers (OpenCode free) shape the tool roster. client sends only the caller&apos;s tools —
+              the safest default because the free-lane roster tools usually do not exist on the caller. merge adds the
+              caller&apos;s tools to the OpenCode roster; template sends the OpenCode roster only. A token&apos;s own
+              tools mode overrides this.
             </p>
           </div>
+        </div>
+
+        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+          <div>
+            <span className="font-semibold text-xs">Free-lane harness prompt</span>
+            <p className="text-xs text-[var(--muted)]">
+              Keep the OpenCode harness system prompt on free-lane requests. Turning it off sends requests as a clean
+              model with no harness persona — the free provider&apos;s gate may reject those, so re-enable it if
+              free-lane calls start failing.
+            </p>
+          </div>
+          <Toggle
+            checked={harnessPrompt}
+            disabled={pendingSwitch !== null}
+            label="Free-lane harness prompt"
+            onChange={(next) =>
+              saveSwitch('harness_prompt', next, setHarnessPrompt, () =>
+                api.setConfigKey('free_lane.harness_prompt', next),
+              )
+            }
+          />
         </div>
 
         <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
@@ -523,134 +524,129 @@ export function SettingsView() {
         </form>
       </div>
 
-      {/* Redacted config export / import — full migrate is a future backup command */}
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
-        <div className="flex items-center justify-between gap-3 pb-4 border-b border-[var(--rule)] flex-wrap">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--ink)]">Config export</h2>
-            <p className="text-xs text-[var(--muted)] mt-0.5 max-w-md">
-              Downloads a redacted <span className="font-mono-data text-[var(--ink)]">config.json</span> twin of{' '}
-              <span className="font-mono-data text-[var(--ink)]">ocproxy config export</span>. Secrets, nodes, usage,
-              and logs are not included.
+      {storage && (
+        <>
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--ink)]">Inspector capture</h2>
+                <p className="text-xs text-[var(--muted)]">
+                  Keeps at most 200 traces. Retention and clearing live under Retention below.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary text-xs"
+                disabled={!local || clearing === 'inspector'}
+                title={local ? undefined : LOCAL_ONLY_REASON}
+                onClick={() => {
+                  setClearing('inspector');
+                  void api
+                    .clearInspector()
+                    .then((res) => {
+                      showToast(`Cleared ${res.removed ?? 0} inspector traces`, 'success');
+                      return api.getStorage();
+                    })
+                    .then((disk) => setStorage(disk ?? null))
+                    .catch((err: Error) => showToast(err.message || 'Could not clear inspector', 'error'))
+                    .finally(() => setClearing(null));
+                }}
+              >
+                Clear traces
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-[var(--ink)]">
+              <Toggle
+                checked={storage.inspector_enabled === true}
+                disabled={!local || savingCapture}
+                title={local ? undefined : LOCAL_ONLY_REASON}
+                label="Record inspector traces"
+                onChange={(enabled) => {
+                  setSavingCapture(true);
+                  void api
+                    .setConfigKey('storage.inspector.enabled', enabled)
+                    .then(() => api.getStorage())
+                    .then((disk) => setStorage(disk ?? null))
+                    .catch((err: Error) => showToast(err.message || 'Could not change inspector capture', 'error'))
+                    .finally(() => setSavingCapture(false));
+                }}
+              />
+              Record inspector traces
+            </div>
+            <p className="text-xs text-[var(--muted)]">
+              Off by default. Usage and service logs stay on. Same switch as{' '}
+              <span className="font-mono-data">ocproxy config set storage.inspector.enabled</span>.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={!local}
-            title={local ? undefined : LOCAL_ONLY_REASON}
-            className="btn-secondary text-xs shrink-0"
-          >
-            Export config
-          </button>
-        </div>
 
-        <form onSubmit={previewImport} className="space-y-3">
-          <label htmlFor="Settings-field-3" className="block text-[12px] font-medium text-[var(--muted)]">
-            Import redacted config
-          </label>
-          <textarea
-            id="Settings-field-3"
-            rows={4}
-            placeholder="Paste redacted config JSON from config export..."
-            value={importText}
-            onChange={(e) => setImportText(e.target.value)}
-            className="w-full font-mono-data text-xs resize-none"
-          />
-          <p className="text-xs text-[var(--muted)]">
-            Redacted values (<span className="font-mono-data">***</span>) keep what this config has now, so tokens and
-            keys survive an export and re-import.
-          </p>
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-              <Toggle checked={importReplace} onChange={setImportReplace} label="Replace the whole config" />
-              Replace the whole config (tokens and providers not in the file are removed)
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-[var(--ink)]">Disk usage</h2>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={sweeping || !local}
+                title={local ? undefined : LOCAL_ONLY_REASON}
+                onClick={() => {
+                  setSweeping(true);
+                  void api
+                    .sweepStorage()
+                    .then((res) => {
+                      showToast(`Removed ${res.removed?.length ?? 0} orphan media folders`, 'success');
+                      return api.getStorage();
+                    })
+                    .then((disk) => setStorage(disk ?? null))
+                    .catch((err: Error) => showToast(err.message || 'Could not sweep orphan media', 'error'))
+                    .finally(() => setSweeping(false));
+                }}
+              >
+                Sweep orphans
+              </button>
             </div>
-            <button
-              type="submit"
-              disabled={!local}
-              title={local ? undefined : LOCAL_ONLY_REASON}
-              className="btn-secondary text-xs"
-            >
-              Import
-            </button>
+            {(
+              [
+                ['config', storage.config],
+                ['usage', storage.usage],
+                ['inspector', storage.inspector],
+                ['media', storage.media],
+                ['logs', storage.logs],
+                ['audit', storage.audit],
+                ['database', storage.database ?? 0],
+                ['total', storage.total],
+              ] as Array<[string, number]>
+            ).map(([label, value]) => (
+              <div key={label} className="flex justify-between py-1 border-b border-[var(--rule)]/50 text-xs">
+                <span className="text-[var(--muted)]">{label}</span>
+                <span className="font-mono-data text-[var(--ink)]">{formatBytes(value)}</span>
+              </div>
+            ))}
           </div>
-        </form>
-      </div>
 
-      {storage && (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
-          <div className="flex items-center gap-2 text-xs text-[var(--ink)]">
-            <Toggle
-              checked={storage.inspector_enabled === true}
-              disabled={!local || savingCapture}
-              title={local ? undefined : LOCAL_ONLY_REASON}
-              label="Record inspector traces"
-              onChange={(enabled) => {
-                setSavingCapture(true);
-                void api
-                  .setConfigKey('storage.inspector.enabled', enabled)
-                  .then(() => api.getStorage())
-                  .then((disk) => setStorage(disk ?? null))
-                  .catch((err: Error) => showToast(err.message || 'Could not change inspector capture', 'error'))
-                  .finally(() => setSavingCapture(false));
-              }}
-            />
-            Record inspector traces
-          </div>
-          <p className="text-xs text-[var(--muted)]">
-            Off by default. Usage and service logs stay on. Same switch as{' '}
-            <span className="font-mono-data">ocproxy config set storage.inspector.enabled</span>.
-          </p>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-[var(--ink)]">Disk usage</h2>
-            <button
-              type="button"
-              className="btn-secondary"
-              disabled={sweeping || !local}
-              title={local ? undefined : LOCAL_ONLY_REASON}
-              onClick={() => {
-                setSweeping(true);
-                void api
-                  .sweepStorage()
-                  .then((res) => {
-                    showToast(`Removed ${res.removed?.length ?? 0} orphan media folders`, 'success');
-                    return api.getStorage();
-                  })
-                  .then((disk) => setStorage(disk ?? null))
-                  .catch((err: Error) => showToast(err.message || 'Could not sweep orphan media', 'error'))
-                  .finally(() => setSweeping(false));
-              }}
-            >
-              Sweep orphans
-            </button>
-          </div>
-          {(
-            [
-              ['config', storage.config],
-              ['usage', storage.usage],
-              ['inspector', storage.inspector],
-              ['media', storage.media],
-              ['logs', storage.logs],
-              ['audit', storage.audit],
-              ['database', storage.database ?? 0],
-              ['total', storage.total],
-            ] as Array<[string, number]>
-          ).map(([label, value]) => (
-            <div key={label} className="flex justify-between py-1 border-b border-[var(--rule)]/50 text-xs">
-              <span className="text-[var(--muted)]">{label}</span>
-              <span className="font-mono-data text-[var(--ink)]">{value} B</span>
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--ink)]">Retention</h2>
+                <p className="text-xs text-[var(--muted)]">
+                  Never keeps every file. The inspector still keeps at most 200 traces.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary text-xs"
+                disabled={!local || clearing !== null}
+                title={local ? undefined : LOCAL_ONLY_REASON}
+                onClick={() => {
+                  setClearStoreSel('usage');
+                  setClearWindow('30d');
+                  setClearOpen(true);
+                }}
+              >
+                Clear data
+              </button>
             </div>
-          ))}
-          <h2 className="text-sm font-semibold text-[var(--ink)] pt-2">Retention</h2>
-          <p className="text-xs text-[var(--muted)]">
-            Never keeps every file. The inspector still keeps at most 200 traces. Clear removes records older than the
-            chosen window.
-          </p>
-          {(['usage', 'logs', 'audit', 'inspector'] as const).map((store) => (
-            <div key={store} className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-[var(--muted)]">{store}</span>
-              <div className="flex items-center gap-2">
+            {(['usage', 'logs', 'audit', 'inspector'] as const).map((store) => (
+              <div key={store} className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-[var(--muted)]">{store}</span>
                 <select
                   value={
                     storage.retention?.[store] ?? (store === 'logs' ? '14d' : store === 'inspector' ? '7d' : '30d')
@@ -674,50 +670,10 @@ export function SettingsView() {
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  className="btn-secondary text-xs"
-                  disabled={!local || clearing === store}
-                  title={local ? undefined : LOCAL_ONLY_REASON}
-                  onClick={() => {
-                    setClearing(store);
-                    void api
-                      .clearStorage({ store, older_than: '30d' })
-                      .then((res) => {
-                        showToast(`Cleared ${res.removed ?? 0} old ${store} records`, 'success');
-                        return api.getStorage();
-                      })
-                      .then((disk) => setStorage(disk ?? null))
-                      .catch((err: Error) => showToast(err.message || 'Could not clear storage', 'error'))
-                      .finally(() => setClearing(null));
-                  }}
-                >
-                  Clear older than 30d
-                </button>
               </div>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="btn-secondary text-xs"
-            disabled={!local || clearing === 'inspector-all'}
-            title={local ? undefined : LOCAL_ONLY_REASON}
-            onClick={() => {
-              setClearing('inspector-all');
-              void api
-                .clearStorage({ store: 'inspector', all: true })
-                .then((res) => {
-                  showToast(`Cleared ${res.removed ?? 0} inspector traces`, 'success');
-                  return api.getStorage();
-                })
-                .then((disk) => setStorage(disk ?? null))
-                .catch((err: Error) => showToast(err.message || 'Could not clear inspector', 'error'))
-                .finally(() => setClearing(null));
-            }}
-          >
-            Clear all inspector
-          </button>
-        </div>
+            ))}
+          </div>
+        </>
       )}
 
       {status?.paths && (
@@ -731,6 +687,76 @@ export function SettingsView() {
           ))}
         </div>
       )}
+
+      <Dialog isOpen={clearOpen} onClose={() => setClearOpen(false)} title="Clear stored data" wide>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="clear-store" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                What to clear
+              </label>
+              <select
+                id="clear-store"
+                value={clearStoreSel}
+                onChange={(e) => setClearStoreSel(e.target.value as ClearStore)}
+                className="w-full font-mono-data cursor-pointer"
+              >
+                <option value="usage">usage</option>
+                <option value="logs">logs</option>
+                <option value="audit">audit</option>
+                <option value="inspector">inspector</option>
+                <option value="all">everything</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="clear-window" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                Older than
+              </label>
+              <select
+                id="clear-window"
+                value={clearWindow}
+                disabled={clearStoreSel === 'all'}
+                onChange={(e) => setClearWindow(e.target.value as (typeof CLEAR_WINDOWS)[number])}
+                className="w-full font-mono-data cursor-pointer"
+              >
+                {CLEAR_WINDOWS.map((preset) => (
+                  <option key={preset} value={preset}>
+                    {preset}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="text-xs text-[var(--warn)] bg-[var(--warn)]/10 border border-[var(--warn)] rounded-md p-3">
+            This permanently deletes {STORE_LABELS[clearStoreSel]}
+            {clearStoreSel === 'all' ? '.' : ` older than ${clearWindow}.`}
+            {clearStoreSel === 'usage' || clearStoreSel === 'all'
+              ? ' Usage charts lose that history and cannot be recovered.'
+              : ''}
+            {clearStoreSel === 'inspector' || clearStoreSel === 'all'
+              ? ' Captured traces and their media are gone; replay stops working for them.'
+              : ''}
+            {clearStoreSel === 'audit' ? ' The change history cannot be recovered.' : ''}
+          </p>
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="button" className="btn-secondary text-xs" onClick={() => setClearOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-danger text-xs"
+              disabled={clearing !== null}
+              onClick={() => {
+                setClearOpen(false);
+                runClear(clearStoreSel, clearWindow, clearStoreSel === 'all');
+              }}
+            >
+              {clearing !== null ? 'Clearing…' : 'Clear data'}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+
       <ConfirmDialog
         isOpen={Boolean(corsRemove)}
         onClose={() => setCorsRemove(null)}
@@ -767,23 +793,6 @@ export function SettingsView() {
         message="Clear the origin allow list and allow any origin?"
         confirmText="Reset"
         isDanger
-      />
-      <ConfirmDialog
-        isOpen={Boolean(importPlan)}
-        onClose={() => setImportPlan(null)}
-        onConfirm={() => {
-          void handleImport();
-        }}
-        title={importReplace ? 'Replace configuration' : 'Merge configuration'}
-        message={
-          importPlan && importPlan.changed.length > 0
-            ? `Changes: ${importPlan.changed.join(', ')}.${
-                importPlan.kept.length ? ` Keeps ${importPlan.kept.length} existing secret(s).` : ''
-              }`
-            : 'No differences from the current config.'
-        }
-        confirmText="Import"
-        isDanger={importReplace}
       />
     </div>
   );

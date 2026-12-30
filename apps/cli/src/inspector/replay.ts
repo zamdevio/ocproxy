@@ -55,6 +55,9 @@ export async function replayTrace(
   try {
     payload = JSON.parse(trace.request_body) as Record<string, unknown>;
   } catch {
+    if (/over \d+ KB so not replayable/.test(trace.request_body)) {
+      throw new ControlError('captured body was too large to store whole, so it cannot be replayed');
+    }
     throw new ControlError('captured body is truncated or not valid JSON');
   }
 

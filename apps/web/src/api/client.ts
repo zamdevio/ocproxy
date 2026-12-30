@@ -347,10 +347,13 @@ export const api = {
       restart_suggested?: boolean;
     }>('/api/backup/import', { method: 'POST', body: JSON.stringify(body) }),
   importConfig: (config: unknown, options: { replace?: boolean; dryRun?: boolean } = {}) =>
-    apiFetch<{ ok: boolean; dry_run: boolean; merged: boolean; changed: string[]; kept: string[] }>('/api/import', {
-      method: 'POST',
-      body: JSON.stringify({ config, replace: options.replace === true, dry_run: options.dryRun === true }),
-    }),
+    apiFetch<{ ok: boolean; dry_run: boolean; merged: boolean; changed: string[]; kept: string[]; unknown?: string[] }>(
+      '/api/import',
+      {
+        method: 'POST',
+        body: JSON.stringify({ config, replace: options.replace === true, dry_run: options.dryRun === true }),
+      },
+    ),
   getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
   controlService: (name: string, action: 'stop' | 'restart') =>
     apiFetch<any>('/api/service', { method: 'POST', body: JSON.stringify({ name, action }) }),

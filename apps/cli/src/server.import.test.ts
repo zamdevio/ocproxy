@@ -92,6 +92,6 @@ describe('config import API', () => {
     expect(body.merged).toBe(true);
     expect(Array.isArray(body.changed)).toBe(true);
     expect(Array.isArray(body.kept)).toBe(true);
-    expect(Object.keys(body).sort()).toEqual(['changed', 'dry_run', 'kept', 'merged', 'ok']);
+    expect(Object.keys(body).sort()).toEqual(['changed', 'dry_run', 'kept', 'merged', 'ok', 'unknown']);
   });
 });

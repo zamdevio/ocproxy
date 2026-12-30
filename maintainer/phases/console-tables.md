@@ -2,7 +2,8 @@
 
 **Status: PROPOSED 2026-12-30.** Routing pages still draw their own tables.
 Nodes, Providers, Tokens, and Policies overflow sideways, row actions wrap, and
-each page scrolls a different way. Failover is a settings form, not a table.
+each page scrolls a different way. The API Tokens table still forces a page-level
+horizontal scrollbar. Failover is a settings form, not a table.
 
 This stays proposed until storage, usage reads, and the dashboard cache land.
 Do not start it while those tracks are open.
@@ -49,3 +50,8 @@ Each slice includes a browser pass at desktop and a narrow width.
 - A new visual language.
 - Client-only paging of a fully downloaded list when the server can page.
 - Mobile layout for every page. That is [`console-layout.md`](./console-layout.md).
+
+## Deferred (2026-12-31)
+
+- Overview tables (traffic by token, provider share, busiest token errors)
+  join in slice 3 if they still hand-roll their markup.

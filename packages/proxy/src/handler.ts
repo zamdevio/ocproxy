@@ -288,6 +288,25 @@ function bodyPreview(bytes: Uint8Array): string | undefined {
   return bytes.length > TEXT_PREVIEW_LIMIT ? `${text}\n… (body truncated)` : text;
 }
 
+/**
+ * Bodies up to `REPLAY_BODY_LIMIT` are stored whole so inspector replay can
+ * JSON.parse them; bigger ones keep the truncated preview with a marker that
+ * says the trace is too large to replay.
+ */
+export const REPLAY_BODY_LIMIT = 256 * 1024;
+
+export function replayRequestBody(bytes: Uint8Array, contentType: string): string | undefined {
+  if (bytes.length === 0) return undefined;
+  const text = new TextDecoder().decode(bytes);
+  if (contentType.includes('json') && bytes.length <= REPLAY_BODY_LIMIT) return text;
+  if (contentType.includes('json')) {
+    return `${text.slice(0, TEXT_PREVIEW_LIMIT)}\n… (body truncated; over ${Math.round(REPLAY_BODY_LIMIT / 1024)} KB so not replayable)`;
+  }
+  const slice = bytes.subarray(0, Math.min(bytes.length, TEXT_PREVIEW_LIMIT));
+  const preview = new TextDecoder().decode(slice);
+  return bytes.length > TEXT_PREVIEW_LIMIT ? `${preview}\n… (body truncated)` : preview;
+}
+
 /** Short preview of the last user turn for the inspector (never the tools). */
 function lastUserPrompt(json: Record<string, unknown> | null): string | undefined {
   const messages = json?.messages;
@@ -971,6 +990,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           json.tools,
           Number(json.max_completion_tokens ?? json.max_tokens) || undefined,
           client.tools_mode ?? config.tools_mode ?? 'merge',
+          undefined,
+          { harness: config.free_lane?.harness_prompt !== false },
         );
         freeLaneTools = {
           total: freeBody.tools.length,
@@ -1464,7 +1485,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         egress: usedEgress,
         bytes: body.length,
         request_headers: sanitizeHeaders(req.headers),
-        request_body: bodyPreview(bodyBytes),
+        request_body: replayRequestBody(bodyBytes, contentType),
         prompt: lastUserPrompt(json),
         streaming: json?.stream === true,
         protocol: route.protocol,

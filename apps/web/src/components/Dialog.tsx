@@ -29,9 +29,9 @@ export function Dialog({ isOpen, onClose, title, children, wide = false }: Dialo
     <dialog
       ref={dialogRef}
       onClose={onClose}
-      className={`m-auto inset-0 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule)] rounded-xl p-0 ${wide ? 'max-w-[min(520px,calc(100vw-1.5rem))]' : 'max-w-[min(420px,calc(100vw-1.5rem))]'} w-full backdrop:bg-black/50 backdrop-blur-sm shadow-[var(--shadow-dialog)] overflow-hidden`}
+      className={`mx-auto mt-3 mb-[4.75rem] md:m-auto inset-0 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule)] rounded-xl p-0 ${wide ? 'max-w-[min(520px,calc(100vw-1.5rem))]' : 'max-w-[min(420px,calc(100vw-1.5rem))]'} w-full max-h-[calc(100dvh-5.5rem)] md:max-h-[min(90dvh,calc(100dvh-1.5rem))] backdrop:bg-black/50 backdrop-blur-sm shadow-[var(--shadow-dialog)] overflow-hidden flex flex-col`}
     >
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--rule)]">
+      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--rule)] shrink-0">
         <h3 className="font-medium text-sm text-[var(--ink)]">{title}</h3>
         <button
           type="button"
@@ -42,7 +42,7 @@ export function Dialog({ isOpen, onClose, title, children, wide = false }: Dialo
           Esc
         </button>
       </div>
-      <div className="p-5">{children}</div>
+      <div className="p-5 overflow-y-auto min-h-0">{children}</div>
     </dialog>
   );
 }

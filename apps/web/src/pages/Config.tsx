@@ -1,23 +1,14 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
-import { ConfirmDialog } from '../components/Dialog';
+import { Dialog } from '../components/Dialog';
+import { DiffView } from '../components/DiffView';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
-import { configNames, configOwner, isManagedConfigKey, itemHref } from '../lib/hashItem';
+import { type DiffRow, diffRows, flattenConfig } from '../lib/diff';
+import { configNames, configOwner, configPage, isManagedConfigKey, itemHref } from '../lib/hashItem';
 import { usePageRefresh } from '../usePageRefresh';
-
-function flatten(value: unknown, prefix = '', out: Array<{ key: string; value: unknown }> = []) {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    for (const [key, child] of Object.entries(value)) {
-      flatten(child, prefix ? `${prefix}.${key}` : key, out);
-    }
-  } else {
-    out.push({ key: prefix, value });
-  }
-  return out;
-}
 
 function stringify(value: unknown): string {
   if (value === undefined) return '';
@@ -42,6 +33,24 @@ function isSecretKey(key: string, value?: unknown): boolean {
   );
 }
 
+function deepMergePreview(base: unknown, incoming: unknown): unknown {
+  if (
+    base !== null &&
+    typeof base === 'object' &&
+    !Array.isArray(base) &&
+    incoming !== null &&
+    typeof incoming === 'object' &&
+    !Array.isArray(incoming)
+  ) {
+    const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+    for (const [key, value] of Object.entries(incoming as Record<string, unknown>)) {
+      out[key] = key in out ? deepMergePreview(out[key], value) : value;
+    }
+    return out;
+  }
+  return incoming;
+}
+
 /** Raw config keys for settings without a dedicated form (get/set/unset, validate, import dry-run). */
 export function ConfigView() {
   const [config, setConfig] = useState<Record<string, unknown> | null>(null);
@@ -51,7 +60,8 @@ export function ConfigView() {
   const [editValue, setEditValue] = useState('');
   const [importText, setImportText] = useState('');
   const [importReplace, setImportReplace] = useState(false);
-  const [importPlan, setImportPlan] = useState<{ changed: string[]; kept: string[] } | null>(null);
+  const [importPlan, setImportPlan] = useState<{ changed: string[]; kept: string[]; unknown: string[] } | null>(null);
+  const [importDiff, setImportDiff] = useState<DiffRow[] | null>(null);
   const [unsetKey, setUnsetKey] = useState<string | null>(null);
   const { showToast } = useToast();
 
@@ -79,19 +89,27 @@ export function ConfigView() {
 
   usePageRefresh(() => load(true), 'config');
 
-  const rows = config ? flatten(config).filter((row) => row.key !== '_reload_error') : [];
-  const visible = rows.filter((row) => !filter.trim() || row.key.toLowerCase().includes(filter.trim().toLowerCase()));
-  const current = visible.find((row) => row.key === selected) ?? null;
+  const rows = config ? [...flattenConfig(config).entries()].filter(([key]) => key !== '_reload_error') : [];
+  const visible = rows.filter(([key]) => !filter.trim() || key.toLowerCase().includes(filter.trim().toLowerCase()));
+  const current = selected ? rows.find(([key]) => key === selected) : undefined;
+  const currentKey = current?.[0] ?? null;
+  const currentValue = current?.[1];
   const tokenNames = configNames(config?.clients);
   const providerNames = configNames(config?.upstreams);
   const ownerNames = [...tokenNames, ...providerNames];
-  const selectedOwner = current ? configOwner(current.key, ownerNames) : null;
-  const managed = Boolean(current && isManagedConfigKey(current.key));
+  const selectedOwner = currentKey ? configOwner(currentKey, ownerNames) : null;
+  const selectedPage = currentKey ? configPage(currentKey) : null;
+  const managed = Boolean(currentKey && isManagedConfigKey(currentKey));
 
   const select = (key: string) => {
     setSelected(key);
-    const found = rows.find((row) => row.key === key);
-    setEditValue(isSecretKey(key, found?.value) ? '' : stringify(found?.value));
+    const found = rows.find(([rowKey]) => rowKey === key);
+    setEditValue(isSecretKey(key, found?.[1]) ? '' : stringify(found?.[1]));
+  };
+
+  const closeEditor = () => {
+    setSelected(null);
+    setEditValue('');
   };
 
   const openOwner = (kind: 'token' | 'provider', name: string) => {
@@ -109,13 +127,13 @@ export function ConfigView() {
         showToast('Value is not valid JSON', 'error');
         return;
       }
-      if (isSecretKey(selected, current?.value) && (parsed === '' || parsed === '***')) {
+      if (isSecretKey(selected, currentValue) && (parsed === '' || parsed === '***')) {
         showToast('Leave the secret blank to keep the stored value', 'error');
         return;
       }
       await api.setConfigKey(selected, parsed);
       showToast(`${selected} updated`, 'success');
-      setEditValue('');
+      closeEditor();
       await load(true);
     } catch (err: any) {
       showToast(err.message || 'Could not update key', 'error');
@@ -133,7 +151,10 @@ export function ConfigView() {
     }
     try {
       const plan = await api.importConfig(parsed?.config ?? parsed, { replace: importReplace, dryRun: true });
-      setImportPlan({ changed: plan.changed ?? [], kept: plan.kept ?? [] });
+      setImportPlan({ changed: plan.changed ?? [], kept: plan.kept ?? [], unknown: plan.unknown ?? [] });
+      const incoming = parsed?.config ?? parsed;
+      const preview = importReplace ? incoming : deepMergePreview(config, incoming);
+      setImportDiff(diffRows(config, preview, { mask: (key) => isSecretKey(key) }));
     } catch (err: any) {
       showToast(err.message || 'Validation failed', 'error');
     }
@@ -147,9 +168,9 @@ export function ConfigView() {
         title="Config"
         description={
           <>
-            Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff. API
-            token and provider keys are read-only here; Edit opens that item on its own page. Secret-bearing keys can
-            only be read or changed from this machine.
+            Raw <span className="font-mono-data">config.json</span> keys, validation, and an import dry-run diff. Keys
+            that have their own page are read-only here; Edit opens that page. Secret-bearing keys can only be read or
+            changed from this machine.
           </>
         }
       />
@@ -182,47 +203,10 @@ export function ConfigView() {
         </div>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 space-y-3">
-          <h2 className="text-sm font-semibold">API tokens</h2>
-          {tokenNames.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">No API tokens in this config.</p>
-          ) : (
-            <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
-              {tokenNames.map((name) => (
-                <div key={name} className="flex items-center justify-between gap-3 px-3 py-2">
-                  <span className="font-mono-data text-xs truncate">{name}</span>
-                  <button type="button" className="btn-secondary text-xs" onClick={() => openOwner('token', name)}>
-                    Edit
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 space-y-3">
-          <h2 className="text-sm font-semibold">Providers</h2>
-          {providerNames.length === 0 ? (
-            <p className="text-xs text-[var(--muted)]">No providers in this config.</p>
-          ) : (
-            <div className="divide-y divide-[var(--rule)] border border-[var(--rule)] rounded-md">
-              {providerNames.map((name) => (
-                <div key={name} className="flex items-center justify-between gap-3 px-3 py-2">
-                  <span className="font-mono-data text-xs truncate">{name}</span>
-                  <button type="button" className="btn-secondary text-xs" onClick={() => openOwner('provider', name)}>
-                    Edit
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
-          <div className="p-3 border-b border-[var(--rule)] flex items-center justify-between gap-3">
-            <span className="text-xs font-semibold text-[var(--muted)]">{visible.length} keys</span>
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
+        <div className="p-3 border-b border-[var(--rule)] flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-[var(--muted)]">{visible.length} keys</span>
+          <div className="flex items-center gap-2">
             <input
               type="text"
               value={filter}
@@ -230,102 +214,46 @@ export function ConfigView() {
               placeholder="Filter keys…"
               className="w-56 font-mono-data text-xs"
             />
-          </div>
-          <div className="max-h-[560px] overflow-y-auto divide-y divide-[var(--rule)] font-mono-data text-xs">
-            {visible.map((row) => (
-              <button
-                type="button"
-                key={row.key}
-                className={`w-full text-left flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-[var(--surface-2)] ${
-                  selected === row.key ? 'bg-[var(--surface-2)]' : ''
-                }`}
-                onClick={() => select(row.key)}
-              >
-                <span className="text-[var(--ink)] truncate">{row.key}</span>
-                <span className="text-[var(--muted)] truncate max-w-[45%]">
-                  {isSecretKey(row.key, row.value) ? '***' : stringify(row.value)}
-                </span>
-              </button>
-            ))}
+            <button
+              type="button"
+              className="btn-secondary text-xs"
+              onClick={() =>
+                void api
+                  .validateConfig()
+                  .then((res) =>
+                    showToast(res?.valid ? 'Config is valid' : 'Config is invalid', res?.valid ? 'success' : 'error'),
+                  )
+                  .catch((err: any) => showToast(err.message || 'Validation failed', 'error'))
+              }
+            >
+              Validate config
+            </button>
           </div>
         </div>
-
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 space-y-4 shadow-xs h-fit">
-          <h2 className="text-sm font-semibold">{selected ?? 'Select a key'}</h2>
-          {current ? (
-            <>
-              <p className="text-[11px] text-[var(--muted)]">
-                {managed
-                  ? 'Read-only. Change this token or provider on its own page.'
-                  : isSecretKey(current.key, current.value)
-                    ? 'Secret value hidden. Type a replacement or leave blank to keep.'
-                    : 'Current value'}
-              </p>
-              {current.key === 'schema_version' ? (
-                <p className="text-xs text-[var(--muted)]">
-                  Read-only. config migrate owns this number. A hand-edited future version can be restored from the
-                  reload error above.
-                </p>
-              ) : managed ? (
-                <div className="space-y-3">
-                  <pre className="whitespace-pre-wrap break-all font-mono-data text-xs text-[var(--ink)]">
-                    {isSecretKey(current.key, current.value) ? '***' : stringify(current.value)}
-                  </pre>
-                  {selectedOwner ? (
-                    <button
-                      type="button"
-                      className="btn-secondary text-xs w-full"
-                      onClick={() => openOwner(selectedOwner.kind, selectedOwner.name)}
-                    >
-                      Edit {selectedOwner.kind === 'token' ? 'token' : 'provider'} {selectedOwner.name}
-                    </button>
-                  ) : null}
-                </div>
-              ) : (
-                <form onSubmit={saveKey} className="space-y-3">
-                  <textarea
-                    rows={4}
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    placeholder={isSecretKey(current.key, current.value) ? 'unchanged' : 'JSON or plain string'}
-                    className="w-full font-mono-data text-xs"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button type="button" className="btn-secondary text-xs" onClick={() => setUnsetKey(current.key)}>
-                      Unset
-                    </button>
-                    <button type="submit" className="btn-primary text-xs">
-                      Set
-                    </button>
-                  </div>
-                </form>
-              )}
-            </>
-          ) : (
-            <p className="text-xs text-[var(--muted)]">Pick a key from the list to inspect or change it.</p>
-          )}
-          <button
-            type="button"
-            className="btn-secondary text-xs w-full"
-            onClick={() =>
-              void api
-                .validateConfig()
-                .then((res) =>
-                  showToast(res?.valid ? 'Config is valid' : 'Config is invalid', res?.valid ? 'success' : 'error'),
-                )
-                .catch((err: any) => showToast(err.message || 'Validation failed', 'error'))
-            }
-          >
-            Validate config
-          </button>
+        <div className="max-h-[560px] overflow-y-auto divide-y divide-[var(--rule)] font-mono-data text-xs">
+          {visible.map(([key, value]) => (
+            <button
+              type="button"
+              key={key}
+              className={`w-full text-left flex items-center justify-between gap-3 px-3 py-2 cursor-pointer hover:bg-[var(--surface-2)] ${
+                selected === key ? 'bg-[var(--surface-2)]' : ''
+              }`}
+              onClick={() => select(key)}
+            >
+              <span className="text-[var(--ink)] truncate">{key}</span>
+              <span className="text-[var(--muted)] truncate max-w-[45%]">
+                {isSecretKey(key, value) ? '***' : stringify(value)}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-3 shadow-xs">
         <h2 className="text-sm font-semibold">Import with dry-run diff</h2>
         <p className="text-xs text-[var(--muted)]">
-          Paste a config to preview which top-level keys would change. <span className="font-mono-data">***</span> keeps
-          the current secret; nothing is written until you confirm.
+          Paste a config to preview the exact key changes. <span className="font-mono-data">***</span> keeps the current
+          secret; nothing is written until you confirm.
         </p>
         <form onSubmit={dryRun} className="space-y-3">
           <textarea
@@ -347,56 +275,165 @@ export function ConfigView() {
         </form>
       </div>
 
-      <ConfirmDialog
-        isOpen={Boolean(unsetKey)}
-        onClose={() => setUnsetKey(null)}
-        onConfirm={() => {
-          const key = unsetKey;
-          if (!key) return;
-          void api
-            .unsetConfigKey(key)
-            .then(() => {
-              setUnsetKey(null);
-              setSelected(null);
-              showToast(`${key} unset`, 'success');
-              return load(true);
-            })
-            .catch((err: any) => showToast(err.message || 'Could not unset key', 'error'));
-        }}
-        title="Unset config key"
-        message={`Remove ${unsetKey ?? 'this key'} from config.json?`}
-        confirmText="Unset"
-        isDanger
-      />
-      <ConfirmDialog
+      <Dialog isOpen={Boolean(selected && currentKey)} onClose={closeEditor} title={currentKey ?? ''} wide>
+        {currentKey ? (
+          <div className="space-y-3">
+            <p className="text-[11px] text-[var(--muted)]">
+              {managed
+                ? 'Read-only. Change this on its own page.'
+                : isSecretKey(currentKey, currentValue)
+                  ? 'Secret value hidden. Type a replacement or leave blank to keep.'
+                  : 'Current value'}
+            </p>
+            {currentKey === 'schema_version' ? (
+              <p className="text-xs text-[var(--muted)]">
+                Read-only. config migrate owns this number. A hand-edited future version can be restored from the reload
+                error on the page.
+              </p>
+            ) : managed ? (
+              <div className="space-y-3">
+                <pre className="whitespace-pre-wrap break-all font-mono-data text-xs text-[var(--ink)]">
+                  {isSecretKey(currentKey, currentValue) ? '***' : stringify(currentValue)}
+                </pre>
+                {selectedOwner ? (
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs w-full"
+                    onClick={() => {
+                      closeEditor();
+                      openOwner(selectedOwner.kind, selectedOwner.name);
+                    }}
+                  >
+                    Edit {selectedOwner.kind === 'token' ? 'token' : 'provider'} {selectedOwner.name}
+                  </button>
+                ) : selectedPage ? (
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs w-full"
+                    onClick={() => {
+                      closeEditor();
+                      window.location.hash = `#/${selectedPage.view}`;
+                    }}
+                  >
+                    Edit on {selectedPage.label}
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <form onSubmit={saveKey} className="space-y-3">
+                <textarea
+                  rows={5}
+                  value={editValue}
+                  onChange={(e) => setEditValue(e.target.value)}
+                  placeholder={isSecretKey(currentKey, currentValue) ? 'unchanged' : 'JSON or plain string'}
+                  className="w-full font-mono-data text-xs"
+                />
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="btn-secondary text-xs" onClick={() => setUnsetKey(currentKey)}>
+                    Unset
+                  </button>
+                  <button type="submit" className="btn-primary text-xs">
+                    Set
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        ) : null}
+      </Dialog>
+
+      <Dialog
         isOpen={Boolean(importPlan)}
-        onClose={() => setImportPlan(null)}
-        onConfirm={() => {
-          let parsed: any;
-          try {
-            parsed = JSON.parse(importText) as { config?: unknown };
-          } catch {
-            return;
-          }
-          void api
-            .importConfig(parsed?.config ?? parsed, { replace: importReplace })
-            .then((res) => {
-              setImportPlan(null);
-              setImportText('');
-              showToast(`Imported (${res.changed?.length ?? 0} key(s) changed)`, 'success');
-              return load(true);
-            })
-            .catch((err: any) => showToast(err.message || 'Import failed', 'error'));
+        onClose={() => {
+          setImportPlan(null);
+          setImportDiff(null);
         }}
         title={importReplace ? 'Replace configuration' : 'Merge configuration'}
-        message={
-          importPlan && importPlan.changed.length > 0
-            ? `Changes: ${importPlan.changed.join(', ')}.${importPlan.kept.length ? ` Keeps ${importPlan.kept.length} secret(s).` : ''}`
-            : 'No differences from the current config.'
-        }
-        confirmText="Import"
-        isDanger={importReplace}
-      />
+        wide
+      >
+        <div className="space-y-3">
+          {importPlan && importPlan.unknown.length > 0 ? (
+            <div className="text-[11px] text-[var(--warn)] bg-[var(--warn)]/10 border border-[var(--warn)] rounded-md p-2.5">
+              <p className="font-medium">
+                {importPlan.unknown.length} unknown key(s) will be ignored (not in the config schema):
+              </p>
+              <p className="font-mono-data break-all mt-1">{importPlan.unknown.join(', ')}</p>
+            </div>
+          ) : null}
+          {importPlan && importPlan.kept.length > 0 ? (
+            <p className="text-[11px] text-[var(--muted)]">
+              Keeps {importPlan.kept.length} current secret(s) in place.
+            </p>
+          ) : null}
+          {importDiff ? <DiffView rows={importDiff} /> : <p className="text-xs text-[var(--muted)]">No differences.</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              className="btn-secondary text-xs"
+              onClick={() => {
+                setImportPlan(null);
+                setImportDiff(null);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={importReplace ? 'btn-danger text-xs' : 'btn-primary text-xs'}
+              onClick={() => {
+                let parsed: any;
+                try {
+                  parsed = JSON.parse(importText) as { config?: unknown };
+                } catch {
+                  return;
+                }
+                void api
+                  .importConfig(parsed?.config ?? parsed, { replace: importReplace })
+                  .then((res) => {
+                    setImportPlan(null);
+                    setImportDiff(null);
+                    setImportText('');
+                    showToast(`Imported (${res.changed?.length ?? 0} key(s) changed)`, 'success');
+                    return load(true);
+                  })
+                  .catch((err: any) => showToast(err.message || 'Import failed', 'error'));
+              }}
+            >
+              Import
+            </button>
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog isOpen={Boolean(unsetKey)} onClose={() => setUnsetKey(null)} title="Unset config key">
+        <p className="text-[13px] text-[var(--muted)] mb-5 leading-relaxed">
+          Remove {unsetKey ?? 'this key'} from config.json?
+        </p>
+        <div className="flex justify-end gap-3">
+          <button type="button" className="btn-secondary text-xs" onClick={() => setUnsetKey(null)}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn-danger text-xs"
+            onClick={() => {
+              const key = unsetKey;
+              if (!key) return;
+              void api
+                .unsetConfigKey(key)
+                .then(() => {
+                  setUnsetKey(null);
+                  closeEditor();
+                  showToast(`${key} unset`, 'success');
+                  return load(true);
+                })
+                .catch((err: any) => showToast(err.message || 'Could not unset key', 'error'));
+            }}
+          >
+            Unset
+          </button>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -121,6 +121,7 @@ export async function handleDataApi(
         merged: plan.merged,
         changed: plan.changed,
         kept: plan.kept,
+        unknown: plan.unknown,
       });
     });
   }

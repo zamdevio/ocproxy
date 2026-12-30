@@ -47,6 +47,26 @@ test('client mode keeps only the caller tools', () => {
   expect(merged).toBe(true);
 });
 
+test('harness disabled sends a clean body without the OpenCode persona', () => {
+  const { body } = buildFreeBody(
+    'big-pickle',
+    sanitizeMessages([
+      { role: 'system', content: 'client system' },
+      { role: 'user', content: 'hi' },
+    ]),
+    [],
+    undefined,
+    'client',
+    undefined,
+    { harness: false },
+  );
+  expect(body.messages.some((m) => String(m.content).includes('# Your Model'))).toBe(false);
+  expect(body.messages).toEqual([
+    { role: 'system', content: 'client system' },
+    { role: 'user', content: 'hi' },
+  ]);
+});
+
 test('sanitizeMessages folds developer roles and drops junk entries', () => {
   const out = sanitizeMessages([null, { role: 'developer', content: 'd' }, { role: 'user', content: 'u' }, 'junk']);
   expect(out).toEqual([

@@ -28,9 +28,9 @@ export function Toggle({ checked, onChange, disabled, title, label, id }: Toggle
     >
       <span
         aria-hidden="true"
-        className={`block h-3.5 w-3.5 rounded-full bg-[var(--surface)] shadow-xs transition-transform ${
-          checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
-        }`}
+        className={`block h-3.5 w-3.5 rounded-full shadow-xs transition-transform ${
+          checked ? 'bg-[var(--btn-primary-ink)]' : 'bg-[var(--ink)]'
+        } ${checked ? 'translate-x-[18px]' : 'translate-x-[3px]'}`}
       />
     </button>
   );

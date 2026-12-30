@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, subscribeEvents } from '../api';
-import { ConfirmDialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
@@ -218,7 +217,6 @@ export function InspectorView() {
   const [gateOnly, setGateOnly] = useState(false);
   const [responseMode, setResponseMode] = useState<ResponseMode>('raw');
   const [copyOpen, setCopyOpen] = useState(false);
-  const [clearOpen, setClearOpen] = useState(false);
   const { showToast } = useToast();
   const local = useLocalControl();
 
@@ -318,47 +316,17 @@ export function InspectorView() {
               placeholder="Filter by token, model, status…"
               className="w-64 font-mono-data"
             />
-            {gateCount > 0 && (
-              <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] whitespace-nowrap">
-                <Toggle checked={gateOnly} onChange={setGateOnly} label={`Gate rejected (${gateCount})`} />
-                Gate rejected ({gateCount})
-              </div>
-            )}
-            <button type="button" onClick={() => void loadTraces()} className="btn-secondary">
-              Refresh
-            </button>
             <button
               type="button"
-              disabled={traces.length === 0 || !local}
-              title={local ? undefined : LOCAL_ONLY_REASON}
-              onClick={() => setClearOpen(true)}
               className="btn-secondary text-xs"
+              onClick={() => {
+                window.location.hash = '#/settings';
+              }}
             >
-              Clear
+              Manage
             </button>
           </>
         }
-      />
-
-      <ConfirmDialog
-        isOpen={clearOpen}
-        onClose={() => setClearOpen(false)}
-        onConfirm={() => {
-          void api
-            .clearInspector()
-            .then(() => {
-              setClearOpen(false);
-              setTraces([]);
-              setSelectedId(null);
-              setReplayResult(null);
-              showToast('Inspector traces cleared', 'success');
-            })
-            .catch((err: any) => showToast(err.message || 'Could not clear traces', 'error'));
-        }}
-        title="Clear inspection traces"
-        message="Delete every captured request trace and its media blobs? This cannot be undone."
-        confirmText="Clear"
-        isDanger
       />
       {!captureEnabled && (
         <p className="text-xs text-[var(--muted)]">
@@ -386,8 +354,16 @@ export function InspectorView() {
         <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5">
           {/* Trace list */}
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden flex flex-col h-[640px]">
-            <div className="p-3 bg-[var(--surface-2)] border-b border-[var(--rule)] text-xs font-semibold tabular-nums text-[var(--muted)]">
-              Captured traces ({visible.length})
+            <div className="p-3 bg-[var(--surface-2)] border-b border-[var(--rule)] flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold tabular-nums text-[var(--muted)]">
+                Captured traces ({visible.length})
+              </span>
+              {gateCount > 0 && (
+                <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted)] whitespace-nowrap">
+                  <Toggle checked={gateOnly} onChange={setGateOnly} label={`Gate rejected (${gateCount})`} />
+                  Gate rejected ({gateCount})
+                </div>
+              )}
             </div>
             <div className="overflow-y-auto divide-y divide-[var(--rule)] flex-1">
               {visible.map((t) => {

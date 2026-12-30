@@ -405,6 +405,20 @@ describe('dashboard bug regressions', () => {
     expect(['windows', 'macos', 'linux', 'android', 'ios', null]).toContain(body.os?.family ?? null);
   });
 
+  test('/api/status reports the serving proxy as running', async () => {
+    const { handle } = setup();
+    const auth = await signedIn(handle);
+    const res = await api(handle, auth, '/api/status');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      services: Array<{ name: string; running: boolean; pid: number | null; port: number | null }>;
+    };
+    const proxy = body.services.find((row) => row.name === 'proxy');
+    expect(proxy?.running).toBe(true);
+    expect(proxy?.pid).toBeGreaterThan(0);
+    expect(proxy?.port).toBe(7410);
+  });
+
   test('/api/models lists only configured providers from their cache files', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

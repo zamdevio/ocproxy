@@ -292,26 +292,6 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
           </div>
         </div>
 
-        <div className={`pb-1 shrink-0 ${sidebarCollapsed ? 'flex justify-center' : 'px-2'}`}>
-          <button
-            type="button"
-            onClick={() => setIsCmdOpen(true)}
-            title="Search (Ctrl+K)"
-            aria-label="Search"
-            className={`sidebar-search flex items-center rounded-lg bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors text-xs ${
-              sidebarCollapsed ? 'sidebar-search is-collapsed h-6 w-6 justify-center px-0' : 'h-8 gap-2 w-full px-2.5'
-            }`}
-          >
-            <IconSearch className="w-3.5 h-3.5 shrink-0" />
-            {!sidebarCollapsed && (
-              <>
-                <span>Search</span>
-                <span className="ml-auto font-mono-data text-[10px] text-[var(--muted)]">⌘K</span>
-              </>
-            )}
-          </button>
-        </div>
-
         <nav
           ref={navRef}
           className={`sidebar-nav flex-1 overflow-y-auto pb-2 ${sidebarCollapsed ? 'is-collapsed px-1.5' : 'px-2'}`}
@@ -479,6 +459,25 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
           </div>
 
           <div className="flex items-center gap-2 md:gap-3">
+            <button
+              type="button"
+              onClick={() => setIsCmdOpen(true)}
+              title="Search (Ctrl+K)"
+              aria-label="Search"
+              className={`${headerBtn} p-2 md:hidden`}
+            >
+              <IconSearch className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsCmdOpen(true)}
+              title="Search (Ctrl+K)"
+              className="btn-secondary text-xs hidden md:inline-flex items-center gap-2"
+            >
+              <IconSearch className="w-3.5 h-3.5" />
+              <span>Search</span>
+              <span className="font-mono-data text-[10px] text-[var(--muted)]">⌘K</span>
+            </button>
             {/* Mobile: icons only. Desktop: text labels. */}
             <button
               type="button"

@@ -19,3 +19,10 @@ test('dashboard pages use toggles instead of checkboxes', () => {
   });
   expect(hits).toEqual([]);
 });
+
+test('toggle off state keeps a visible thumb', () => {
+  const source = fs.readFileSync(path.join(import.meta.dir, 'Toggle.tsx'), 'utf8');
+  expect(source).toContain("checked ? 'bg-[var(--btn-primary-ink)]'");
+  expect(source).toContain('bg-[var(--ink)]');
+  expect(source).not.toContain('bg-[var(--surface)] shadow-xs');
+});

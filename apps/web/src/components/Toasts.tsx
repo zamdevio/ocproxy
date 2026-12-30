@@ -1,5 +1,5 @@
 import type React from 'react';
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { type ToastItem, type ToastType, pushToast } from './toastQueue';
 
 interface ToastContextType {
@@ -8,16 +8,53 @@ interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
+/** Dismiss delay once visible. Paused while the pointer is over a toast. */
+export const TOAST_TTL_MS = 5000;
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  // Per-toast remaining time and a running timer; hovered toasts have no timer.
+  const timers = useRef(new Map<string, { remaining: number; handle: ReturnType<typeof setTimeout> | null }>());
 
-  const showToast = useCallback((message: string, type: ToastType = 'success') => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setToasts((prev) => pushToast(prev, { id, message, type }));
-    setTimeout(() => {
+  const stop = (id: string): void => {
+    const handle = timers.current.get(id)?.handle;
+    if (handle != null) clearTimeout(handle);
+  };
+
+  const schedule = useCallback((id: string, delay: number) => {
+    const entry = timers.current.get(id);
+    if (!entry) return;
+    if (entry.handle) clearTimeout(entry.handle);
+    entry.handle = setTimeout(() => {
+      timers.current.delete(id);
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+    }, delay);
+    entry.remaining = delay;
   }, []);
+
+  const showToast = useCallback(
+    (message: string, type: ToastType = 'success') => {
+      const id = Math.random().toString(36).substring(2, 9);
+      timers.current.set(id, { remaining: TOAST_TTL_MS, handle: null });
+      setToasts((prev) => pushToast(prev, { id, message, type }));
+      schedule(id, TOAST_TTL_MS);
+    },
+    [schedule],
+  );
+
+  // Clean up any timers left when the provider unmounts.
+  useEffect(
+    () => () => {
+      for (const entry of timers.current.values()) {
+        if (entry.handle != null) clearTimeout(entry.handle);
+      }
+    },
+    [],
+  );
+
+  /** Hover/focus/hold pauses the countdown; leaving restarts it from the full TTL. */
+  const hold = (id: string) => schedule(id, 0);
+  const resume = (id: string) => schedule(id, TOAST_TTL_MS);
 
   return (
     <ToastContext.Provider value={{ showToast }}>
@@ -32,6 +69,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           return (
             <div
               key={t.id}
+              onPointerEnter={() => hold(t.id)}
+              onPointerLeave={() => resume(t.id)}
+              onPointerDown={() => hold(t.id)}
+              onFocus={() => hold(t.id)}
+              onBlur={() => resume(t.id)}
               className="pointer-events-auto flex items-center gap-2.5 bg-[var(--surface)] text-[var(--ink)] border border-[var(--rule)] rounded-lg px-3.5 py-2.5 text-[13px] shadow-md"
             >
               <span
@@ -42,7 +84,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <span className="flex-1">{t.message}</span>
               <button
                 type="button"
-                onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+                onClick={() => {
+                  stop(t.id);
+                  timers.current.delete(t.id);
+                  setToasts((prev) => prev.filter((x) => x.id !== t.id));
+                }}
                 className="ml-2 opacity-70 hover:opacity-100 text-[11px] text-[var(--muted)]"
               >
                 Close

@@ -175,10 +175,13 @@ export function buildFreeBody(
   maxTokens: number | undefined,
   mode: ToolsMode,
   maxOutputDefault = FREE_TEMPLATE.max_completion_tokens as number,
+  options: { harness?: boolean } = {},
 ): { body: FreeBody; merged: boolean } {
   const sys = incoming.filter((m) => (m as { role?: string }).role === 'system');
   const rest = incoming.filter((m) => (m as { role?: string }).role !== 'system');
   const { tools, merged } = buildTools(clientTools, mode);
+  const messages =
+    options.harness === false ? [...sys, ...rest] : [{ role: 'system', content: harnessFor(model) }, ...sys, ...rest];
   return {
     body: {
       model,
@@ -186,7 +189,7 @@ export function buildFreeBody(
       stream_options: { include_usage: true },
       max_completion_tokens: maxTokens ?? maxOutputDefault,
       tools,
-      messages: [{ role: 'system', content: harnessFor(model) }, ...sys, ...rest],
+      messages,
     },
     merged,
   };
