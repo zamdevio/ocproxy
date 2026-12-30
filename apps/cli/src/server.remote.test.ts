@@ -109,6 +109,19 @@ describe('remote dashboard config access', () => {
     const session = await get(handle, auth, '/api/session', remote);
     expect(session.status).toBe(200);
     expect(((await session.json()) as { local: boolean }).local).toBe(false);
+
+    const foreignHost = await handle(
+      new Request('http://evil.example:7410/api/config', {
+        headers: { cookie: auth.cookie },
+      }),
+    );
+    expect(foreignHost.status).toBe(403);
+    const foreignSession = await handle(
+      new Request('http://evil.example:7410/api/session', {
+        headers: { cookie: auth.cookie },
+      }),
+    );
+    expect(((await foreignSession.json()) as { local: boolean }).local).toBe(false);
   });
 
   test('POST /api/config does not fall through to a second handler', async () => {

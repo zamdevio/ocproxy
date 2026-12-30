@@ -34,14 +34,6 @@ Next free ID: **BUG-053**
 
 ## Security
 
-### BUG-006 — Two different definitions of "local"
-- **Found:** 2026-12-29 · `apps/cli/src/api/local.ts`, `apps/cli/src/commands/ui.ts`
-- **Severity:** high
-- **Repro:** a loopback request with a non-local `Host` and no `x-forwarded-for` is
-  treated as a remote surface by `remoteSurface` but as local by `isLocalControl`.
-- **Notes:** use one check everywhere: loopback peer, local `Host`, and no forwarding
-  headers. `ui.ts` also wraps it twice (`isLocalControl`, `canMint`).
-
 ### BUG-007 — Gemini model policy can be bypassed
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:613-632`
 - **Severity:** high

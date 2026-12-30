@@ -19,7 +19,7 @@ import {
 } from '@ocproxy/core';
 import { handleApi } from '../api';
 import { controlErrorResponse } from '../api/hooks';
-import { isLocalControl as isLoopbackOnly } from '../api/local';
+import { isLocalControl } from '../api/local';
 import { handleSessionApi } from '../api/session';
 import { handleSettingsApi } from '../api/settings';
 import {
@@ -80,17 +80,6 @@ function peerAddress(req: Request): string {
 function isLoopbackPeer(req: Request): boolean {
   const peer = peerAddress(req);
   return peer === 'local' || peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
-}
-
-/** Local CLI control: loopback peer, not via a tunnel/proxy hop. */
-function isLocalControl(req: Request): boolean {
-  return isLoopbackOnly(req);
-}
-
-/** Only a loopback peer may mint pairing links: a remote caller could mint a
- *  link and pair itself. The server runtime stamps the peer address. */
-function canMint(req: Request): boolean {
-  return isLocalControl(req);
 }
 
 function isLocalHost(host: string): boolean {
@@ -542,7 +531,7 @@ export function createDashboardHandler(
     // restarting the service. Loopback plus the local control secret, or a
     // signed-in local dashboard session.
     if (url.pathname === '/api/pair/mint' && req.method === 'POST') {
-      if (!canMint(req)) {
+      if (!isLocalControl(req)) {
         return new Response(JSON.stringify({ error: 'pairing links can only be minted from this machine' }), {
           status: 403,
           headers: { 'content-type': 'application/json' },
@@ -669,7 +658,7 @@ export function createDashboardHandler(
           headers: { 'content-type': 'application/json' },
         });
       }
-      return new Response(JSON.stringify({ csrf: active.session.csrf, local: isLoopbackOnly(req) }), {
+      return new Response(JSON.stringify({ csrf: active.session.csrf, local: isLocalControl(req) }), {
         headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
       });
     }
