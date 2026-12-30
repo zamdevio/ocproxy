@@ -1,5 +1,12 @@
-import type { RuntimeAdapters } from '@ocproxy/core';
-import { resolvePathSet } from '@ocproxy/core';
+import {
+  DEFAULT_RETENTION,
+  type RuntimeAdapters,
+  configFile,
+  loadConfig,
+  resolvePathSet,
+  resolveRetention,
+  retentionMs,
+} from '@ocproxy/core';
 
 /**
  * Request inspector: the data plane records one JSONL line per proxied
@@ -150,21 +157,77 @@ export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void
     );
     const dropped = existing.slice(0, Math.max(existing.length - 200, 0));
     const keep = existing.slice(-200);
+    const aged = dropExpiredTraces(runtime, keep);
     runtime.fs.mkdirp(runtime.path.dirname(file));
-    runtime.fs.writeText(file, `${keep.join('\n')}\n`);
+    runtime.fs.writeText(file, aged.keep.length ? `${aged.keep.join('\n')}\n` : '');
     runtime.fs.chmod(file, 0o600);
-    for (const line of dropped) {
-      try {
-        const old = JSON.parse(line) as { id?: string };
-        if (old.id) {
-          const dir = mediaDir(runtime, old.id);
-          if (runtime.fs.statKind(dir) === 'directory') runtime.fs.removeDir(dir);
-        }
-      } catch {}
-    }
+    for (const line of [...dropped, ...aged.dropped]) removeTraceMedia(runtime, line);
   } catch {
     /* inspector must never break the data plane */
   }
+}
+
+function removeTraceMedia(runtime: RuntimeAdapters, line: string): void {
+  try {
+    const old = JSON.parse(line) as { id?: string };
+    if (!old.id) return;
+    const dir = mediaDir(runtime, old.id);
+    if (runtime.fs.statKind(dir) === 'directory') runtime.fs.removeDir(dir);
+  } catch {}
+}
+
+function inspectorAgeMs(runtime: RuntimeAdapters): number | null {
+  try {
+    const preset = resolveRetention(
+      loadConfig(configFile(runtime, resolvePathSet(runtime)), runtime).storage?.retention,
+    ).inspector;
+    return retentionMs(preset);
+  } catch {
+    return retentionMs(DEFAULT_RETENTION.inspector);
+  }
+}
+
+function dropExpiredTraces(runtime: RuntimeAdapters, lines: string[]): { keep: string[]; dropped: string[] } {
+  const maxAge = inspectorAgeMs(runtime);
+  if (maxAge === null) return { keep: lines, dropped: [] };
+  const cutoff = runtime.system.now() - maxAge;
+  const keep: string[] = [];
+  const dropped: string[] = [];
+  for (const line of lines) {
+    try {
+      const row = JSON.parse(line) as { timestamp?: string };
+      const ts = row.timestamp ? Date.parse(row.timestamp) : Number.NaN;
+      if (Number.isFinite(ts) && ts < cutoff) dropped.push(line);
+      else keep.push(line);
+    } catch {
+      keep.push(line);
+    }
+  }
+  return { keep, dropped };
+}
+
+/** Drop traces older than the inspector retention window, and their media. */
+export function pruneInspectorOlderThan(runtime: RuntimeAdapters, maxAgeMs: number | null): number {
+  const file = traceFile(runtime);
+  if (maxAgeMs === null || runtime.fs.statKind(file) !== 'file') return 0;
+  const cutoff = runtime.system.now() - maxAgeMs;
+  const lines = runtime.fs.readText(file).split('\n').filter(Boolean);
+  const keep: string[] = [];
+  let removed = 0;
+  for (const line of lines) {
+    try {
+      const row = JSON.parse(line) as { timestamp?: string; id?: string };
+      const ts = row.timestamp ? Date.parse(row.timestamp) : Number.NaN;
+      if (Number.isFinite(ts) && ts < cutoff) {
+        removed++;
+        removeTraceMedia(runtime, line);
+        continue;
+      }
+    } catch {}
+    keep.push(line);
+  }
+  if (removed > 0) runtime.fs.writeText(file, keep.length ? `${keep.join('\n')}\n` : '');
+  return removed;
 }
 
 /** Read the newest traces, oldest first. */

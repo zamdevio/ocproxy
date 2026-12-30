@@ -96,10 +96,19 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
       audit: 148,
       total: 4478,
       inspector_enabled: mockDb.config.storage?.inspector?.enabled === true,
+      retention: {
+        usage: mockDb.config.storage?.retention?.usage ?? '30d',
+        logs: mockDb.config.storage?.retention?.logs ?? '14d',
+        audit: mockDb.config.storage?.retention?.audit ?? '30d',
+        inspector: mockDb.config.storage?.retention?.inspector ?? '7d',
+      },
     } as unknown as T;
   }
   if (path === '/api/storage/sweep' && method === 'POST') {
     return { removed: [] } as unknown as T;
+  }
+  if (path === '/api/storage/clear' && method === 'POST') {
+    return { store: body?.store ?? 'all', removed: 0 } as unknown as T;
   }
 
   throw MISS;

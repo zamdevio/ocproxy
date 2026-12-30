@@ -1,5 +1,6 @@
-import { USAGE_RETENTION_DAYS, pruneDayFiles } from './logs';
-import type { PathSet } from './paths';
+import { loadConfig } from './config';
+import { type PathSet, configFile, resolvePathSet } from './paths';
+import { DEFAULT_RETENTION, pruneUsageOlderThan, resolveRetention, retentionMs } from './retention';
 import type { RuntimeAdapters } from './runtime/contracts';
 
 export interface UsageEvent {
@@ -55,7 +56,15 @@ export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: Usa
     const dir = usageDir(runtime, paths);
     runtime.fs.mkdirp(dir);
     runtime.fs.appendText(runtime.path.join(dir, `${dayOf(event.ts)}.jsonl`), `${JSON.stringify(event)}\n`);
-    pruneDayFiles(runtime, dir, 'jsonl', USAGE_RETENTION_DAYS);
+    let preset = DEFAULT_RETENTION.usage;
+    try {
+      preset = resolveRetention(
+        loadConfig(configFile(runtime, resolvePathSet(runtime)), runtime).storage?.retention,
+      ).usage;
+    } catch {
+      /* keep the default window when config cannot be read */
+    }
+    pruneUsageOlderThan(runtime, dir, retentionMs(preset), event.ts);
   } catch {
     /* usage must never break a request */
   }

@@ -1,5 +1,5 @@
 import { controlOrFail } from '../control';
-import { storageStatus, sweepStorageOrphans } from '../control/storage';
+import { clearStorage, storageStatus, sweepStorageOrphans } from '../control/storage';
 import { fail, show } from '../output';
 import type { CliContext } from '../types';
 
@@ -33,5 +33,24 @@ export async function storageCommand(ctx: CliContext, args: string[]): Promise<v
     show('storage sweep', [['removed', String(removed.length)]], ctx.opts, { removed });
     return;
   }
-  fail('usage: ocproxy storage status|sweep', ctx.opts);
+  if (sub === 'clear') {
+    const result = await controlOrFail(ctx, () =>
+      clearStorage(ctx, {
+        store: args[1] ?? ctx.flags.store,
+        olderThan: ctx.flags['older-than'],
+        all: ctx.flags.all === true,
+      }),
+    );
+    show(
+      'storage clear',
+      [
+        ['store', result.store],
+        ['removed', String(result.removed)],
+      ],
+      ctx.opts,
+      result,
+    );
+    return;
+  }
+  fail('usage: ocproxy storage status|sweep|clear', ctx.opts);
 }

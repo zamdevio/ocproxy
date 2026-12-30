@@ -291,10 +291,15 @@ export function buildRegistry(): CommandSpec {
       ]),
       group(
         'storage',
-        'Disk usage and orphan inspector media',
+        'Disk usage, retention, and orphan inspector media',
         [
           leaf('status', 'Show bytes used by config, usage, inspector, media, logs, and audit'),
           leaf('sweep', 'Remove inspector media folders whose traces are gone'),
+          leaf('clear', 'Delete stored records older than a window, or all of one store', undefined, [
+            { flags: '--store <name>', summary: 'usage, logs, audit, inspector, or all' },
+            { flags: '--older-than <preset>', summary: '7d, 14d, 30d, 90d, or 6mo' },
+            { flags: '--all', summary: 'Delete the whole store instead of an age window' },
+          ]),
         ],
         storageCommand,
       ),

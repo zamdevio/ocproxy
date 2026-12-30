@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { PathSet } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import type { CliContext } from '../types';
-import { storageStatus, sweepStorageOrphans } from './storage';
+import { applyStorageRetention, clearStorage, storageStatus, sweepStorageOrphans } from './storage';
 
 const dirs: string[] = [];
 const runtime = createBunRuntimeAdapters();
@@ -30,8 +30,8 @@ function home(): CliContext {
     runtime: path.join(root, 'run'),
   };
   for (const dir of Object.values(paths)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(paths.config, 'config.json'), '{"port":7410}\n');
-  fs.writeFileSync(path.join(paths.config, 'secrets.json'), '{"k":"v"}\n');
+  fs.writeFileSync(path.join(paths.config, 'config.json'), '{"port":7410}\n', { mode: 0o600 });
+  fs.writeFileSync(path.join(paths.config, 'secrets.json'), '{"k":"v"}\n', { mode: 0o600 });
   fs.mkdirSync(path.join(paths.state, 'usage'), { recursive: true });
   fs.writeFileSync(path.join(paths.state, 'usage', '2026-12-30.jsonl'), 'usage\n');
   fs.writeFileSync(path.join(paths.state, 'audit.jsonl'), 'audit\n');
@@ -69,4 +69,29 @@ test('storage sweep removes orphan media folders', () => {
   expect(removed).toEqual(['orphan']);
   expect(fs.existsSync(path.join(ctx.paths.data, 'inspector-media', 'orphan'))).toBe(false);
   expect(fs.existsSync(path.join(ctx.paths.data, 'inspector-media', 'live'))).toBe(true);
+});
+
+test('retention never keeps old usage files, and 30d drops them', () => {
+  const ctx = home();
+  const old = path.join(ctx.paths.state, 'usage', '2020-01-01.jsonl');
+  fs.writeFileSync(old, '{"ts":1}\n');
+  fs.writeFileSync(ctx.configFile, JSON.stringify({ port: 7410, storage: { retention: { usage: 'never' } } }));
+  fs.chmodSync(ctx.configFile, 0o600);
+  applyStorageRetention(ctx);
+  expect(fs.existsSync(old)).toBe(true);
+  fs.writeFileSync(ctx.configFile, JSON.stringify({ port: 7410, storage: { retention: { usage: '30d' } } }));
+  fs.chmodSync(ctx.configFile, 0o600);
+  applyStorageRetention(ctx);
+  expect(fs.existsSync(old)).toBe(false);
+  expect(fs.existsSync(path.join(ctx.paths.state, 'usage', '2026-12-30.jsonl'))).toBe(true);
+});
+
+test('clear older-than removes only the requested window', () => {
+  const ctx = home();
+  const old = path.join(ctx.paths.state, 'usage', '2020-01-01.jsonl');
+  fs.writeFileSync(old, '{"ts":1}\n');
+  const result = clearStorage(ctx, { store: 'usage', olderThan: '7d' });
+  expect(result.removed).toBe(1);
+  expect(fs.existsSync(old)).toBe(false);
+  expect(fs.existsSync(path.join(ctx.paths.state, 'usage', '2026-12-30.jsonl'))).toBe(true);
 });

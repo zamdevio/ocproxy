@@ -412,6 +412,8 @@ export const api = {
   getSettings: () => apiFetch<any>('/api/settings'),
   getStorage: () => apiFetch<any>('/api/storage'),
   sweepStorage: () => apiFetch<any>('/api/storage/sweep', { method: 'POST' }),
+  clearStorage: (data: { store: string; older_than?: string; all?: boolean }) =>
+    apiFetch<any>('/api/storage/clear', { method: 'POST', body: JSON.stringify(data) }),
   getPairing: () => apiFetch<any>('/api/pair/status'),
   mintPairing: () => apiFetch<any>('/api/pair/mint', { method: 'POST' }),
   setPairToken: (token: string, revokeSessions = false) =>

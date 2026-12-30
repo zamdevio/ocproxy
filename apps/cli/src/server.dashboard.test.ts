@@ -347,6 +347,31 @@ describe('dashboard bug regressions', () => {
       }),
     );
     expect(remote.status).toBe(403);
+    const cleared = await handle(
+      new Request('http://127.0.0.1:7410/api/storage/clear', {
+        method: 'POST',
+        headers: {
+          cookie: auth.cookie,
+          'x-ocproxy-csrf': auth.csrf,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ store: 'usage', older_than: '7d' }),
+      }),
+    );
+    expect(cleared.status).toBe(200);
+    const remoteClear = await handle(
+      new Request('http://127.0.0.1:7410/api/storage/clear', {
+        method: 'POST',
+        headers: {
+          cookie: auth.cookie,
+          'x-ocproxy-csrf': auth.csrf,
+          'content-type': 'application/json',
+          'x-ocproxy-peer': '203.0.113.9',
+        },
+        body: JSON.stringify({ store: 'usage', older_than: '7d' }),
+      }),
+    );
+    expect(remoteClear.status).toBe(403);
   });
 
   test('/api/models lists only configured providers from their cache files', async () => {

@@ -1,11 +1,12 @@
 Usage:
   ocproxy storage <command> [options]
 
-Disk usage and orphan inspector media
+Disk usage, retention, and orphan inspector media
 
 Commands:
   status  Show bytes used by config, usage, inspector, media, logs, and audit
   sweep   Remove inspector media folders whose traces are gone
+  clear   Delete stored records older than a window, or all of one store
 
 Options:
   -j, --json     Machine-readable output

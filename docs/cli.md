@@ -49,7 +49,7 @@ A newly minted token is shown once, including in `data.token`.
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
 | `policy token\|provider\|rule` | Limits and rules. `policy token set` / `policy provider set` edit in place (`policy client` and `policy upstream` are older names). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
 | `settings show\|set` | Port, host, metrics, dashboard exposure, and session settings (`/api/settings`) |
-| `storage status\|sweep` | Byte counts for config, usage, inspector, media, logs, and audit. `sweep` removes inspector media folders whose traces are gone |
+| `storage status\|sweep\|clear` | Byte counts for config, usage, inspector, media, logs, and audit. `sweep` removes inspector media folders whose traces are gone. `clear <store> --older-than 30d` drops records older than that window; `--all` empties the store |
 | `config set storage.inspector.enabled true\|false` | Turn inspector capture on or off. Default is off. Local-only, like other raw config writes |
 | `config set schema_version 6` | Refused in normal use. Restores this CLI's schema only when the file was hand-edited to a newer number and can no longer load. `config import` also refuses a different `schema_version` |
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |

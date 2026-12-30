@@ -16,6 +16,7 @@ export const sharedFsRuntime: RuntimeFsPort = {
     return 'other';
   },
   fileSize: (filePath) => fs.statSync(filePath).size,
+  fileMtimeMs: (filePath) => fs.statSync(filePath).mtimeMs,
   listDir: (dirPath) =>
     fs.readdirSync(dirPath, { withFileTypes: true }).map((entry) => {
       const full = path.join(dirPath, entry.name);

@@ -184,6 +184,14 @@ export const ConfigSchema = z.object({
           enabled: z.boolean().default(false),
         })
         .default({ enabled: false }),
+      retention: z
+        .object({
+          usage: z.enum(['never', '7d', '14d', '30d', '90d', '6mo']).optional(),
+          logs: z.enum(['never', '7d', '14d', '30d', '90d', '6mo']).optional(),
+          audit: z.enum(['never', '7d', '14d', '30d', '90d', '6mo']).optional(),
+          inspector: z.enum(['never', '7d', '14d', '30d', '90d', '6mo']).optional(),
+        })
+        .optional(),
     })
     .optional(),
 });

@@ -1,6 +1,7 @@
-import { type UpstreamConfig, isBuiltinUpstream } from './config';
+import { type UpstreamConfig, isBuiltinUpstream, loadConfig } from './config';
 import { AUDIT_RETENTION, rotateIfNeeded } from './logs';
-import { resolvePathSet } from './paths';
+import { configFile, resolvePathSet } from './paths';
+import { DEFAULT_RETENTION, pruneJsonlTree, resolveRetention, retentionMs } from './retention';
 import type { RuntimeAdapters } from './runtime/contracts';
 import type { StoredTokenFields } from './tokens';
 
@@ -53,6 +54,13 @@ export function appendAudit(runtime: RuntimeAdapters, entry: AuditEntry): void {
     const file = runtime.path.join(paths.state, 'audit.jsonl');
     rotateIfNeeded(runtime, file, AUDIT_RETENTION);
     runtime.fs.appendText(file, `${line}\n`);
+    let preset = DEFAULT_RETENTION.audit;
+    try {
+      preset = resolveRetention(loadConfig(configFile(runtime, paths), runtime).storage?.retention).audit;
+    } catch {
+      /* keep the default window when config cannot be read */
+    }
+    pruneJsonlTree(runtime, file, retentionMs(preset));
   } catch {
     /* never throw from auditing */
   }

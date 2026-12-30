@@ -112,6 +112,21 @@ export {
 } from './logs';
 export type { RotationOptions } from './logs';
 
+// --- ./retention ---
+export * as retention from './retention';
+export {
+  DEFAULT_RETENTION,
+  RETENTION_PRESETS,
+  parseRetention,
+  pruneJsonlOlderThan,
+  pruneJsonlTree,
+  pruneRotatedLogsOlderThan,
+  pruneUsageOlderThan,
+  resolveRetention,
+  retentionMs,
+} from './retention';
+export type { RetentionPolicy, RetentionPreset } from './retention';
+
 // --- ./expose ---
 export * as expose from './expose';
 export {

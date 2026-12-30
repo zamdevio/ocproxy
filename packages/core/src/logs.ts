@@ -58,5 +58,5 @@ export function pruneDayFiles(runtime: RuntimeAdapters, dir: string, ext: string
   }
 }
 
-export const USAGE_RETENTION_DAYS = 14;
+export const USAGE_RETENTION_DAYS = 30;
 export const AUDIT_RETENTION = { maxBytes: 5 * 1024 * 1024, keep: 3 } satisfies RotationOptions;

@@ -11,6 +11,7 @@ import {
 } from '@ocproxy/core';
 import { createProxyHandler, routeProtocol, routeUpstreamPath } from '@ocproxy/proxy';
 import { createDashboardHandler } from './commands/ui';
+import { applyStorageRetention } from './control/storage';
 import { nodeInfoPayload } from './nodes/info';
 import { healthHeaders } from './service/side';
 import type { CliContext } from './types';
@@ -121,6 +122,11 @@ export function createUnifiedHandler(ctx: CliContext): (req: Request) => Promise
 
 export function listen(ctx: CliContext): { port: number; host: string; stop: () => void | Promise<void> } {
   const cfg = loadConfig(ctx.configFile, ctx.runtime);
+  try {
+    applyStorageRetention(ctx);
+  } catch {
+    /* retention must not block the listener */
+  }
   const port = Number(ctx.flags.port ?? cfg.port);
   const host = String(ctx.flags.host ?? cfg.host);
   const handle = ctx.runtime.server.serve({ port, host, fetch: createUnifiedHandler(ctx) });

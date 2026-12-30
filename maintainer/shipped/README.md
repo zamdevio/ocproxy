@@ -72,6 +72,7 @@ as the map.
 | [console-close](./console-close.md) | Console close-out: browser pass and production restart on the new bundle |
 | [storage-0](./storage-0.md) | Storage slice 0: media folders only on write, orphan sweep, disk byte counts |
 | [storage-1](./storage-1.md) | Storage slice 1: inspector capture off until enabled; usage and logs stay on |
+| [storage-2](./storage-2.md) | Storage slice 2: retention presets and clear |
 | [schema-guard](./schema-guard.md) | `schema_version` is read-only; a hand-edited future version can be restored |
 | [port-conflict](./port-conflict.md) | Fail-fast port bind names another ocproxy on Windows or WSL; `/health` body stays `{ ok: true }` |
 | BUG-050 | Schema 6 drops unused `nodes`, `expose`, `ui.port`, and `proxy_token` so defaults cannot restore them. |

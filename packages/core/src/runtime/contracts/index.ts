@@ -16,6 +16,8 @@ export interface RuntimeFsPort {
   readBinary(filePath: string): Uint8Array;
   statKind(filePath: string): 'missing' | 'file' | 'directory' | 'other';
   fileSize(filePath: string): number;
+  /** Modification time in epoch milliseconds. */
+  fileMtimeMs(filePath: string): number;
   listDir(dirPath: string): RuntimeDirEntry[];
   mkdirp(dirPath: string): void;
   deleteFile(filePath: string): void;

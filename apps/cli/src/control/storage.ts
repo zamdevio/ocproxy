@@ -1,5 +1,19 @@
-import { type RuntimeAdapters, usageDir } from '@ocproxy/core';
-import { mediaRoot, sweepOrphanMedia } from '@ocproxy/proxy';
+import {
+  type RetentionPolicy,
+  type RetentionPreset,
+  type RuntimeAdapters,
+  loadConfig,
+  parseRetention,
+  pruneJsonlTree,
+  pruneRotatedLogsOlderThan,
+  pruneUsageOlderThan,
+  resolveRetention,
+  retentionMs,
+  usageDir,
+} from '@ocproxy/core';
+import { mediaRoot, pruneInspectorOlderThan, sweepOrphanMedia } from '@ocproxy/proxy';
+import { ControlError } from '../control';
+import { clearTraces } from '../inspector/replay';
 import type { CliContext } from '../types';
 
 export interface StorageStatus {
@@ -50,4 +64,110 @@ export function storageStatus(ctx: CliContext): StorageStatus {
 
 export function sweepStorageOrphans(ctx: CliContext): string[] {
   return sweepOrphanMedia(ctx.runtime);
+}
+
+export function storageRetention(ctx: CliContext): RetentionPolicy {
+  return resolveRetention(loadConfig(ctx.configFile, ctx.runtime).storage?.retention);
+}
+
+const STORES = ['usage', 'logs', 'audit', 'inspector'] as const;
+export type StorageStore = (typeof STORES)[number];
+
+function parseStore(value: unknown): StorageStore | 'all' {
+  if (value === 'all' || (typeof value === 'string' && (STORES as readonly string[]).includes(value))) {
+    return value as StorageStore | 'all';
+  }
+  throw new ControlError('store must be usage, logs, audit, inspector, or all');
+}
+
+function clearStore(ctx: CliContext, store: StorageStore, maxAgeMs: number | null, all: boolean): number {
+  const { runtime, paths } = ctx;
+  if (store === 'usage') {
+    const dir = usageDir(runtime, paths);
+    if (all) {
+      if (runtime.fs.statKind(dir) !== 'directory') return 0;
+      let removed = 0;
+      for (const entry of runtime.fs.listDir(dir)) {
+        if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue;
+        runtime.fs.deleteFile(runtime.path.join(dir, entry.name));
+        removed++;
+      }
+      return removed;
+    }
+    return pruneUsageOlderThan(runtime, dir, maxAgeMs).length;
+  }
+  if (store === 'audit') {
+    const file = runtime.path.join(paths.state, 'audit.jsonl');
+    if (all) {
+      for (const target of [file, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${file}.${n}`)]) {
+        if (runtime.fs.statKind(target) === 'file') runtime.fs.writeText(target, '');
+      }
+      return 1;
+    }
+    return pruneJsonlTree(runtime, file, maxAgeMs);
+  }
+  if (store === 'logs') {
+    const jsonl = runtime.path.join(paths.logs, 'proxy.jsonl');
+    let removed = 0;
+    if (all) {
+      for (const target of [jsonl, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${jsonl}.${n}`)]) {
+        if (runtime.fs.statKind(target) === 'file') runtime.fs.writeText(target, '');
+      }
+    } else {
+      removed += pruneJsonlTree(runtime, jsonl, maxAgeMs);
+    }
+    for (const name of ['proxy.log', 'cloudflared.log']) {
+      const file = runtime.path.join(paths.logs, name);
+      if (all) {
+        for (let i = 1; i <= 8; i++) {
+          const rotated = `${file}.${i}`;
+          if (runtime.fs.statKind(rotated) === 'file') {
+            runtime.fs.deleteFile(rotated);
+            removed++;
+          }
+        }
+      } else {
+        removed += pruneRotatedLogsOlderThan(runtime, file, maxAgeMs).length;
+      }
+    }
+    return removed;
+  }
+  if (all) return clearTraces(ctx);
+  return pruneInspectorOlderThan(runtime, maxAgeMs);
+}
+
+/** Apply the configured retention windows. `never` leaves that store alone. */
+export function applyStorageRetention(ctx: CliContext): { store: StorageStore; removed: number }[] {
+  const policy = storageRetention(ctx);
+  return STORES.map((store) => ({
+    store,
+    removed: clearStore(ctx, store, retentionMs(policy[store]), false),
+  }));
+}
+
+export function clearStorage(
+  ctx: CliContext,
+  input: { store: unknown; olderThan?: unknown; all?: boolean },
+): { store: StorageStore | 'all'; removed: number } {
+  const store = parseStore(input.store);
+  const all = input.all === true;
+  if (!all && input.olderThan === undefined) {
+    throw new ControlError('clear needs --older-than or --all');
+  }
+  let maxAgeMs: number | null = null;
+  if (!all) {
+    let preset: RetentionPreset;
+    try {
+      preset = parseRetention(input.olderThan);
+    } catch (e) {
+      throw new ControlError(String((e as Error).message));
+    }
+    if (preset === 'never') throw new ControlError('older-than cannot be never');
+    maxAgeMs = retentionMs(preset);
+  }
+  if (store === 'all') {
+    const removed = STORES.reduce((sum, name) => sum + clearStore(ctx, name, maxAgeMs, all), 0);
+    return { store, removed };
+  }
+  return { store, removed: clearStore(ctx, store, maxAgeMs, all) };
 }

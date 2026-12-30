@@ -1,23 +1,37 @@
 import { loadConfig } from '@ocproxy/core';
-import { storageStatus, sweepStorageOrphans } from '../control/storage';
+import { clearStorage, storageRetention, storageStatus, sweepStorageOrphans } from '../control/storage';
 import type { CliContext } from '../types';
 import { isLocalControl } from './local';
 import { control, json } from './util';
 
 /** `/api/storage` — disk byte counts and orphan media sweep. */
 export async function handleStorageApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {
-  if (url.pathname !== '/api/storage' && url.pathname !== '/api/storage/sweep') return null;
+  if (
+    url.pathname !== '/api/storage' &&
+    url.pathname !== '/api/storage/sweep' &&
+    url.pathname !== '/api/storage/clear'
+  ) {
+    return null;
+  }
   if (url.pathname === '/api/storage' && req.method === 'GET') {
     return control(() =>
       json(200, {
         ...storageStatus(ctx),
         inspector_enabled: loadConfig(ctx.configFile, ctx.runtime).storage?.inspector?.enabled === true,
+        retention: storageRetention(ctx),
       }),
     );
   }
   if (url.pathname === '/api/storage/sweep' && req.method === 'POST') {
     if (!isLocalControl(req)) return json(403, { error: 'storage sweep is local-only' });
     return control(() => json(200, { removed: sweepStorageOrphans(ctx) }));
+  }
+  if (url.pathname === '/api/storage/clear' && req.method === 'POST') {
+    if (!isLocalControl(req)) return json(403, { error: 'storage clear is local-only' });
+    return control(async () => {
+      const body = (await req.json()) as { store?: unknown; older_than?: unknown; all?: unknown };
+      return json(200, clearStorage(ctx, { store: body.store, olderThan: body.older_than, all: body.all === true }));
+    });
   }
   return json(405, { error: 'method not allowed' });
 }

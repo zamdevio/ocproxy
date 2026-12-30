@@ -18,6 +18,7 @@ export { freeCatalogEntries, isFreeLaneId } from './free-lane/catalog';
 export { idsFromCatalogPayload } from './catalog';
 export {
   mediaRoot,
+  pruneInspectorOlderThan,
   readTraces,
   readMedia,
   recordTrace,

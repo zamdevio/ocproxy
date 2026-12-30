@@ -1,0 +1,20 @@
+Usage:
+  ocproxy storage clear [options]
+
+Delete stored records older than a window, or all of one store
+
+Options:
+  --store <name>         usage, logs, audit, inspector, or all
+  --older-than <preset>  7d, 14d, 30d, 90d, or 6mo
+  --all                  Delete the whole store instead of an age window
+  -j, --json             Machine-readable output
+  -v, --verbose          Extra detail on stderr
+  -q, --quiet            Suppress success lines
+  -h, --help             Show help
+
+Examples:
+  ocproxy storage clear
+  ocproxy storage clear --json
+
+Related:
+  storage

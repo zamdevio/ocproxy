@@ -41,9 +41,12 @@ export function SettingsView() {
     audit: number;
     total: number;
     inspector_enabled?: boolean;
+    retention?: { usage: string; logs: string; audit: string; inspector: string };
   } | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
   const [sweeping, setSweeping] = useState(false);
+  const [savingRetention, setSavingRetention] = useState<string | null>(null);
+  const [clearing, setClearing] = useState<string | null>(null);
 
   const { showToast } = useToast();
   const local = useLocalControl();
@@ -581,6 +584,81 @@ export function SettingsView() {
               <span className="font-mono-data text-[var(--ink)]">{value} B</span>
             </div>
           ))}
+          <h2 className="text-sm font-semibold text-[var(--ink)] pt-2">Retention</h2>
+          <p className="text-xs text-[var(--muted)]">
+            Never keeps every file. The inspector still keeps at most 200 traces. Clear removes records older than the
+            chosen window.
+          </p>
+          {(['usage', 'logs', 'audit', 'inspector'] as const).map((store) => (
+            <div key={store} className="flex items-center justify-between gap-3 text-xs">
+              <span className="text-[var(--muted)]">{store}</span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={
+                    storage.retention?.[store] ?? (store === 'logs' ? '14d' : store === 'inspector' ? '7d' : '30d')
+                  }
+                  disabled={!local || savingRetention === store}
+                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSavingRetention(store);
+                    void api
+                      .setConfigKey(`storage.retention.${store}`, value)
+                      .then(() => api.getStorage())
+                      .then((disk) => setStorage(disk ?? null))
+                      .catch((err: Error) => showToast(err.message || 'Could not change retention', 'error'))
+                      .finally(() => setSavingRetention(null));
+                  }}
+                >
+                  {['never', '7d', '14d', '30d', '90d', '6mo'].map((preset) => (
+                    <option key={preset} value={preset}>
+                      {preset}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  disabled={!local || clearing === store}
+                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  onClick={() => {
+                    setClearing(store);
+                    void api
+                      .clearStorage({ store, older_than: '30d' })
+                      .then((res) => {
+                        showToast(`Cleared ${res.removed ?? 0} old ${store} records`, 'success');
+                        return api.getStorage();
+                      })
+                      .then((disk) => setStorage(disk ?? null))
+                      .catch((err: Error) => showToast(err.message || 'Could not clear storage', 'error'))
+                      .finally(() => setClearing(null));
+                  }}
+                >
+                  Clear older than 30d
+                </button>
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            disabled={!local || clearing === 'inspector-all'}
+            title={local ? undefined : LOCAL_ONLY_REASON}
+            onClick={() => {
+              setClearing('inspector-all');
+              void api
+                .clearStorage({ store: 'inspector', all: true })
+                .then((res) => {
+                  showToast(`Cleared ${res.removed ?? 0} inspector traces`, 'success');
+                  return api.getStorage();
+                })
+                .then((disk) => setStorage(disk ?? null))
+                .catch((err: Error) => showToast(err.message || 'Could not clear inspector', 'error'))
+                .finally(() => setClearing(null));
+            }}
+          >
+            Clear all inspector
+          </button>
         </div>
       )}
 

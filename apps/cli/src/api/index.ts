@@ -97,7 +97,7 @@ export async function handleApi(
       const handled = await handleEgressApi(ctx, req, url);
       if (handled) return handled;
     }
-    if (path === '/api/storage' || path === '/api/storage/sweep') {
+    if (path === '/api/storage' || path === '/api/storage/sweep' || path === '/api/storage/clear') {
       const handled = await handleStorageApi(ctx, req, url);
       if (handled) return handled;
     }
