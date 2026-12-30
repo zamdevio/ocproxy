@@ -115,6 +115,7 @@ as the map.
 | BUG-013 | Anonymous `GET /api/node-info` returns only `host_id`. Hostname and user require a node-session token; `nodes probe` sends that token and still stores `host_id` from the public payload. |
 | BUG-045 | `service start` and dashboard restart pass `--config` through to the background process. |
 | BUG-046 | Pairing uses `--port`, then the running service port, then config. A Tailscale bind widen keeps that port and warns that existing links stop working. |
+| BUG-047 | The CLI parser uses declared options: boolean flags keep the next word, `-q` means quiet, and `--flag=value` works. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

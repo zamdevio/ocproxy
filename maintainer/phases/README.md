@@ -15,9 +15,8 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`bugs.md`](./bugs.md) — remaining mediums after the landed highs: 010–013,
-   045–049, 052, then 053 and 055. Lows 041, 044, 054 ride with storage / Overview /
-   inspector work.
+1. [`bugs.md`](./bugs.md) — remaining mediums: 048, 049, 052, then 053 and 055.
+   Lows 041, 044, 054 ride with storage / Overview / inspector work.
 2. [`console.md`](./console.md) — **in progress.** Slices 1–3 landed. Remaining
    done-when items: a browser pass and restarting the production service on the new
    bundle.

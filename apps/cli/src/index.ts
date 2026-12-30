@@ -5,22 +5,22 @@ import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { parseArgs, unknownFlagHints } from './args';
 import { renderHelp, resolveCommand } from './help';
 import { usageError } from './output';
+import { resolvePaths } from './paths';
+import { buildRegistry } from './registry';
 import { style } from './style';
+import type { CliContext, OutputOpts } from './types';
 
 function styleHint(hint: string): string {
   return `${style.dim('[')}${style.bold(style.cyan('ocproxy'))}${style.dim(']')} ${style.dim('[')}${style.yellow('warn')}${style.dim(']')} ${hint}`;
 }
-import { resolvePaths } from './paths';
-import { buildRegistry } from './registry';
-import type { CliContext, OutputOpts } from './types';
 
 const runtime = createBunRuntimeAdapters();
 assertRuntimeAdapters(runtime);
 
 const argv = runtime.system.argv.slice(2);
-const { flags, positional } = parseArgs(argv);
-const opts: OutputOpts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
 const root = buildRegistry();
+const { flags, positional } = parseArgs(argv, root);
+const opts: OutputOpts = { json: !!flags.json, verbose: !!flags.verbose, quiet: !!flags.quiet };
 for (const hint of unknownFlagHints(flags, root)) {
   process.stderr.write(`${styleHint(hint)}\n`);
 }

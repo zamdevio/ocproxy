@@ -19,7 +19,6 @@ import { interactive, promptHidden, promptYes } from '../prompt';
 import { isRunning, readService } from '../service/services';
 import type { CliContext } from '../types';
 
-const BOOLEAN_FLAGS = ['all', 'encrypt', 'plaintext', 'dry-run', 'yes', 'y'];
 const PASSWORD_ENV = 'OCPROXY_BACKUP_PASSWORD';
 
 function formatSize(bytes: number): string {
@@ -179,14 +178,6 @@ function listBundles(ctx: CliContext): void {
 
 export async function backupCommand(ctx: CliContext, args: string[]): Promise<void> {
   const positional = [...args];
-  // The arg parser gives a following word to any flag; boolean flags hand it back.
-  for (const name of BOOLEAN_FLAGS) {
-    const value = ctx.flags[name];
-    if (typeof value === 'string') {
-      positional.push(value);
-      ctx.flags[name] = true;
-    }
-  }
   const sub = positional[0] ?? 'bundles';
   switch (sub) {
     case 'export':

@@ -78,14 +78,6 @@ Next free ID: **BUG-056**
 
 ## CLI and config
 
-### BUG-047 — Argument parser swallows positionals and ignores `-q`
-- **Found:** 2026-12-29 · `apps/cli/src/args.ts`
-- **Severity:** medium
-- **Repro:** `ocproxy --json upstream list` treats `upstream` as the value of `--json`;
-  `-q` does nothing; `--port=7411` becomes an unknown flag.
-- **Notes:** drive parsing from the registry's declared options, support `--flag=value`,
-  map `-q`, and remove the workaround in `commands/backup.ts`.
-
 ### BUG-048 — Provider CLI flags disagree with their help
 - **Found:** 2026-12-29 · `apps/cli/src/registry.ts`, `apps/cli/src/commands/upstream.ts`
 - **Severity:** medium
