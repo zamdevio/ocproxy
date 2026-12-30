@@ -1,6 +1,6 @@
 # Phase — Dashboard configuration management (proposed)
 
-> Archived 2026-12-29. Remaining work moved to [`../phases/console.md`](../phases/console.md).
+> Archived 2026-12-29. Remaining work moved to [`console.md`](./console.md).
 
 **Status: IN PROGRESS (agreed 2026-12-28).** Slices ship one at a time, each with its own
 commit, tests, docs, and a line in this status block. Order: slice 0 first, then slices

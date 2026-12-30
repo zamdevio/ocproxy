@@ -3,7 +3,7 @@
 **Status: PROPOSED 2026-12-29.** Make the repo, the docs site, and the install path
 clear and trustworthy for someone seeing ocproxy for the first time. Record the demo
 after the blocker fixes in [`bugs.md`](./bugs.md), the provider rename in
-[`checklist.md`](./checklist.md), and the [`console.md`](./console.md) pass, so the
+[`checklist.md`](./checklist.md), and the [`console.md`](../shipped/console.md) pass, so the
 footage and the commands match what ships.
 
 ## Goal
@@ -96,7 +96,7 @@ Fixes to make along the way:
 - [ ] `docs/cli.md`: drop the line calling backup future work and add the probe command.
 - [ ] `docs/endpoints.md`: match the local-only rules and the failover behavior.
 - [ ] Add screenshots from the demo seed to the dashboard and guide pages.
-- [ ] Match the site theme to the console tokens in [`console.md`](./console.md).
+- [ ] Match the site theme to the console tokens in [`console.md`](../shipped/console.md).
 - [ ] Use a PNG social preview image; most platforms ignore the SVG `og:image`.
 - [ ] Add edit-on-GitHub links that point at `docs/`.
 - [ ] Generate `llms.txt` and `llms-full.txt` from `docs/` so they stop drifting.

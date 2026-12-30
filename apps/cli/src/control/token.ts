@@ -20,6 +20,9 @@ import { clientFormats } from './translation';
  */
 
 export const DEFAULT_GRACE_HOURS = 24;
+export const PLAYGROUND_TOKEN_NAME = 'playground';
+const PLAYGROUND_ROTATE_MS = 7 * 24 * 3_600_000;
+const playgroundIssued = new Map<string, { token: string; prefix: string; at: number }>();
 export const TOKEN_PROTOCOLS = ['openai', 'anthropic', 'google'] as const;
 export const TOOLS_MODES = ['merge', 'template', 'client'] as const;
 
@@ -215,7 +218,9 @@ function audit(ctx: CliContext, entry: AuditEntry): void {
 export function listTokens(ctx: CliContext): TokenView[] {
   const now = ctx.runtime.system.now();
   const cfg = store(ctx).read();
-  return Object.entries(cfg.clients).map(([name, client]) => tokenView(name, client, now, cfg));
+  return Object.entries(cfg.clients)
+    .filter(([name]) => name !== PLAYGROUND_TOKEN_NAME)
+    .map(([name, client]) => tokenView(name, client, now, cfg));
 }
 
 export function getToken(ctx: CliContext, name: string): TokenView {
@@ -231,8 +236,12 @@ export function addToken(
   rawName: string,
   patch: TokenPatch & { value?: string },
   actor: Actor,
+  opts: { reserved?: boolean } = {},
 ): AddedToken {
   const name = checkName(rawName);
+  if (name === PLAYGROUND_TOKEN_NAME && !opts.reserved) {
+    throw new ControlError(`token name '${PLAYGROUND_TOKEN_NAME}' is reserved for the dashboard playground`);
+  }
   const now = ctx.runtime.system.now();
   const minted = mintToken(ctx.runtime.crypto);
   const secret = patch.value ?? minted.token;
@@ -293,6 +302,9 @@ export function updateToken(
 
 export function renameToken(ctx: CliContext, from: string, rawTo: string, actor: Actor): TokenView {
   const to = checkName(rawTo);
+  if (from === PLAYGROUND_TOKEN_NAME || to === PLAYGROUND_TOKEN_NAME) {
+    throw new ControlError(`token name '${PLAYGROUND_TOKEN_NAME}' is reserved for the dashboard playground`);
+  }
   let renamed: ClientConfig | undefined;
   store(ctx).update((draft) => {
     const client = draft.clients[from];
@@ -311,6 +323,9 @@ export function renameToken(ctx: CliContext, from: string, rawTo: string, actor:
 }
 
 export function removeToken(ctx: CliContext, name: string, actor: Actor): { remaining: number } {
+  if (name === PLAYGROUND_TOKEN_NAME) {
+    throw new ControlError(`token name '${PLAYGROUND_TOKEN_NAME}' is reserved for the dashboard playground`);
+  }
   let remaining = 0;
   store(ctx).update((draft) => {
     if (!draft.clients[name]) throw new ControlError(`token '${name}' not found`);
@@ -331,6 +346,9 @@ export interface RotatedToken {
 
 /** Mint a new token for `name`; the old one keeps working for `graceHours` (0 = never). */
 export function rotateClientToken(ctx: CliContext, name: string, graceHours: number, actor: Actor): RotatedToken {
+  if (name === PLAYGROUND_TOKEN_NAME && actor !== 'dashboard') {
+    throw new ControlError(`token name '${PLAYGROUND_TOKEN_NAME}' is reserved for the dashboard playground`);
+  }
   if (!Number.isFinite(graceHours) || graceHours < 0) throw new ControlError('grace must be 0 or more hours');
   const now = ctx.runtime.system.now();
   let rotated: ReturnType<typeof rotateToken> | undefined;
@@ -361,7 +379,33 @@ export function rotateClientToken(ctx: CliContext, name: string, graceHours: num
     prefix: result.token_prefix,
     detail: grace ? `grace until ${grace}` : 'no grace window',
   });
+  if (name === PLAYGROUND_TOKEN_NAME) {
+    playgroundIssued.set(ctx.configFile, { token: result.token, prefix: result.token_prefix, at: now });
+  }
   return { name, token: result.token, prefix: result.token_prefix, grace_expires_at: grace };
+}
+
+/**
+ * Dashboard-only playground credential. Creates the reserved token when missing,
+ * reuses the in-memory secret, and rotates it after a week or a process restart.
+ */
+export function preparePlaygroundToken(ctx: CliContext): { token: string; rotated: boolean } {
+  const now = ctx.runtime.system.now();
+  const cfg = store(ctx).read();
+  const existing = cfg.clients[PLAYGROUND_TOKEN_NAME];
+  const cached = playgroundIssued.get(ctx.configFile);
+  if (existing && cached && cached.prefix === existing.token_prefix && now - cached.at < PLAYGROUND_ROTATE_MS) {
+    return { token: cached.token, rotated: false };
+  }
+  if (!existing) {
+    const upstreams = Object.keys(cfg.upstreams);
+    const added = addToken(ctx, PLAYGROUND_TOKEN_NAME, { upstreams }, 'dashboard', { reserved: true });
+    const token = added.token as string;
+    playgroundIssued.set(ctx.configFile, { token, prefix: added.view.prefix ?? token.slice(0, 12), at: now });
+    return { token, rotated: false };
+  }
+  const rotated = rotateClientToken(ctx, PLAYGROUND_TOKEN_NAME, 0, 'dashboard');
+  return { token: rotated.token, rotated: true };
 }
 
 /**

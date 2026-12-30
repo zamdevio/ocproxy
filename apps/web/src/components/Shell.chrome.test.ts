@@ -8,4 +8,13 @@ test('shell keeps Ctrl+K and drops duplicate command and theme chrome', () => {
   expect(source).not.toContain('Command Menu');
   expect(source).not.toContain('>Cmds<');
   expect(source).not.toContain("(['light', 'dark'] as ThemeMode[])");
+  expect(source).not.toContain('title="Logout"');
+  expect(source).toContain('Profile menu');
+  expect(source).toContain("'system', 'light', 'dark'");
+  expect(source).toContain('Theme');
+  expect(source).toContain('Settings');
+  expect(source).toContain('Sign out');
+  expect(source).toContain('MachineIcon');
+  expect(source).toContain('sidebar-collapse');
+  expect(source).not.toContain('transition-all duration-200 ease-out');
 });

@@ -135,7 +135,8 @@ failure above is BUG-014.
 ## Parallel safety
 
 This phase is safe to run alongside data-plane phases that do not touch `apps/web`.
-[`console.md`](./console.md), [`dashboard-cache.md`](./dashboard-cache.md), and
+[`console-tables.md`](./console-tables.md), [`console-layout.md`](./console-layout.md),
+[`dashboard-cache.md`](./dashboard-cache.md), and
 [`console-compact.md`](./console-compact.md) edit the same pages, so run the sweep
 after those, in the order locked in [`README.md`](./README.md).
 

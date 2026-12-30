@@ -1,25 +1,34 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { machineIconKey } from '../lib/machineIcon';
 import { useTheme } from '../theme';
 import { BrandMark } from './BrandMark';
 import { CommandPalette } from './CommandPalette';
 import { ConfirmDialog } from './Dialog';
 import {
+  IconBackup,
   IconClients,
+  IconConfig,
   IconContext,
   IconEgress,
   IconExpose,
+  IconFailover,
+  IconInspector,
   IconLogs,
   IconModels,
   IconNodes,
   IconOverview,
+  IconPairing,
   IconPlayground,
   IconPolicies,
   IconProviders,
+  IconSessions,
   IconSettings,
+  IconTailscale,
   IconUsage,
 } from './Icons';
+import { MachineIcon } from './MachineIcon';
 import { useToast } from './Toasts';
 
 interface ShellProps {
@@ -47,7 +56,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: 'Monitor',
     items: [
       { id: 'overview', label: 'Overview', icon: IconOverview },
-      { id: 'inspector', label: 'Inspector', icon: IconLogs },
+      { id: 'inspector', label: 'Inspector', icon: IconInspector },
       { id: 'logs', label: 'Service logs', icon: IconLogs },
       { id: 'usage', label: 'Usage', icon: IconUsage },
     ],
@@ -59,7 +68,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { id: 'providers', label: 'Providers', icon: IconProviders },
       { id: 'models', label: 'Models', icon: IconModels },
       { id: 'nodes', label: 'Nodes', icon: IconNodes },
-      { id: 'failover', label: 'Failover', icon: IconPolicies },
+      { id: 'failover', label: 'Failover', icon: IconFailover },
       { id: 'policies', label: 'Policies', icon: IconPolicies },
       { id: 'context', label: 'Context', icon: IconContext },
       { id: 'egress', label: 'Egress', icon: IconEgress },
@@ -68,8 +77,8 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Access',
     items: [
-      { id: 'sessions', label: 'Sessions', icon: IconClients },
-      { id: 'pairing', label: 'Pairing', icon: IconClients },
+      { id: 'sessions', label: 'Sessions', icon: IconSessions },
+      { id: 'pairing', label: 'Pairing', icon: IconPairing },
       { id: 'playground', label: 'Playground', icon: IconPlayground },
     ],
   },
@@ -77,15 +86,15 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: 'Exposure',
     items: [
       { id: 'tunnel', label: 'Tunnel', icon: IconExpose },
-      { id: 'tailscale', label: 'Tailscale', icon: IconExpose },
+      { id: 'tailscale', label: 'Tailscale', icon: IconTailscale },
     ],
   },
   {
     label: 'System',
     items: [
       { id: 'settings', label: 'Settings', icon: IconSettings },
-      { id: 'config', label: 'Config', icon: IconSettings },
-      { id: 'backup', label: 'Backup', icon: IconSettings },
+      { id: 'config', label: 'Config', icon: IconConfig },
+      { id: 'backup', label: 'Backup', icon: IconBackup },
     ],
   },
 ];
@@ -107,32 +116,6 @@ function IconRefresh({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-function IconSun({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.75}
-        d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
-      />
-    </svg>
-  );
-}
-
-function IconMoon({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.75}
-        d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"
-      />
-    </svg>
-  );
-}
-
 function IconSearch({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
     <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -146,29 +129,55 @@ function IconSearch({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   );
 }
 
-function IconLogout({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.75}
-        d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h6a2 2 0 012 2v1"
-      />
-    </svg>
-  );
-}
-
 export function Shell({ currentView, onNavigate, onRefresh, children }: ShellProps) {
-  const { theme, toggleTheme } = useTheme();
+  const { preference, setPreference } = useTheme();
   const [isCmdOpen, setIsCmdOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [machine, setMachine] = useState<{
+    hostname?: string;
+    version?: string;
+    port?: number;
+    host?: string;
+    os?: { family?: string | null; distro?: string | null; label?: string };
+  }>({});
+  const iconKey = machineIconKey(machine.os);
+  const letter = (machine.hostname || 'M').slice(0, 1).toUpperCase();
+  const profileRef = useRef<HTMLDivElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     const cookie = document.cookie.match(/(?:^|; )sidebar=(collapsed|expanded)(?:;|$)/);
     if (cookie?.[1] === 'collapsed') return true;
     if (cookie?.[1] === 'expanded') return false;
     return localStorage.getItem('ocp_sidebar') === 'collapsed';
   });
+
+  useEffect(() => {
+    void api
+      .getStatus()
+      .then((status) =>
+        setMachine({
+          hostname: status?.hostname,
+          version: status?.version,
+          port: status?.port,
+          host: status?.services?.find((srv: { name?: string }) => srv.name === 'proxy')?.host,
+          os: status?.os,
+        }),
+      )
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!profileRef.current?.contains(event.target as Node)) {
+        setProfileOpen(false);
+        setAppearanceOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [profileOpen]);
 
   useEffect(() => {
     const value = sidebarCollapsed ? 'collapsed' : 'expanded';
@@ -261,18 +270,18 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
       />
 
       <aside
-        className={`hidden md:flex md:sticky md:top-0 md:h-screen md:flex-col md:overflow-hidden bg-[var(--bg)] border-r border-[var(--rule)] shrink-0 transition-all duration-200 ease-out ${
+        className={`hidden md:flex md:sticky md:top-0 md:h-screen md:flex-col md:overflow-hidden bg-[var(--bg)] border-r border-[var(--rule)] shrink-0 ${
           sidebarCollapsed ? 'w-14' : 'w-[220px]'
         }`}
       >
         <div
           className={`flex items-center justify-between shrink-0 bg-[var(--bg)] ${
-            sidebarCollapsed ? 'p-2.5 justify-center' : 'px-4 pt-4 pb-2'
+            sidebarCollapsed ? 'pt-3 pb-1 justify-center' : 'px-4 pt-4 pb-2'
           }`}
         >
           <div className={`flex items-center overflow-hidden ${sidebarCollapsed ? '' : 'gap-2.5'}`}>
             <div className="text-[var(--ink)] shrink-0">
-              <BrandMark className="w-5 h-5" />
+              <BrandMark className={sidebarCollapsed ? 'w-6 h-6' : 'w-5 h-5'} />
             </div>
             {!sidebarCollapsed && (
               <div className="flex flex-col truncate">
@@ -283,14 +292,14 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
           </div>
         </div>
 
-        <div className="px-2 pb-1 shrink-0">
+        <div className={`pb-1 shrink-0 ${sidebarCollapsed ? 'flex justify-center' : 'px-2'}`}>
           <button
             type="button"
             onClick={() => setIsCmdOpen(true)}
             title="Search (Ctrl+K)"
             aria-label="Search"
-            className={`h-8 flex items-center rounded-lg bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors text-xs ${
-              sidebarCollapsed ? 'justify-center w-full px-0' : 'gap-2 w-full px-2.5'
+            className={`sidebar-search flex items-center rounded-lg bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)] transition-colors text-xs ${
+              sidebarCollapsed ? 'sidebar-search is-collapsed h-6 w-6 justify-center px-0' : 'h-8 gap-2 w-full px-2.5'
             }`}
           >
             <IconSearch className="w-3.5 h-3.5 shrink-0" />
@@ -303,7 +312,10 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
           </button>
         </div>
 
-        <nav ref={navRef} className={`flex-1 overflow-y-auto pb-2 ${sidebarCollapsed ? 'px-1.5' : 'px-2'}`}>
+        <nav
+          ref={navRef}
+          className={`sidebar-nav flex-1 overflow-y-auto pb-2 ${sidebarCollapsed ? 'is-collapsed px-1.5' : 'px-2'}`}
+        >
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               {!sidebarCollapsed && (
@@ -342,41 +354,21 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
         </nav>
 
         <div
-          className={`border-t border-[var(--rule)] space-y-2 shrink-0 bg-[var(--surface)] ${
-            sidebarCollapsed ? 'p-1.5' : 'p-3 space-y-2.5'
+          className={`sidebar-collapse shrink-0 bg-[var(--surface)] rounded-t-2xl shadow-[0_-8px_16px_rgba(0,0,0,0.04)] ${
+            sidebarCollapsed ? 'px-1 py-0.5' : 'px-2 py-1'
           }`}
         >
-          {/* Logout stays. Ctrl+K still opens the command menu. */}
-          {sidebarCollapsed ? (
-            <button
-              type="button"
-              onClick={() => setLogoutOpen(true)}
-              title="Logout"
-              aria-label="Logout"
-              className="w-full h-8 flex items-center justify-center text-[var(--danger)] hover:bg-[var(--danger)]/10 rounded-lg transition-colors"
-            >
-              <IconLogout />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setLogoutOpen(true)}
-              title="Logout"
-              className="w-full h-8 flex items-center justify-center px-2 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/10 bg-[var(--surface-2)] rounded-lg transition-colors"
-            >
-              Logout
-            </button>
-          )}
-
           <button
             type="button"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
             title="Toggle Sidebar (Ctrl+B)"
-            className="w-full h-8 flex items-center justify-center gap-2 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)] transition-colors text-[11px]"
+            className={`sidebar-collapse-btn flex items-center justify-center gap-2 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--hover-fill)] text-[11px] ${
+              sidebarCollapsed ? 'h-6 w-6 mx-auto' : 'w-full h-7'
+            }`}
           >
             <svg
               aria-hidden="true"
-              className={`w-3.5 h-3.5 transition-transform duration-200 ${sidebarCollapsed ? 'rotate-180' : ''}`}
+              className={`w-3.5 h-3.5 ${sidebarCollapsed ? 'rotate-180' : ''}`}
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -509,16 +501,106 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
               {refreshing ? 'Refreshing…' : 'Refresh'}
             </button>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={`Theme: ${theme}. Click to switch.`}
-              aria-label={`Theme ${theme}. Click to switch.`}
-              className={`${headerBtn} p-2 md:px-2.5 md:py-1.5 md:gap-1.5`}
-            >
-              {theme === 'dark' ? <IconMoon /> : <IconSun />}
-              <span className="hidden md:inline text-[10px] font-mono-data uppercase tracking-wide">{theme}</span>
-            </button>
+            <div ref={profileRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileOpen((open) => !open)}
+                aria-expanded={profileOpen}
+                aria-label="Profile menu"
+                className={`${headerBtn} p-1.5 md:pl-1.5 md:pr-2 md:py-1 md:gap-2 rounded-full`}
+              >
+                <MachineIcon icon={iconKey} letter={letter} className="w-6 h-6" />
+                <span className="hidden md:flex flex-col items-start min-w-0">
+                  <span className="text-[12px] font-medium text-[var(--ink)] max-w-[140px] truncate leading-tight">
+                    {machine.hostname || 'This machine'}
+                  </span>
+                  <span className="text-[10px] text-[var(--muted)] max-w-[140px] truncate leading-tight">
+                    {machine.os?.label || 'This machine'}
+                  </span>
+                </span>
+                <svg
+                  aria-hidden="true"
+                  className="hidden md:block w-3.5 h-3.5 text-[var(--muted)]"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+              {profileOpen ? (
+                <div className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-[var(--rule)] bg-[var(--surface)] shadow-md py-1.5 z-40">
+                  <div className="px-3 py-2 flex items-center gap-2.5">
+                    <MachineIcon icon={iconKey} letter={letter} className="w-8 h-8" />
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold text-[var(--ink)] truncate">
+                        {machine.hostname || 'This machine'}
+                      </div>
+                      <div className="text-[11px] text-[var(--muted)] truncate">
+                        {machine.os?.label || 'Unknown'} · v{machine.version || '—'} · {machine.host || '127.0.0.1'}:
+                        {machine.port || 7410}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="my-1 border-t border-[var(--rule)]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      onNavigate('settings');
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-[13px] text-[var(--ink)] hover:bg-[var(--hover-fill)]"
+                  >
+                    Settings
+                  </button>
+                  <div
+                    className="relative"
+                    onMouseEnter={() => setAppearanceOpen(true)}
+                    onMouseLeave={() => setAppearanceOpen(false)}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setAppearanceOpen(true)}
+                      className="w-full flex items-center justify-between px-3 py-1.5 text-[13px] text-[var(--ink)] hover:bg-[var(--hover-fill)]"
+                    >
+                      <span>Theme</span>
+                      <span className="text-[12px] text-[var(--muted)]">
+                        {preference === 'system' ? 'System' : preference === 'light' ? 'Light' : 'Dark'} ›
+                      </span>
+                    </button>
+                    {appearanceOpen ? (
+                      <div className="absolute right-full top-0 mr-1 w-32 rounded-xl border border-[var(--rule)] bg-[var(--surface)] shadow-md py-1">
+                        {(['system', 'light', 'dark'] as const).map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => {
+                              setPreference(option);
+                              setAppearanceOpen(false);
+                            }}
+                            className="w-full flex items-center justify-between px-3 py-1.5 text-[13px] text-[var(--ink)] hover:bg-[var(--hover-fill)]"
+                          >
+                            <span>{option === 'system' ? 'System' : option === 'light' ? 'Light' : 'Dark'}</span>
+                            {preference === option ? <span aria-hidden="true">✓</span> : null}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="my-1 border-t border-[var(--rule)]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setLogoutOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-[13px] text-[var(--ink)] hover:bg-[var(--hover-fill)]"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
 

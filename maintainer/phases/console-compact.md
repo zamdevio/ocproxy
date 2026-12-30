@@ -8,7 +8,7 @@ tables and headers stay tight. Labels stay available as `title` and `aria-label`
 Console slice 3 finished the visual system. The remaining clutter is control chrome:
 desktop Refresh is still a text button, Providers rows say Edit / Test / Delete, Tokens
 rows carry a strip of text actions. Mobile already uses an icon Refresh. This is a
-dedicated pass, not a reopen of [`console.md`](./console.md).
+dedicated pass, not a reopen of [`console.md`](../shipped/console.md).
 
 ## Goal
 

@@ -11,7 +11,9 @@ export interface MockRequest {
 export function mockTokens<T>({ path, method, body }: MockRequest): T {
   if (path === '/api/tokens' && method === 'GET') {
     return {
-      tokens: Object.entries(mockDb.config.clients).map(([name, client]) => mockTokenView(name, client)),
+      tokens: Object.entries(mockDb.config.clients)
+        .filter(([name]) => name !== 'playground')
+        .map(([name, client]) => mockTokenView(name, client)),
     } as unknown as T;
   }
 

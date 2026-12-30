@@ -51,6 +51,7 @@ export interface MockDb {
   status: {
     version: string;
     platform: string;
+    os?: { family: string | null; distro: string | null; label: string };
     paths: Record<string, string>;
     services: Array<{
       name: 'proxy' | 'cloudflared';
@@ -143,6 +144,7 @@ export const mockDb: MockDb = {
   status: {
     version: '0.9.4-beta',
     platform: 'darwin-arm64',
+    os: { family: 'macos', distro: null, label: 'macOS' },
     paths: {
       config: '/Users/developer/.ocproxy/config.yaml',
       data: '/Users/developer/.ocproxy/data',

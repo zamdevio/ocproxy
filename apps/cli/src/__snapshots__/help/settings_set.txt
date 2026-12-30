@@ -17,6 +17,7 @@ Options:
   --revoke-on-unexpose <true|false>     End a surface's sessions when it is turned off
   --tools-mode <merge|template|client>  Global free-lane tools mode
   --catalog-url <none>                  Clear the unused global catalog URL
+  --timezone <zone|local>               Dashboard timezone, or local
   -j, --json                            Machine-readable output
   -v, --verbose                         Extra detail on stderr
   -q, --quiet                           Suppress success lines

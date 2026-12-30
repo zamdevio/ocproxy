@@ -68,7 +68,12 @@ export async function handleApi(
       const handled = await handleBackupApi(ctx, req, url, (hooks.surface ?? 'unknown') as SessionSurface);
       if (handled) return handled;
     }
-    if (path.startsWith('/api/tokens') || path.startsWith('/api/policies/tokens/') || path === '/api/audit') {
+    if (
+      path.startsWith('/api/tokens') ||
+      path.startsWith('/api/policies/tokens/') ||
+      path === '/api/audit' ||
+      path === '/api/playground/token'
+    ) {
       const handled = await handleTokensApi(ctx, req, url);
       if (handled) return handled;
     }

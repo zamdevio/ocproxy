@@ -5,6 +5,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
+import { setConfiguredTimeZone, timezoneChoices } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -24,6 +25,7 @@ export function SettingsView() {
   const [sessionMaxAgeHours, setSessionMaxAgeHours] = useState('');
   const [revokeOnUnexpose, setRevokeOnUnexpose] = useState(false);
   const [toolsMode, setToolsMode] = useState('merge');
+  const [timezone, setTimezone] = useState('');
   const [autostart, setAutostart] = useState(false);
   const [importText, setImportText] = useState('');
   const [corsOrigins, setCorsOrigins] = useState<string[]>([]);
@@ -82,6 +84,8 @@ export function SettingsView() {
         setSessionMaxAgeHours(s.session_max_age_ms ? String(s.session_max_age_ms / 3_600_000) : '');
         setRevokeOnUnexpose(s.revoke_on_unexpose === true);
         setToolsMode(s.tools_mode ?? 'merge');
+        setTimezone(s.timezone ?? '');
+        setConfiguredTimeZone(s.timezone ?? null);
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load settings', 'error');
@@ -281,6 +285,43 @@ export function SettingsView() {
 
         <div className="grid grid-cols-2 gap-4">
           <div>
+            <label htmlFor="Settings-timezone" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+              Time zone
+            </label>
+            <select
+              id="Settings-timezone"
+              value={timezone}
+              disabled={pendingSwitch !== null}
+              onChange={(e) => {
+                const next = e.target.value;
+                const previous = timezone;
+                setTimezone(next);
+                setPendingSwitch('timezone');
+                void api
+                  .saveSettings({ timezone: next || null })
+                  .then(() => {
+                    setConfiguredTimeZone(next || null);
+                    showToast('Setting saved', 'success');
+                  })
+                  .catch((err: any) => {
+                    setTimezone(previous);
+                    showToast(err.message || 'Could not save setting', 'error');
+                  })
+                  .finally(() => setPendingSwitch(null));
+              }}
+              className="w-full font-mono-data cursor-pointer"
+            >
+              {timezoneChoices().map((choice) => (
+                <option key={choice.label} value={choice.value}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-[var(--muted)] mt-1">
+              Local follows this browser. UTC is the first listed zone.
+            </p>
+          </div>
+          <div>
             <label htmlFor="Settings-tools-mode" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Global tools mode
             </label>
@@ -294,6 +335,11 @@ export function SettingsView() {
               <option value="template">template</option>
               <option value="client">client</option>
             </select>
+            <p className="text-xs text-[var(--muted)] mt-1">
+              Free-lane tool roster. merge adds the caller&apos;s tools to the OpenCode roster. template sends the
+              OpenCode roster only. client sends only the caller&apos;s tools. A token&apos;s own tools mode overrides
+              this.
+            </p>
           </div>
         </div>
 

@@ -2,8 +2,10 @@ import { expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-test('traffic bar track has a used height so percentage fills can paint', () => {
+test('traffic chart paints request bars against a used plot height', () => {
   const source = fs.readFileSync(path.join(import.meta.dir, 'Overview.tsx'), 'utf8');
-  const track = source.match(/max-w-\[36px\][^"]*/)?.[0] ?? '';
-  expect(track).toMatch(/\b(?:h-full|flex-1)\b/);
+  expect(source).toContain('function TrafficChart');
+  expect(source).toContain('const plotH = height - pad.top - pad.bottom');
+  expect(source).toContain('(item.requests / maxReq) * plotH');
+  expect(source).toContain('h-[420px]');
 });

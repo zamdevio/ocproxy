@@ -5,6 +5,8 @@ import { PageHeader } from '../components/PageHeader';
 import { PolicyChip } from '../components/PolicyChip';
 import { useToast } from '../components/Toasts';
 import { recallPage, rememberPage } from '../lib/cache';
+import { playgroundHref } from '../lib/playgroundLink';
+import { formatDate, useTimeZone } from '../lib/time';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface ModelInfo {
@@ -93,11 +95,25 @@ export function ModelsView() {
   const [selected, setSelected] = useState<{ model: ModelInfo; upstream: string } | null>(null);
   const [rules, setRules] = useState<Array<{ id: string; match?: { model?: string } }>>([]);
   const { showToast } = useToast();
+  useTimeZone();
 
   const load = async (refresh = false, soft = false) => {
     try {
       if (refresh) setRefreshing(true);
-      else if (!soft) setLoading(true);
+      else if (!soft && upstreams.length === 0) setLoading(true);
+      if (!refresh) {
+        try {
+          const rich = await api.getModelsRich(false);
+          const next = rich?.upstreams ?? [];
+          if (next.length > 0) {
+            setUpstreams(next);
+            rememberPage('models', next);
+            setLoading(false);
+          }
+        } catch {
+          /* mesh still loads below */
+        }
+      }
       try {
         const mesh = await api.getModelsMesh(refresh);
         const rows: MeshRow[] = (mesh.entries ?? []).map((entry) => {
@@ -219,11 +235,8 @@ export function ModelsView() {
     showToast('Copied to clipboard', 'success');
   };
 
-  const tryInPlayground = (model: ModelInfo) => {
-    try {
-      localStorage.setItem('ocp_playground_model', model.id);
-    } catch {}
-    window.location.hash = '#/playground';
+  const tryInPlayground = (model: ModelInfo, provider: string) => {
+    window.location.hash = playgroundHref(provider, model.id);
   };
 
   return (
@@ -379,7 +392,7 @@ export function ModelsView() {
       {/* Detail dialog */}
       {selected && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-end"
+          className="fixed inset-0 z-50 bg-black/35 flex justify-end"
           onClick={() => setSelected(null)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setSelected(null);
@@ -410,7 +423,7 @@ export function ModelsView() {
                   </div>
                   {selected.model.created ? (
                     <p className="text-[11px] text-[var(--muted)] mt-1">
-                      Added {new Date(selected.model.created).toLocaleDateString()}
+                      Added {formatDate(selected.model.created)}
                       {selected.model.context_length ? ` · ${countSuffix(selected.model.context_length)} context` : ''}
                     </p>
                   ) : null}
@@ -447,7 +460,11 @@ export function ModelsView() {
               )}
 
               <div className="flex flex-wrap gap-3 items-center">
-                <button type="button" onClick={() => tryInPlayground(selected.model)} className="btn-primary text-xs">
+                <button
+                  type="button"
+                  onClick={() => tryInPlayground(selected.model, selected.upstream)}
+                  className="btn-primary text-xs"
+                >
                   ▶ Try in Playground
                 </button>
                 <span className="text-xs font-mono-data text-[var(--muted)]">

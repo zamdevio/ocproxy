@@ -62,7 +62,7 @@ Inspector keeps both numbers: TTFB at first byte, Total when the body ends.
 
 ## Provider rename (D1)
 
-Runs as slice 2 of [`console.md`](./console.md).
+Runs as slice 2 of [`console.md`](../shipped/console.md).
 
 ### CLI
 
@@ -92,7 +92,7 @@ Runs as slice 2 of [`console.md`](./console.md).
 
 ### Dashboard
 
-Parity and UI work is tracked in [`console.md`](./console.md).
+Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
 - [x] Nav and mobile bar in `components/Shell.tsx`, `components/CommandPalette.tsx`,
       and the view in `App.tsx`: **Providers** at `#/providers`, with `#/upstreams`
@@ -168,7 +168,7 @@ Parity and UI work is tracked in [`console.md`](./console.md).
 
 ### Dashboard
 
-Parity and UI work is tracked in [`console.md`](./console.md).
+Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
 - [ ] Cache the CSRF token instead of fetching `/api/session` before every write.
 - [x] Fix the "Service proxy stoped successfully" toast on Overview.

@@ -4,6 +4,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { usePageRefresh } from '../usePageRefresh';
+import { rankUsage } from './overviewRank';
 
 export function UsageView() {
   const [data, setData] = useState<any>(null);
@@ -35,6 +36,8 @@ export function UsageView() {
   const totals = data?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0 };
   const byClient = data?.byClient || {};
   const byUpstream = data?.byUpstream || {};
+  const rankedClients = rankUsage(byClient);
+  const rankedUpstreams = rankUsage(byUpstream);
 
   return (
     <div className="space-y-10">
@@ -92,7 +95,7 @@ export function UsageView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {Object.entries(byClient).map(([name, stats]: [string, any]) => (
+              {rankedClients.map(({ name, stats }: { name: string; stats: any }) => (
                 <tr key={name} className="hover:bg-[var(--hover-fill)] transition-colors">
                   <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
                   <td className="py-3 px-3 text-right tabular-nums">{stats.requests.toLocaleString()}</td>
@@ -127,7 +130,7 @@ export function UsageView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {Object.entries(byUpstream).map(([name, stats]: [string, any]) => (
+              {rankedUpstreams.map(({ name, stats }: { name: string; stats: any }) => (
                 <tr key={name} className="hover:bg-[var(--hover-fill)] transition-colors">
                   <td className="py-3 px-3 font-semibold text-[var(--ink)]">{name}</td>
                   <td className="py-3 px-3 text-right tabular-nums">{stats.requests.toLocaleString()}</td>

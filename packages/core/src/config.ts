@@ -172,6 +172,8 @@ export const ConfigSchema = z.object({
       revoke_on_unexpose: z.boolean().optional(),
       session_max: z.number().int().min(1).max(50).optional(),
       metrics: z.boolean().optional(),
+      /** IANA zone for dashboard clocks. Unset means the browser's local zone. */
+      timezone: z.string().optional(),
     })
     .optional(),
   rules: z.array(RuleSchema).default([]),

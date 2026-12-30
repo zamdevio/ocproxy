@@ -93,7 +93,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/api/session` | `{ "csrf": string, "local": boolean }` |
-| GET | `/api/status` | version, platform, paths, port, services, and `reload_error` when the live config failed to reload |
+| GET | `/api/status` | version, hostname, platform, `os` (`family`, `distro`, `label`), paths, port, services, and `reload_error` when the live config failed to reload. `os.family` is `windows`, `macos`, `linux`, `android`, `ios`, or null. Linux `distro` is a known id such as `ubuntu`, otherwise null |
 | GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/providers` | Provider views (`/api/upstreams` is the older path): `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
 | POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `default_model`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
@@ -114,7 +114,8 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
 | POST | `/api/sessions/revoke-all` | Loopback only: revoke every dashboard session. CLI callers send the local control secret; a signed-in local session can do this too |
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
-| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. `/api/clients` is the older path and still works |
+| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. `/api/clients` is the older path and still works |
+| POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
 | GET/PATCH/DELETE | `/api/tokens/:name` | One API token. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log, newest last; with `name`, follows the token through renames |
@@ -131,7 +132,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/tunnel/install` | Local-only cloudflared presence check. Missing binary returns the install hint |
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
-| GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `tools_mode`. Global `catalog_url` is ignored; set it per provider |
+| GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `timezone`, `tools_mode`. Global `catalog_url` is ignored; set it per provider |
 | GET | `/api/storage` | Byte counts for config, usage, inspector traces, media, logs, and audit, plus `inspector_enabled` and `retention` |
 | POST | `/api/storage/sweep` | Local-only. Removes inspector media folders whose traces are gone |
 | POST | `/api/storage/clear` | Local-only. `{ store, older_than }` or `{ store, all: true }` |

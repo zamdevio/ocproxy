@@ -1,6 +1,6 @@
 # Phase — Port conflicts across Windows and WSL (proposed)
 
-**Status: DONE 2026-12-30.** Receipt: [`../shipped/port-conflict.md`](../shipped/port-conflict.md).
+**Status: DONE 2026-12-30.** Receipt: [`./port-conflict.md`](./port-conflict.md).
 WSL networking claims were verified on this machine before the code landed.
 
 ## Problem

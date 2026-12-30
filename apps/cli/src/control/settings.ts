@@ -33,6 +33,7 @@ export interface SettingsView {
   cors_origins: string[];
   tools_mode: Config['tools_mode'];
   catalog_url: string | null;
+  timezone: string | null;
 }
 
 export interface SettingsPatch {
@@ -50,6 +51,7 @@ export interface SettingsPatch {
   cors_origins?: string[];
   tools_mode?: Config['tools_mode'];
   catalog_url?: string | null;
+  timezone?: string | null;
 }
 
 export function getSettings(ctx: CliContext): SettingsView {
@@ -70,7 +72,17 @@ export function getSettings(ctx: CliContext): SettingsView {
     cors_origins: cfg.cors_origins ?? [],
     tools_mode: cfg.tools_mode ?? 'merge',
     catalog_url: cfg.catalog_url ?? null,
+    timezone: cfg.ui?.timezone ?? null,
   };
+}
+
+function validTimeZone(zone: string): boolean {
+  try {
+    Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function positiveMs(label: string, value: number): void {
@@ -104,6 +116,11 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
   if (body.host !== undefined && typeof body.host !== 'string') throw new ControlError('host must be a string');
   if (body.tools_mode !== undefined && !['merge', 'template', 'client'].includes(body.tools_mode)) {
     throw new ControlError('tools_mode must be merge, template, or client');
+  }
+  if (body.timezone !== undefined && body.timezone !== null && body.timezone !== '') {
+    if (typeof body.timezone !== 'string' || !validTimeZone(body.timezone)) {
+      throw new ControlError('timezone must be an IANA zone such as UTC, or null for local time');
+    }
   }
   if (body.catalog_url !== undefined && body.catalog_url !== null) {
     throw new ControlError('catalog_url is per provider: ocproxy provider set NAME --catalog-url URL');
@@ -149,6 +166,11 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
     if (origins !== undefined) draft.cors_origins = origins;
     if (body.tools_mode !== undefined) draft.tools_mode = body.tools_mode;
     if (body.catalog_url === null) draft.catalog_url = undefined;
+    if (body.timezone !== undefined) {
+      draft.ui = { ...(draft.ui ?? {}) };
+      if (body.timezone === null || body.timezone === '') Reflect.deleteProperty(draft.ui, 'timezone');
+      else draft.ui.timezone = body.timezone;
+    }
   });
   return getSettings(ctx);
 }

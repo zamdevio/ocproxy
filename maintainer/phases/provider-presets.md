@@ -112,6 +112,9 @@ data plane.
    preset shows its format choices when it supports more than one, then the credential
    fields, then a verified creation step that runs the live probe before saving. A
    "Custom provider" entry skips the gallery and picks a wire format directly.
+   Preset icons live in `apps/web/src/assets/providers/`, next to the host marks in
+   `apps/web/src/assets/os/`. A preset without an icon keeps the provider letter or
+   the generic provider mark.
 5. **Tests and docs.** Coverage for preset defaults, multi-format choice, probe-on-create
    (success and failure), migration of `openai-compatible` upstreams, and CLI/API parity;
    update `docs/cli.md`, `docs/guides`, and `maintainer/systems/upstreams.md`.

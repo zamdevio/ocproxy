@@ -322,6 +322,7 @@ export function buildRegistry(): CommandSpec {
             { flags: '--revoke-on-unexpose <true|false>', summary: "End a surface's sessions when it is turned off" },
             { flags: '--tools-mode <merge|template|client>', summary: 'Global free-lane tools mode' },
             { flags: '--catalog-url <none>', summary: 'Clear the unused global catalog URL' },
+            { flags: '--timezone <zone|local>', summary: 'Dashboard timezone, or local' },
           ]),
         ],
         settingsCommand,

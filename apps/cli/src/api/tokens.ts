@@ -1,11 +1,13 @@
 import { ControlError } from '../control';
 import {
   DEFAULT_GRACE_HOURS,
+  PLAYGROUND_TOKEN_NAME,
   type TokenPatch,
   type TokenView,
   addToken,
   getToken,
   listTokens,
+  preparePlaygroundToken,
   readAudit,
   removeToken,
   renameToken,
@@ -76,6 +78,11 @@ export async function handleTokensApi(ctx: CliContext, req: Request, url: URL): 
     );
   }
 
+  if (path === '/api/playground/token') {
+    if (req.method !== 'POST') return json(405, { error: 'method not allowed' });
+    return control(() => json(200, preparePlaygroundToken(ctx)));
+  }
+
   if (path === '/api/tokens') {
     if (req.method === 'GET') {
       const tokens = listTokens(ctx);
@@ -105,6 +112,7 @@ export async function handleTokensApi(ctx: CliContext, req: Request, url: URL): 
   const item = path.match(/^\/api\/tokens\/([^/]+)(?:\/(rotate|rename))?$/);
   if (!item) return null;
   const name = decodeURIComponent(item[1] as string);
+  if (name === PLAYGROUND_TOKEN_NAME) return json(404, { error: `token '${name}' not found` });
   const action = item[2];
 
   if (action === 'rotate' && req.method === 'POST') {

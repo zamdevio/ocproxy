@@ -1,35 +1,42 @@
 import { useEffect, useState } from 'react';
 
+export type ThemePreference = 'system' | 'light' | 'dark';
 export type ThemeMode = 'light' | 'dark';
 
 function prefersDark(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-/** Resolve stored/cookie value; migrate legacy `system` once to concrete light|dark. */
+export function resolveThemePreference(raw: string | null | undefined): ThemePreference {
+  if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  return 'system';
+}
+
+/** Resolve a stored preference to the painted light or dark mode. */
 export function resolveThemeMode(raw: string | null | undefined): ThemeMode {
-  if (raw === 'light' || raw === 'dark') return raw;
-  if (raw === 'system') return prefersDark() ? 'dark' : 'light';
+  const preference = resolveThemePreference(raw);
+  if (preference === 'light' || preference === 'dark') return preference;
   return prefersDark() ? 'dark' : 'light';
 }
 
-function readStoredTheme(): ThemeMode {
+function readStoredPreference(): ThemePreference {
   const cookie = document.cookie.match(/(?:^|; )theme=(light|dark|system)(?:;|$)/);
-  if (cookie?.[1]) return resolveThemeMode(cookie[1]);
+  if (cookie?.[1]) return resolveThemePreference(cookie[1]);
   try {
-    return resolveThemeMode(localStorage.getItem('ocp_theme'));
+    return resolveThemePreference(localStorage.getItem('ocp_theme'));
   } catch {
-    return resolveThemeMode(null);
+    return 'system';
   }
 }
 
-function applyTheme(theme: ThemeMode) {
+function applyTheme(preference: ThemePreference) {
+  const theme = resolveThemeMode(preference);
   const root = document.documentElement;
   const isDark = theme === 'dark';
-  document.cookie = `theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  document.cookie = `theme=${preference}; Path=/; Max-Age=31536000; SameSite=Lax`;
   document.cookie = `theme_resolved=${isDark ? 'dark' : 'light'}; Path=/; Max-Age=31536000; SameSite=Lax`;
   try {
-    localStorage.setItem('ocp_theme', theme);
+    localStorage.setItem('ocp_theme', preference);
   } catch {
     /* ignore */
   }
@@ -47,19 +54,29 @@ function applyTheme(theme: ThemeMode) {
 }
 
 export function useTheme() {
-  const [theme, setThemeState] = useState<ThemeMode>(() => readStoredTheme());
+  const [preference, setPreferenceState] = useState<ThemePreference>(() => readStoredPreference());
+  const [theme, setTheme] = useState<ThemeMode>(() => resolveThemeMode(readStoredPreference()));
 
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    applyTheme(preference);
+    setTheme(resolveThemeMode(preference));
+    if (preference !== 'system') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      applyTheme('system');
+      setTheme(resolveThemeMode('system'));
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [preference]);
 
-  const setTheme = (next: ThemeMode) => {
-    setThemeState(resolveThemeMode(next));
+  const setPreference = (next: ThemePreference) => {
+    setPreferenceState(resolveThemePreference(next));
   };
 
   const toggleTheme = () => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setPreferenceState((prev) => (resolveThemeMode(prev) === 'dark' ? 'light' : 'dark'));
   };
 
-  return { theme, setTheme, toggleTheme };
+  return { theme, preference, setPreference, setTheme: setPreference, toggleTheme };
 }

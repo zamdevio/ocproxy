@@ -108,6 +108,20 @@ html {
   background: var(--muted);
 }
 
+.sidebar-nav {
+  scrollbar-gutter: auto;
+  scrollbar-width: thin;
+}
+
+.sidebar-nav.is-collapsed {
+  scrollbar-width: none;
+}
+
+.sidebar-nav.is-collapsed::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
 .page-header {
   display: flex;
   justify-content: space-between;
@@ -139,6 +153,7 @@ html {
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+  margin-left: auto;
 }
 
 .chip {

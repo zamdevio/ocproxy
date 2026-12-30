@@ -139,6 +139,8 @@ export const api = {
     apiFetch<{ audit: AuditRow[] }>(`/api/audit${name ? `?name=${encodeURIComponent(name)}` : ''}`),
   deleteToken: (name: string) =>
     apiFetch<{ ok: boolean }>(`/api/tokens/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  preparePlaygroundToken: () =>
+    apiFetch<{ token: string; rotated: boolean }>('/api/playground/token', { method: 'POST', body: '{}' }),
   rotateToken: (name: string, graceHours = 24) =>
     apiFetch<{ name: string; token: string; prefix: string; grace_expires_at: string | null }>(
       `/api/tokens/${encodeURIComponent(name)}/rotate`,

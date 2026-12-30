@@ -12,7 +12,7 @@ control, and control module. Host-level actions are marked local-only.
 | `config get\|set\|unset` | `GET/POST/DELETE /api/config/key` | Config page; token and provider keys are read-only and Edit opens `#/tokens?item=` or `#/providers?item=` | `control/settings.ts` | yes |
 | `config export` | `GET /api/export` | Settings export | `redactConfig` | yes |
 | `config import` | `POST /api/import` | Settings import | `config/import.ts` | yes |
-| `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | `/api/tokens*` `/api/audit` | API Tokens | `control/token.ts` | no |
+| `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | `/api/tokens*` `/api/audit` `/api/playground/token` | API Tokens, Playground | `control/token.ts` | no |
 | `provider add\|set\|get\|list\|enable\|disable\|default\|test\|remove` | `/api/providers*` | Providers | `upstream/control.ts` | no |
 | `policy token\|provider\|rule` | `/api/policies*` `/api/rules*` | Policies | token/upstream/rules control | no |
 | `context show\|set\|reset` | `GET/POST/DELETE /api/context` | Context | `control/context.ts` | no |

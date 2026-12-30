@@ -7,6 +7,7 @@ import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
+import { formatTime, useTimeZone } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -205,6 +206,7 @@ function MediaBlock({
 }
 
 export function InspectorView() {
+  useTimeZone();
   const [traces, setTraces] = useState<Trace[]>([]);
   const [captureEnabled, setCaptureEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -415,7 +417,7 @@ export function InspectorView() {
                     </div>
                     <div className="flex justify-between text-[10px] text-[var(--muted)] pt-1 tabular-nums">
                       <span>{fmtMs(t.latency_ms)}</span>
-                      <span>{new Date(t.timestamp).toLocaleTimeString()}</span>
+                      <span>{formatTime(t.timestamp)}</span>
                     </div>
                   </button>
                 );
@@ -493,7 +495,7 @@ export function InspectorView() {
                       <div className="grid grid-cols-3 gap-4 text-sm tabular-nums">
                         <div>
                           <div className="text-[10px] text-[var(--muted)]">Request received</div>
-                          <div>{new Date(selected.timestamp).toLocaleTimeString()}</div>
+                          <div>{formatTime(selected.timestamp)}</div>
                         </div>
                         <div>
                           <div className="text-[10px] text-[var(--muted)]">First byte (TTFB)</div>

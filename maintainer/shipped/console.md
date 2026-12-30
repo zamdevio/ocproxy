@@ -1,10 +1,10 @@
 # Phase — Console
 
-**Status: DONE.** Receipt: [`../shipped/console-close.md`](../shipped/console-close.md).
+**Status: DONE.** Receipt: [`console-close.md`](./console-close.md).
 Merged on 2026-12-29 from the dashboard-config and console-ui
 phases. The original designs are kept in
-[`../shipped/dashboard-config.md`](../shipped/dashboard-config.md) and
-[`../shipped/console-ui.md`](../shipped/console-ui.md).
+[`./dashboard-config.md`](./dashboard-config.md) and
+[`./console-ui.md`](./console-ui.md).
 
 ## Goal
 
@@ -16,13 +16,13 @@ Someone who never opens a terminal can run ocproxy end to end.
 
 | Work | Receipt |
 |------|---------|
-| Broken controls | [`dashboard-config-0`](../shipped/dashboard-config-0.md) |
-| API token naming | [`dashboard-config-1`](../shipped/dashboard-config-1.md) |
-| Tokens | [`dashboard-config-2`](../shipped/dashboard-config-2.md) |
-| Providers | [`dashboard-config-3`](../shipped/dashboard-config-3.md) |
-| Policies and context | [`dashboard-config-4`](../shipped/dashboard-config-4.md) |
-| Nodes and egress | [`dashboard-config-5`](../shipped/dashboard-config-5.md) |
-| Console restyle | [`console-ui`](../shipped/console-ui.md) (`b7544e9`) |
+| Broken controls | [`dashboard-config-0`](./dashboard-config-0.md) |
+| API token naming | [`dashboard-config-1`](./dashboard-config-1.md) |
+| Tokens | [`dashboard-config-2`](./dashboard-config-2.md) |
+| Providers | [`dashboard-config-3`](./dashboard-config-3.md) |
+| Policies and context | [`dashboard-config-4`](./dashboard-config-4.md) |
+| Nodes and egress | [`dashboard-config-5`](./dashboard-config-5.md) |
+| Console restyle | [`console-ui`](./console-ui.md) (`b7544e9`) |
 
 The settings, sessions, pairing, service, and data work also landed in code (`ce1895e`,
 `5fc7c86`, `fa5e436`, `9b04b4b`, `77fd2d7`) but has no receipt yet. Slice 1 below
@@ -77,7 +77,7 @@ tables 8px, and code insets 4–6px.
 
 ### 1. Finish configuration parity
 
-Fix the dashboard entries in [`bugs.md`](./bugs.md) first, starting with BUG-014.
+Fix the dashboard entries in [`bugs.md`](../phases/bugs.md) first, starting with BUG-014.
 
 - [x] Settings: add `ui.expose` to the form and a CLI `settings show|set` over
       `control/settings.ts`.
@@ -98,12 +98,12 @@ Fix the dashboard entries in [`bugs.md`](./bugs.md) first, starting with BUG-014
 
 ### 2. Provider naming
 
-Apply decision D1 from [`checklist.md`](./checklist.md) across the CLI, API, dashboard,
-and docs. Receipt: [`../shipped/console-2.md`](../shipped/console-2.md).
+Apply decision D1 from [`checklist.md`](../phases/checklist.md) across the CLI, API, dashboard,
+and docs. Receipt: [`./console-2.md`](./console-2.md).
 
 ### 3. Final UI pass
 
-Receipt: [`../shipped/console-3.md`](../shipped/console-3.md).
+Receipt: [`./console-3.md`](./console-3.md).
 
 - [x] Shared page-header block (H1 20px/670 and a one-line muted description) on every
       view.

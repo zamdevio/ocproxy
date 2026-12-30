@@ -1,13 +1,6 @@
 import type React from 'react';
 import { createContext, useCallback, useContext, useState } from 'react';
-
-type ToastType = 'success' | 'error' | 'info';
-
-interface Toast {
-  id: string;
-  message: string;
-  type: ToastType;
-}
+import { type ToastItem, type ToastType, pushToast } from './toastQueue';
 
 interface ToastContextType {
   showToast: (message: string, type?: ToastType) => void;
@@ -16,11 +9,11 @@ interface ToastContextType {
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const showToast = useCallback((message: string, type: ToastType = 'success') => {
     const id = Math.random().toString(36).substring(2, 9);
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => pushToast(prev, { id, message, type }));
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4000);

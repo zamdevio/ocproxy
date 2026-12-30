@@ -35,6 +35,7 @@ function setup() {
       port: 7410,
       ui: { token_hash: runtime.crypto.sha256(ADMIN), token_prefix: ADMIN.slice(0, 12) },
       clients: {
+        alice: { token_hash: runtime.crypto.sha256('alice-secret'), token_prefix: 'alice-secret' },
         playground: { token_hash: runtime.crypto.sha256('playground-secret'), token_prefix: 'playground' },
       },
     }),
@@ -92,7 +93,8 @@ describe('remote dashboard config access', () => {
     const tokens = await get(handle, auth, '/api/tokens', remote);
     expect(tokens.status).toBe(200);
     const listed = (await tokens.json()) as { tokens: Array<{ name: string }> };
-    expect(listed.tokens.some((token) => token.name === 'playground')).toBe(true);
+    expect(listed.tokens.some((token) => token.name === 'alice')).toBe(true);
+    expect(listed.tokens.some((token) => token.name === 'playground')).toBe(false);
 
     const status = await get(handle, auth, '/api/status', remote);
     expect(status.status).toBe(200);

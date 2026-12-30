@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
+  IconBackup,
   IconClients,
   IconContext,
   IconEgress,
   IconExpose,
+  IconFailover,
+  IconInspector,
   IconLogs,
   IconModels,
   IconNodes,
@@ -11,7 +14,9 @@ import {
   IconPlayground,
   IconPolicies,
   IconProviders,
+  IconSessions,
   IconSettings,
+  IconTailscale,
   IconUsage,
 } from './Icons';
 
@@ -23,8 +28,8 @@ interface CommandPaletteProps {
 
 const VIEWS = [
   { id: 'overview', label: 'Overview', icon: IconOverview },
-  { id: 'inspector', label: 'Inspector', icon: IconLogs },
-  { id: 'failover', label: 'Failover', icon: IconPolicies },
+  { id: 'inspector', label: 'Inspector', icon: IconInspector },
+  { id: 'failover', label: 'Failover', icon: IconFailover },
   { id: 'tokens', label: 'API Tokens', icon: IconClients },
   { id: 'providers', label: 'Providers', icon: IconProviders },
   { id: 'models', label: 'Models Catalog', icon: IconModels },
@@ -32,12 +37,12 @@ const VIEWS = [
   { id: 'policies', label: 'Policies', icon: IconPolicies },
   { id: 'context', label: 'Context Budget', icon: IconContext },
   { id: 'tunnel', label: 'Cloudflare Tunnel', icon: IconExpose },
-  { id: 'tailscale', label: 'Tailscale', icon: IconExpose },
+  { id: 'tailscale', label: 'Tailscale', icon: IconTailscale },
   { id: 'logs', label: 'Service Logs', icon: IconLogs },
   { id: 'usage', label: 'Usage & Quotas', icon: IconUsage },
-  { id: 'sessions', label: 'Sessions', icon: IconClients },
+  { id: 'sessions', label: 'Sessions', icon: IconSessions },
   { id: 'settings', label: 'Settings', icon: IconSettings },
-  { id: 'backup', label: 'Backup & Restore', icon: IconSettings },
+  { id: 'backup', label: 'Backup & Restore', icon: IconBackup },
   { id: 'playground', label: 'Playground', icon: IconPlayground },
   { id: 'egress', label: 'Egress Endpoints', icon: IconEgress },
 ];

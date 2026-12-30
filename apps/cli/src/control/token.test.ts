@@ -12,6 +12,8 @@ import {
   defaultTokenUpstreams,
   expiryOrThrow,
   getToken,
+  listTokens,
+  preparePlaygroundToken,
   readAudit,
   removeToken,
   renameToken,
@@ -248,6 +250,25 @@ describe('tokens API', () => {
     expect(data.upstreams).toEqual(['paid', 'spare']);
     expect(data.upstreams_defaulted).toBe(true);
     expect(data.token).toStartWith('ocp_');
+  });
+
+  test('token list hides the playground credential, and prepare mints one', async () => {
+    const ctx = home({
+      ...UPSTREAMS,
+      clients: {
+        alice: { token_hash: runtime.crypto.sha256(OLD), token_prefix: OLD.slice(0, 12) },
+        playground: { token_hash: runtime.crypto.sha256('playground-secret'), token_prefix: 'playground' },
+      },
+    });
+    expect(listTokens(ctx).map((token) => token.name)).toEqual(['alice']);
+    const listed = await call(ctx, 'GET', '/api/tokens');
+    const body = (await listed?.json()) as { tokens: Array<{ name: string }> };
+    expect(body.tokens.map((token) => token.name)).toEqual(['alice']);
+    expect(() => addToken(ctx, 'playground', {}, 'cli')).toThrow(ControlError);
+    const prepared = preparePlaygroundToken(ctx);
+    expect(prepared.token.startsWith('ocp_')).toBe(true);
+    expect(listTokens(ctx).some((token) => token.name === 'playground')).toBe(false);
+    expect(getToken(ctx, 'playground').name).toBe('playground');
   });
 
   test('edit, rename, audit, and errors', async () => {

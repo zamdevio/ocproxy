@@ -1,8 +1,10 @@
+import os from 'node:os';
 import { VERSION, loadConfig, readUsage } from '@ocproxy/core';
 import { readLogTail } from '../control/logs';
 import { nodeCounts, readNodes } from '../control/nodes';
 import { fetchMeshCatalog } from '../models/mesh';
 import { fetchRichCatalog } from '../models/rich';
+import { detectHostOs } from '../service/hostOs';
 import { type ServiceName, isRunning, readService, rebindSuggested } from '../service/services';
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
@@ -75,7 +77,9 @@ export async function handleConfigApi(
     }
     return json(200, {
       version: VERSION,
+      hostname: os.hostname(),
       platform: ctx.runtime.system.platform,
+      os: detectHostOs({ platform: ctx.runtime.system.platform }),
       paths: ctx.paths,
       port,
       reload_error: hooks.reloadError ?? null,

@@ -19,10 +19,11 @@ When the primary has registered nodes and a merged catalog:
 
 The Playground model list comes from that token’s `/v1/models` view. Mesh
 catalog provenance (via local | via node:…) lives on the **Models** page
-(`GET /api/models?mesh=1`). **Use playground token** creates a `playground`
-token with every configured provider (or issues the existing one a new value,
-keeping its settings) when you just want to try mesh. Other tokens are left
-alone.
+(`GET /api/models?mesh=1`). Opening Playground prepares a hidden `playground`
+token with every configured provider, or rotates it after a week. The token is
+not listed by `ocproxy token list` or the API Tokens page. Try in Playground
+opens `#/playground?playground=true&provider=&model=` and the page selects that model. Other
+tokens are left alone.
 
 ## Optional pin (debug)
 

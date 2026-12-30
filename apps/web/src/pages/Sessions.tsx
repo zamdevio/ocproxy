@@ -6,6 +6,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
+import { formatDateTime, useTimeZone } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -53,7 +54,7 @@ type RevealPayload = { name: string; token: string; enrollment: string; url: str
 
 function when(value: number): string {
   if (!value) return '—';
-  return new Date(value).toLocaleString();
+  return formatDateTime(value);
 }
 
 function parseTab(): SessionTab {
@@ -82,6 +83,7 @@ function allowlistSummary(row: NodeTokenRow): string {
 }
 
 export function SessionsView() {
+  useTimeZone();
   const [tab, setTab] = useState<SessionTab>(() => parseTab());
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [max, setMax] = useState(5);
@@ -212,7 +214,7 @@ export function SessionsView() {
     if (!value) return '—';
     if (value === 'never') return 'never';
     const t = Date.parse(value);
-    return Number.isFinite(t) ? new Date(t).toLocaleString() : value;
+    return Number.isFinite(t) ? formatDateTime(t) : value;
   };
 
   if (loading && rows.length === 0 && tab === 'dashboard') {

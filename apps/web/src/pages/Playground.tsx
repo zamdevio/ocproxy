@@ -3,8 +3,7 @@ import { api } from '../api';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
-
-const PLAYGROUND_TOKEN = 'playground';
+import { playgroundSelection } from '../lib/playgroundLink';
 
 export function PlaygroundView() {
   const [token, setToken] = useState('');
@@ -53,11 +52,13 @@ export function PlaygroundView() {
       setModelsMap(map);
       const ids = Object.values(map).flat();
       let next = ids[0] ?? '';
-      try {
-        const preselect = localStorage.getItem('ocp_playground_model');
-        if (preselect && ids.includes(preselect)) next = preselect;
-        localStorage.removeItem('ocp_playground_model');
-      } catch {}
+      const wanted = playgroundSelection(window.location.hash);
+      if (wanted.model && ids.includes(wanted.model)) next = wanted.model;
+      else if (wanted.provider) {
+        const grouped = map[wanted.provider] ?? [];
+        if (wanted.model && grouped.includes(wanted.model)) next = wanted.model;
+        else if (grouped[0]) next = grouped[0];
+      }
       setSelectedModel((current) => (ids.includes(current) ? current : next));
     } catch (err: any) {
       setModelsMap({});
@@ -73,6 +74,28 @@ export function PlaygroundView() {
       void loadModelsForToken(token);
     }, 250);
     return () => window.clearTimeout(handle);
+  }, [token]);
+
+  useEffect(() => {
+    void (async () => {
+      setPreparingToken(true);
+      try {
+        const prepared = await api.preparePlaygroundToken();
+        setToken(prepared.token);
+      } catch (err: any) {
+        showToast(err.message || 'Could not prepare the playground token', 'error');
+      } finally {
+        setPreparingToken(false);
+      }
+    })();
+  }, [showToast]);
+
+  useEffect(() => {
+    const onHash = () => {
+      if (token.trim()) void loadModelsForToken(token);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, [token]);
 
   const handleSend = async (e: FormEvent) => {
@@ -156,19 +179,11 @@ export function PlaygroundView() {
                 void (async () => {
                   setPreparingToken(true);
                   try {
-                    const listed = await api.listTokens();
-                    if ((listed.tokens ?? []).some((item) => item.name === PLAYGROUND_TOKEN)) {
-                      const rotated = await api.rotateToken(PLAYGROUND_TOKEN, 0);
-                      setToken(rotated.token);
-                    } else {
-                      const ups = await api.getUpstreams();
-                      const upstreams = (ups.upstreams ?? []).map((item: { name: string }) => item.name);
-                      const created = await api.createToken({ name: PLAYGROUND_TOKEN, upstreams });
-                      setToken(created.token);
-                    }
-                    showToast(`Using the ${PLAYGROUND_TOKEN} token`, 'success');
+                    const prepared = await api.preparePlaygroundToken();
+                    setToken(prepared.token);
+                    showToast('Using the playground token', 'success');
                   } catch (err: any) {
-                    showToast(err.message || `Could not prepare the ${PLAYGROUND_TOKEN} token`, 'error');
+                    showToast(err.message || 'Could not prepare the playground token', 'error');
                   } finally {
                     setPreparingToken(false);
                   }
@@ -179,8 +194,7 @@ export function PlaygroundView() {
             </button>
           </div>
           <p className="text-[10px] text-[var(--muted)] mt-1">
-            Creates a token named <span className="font-mono-data">playground</span> (or issues it a new value, keeping
-            its settings) and fills it in. Other tokens are not touched.
+            Playground uses a hidden dashboard token. It is not listed with the other API tokens.
           </p>
         </div>
 

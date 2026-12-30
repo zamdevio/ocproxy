@@ -32,6 +32,7 @@ function rows(view: ReturnType<typeof getSettings>): Array<[string, string]> {
     ['revoke_on_unexpose', view.revoke_on_unexpose ? 'yes' : 'no'],
     ['tools_mode', view.tools_mode ?? 'merge'],
     ['catalog_url', view.catalog_url ?? 'none'],
+    ['timezone', view.timezone ?? 'local'],
   ];
 }
 
@@ -81,6 +82,10 @@ export async function settingsCommand(ctx: CliContext, args: string[]): Promise<
     }
     if (ctx.flags['catalog-url'] !== undefined) {
       patch.catalog_url = ctx.flags['catalog-url'] === 'none' ? null : String(ctx.flags['catalog-url']);
+    }
+    if (ctx.flags.timezone !== undefined) {
+      patch.timezone =
+        ctx.flags.timezone === 'local' || ctx.flags.timezone === 'none' ? null : String(ctx.flags.timezone);
     }
     if (Object.keys(patch).length === 0) throw new ControlError('settings set needs at least one flag');
     const current = await controlOrFail(ctx, () => updateSettings(ctx, patch));

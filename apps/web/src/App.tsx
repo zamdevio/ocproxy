@@ -1,10 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import React, { useEffect, useRef, useState } from 'react';
+import { api } from './api';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { Dialog } from './components/Dialog';
 import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toasts';
 import { queryClient } from './lib/cache';
+import { setConfiguredTimeZone } from './lib/time';
 
 import { BackupView } from './pages/Backup';
 import { ConfigView } from './pages/Config';
@@ -107,6 +109,13 @@ export default function App() {
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  useEffect(() => {
+    void api
+      .getSettings()
+      .then((settings) => setConfiguredTimeZone(settings?.timezone ?? null))
+      .catch(() => setConfiguredTimeZone(null));
   }, []);
 
   useEffect(() => {

@@ -374,6 +374,17 @@ describe('dashboard bug regressions', () => {
     expect(remoteClear.status).toBe(403);
   });
 
+  test('/api/status reports the host os for the profile icon', async () => {
+    const { handle } = setup();
+    const auth = await signedIn(handle);
+    const res = await api(handle, auth, '/api/status');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { os?: { family: string | null; distro: string | null; label: string } };
+    expect(body.os).toBeTruthy();
+    expect(body.os?.label).toBeTruthy();
+    expect(['windows', 'macos', 'linux', 'android', 'ios', null]).toContain(body.os?.family ?? null);
+  });
+
   test('/api/models lists only configured providers from their cache files', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

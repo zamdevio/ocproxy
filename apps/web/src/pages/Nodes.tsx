@@ -10,6 +10,7 @@ import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { nodeNameFromEnrollmentUrl, parseNodeTokenEnrollment } from '../lib/nodeToken';
+import { formatDate, useTimeZone } from '../lib/time';
 import { usePageRefresh } from '../usePageRefresh';
 
 const DEFAULT_SOFT_CAP = '150';
@@ -41,6 +42,7 @@ type EditDraft = {
 };
 
 export function NodesView() {
+  useTimeZone();
   const [data, setData] = useState<{ nodes?: NodeRow[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -418,7 +420,7 @@ export function NodesView() {
                     <td className="py-2.5 px-3 font-mono-data text-[var(--muted)]">
                       {row.expires_at === 'never' || !row.expires_at
                         ? row.expires_at || '—'
-                        : new Date(row.expires_at).toLocaleDateString()}
+                        : formatDate(row.expires_at)}
                     </td>
                     <td className="py-2.5 px-3 text-right space-x-2">
                       <button

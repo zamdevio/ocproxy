@@ -33,6 +33,7 @@ Useful keys:
 - `ui.session_max_age_ms` — absolute session cap. Default 8 × the sliding lifetime.
 - `ui.revoke_on_unexpose` — `true` makes `tunnel stop` and `tailscale off` end that surface's sessions. Default `false`.
 - `tools_mode`, `clients.<name>.tools_mode` — how free-lane requests combine the OpenCode tool roster with the caller's tools: `merge` (default), `template`, or `client`. A client value overrides the global one.
+- `ui.timezone` — IANA zone for dashboard clocks. Unset follows the browser's local zone. `ocproxy settings set --timezone UTC` or `--timezone local`.
 - `ui.session_max` — maximum active dashboard sessions, from 1 to 50. The default is 5. A new session over the limit revokes the oldest idle sessions.
 - `failover.enabled`, `failover.max_retries` — automatic same-type provider failover on `429`/`5xx`/network error/timeout. Defaults to `true` and `3` (max `20`). Legacy `data/failover.json` is migrated into `config.json` on load. `ocproxy failover show|set` edits these values.
 - `ui.metrics` — expose `/metrics` on the daemon port.

@@ -15,29 +15,26 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`storage.md`](./storage.md) — **in progress.** Slices 0–3 landed. Next is slice 4,
-   usage on SQLite. Lows 041, 044, 054 ride with this work.
+1. [`storage.md`](./storage.md) — slices 0–3 landed. Next is slice 4, usage on SQLite.
+   Lows 041, 044, 054 ride with this work.
 2. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
    with a `usage` scope. After storage.
 3. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
    navigation reuses the last payload; Refresh still refetches.
 4. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
    Refresh and table row actions.
-5. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
-6. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-7. [`provider-presets.md`](./provider-presets.md) — **proposed.**
-8. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-9. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+5. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
+   sizes, and server-backed pagination. After compact controls.
+6. [`console-layout.md`](./console-layout.md) — **proposed.** Phone and tablet
+   layout, one sidebar group per slice.
+7. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
+8. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+9. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
+   `apps/web/src/assets/providers/`, next to `assets/os/`.
+10. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+11. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
     closed.
 
-[`console.md`](./console.md) is **done.** Receipt:
-[`../shipped/console-close.md`](../shipped/console-close.md).
-[`console-controls.md`](../shipped/console-controls.md) is **done.** Receipts:
-[`../shipped/console-controls-0.md`](../shipped/console-controls-0.md),
-[`../shipped/console-controls-1.md`](../shipped/console-controls-1.md),
-[`../shipped/console-controls-2.md`](../shipped/console-controls-2.md).
-[`port-conflict.md`](./port-conflict.md) is **done.** Receipt:
-[`../shipped/port-conflict.md`](../shipped/port-conflict.md).
 [`tailscale.md`](./tailscale.md) stays an open follow-up: bind to the tailnet IP only.
 Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 
@@ -47,6 +44,8 @@ Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 - [`usage-read.md`](./usage-read.md) — token-scoped usage read on the data plane.
 - [`dashboard-cache.md`](./dashboard-cache.md) — reuse page data across navigation.
 - [`console-compact.md`](./console-compact.md) — icon actions, compact tables.
+- [`console-tables.md`](./console-tables.md) — shared tables and server pagination.
+- [`console-layout.md`](./console-layout.md) — small-screen page layout.
 - [`sweep.md`](./sweep.md) — contract sweep of the whole dashboard.
 
 ## Gate between pieces of work
@@ -74,11 +73,14 @@ preserved there; receipts link to them from `shipped/README.md`):
 | [`translation-hardening.md`](../shipped/translation-hardening.md) | [`4673f59`](https://github.com/zamdevio/ocproxy/commit/4673f59), [`12b019e`](https://github.com/zamdevio/ocproxy/commit/12b019e) |
 | [`dashboard-config.md`](../shipped/dashboard-config.md) slices 0–5 | [`0`](../shipped/dashboard-config-0.md), [`1`](../shipped/dashboard-config-1.md), [`2`](../shipped/dashboard-config-2.md), [`3`](../shipped/dashboard-config-3.md), [`4`](../shipped/dashboard-config-4.md), [`5`](../shipped/dashboard-config-5.md) |
 | [`console-ui.md`](../shipped/console-ui.md) | [`b7544e9`](https://github.com/zamdevio/ocproxy/commit/b7544e9) |
+| [`console.md`](../shipped/console.md) | [`console-close`](../shipped/console-close.md) |
 | [`backup.md`](../shipped/backup.md) | [`backup`](../shipped/backup.md) |
 | [`tunnel.md`](../shipped/tunnel.md) | [`exposure-lifecycle`](../shipped/exposure-lifecycle.md), [`tunnel-hostname`](../shipped/tunnel-hostname.md) |
 | [`dashboard-sessions.md`](../shipped/dashboard-sessions.md) | [`exposure-lifecycle`](../shipped/exposure-lifecycle.md), [`tunnel-hostname`](../shipped/tunnel-hostname.md) |
 | [`free-lane-gate.md`](../shipped/free-lane-gate.md) | [`free-lane-gate`](../shipped/free-lane-gate.md) |
 | [`console-controls.md`](../shipped/console-controls.md) | [`0`](../shipped/console-controls-0.md), [`1`](../shipped/console-controls-1.md), [`2`](../shipped/console-controls-2.md) |
+| [`port-conflict-design.md`](../shipped/port-conflict-design.md) | [`port-conflict`](../shipped/port-conflict.md) |
+| [`dashboard-pass.md`](../shipped/dashboard-pass.md) | [`dashboard-pass-receipt`](../shipped/dashboard-pass-receipt.md) |
 
 ## Deferred: architecture review (not planned yet)
 

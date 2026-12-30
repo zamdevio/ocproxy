@@ -58,14 +58,14 @@ as the map.
 
 | Receipt | Notes |
 |---------|--------|
-| [dashboard-config](./dashboard-config.md) | Original phase design; remaining work moved to [`console`](../phases/console.md) |
+| [dashboard-config](./dashboard-config.md) | Original phase design; remaining work moved to [`console`](./console.md) |
 | [dashboard-config-0](./dashboard-config-0.md) | Slice 0: import keeps secrets, Context saves, sign out ends the session, `*` rules fire, rotate grace works, expiry parsed, valid upstream types, settings/playground/rules fixes |
 | [dashboard-config-1](./dashboard-config-1.md) | Slice 1: "API token" naming across CLI, API (`/api/tokens`, old paths aliased), dashboard (`#/tokens`, `#/tunnel`), and docs |
 | [dashboard-config-2](./dashboard-config-2.md) | Slice 2: one token control module behind CLI and API; dashboard edit, history, and audit log; create defaults upstreams the same way everywhere; tests sealed off from the real home |
 | [dashboard-config-3](./dashboard-config-3.md) | Slice 3: upstream writes all through the accessor; dashboard edit, test, clear default; CLI `upstream get`, `default --clear`, `none` clears |
 | [dashboard-config-4](./dashboard-config-4.md) | Slice 4: shared rules and context control modules; rule edit and reorder; per-token context overrides |
 | [dashboard-config-5](./dashboard-config-5.md) | Slice 5: shared nodes and egress control modules |
-| [console-ui](./console-ui.md) | Console-style dashboard restyle (`b7544e9`); final pass moved to [`console`](../phases/console.md) |
+| [console-ui](./console-ui.md) | Console-style dashboard restyle (`b7544e9`); final pass moved to [`console`](./console.md) |
 | [console-1](./console-1.md) | Console slice 1: settings CLI, session revoke-all, pairing token control, tunnel create-and-use, local-only UI, dead keys, `/api/expose` removed |
 | [console-2](./console-2.md) | Console slice 2: provider naming (D1) across CLI, API, dashboard, and docs; old names aliased for one release |
 | [console-3](./console-3.md) | Console slice 3: shared page headers, login chrome, anti-flash, chips, and the mobile More drawer |
@@ -80,6 +80,10 @@ as the map.
 | [console-controls-1](./console-controls-1.md) | Config token and provider keys are read-only and Edit opens the item |
 | [console-controls-2](./console-controls-2.md) | Checkboxes became toggles; Settings switches autosave |
 | [port-conflict](./port-conflict.md) | Fail-fast port bind names another ocproxy on Windows or WSL; `/health` body stays `{ ok: true }` |
+| [port-conflict-design](./port-conflict-design.md) | Phase design for the port-conflict fail-fast |
+| [console](./console.md) | Console phase design; close-out receipt is [`console-close`](./console-close.md) |
+| [dashboard-pass](./dashboard-pass.md) | Dashboard pass design: toasts, timezone, overview, chrome, models |
+| [dashboard-pass-receipt](./dashboard-pass-receipt.md) | Dashboard pass landed |
 | BUG-050 | Schema 6 drops unused `nodes`, `expose`, `ui.port`, and `proxy_token` so defaults cannot restore them. |
 | BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |
 | BUG-015 | Dashboard stop/restart reply with JSON first; restart uses `scheduleServiceRestart`; start is CLI-only. |

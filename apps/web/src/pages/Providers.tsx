@@ -6,6 +6,7 @@ import { FormatEditor, formatChips } from '../components/FormatEditor';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
+import { RowMenu } from '../components/RowMenu';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { useHashItem } from '../lib/useHashItem';
@@ -38,6 +39,10 @@ export function ProvidersView() {
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<string | null>(null);
+  const [history, setHistory] = useState<{
+    name: string;
+    rows: Array<{ time: string; action: string; detail: string }> | null;
+  } | null>(null);
   const [defaultOpen, setDefaultOpen] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, UpstreamHealth>>({});
@@ -256,31 +261,59 @@ export function ProvidersView() {
                       <PolicyChip type="providers" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />
                     </td>
                     <td className="py-3 px-3 text-[var(--muted)]">{u.builtin ? 'Built-in' : 'Custom'}</td>
-                    <td className="py-3 px-3 text-right space-x-2 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setEditTarget(u.name)}
-                        className="btn-secondary text-[11px] py-1 px-2"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        disabled={testing === u.name}
-                        onClick={() => handleTest(u.name)}
-                        className="btn-secondary text-[11px] py-1 px-2"
-                      >
-                        {testing === u.name ? 'Testing…' : 'Test'}
-                      </button>
-                      {!u.builtin && (
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setDeleteTarget(u.name)}
-                          className="btn-danger text-[11px] py-1 px-2"
+                          onClick={() => setEditTarget(u.name)}
+                          className="btn-secondary text-[11px] py-1 px-2"
                         >
-                          Delete
+                          Edit
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          disabled={testing === u.name}
+                          aria-label={testing === u.name ? `Testing ${u.name}` : `Test ${u.name}`}
+                          title={testing === u.name ? 'Testing…' : 'Test'}
+                          onClick={() => handleTest(u.name)}
+                          className="btn-secondary text-[11px] py-1 px-2"
+                        >
+                          {testing === u.name ? '…' : '↗'}
+                        </button>
+                        <RowMenu
+                          label={`More actions for ${u.name}`}
+                          items={[
+                            {
+                              label: 'History',
+                              onSelect: () => {
+                                setHistory({ name: u.name, rows: null });
+                                void api
+                                  .getAudit(u.name)
+                                  .then((res) => setHistory({ name: u.name, rows: [...res.audit].reverse() }))
+                                  .catch((err: any) => {
+                                    setHistory(null);
+                                    showToast(err.message || 'Failed to load history', 'error');
+                                  });
+                              },
+                            },
+                            {
+                              label: isEnabled ? 'Disable' : 'Enable',
+                              onSelect: () => {
+                                void api
+                                  .updateUpstream(u.name, { enabled: !isEnabled })
+                                  .then(() => {
+                                    showToast(`${u.name} ${isEnabled ? 'disabled' : 'enabled'}`, 'success');
+                                    void loadUpstreams(true);
+                                  })
+                                  .catch((err: any) => showToast(err.message || 'Could not update provider', 'error'));
+                              },
+                            },
+                            ...(!u.builtin
+                              ? [{ label: 'Delete', danger: true, onSelect: () => setDeleteTarget(u.name) }]
+                              : []),
+                          ]}
+                        />
+                      </div>
                     </td>
                   </tr>
                 );
@@ -438,6 +471,30 @@ export function ProvidersView() {
         confirmText="Delete Provider"
         isDanger
       />
+
+      <Dialog
+        isOpen={Boolean(history)}
+        onClose={() => setHistory(null)}
+        title={history ? `History · ${history.name}` : 'History'}
+        wide
+      >
+        <div className="space-y-3">
+          {!history?.rows ? (
+            <LoadingBlock label="Loading history" />
+          ) : history.rows.length === 0 ? (
+            <p className="text-xs text-[var(--muted)]">No entries yet.</p>
+          ) : (
+            <div className="max-h-80 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
+              {history.rows.map((row, index) => (
+                <div key={`${row.time}-${index}`} className="px-3 py-2 text-[11px] font-mono-data">
+                  <div className="text-[var(--ink)]">{row.action.replace(/^upstream\./, 'provider.')}</div>
+                  {row.detail ? <div className="text-[var(--muted)] break-all mt-0.5">{row.detail}</div> : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Dialog>
     </div>
   );
 }

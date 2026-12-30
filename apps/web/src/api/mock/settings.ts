@@ -77,6 +77,7 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
       cors_origins: (mockDb.config as any).cors_origins ?? [],
       tools_mode: (mockDb.config as any).tools_mode ?? 'merge',
       catalog_url: (mockDb.config as any).catalog_url ?? null,
+      timezone: (mockDb.config as any).timezone ?? null,
       expose: (mockDb.config as any).expose !== false,
       expose_tailscale: (mockDb.config as any).expose_tailscale !== false,
       expose_cloudflared: (mockDb.config as any).expose_cloudflared !== false,

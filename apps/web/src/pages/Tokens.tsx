@@ -6,7 +6,9 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
 import { type ProviderChoice, ProviderPicker } from '../components/ProviderPicker';
+import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
+import { formatDate, formatDateTime, useTimeZone } from '../lib/time';
 import { useHashItem } from '../lib/useHashItem';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -25,7 +27,7 @@ function providerChoices(payload: any): ProviderChoice[] {
 function when(value: string | null): string {
   if (!value || value === 'never') return 'Never';
   const ms = Date.parse(value);
-  return Number.isNaN(ms) ? value : new Date(ms).toLocaleString();
+  return Number.isNaN(ms) ? value : formatDateTime(ms);
 }
 
 function csv(value: string): string[] {
@@ -104,6 +106,7 @@ export function TokensView() {
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
 
   const { showToast } = useToast();
+  useTimeZone();
 
   const loadTokens = async (soft = false) => {
     try {
@@ -224,7 +227,7 @@ export function TokensView() {
     try {
       const res = await api.rotateToken(name);
       setTokenModalData({ name: res.name, token: res.token });
-      const until = res.grace_expires_at ? new Date(res.grace_expires_at).toLocaleString() : null;
+      const until = res.grace_expires_at ? formatDateTime(res.grace_expires_at) : null;
       showToast(
         until ? `Token rotated for ${name}; the old token works until ${until}` : `Token rotated for ${name}`,
         'success',
@@ -291,7 +294,7 @@ export function TokensView() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                <th className="py-3 px-3 font-semibold">Name</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Name</th>
                 <th className="py-3 px-3 font-semibold">Prefix</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
                 <th className="py-3 px-3 font-semibold">Providers</th>
@@ -304,10 +307,10 @@ export function TokensView() {
             <tbody className="divide-y divide-[var(--rule)] font-mono-data">
               {tokenEntries.map((view) => (
                 <tr key={view.name} className="hover:bg-[var(--hover-fill)] transition-colors">
-                  <td className="py-3 px-3 font-semibold text-[var(--ink)]">{view.name}</td>
-                  <td className="py-3 px-3 text-[var(--muted)]">{view.prefix ?? '—'}…</td>
+                  <td className="py-3 px-3 font-semibold text-[var(--ink)] whitespace-nowrap">{view.name}</td>
+                  <td className="py-3 px-3 text-[var(--muted)] whitespace-nowrap">{view.prefix ?? '—'}…</td>
                   <td
-                    className={`py-3 px-3 ${view.status === 'expired' ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}
+                    className={`py-3 px-3 whitespace-nowrap ${view.status === 'expired' ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}
                     title={view.grace_expires_at ? `Old token works until ${when(view.grace_expires_at)}` : undefined}
                   >
                     {view.status}
@@ -331,37 +334,32 @@ export function TokensView() {
                     />
                   </td>
                   <td className="py-3 px-3 text-[var(--muted)]">
-                    {view.expires_at === 'never' ? 'Never' : new Date(view.expires_at).toLocaleDateString()}
+                    {view.expires_at === 'never' ? 'Never' : formatDate(view.expires_at)}
                   </td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap space-x-2">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(view)}
-                      className="btn-secondary text-[11px] py-1 px-2"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void openHistory(view.name)}
-                      className="btn-secondary text-[11px] py-1 px-2"
-                    >
-                      History
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRotateTarget(view.name)}
-                      className="btn-secondary text-[11px] py-1 px-2"
-                    >
-                      Rotate
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(view.name)}
-                      className="btn-danger text-[11px] py-1 px-2"
-                    >
-                      Remove
-                    </button>
+                  <td className="py-3 px-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(view)}
+                        className="btn-secondary text-[11px] py-1 px-2"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRotateTarget(view.name)}
+                        className="btn-secondary text-[11px] py-1 px-2"
+                      >
+                        Rotate
+                      </button>
+                      <RowMenu
+                        label={`More actions for ${view.name}`}
+                        items={[
+                          { label: 'History', onSelect: () => void openHistory(view.name) },
+                          { label: 'Remove', danger: true, onSelect: () => setDeleteTarget(view.name) },
+                        ]}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}

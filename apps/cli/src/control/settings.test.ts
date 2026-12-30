@@ -100,6 +100,16 @@ describe('settings control', () => {
     expect(() => updateSettings(c, { port: 99999 })).toThrow(ControlError);
   });
 
+  test('timezone defaults to local and accepts an IANA zone', () => {
+    const c = ctx();
+    expect(getSettings(c).timezone).toBeNull();
+    expect(updateSettings(c, { timezone: 'UTC' }).timezone).toBe('UTC');
+    expect(loadConfig(c.configFile, c.runtime).ui?.timezone).toBe('UTC');
+    expect(updateSettings(c, { timezone: null }).timezone).toBeNull();
+    expect(loadConfig(c.configFile, c.runtime).ui?.timezone).toBeUndefined();
+    expect(() => updateSettings(c, { timezone: 'Not/AZone' })).toThrow(ControlError);
+  });
+
   test('CORS add, dedupe, remove, and reset', () => {
     const c = ctx();
     expect(updateCors(c, { origin: 'https://a.example' }).policy).toBe('allow-list');
