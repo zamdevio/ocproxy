@@ -43,10 +43,14 @@ export function switchedSessions(
 export function scheduleServiceRestart(ctx: CliContext): void {
   const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
   setTimeout(() => {
-    ctx.runtime.process.spawnDetached(ctx.runtime.system.execPath, launchArgs(entry, ['service', 'restart']), {
-      cwd: ctx.runtime.system.cwd(),
-      logFile: logFile(ctx, 'proxy'),
-    });
+    ctx.runtime.process.spawnDetached(
+      ctx.runtime.system.execPath,
+      launchArgs(entry, ['--config', ctx.configFile, 'service', 'restart']),
+      {
+        cwd: ctx.runtime.system.cwd(),
+        logFile: logFile(ctx, 'proxy'),
+      },
+    );
   }, 500);
 }
 

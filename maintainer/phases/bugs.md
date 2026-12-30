@@ -78,13 +78,6 @@ Next free ID: **BUG-056**
 
 ## CLI and config
 
-### BUG-045 — `--config` is not passed to the background service
-- **Found:** 2026-12-29 · `apps/cli/src/service/services.ts:263`, `apps/cli/src/api/hooks.ts`
-- **Severity:** medium
-- **Repro:** `ocproxy --config other.json service start` starts the service on the
-  default config.
-- **Notes:** forward `--config` in `startService` and `scheduleServiceRestart`.
-
 ### BUG-046 — `pair start` and `pair rotate` ignore the running port
 - **Found:** 2026-12-29 · `apps/cli/src/commands/pair.ts:215`
 - **Severity:** medium

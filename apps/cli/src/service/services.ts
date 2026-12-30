@@ -272,8 +272,10 @@ export async function startService(
   // happens here, at start.
   rotateIfNeeded(ctx.runtime, logFile(ctx, name), { maxBytes: 10 * 1024 * 1024, keep: 2 });
   const exec = options.command?.exec ?? ctx.runtime.system.execPath;
+  const configFile = options.configFile ?? ctx.configFile;
   const commandArgs = options.command?.args ?? [
     ...launchArgs(entry, options.entryArgs),
+    ...(configFile ? ['--config', configFile] : []),
     '--port',
     String(port),
     '--host',
