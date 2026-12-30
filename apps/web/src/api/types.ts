@@ -57,6 +57,7 @@ export interface TokenView {
   status: 'active' | 'expired' | 'grace';
   scopes: string[];
   protocol: string;
+  formats: string[];
   upstreams: string[];
   expires_at: string;
   grace_expires_at: string | null;

@@ -95,6 +95,29 @@ describe('token control', () => {
     expect(() => rotateClientToken(ctx, 'alice', -1, 'cli')).toThrow(ControlError);
   });
 
+  test('token view reports passed formats from the token providers', () => {
+    const ctx = home({
+      clients: {
+        alice: {
+          token_hash: runtime.crypto.sha256(OLD),
+          token_prefix: OLD.slice(0, 12),
+          upstreams: ['paid'],
+        },
+      },
+      upstreams: {
+        paid: {
+          type: 'openai-compatible',
+          base_url: 'https://api.example.com/v1',
+          formats: [
+            { type: 'openai', probe: 'passed' },
+            { type: 'anthropic', probe: 'failed' },
+          ],
+        },
+      },
+    });
+    expect(getToken(ctx, 'alice').formats.sort()).toEqual(['openai']);
+  });
+
   test('add without upstreams uses the default upstream, else every enabled one', () => {
     const ctx = home(UPSTREAMS);
     const added = addToken(ctx, 'ci', {}, 'dashboard');
@@ -191,6 +214,31 @@ describe('tokens API', () => {
       }),
       new URL(`http://127.0.0.1${url}`),
     );
+
+  test('list returns inherited formats for each token', async () => {
+    const ctx = home({
+      clients: {
+        alice: {
+          token_hash: runtime.crypto.sha256(OLD),
+          token_prefix: OLD.slice(0, 12),
+          upstreams: ['paid'],
+        },
+      },
+      upstreams: {
+        paid: {
+          type: 'openai-compatible',
+          base_url: 'https://api.example.com/v1',
+          formats: [
+            { type: 'openai', probe: 'passed' },
+            { type: 'gemini', probe: 'passed' },
+          ],
+        },
+      },
+    });
+    const res = await call(ctx, 'GET', '/api/tokens');
+    const data = (await res?.json()) as { tokens: Array<{ name: string; formats: string[] }> };
+    expect(data.tokens.find((row) => row.name === 'alice')?.formats.sort()).toEqual(['gemini', 'openai']);
+  });
 
   test('create without upstreams matches the CLI default', async () => {
     const ctx = home(UPSTREAMS);

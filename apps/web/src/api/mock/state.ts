@@ -434,6 +434,25 @@ export function mockAuditPush(action: string, subject: string, detail: string): 
   mockAudit.push({ time: new Date().toISOString(), action, subject, actor: 'dashboard', detail });
 }
 
+function mockTokenFormats(client: { upstreams?: string[]; upstream?: string }): string[] {
+  const names = client.upstreams ?? (client.upstream ? [client.upstream] : []);
+  const inherited = new Set<string>();
+  for (const name of names) {
+    const upstream = mockDb.config.upstreams.find((item: { name?: string }) => item?.name === name);
+    const formats = Array.isArray(upstream?.cfg?.formats) ? upstream.cfg.formats : [];
+    if (formats.length === 0) {
+      if (upstream?.cfg?.type === 'anthropic') inherited.add('anthropic');
+      else if (upstream?.cfg?.type === 'google') inherited.add('gemini');
+      else if (upstream) inherited.add('openai');
+      continue;
+    }
+    for (const entry of formats) {
+      if (entry?.probe === 'passed' && typeof entry.type === 'string') inherited.add(entry.type);
+    }
+  }
+  return [...inherited];
+}
+
 export function mockTokenView(name: string, client: any): TokenView {
   const rpm = typeof client.rate_limit === 'number' ? client.rate_limit : client.rate_limit?.requests_per_minute;
   return {
@@ -445,6 +464,7 @@ export function mockTokenView(name: string, client: any): TokenView {
         : 'active',
     scopes: client.scopes ?? ['proxy'],
     protocol: client.protocol ?? 'openai',
+    formats: mockTokenFormats(client),
     upstreams: client.upstreams ?? [],
     expires_at: client.expires_at ?? 'never',
     grace_expires_at: null,

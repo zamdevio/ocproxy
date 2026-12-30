@@ -114,7 +114,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
 | POST | `/api/sessions/revoke-all` | Loopback only: revoke every dashboard session. CLI callers send the local control secret; a signed-in local session can do this too |
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
-| GET/POST/DELETE | `/api/tokens` | API tokens. `/api/clients` is the older path and still works |
+| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. `/api/clients` is the older path and still works |
 | GET/PATCH/DELETE | `/api/tokens/:name` | One API token. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log, newest last; with `name`, follows the token through renames |

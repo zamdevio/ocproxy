@@ -248,6 +248,28 @@ describe('dashboard bug regressions', () => {
     ]);
   });
 
+  test('GET /api/tokens reports inherited formats from the token providers', async () => {
+    const { handle, paths } = setup();
+    const cfg = JSON.parse(fs.readFileSync(path.join(paths.config, 'config.json'), 'utf8')) as {
+      clients?: Record<string, unknown>;
+      upstreams: { go: { formats?: unknown } };
+    };
+    cfg.clients = {
+      alice: {
+        token_hash: createBunRuntimeAdapters().crypto.sha256('ocp_alice_token'),
+        token_prefix: 'ocp_alice_t',
+        upstreams: ['go'],
+      },
+    };
+    cfg.upstreams.go.formats = [{ type: 'openai', probe: 'passed' }];
+    fs.writeFileSync(path.join(paths.config, 'config.json'), `${JSON.stringify(cfg)}\n`, { mode: 0o600 });
+    const auth = await signedIn(handle);
+    const res = await api(handle, auth, '/api/tokens');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { tokens: Array<{ name: string; formats: string[] }> };
+    expect(body.tokens.find((row) => row.name === 'alice')?.formats).toEqual(['openai']);
+  });
+
   test('/api/models lists only configured providers from their cache files', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

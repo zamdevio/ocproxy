@@ -37,8 +37,9 @@ list` shows `grace` while both work. The dashboard's Rotate uses the same
 `--expires` takes `never`, an ISO date, or a span such as `30d`, `12h`, or
 `30m`, here, in `policy token`, and in the dashboard.
 
-`token list` prints name, prefix, scopes, expiry, status, and providers.
-`--json` returns those same fields in `data.tokens`.
+`token list` prints name, prefix, scopes, expiry, status, providers, and the
+formats inherited from those providers. `--json` returns those same fields in
+`data.tokens`. `token get` includes the same `formats` list.
 
 `--providers` limits a token to those providers. An unknown name is dropped
 when at least one requested name exists, and a close typo gets a suggestion.

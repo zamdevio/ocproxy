@@ -106,6 +106,7 @@ as the map.
 | BUG-039 | When several formats passed, a client format that did not pass converts to the adapter native wire, else the first passed format in openai, anthropic, gemini order. |
 | BUG-032 | Converted SSE is translated as chunks arrive. Converted provider errors are recorded in the inspector. |
 | BUG-040 | Data-plane CORS allows `x-goog-api-key`, `anthropic-version`, and `anthropic-beta`, and exposes `x-ocproxy-reason`. The unified server and the proxy share one helper. |
+| BUG-042 | Token views report the formats inherited from the token's providers. The CLI list/get output and the Tokens page show them. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

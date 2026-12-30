@@ -80,7 +80,7 @@ function upstreamsOf(client: ClientConfig): string[] {
   return client.upstreams ?? (client.upstream ? [client.upstream] : []);
 }
 
-export function tokenView(name: string, client: ClientConfig, nowMs: number): TokenView {
+export function tokenView(name: string, client: ClientConfig, nowMs: number, cfg: Config): TokenView {
   const expired = isExpired(nowMs, client.expires_at);
   const graceLive =
     !expired &&
@@ -92,7 +92,7 @@ export function tokenView(name: string, client: ClientConfig, nowMs: number): To
     status: expired ? 'expired' : graceLive ? 'grace' : 'active',
     scopes: client.scopes ?? ['proxy'],
     protocol: client.protocol ?? 'openai',
-    formats: clientFormats({ upstreams: {}, clients: { [name]: client }, rules: [] } as never, name),
+    formats: clientFormats(cfg, name),
     upstreams: upstreamsOf(client),
     expires_at: client.expires_at ?? 'never',
     grace_expires_at: graceLive ? (client.grace_expires_at ?? null) : null,
@@ -214,13 +214,15 @@ function audit(ctx: CliContext, entry: AuditEntry): void {
 
 export function listTokens(ctx: CliContext): TokenView[] {
   const now = ctx.runtime.system.now();
-  return Object.entries(store(ctx).read().clients).map(([name, client]) => tokenView(name, client, now));
+  const cfg = store(ctx).read();
+  return Object.entries(cfg.clients).map(([name, client]) => tokenView(name, client, now, cfg));
 }
 
 export function getToken(ctx: CliContext, name: string): TokenView {
-  const client = store(ctx).read().clients[name];
+  const cfg = store(ctx).read();
+  const client = cfg.clients[name];
   if (!client) throw new ControlError(`token '${name}' not found`);
-  return tokenView(name, client, ctx.runtime.system.now());
+  return tokenView(name, client, ctx.runtime.system.now(), cfg);
 }
 
 /** Create a token. `value` stores a caller-chosen secret (hash only) instead of minting one. */
@@ -257,7 +259,7 @@ export function addToken(
     draft.clients[name] = client;
     created = client;
   });
-  const view = tokenView(name, created as ClientConfig, now);
+  const view = tokenView(name, created as ClientConfig, now, store(ctx).read());
   audit(ctx, {
     actor,
     event: 'token.created',
@@ -281,9 +283,9 @@ export function updateToken(
   store(ctx).update((draft) => {
     const client = draft.clients[name];
     if (!client) throw new ControlError(`token '${name}' not found`);
-    before = tokenView(name, structuredClone(client), now);
+    before = tokenView(name, structuredClone(client), now, draft);
     changed = applyPatch(draft, client, patch, now);
-    after = tokenView(name, client, now);
+    after = tokenView(name, client, now, draft);
   });
   if (changed.length) audit(ctx, { actor, event: 'token.updated', name, detail: changed.join(' ') });
   return { before: before as TokenView, after: after as TokenView };
@@ -305,7 +307,7 @@ export function renameToken(ctx: CliContext, from: string, rawTo: string, actor:
     renamed = client;
   });
   if (to !== from) audit(ctx, { actor, event: 'token.renamed', name: to, detail: `from=${from}` });
-  return tokenView(to, renamed as ClientConfig, ctx.runtime.system.now());
+  return tokenView(to, renamed as ClientConfig, ctx.runtime.system.now(), store(ctx).read());
 }
 
 export function removeToken(ctx: CliContext, name: string, actor: Actor): { remaining: number } {

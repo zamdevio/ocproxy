@@ -289,6 +289,7 @@ export function TokensView() {
                 <th className="py-3 px-3 font-semibold">Prefix</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
                 <th className="py-3 px-3 font-semibold">Providers</th>
+                <th className="py-3 px-3 font-semibold">Formats</th>
                 <th className="py-3 px-3 font-semibold">Policy</th>
                 <th className="py-3 px-3 font-semibold">Expires</th>
                 <th className="py-3 px-3 font-semibold text-right">Actions</th>
@@ -307,6 +308,9 @@ export function TokensView() {
                   </td>
                   <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={view.upstreams.join(', ')}>
                     {view.upstreams.join(', ') || 'none'}
+                  </td>
+                  <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={view.formats.join(', ')}>
+                    {view.formats.join(', ') || 'none'}
                   </td>
                   <td className="py-3 px-3">
                     <PolicyChip

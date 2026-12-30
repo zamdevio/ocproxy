@@ -78,13 +78,6 @@ Next free ID: **BUG-053**
 - **Repro:** the failover hop calls `forwardHeaders(req, 'openai')` for every route.
 - **Notes:** pass `route.protocol` like the first hop.
 
-### BUG-042 — Token view always reports no formats
-- **Found:** 2026-12-29 · `apps/cli/src/control/token.ts:95`
-- **Severity:** medium
-- **Repro:** `formats` on every token is `[]`.
-- **Notes:** `clientFormats` is given an empty `upstreams` map. Pass the real config and
-  show the result on the Tokens page.
-
 ## Inspector
 
 ### BUG-043 — Replay ignores the request format
