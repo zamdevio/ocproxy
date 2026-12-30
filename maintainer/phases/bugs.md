@@ -34,12 +34,6 @@ Next free ID: **BUG-056**
 
 ## Security
 
-### BUG-012 — Redaction misses `previous_token_hash`
-- **Found:** 2026-12-29 · `packages/core/src/redact.ts`
-- **Severity:** low
-- **Repro:** rotate a token with grace and read `/api/config`.
-- **Notes:** mask it like `token_hash`.
-
 ### BUG-013 — `/api/node-info` publishes hostname and username without auth
 - **Found:** 2026-12-29 · `apps/cli/src/server.ts`, `apps/cli/src/nodes/info.ts`
 - **Severity:** medium

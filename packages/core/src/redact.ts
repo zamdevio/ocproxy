@@ -2,11 +2,14 @@
 export function redactConfig(value: unknown): unknown {
   const copy = JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
   if (copy.proxy_token) copy.proxy_token = '***';
-  const clients = copy.clients as Record<string, { token?: string; token_hash?: string }> | undefined;
+  const clients = copy.clients as
+    | Record<string, { token?: string; token_hash?: string; previous_token_hash?: string }>
+    | undefined;
   if (clients) {
     for (const client of Object.values(clients)) {
       if (client.token) client.token = '***';
       if (client.token_hash) client.token_hash = '***';
+      if (client.previous_token_hash) client.previous_token_hash = '***';
     }
   }
   const upstreams = copy.upstreams as

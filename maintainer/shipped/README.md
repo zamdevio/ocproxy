@@ -111,6 +111,7 @@ as the map.
 | BUG-009 | `?token=` sign-in shares the POST `/login` throttle. Tunnel and tailnet hops key both that throttle and the data-plane auth throttle on the forwarded client address. |
 | BUG-010 | Custom dashboard tokens need 16 characters and never store or echo a prefix. Replacing or clearing the token can end existing dashboard sessions (`--revoke-sessions` / `revoke_sessions`). |
 | BUG-011 | `POST /api/import` returns only `ok`, `dry_run`, `merged`, `changed`, and `kept`. The restored config, including secrets, stays out of the response. |
+| BUG-012 | `redactConfig` masks `previous_token_hash` the same way as `token_hash`, including on `GET /api/config`. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).
