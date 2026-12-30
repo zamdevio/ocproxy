@@ -2,8 +2,9 @@
 
 **Status: PROPOSED.** A systematic pass over every dashboard route and
 every `apps/web` console page: verify intended behavior against the actual frontend↔CLI
-contract, fix the mismatches, and improve what the sweep surfaces. This phase is designed
-to run **in parallel** with the other open phases — see [Parallel safety](#parallel-safety).
+contract, fix the mismatches, and improve what the sweep surfaces. Run it after
+[`dashboard-cache.md`](./dashboard-cache.md) and [`console-compact.md`](./console-compact.md)
+so those passes are not redone here. See [Parallel safety](#parallel-safety).
 
 ## Goal
 
@@ -133,9 +134,10 @@ failure above is BUG-014.
 
 ## Parallel safety
 
-This phase is safe to run alongside `port-conflict` and the data-plane phases.
-[`console.md`](./console.md) edits the same `apps/web/**` and `apps/cli/src/api/` files,
-so run the sweep after it or split the pages between them first.
+This phase is safe to run alongside data-plane phases that do not touch `apps/web`.
+[`console.md`](./console.md), [`dashboard-cache.md`](./dashboard-cache.md), and
+[`console-compact.md`](./console-compact.md) edit the same pages, so run the sweep
+after those, in the order locked in [`README.md`](./README.md).
 
 - **File ownership.** The sweep owns `apps/web/**` and the dashboard API handler files
   (`apps/cli/src/api/*.ts`, `commands/ui.ts`). The other phases own `packages/proxy/**`

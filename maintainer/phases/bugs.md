@@ -19,7 +19,7 @@ doc ([`README.md`](./README.md)).
 Entries marked **reproduced** were observed running against an isolated home or a fake
 upstream. The rest were confirmed by reading the code.
 
-Next free ID: **BUG-053**
+Next free ID: **BUG-056**
 
 ```markdown
 ### BUG-NNN — short title
@@ -79,6 +79,32 @@ Next free ID: **BUG-053**
 - **Notes:** pass `route.protocol` like the first hop.
 
 ## Inspector
+
+### BUG-053 — Overview traffic chart stays empty
+- **Found:** 2026-12-30 · `apps/web/src/pages/Overview.tsx` · dashboard Overview
+- **Severity:** medium
+- **Repro:** open Overview with 7-day usage present. KPI cards and sparklines show
+  traffic; the Traffic over time panel stays blank.
+- **Notes:** bar fills use percentage heights inside a wrapper with no used height, so
+  the columns collapse. Give the bar track a real height.
+- **Related:** [`sweep.md`](./sweep.md) Monitor slice, if that phase is already open.
+
+### BUG-054 — Avg latency is unlabeled TTFB
+- **Found:** 2026-12-30 · `packages/proxy/src/handler.ts:1423`, Overview and Usage pages
+- **Severity:** low
+- **Repro:** a streamed completion can run for many seconds after the first event;
+  Overview still averages the time until the provider response started.
+- **Notes:** that measurement is the right one ([D5](./checklist.md)). The cards say
+  "Avg Latency" / "average", so it reads like full request time. Label it time to
+  first response.
+
+### BUG-055 — Inspector Total on streams equals TTFB
+- **Found:** 2026-12-30 · `packages/proxy/src/inspector.ts` `captureUpstreamResponse`
+- **Severity:** medium
+- **Repro:** stream a completion, open the trace timeline. First byte and Total match,
+  even when the body took much longer.
+- **Notes:** `latency_ms` is set when capture starts and is not rewritten in
+  `done`. Set Total when the stream ends.
 
 ### BUG-044 — Inspector misses Gemini details and leaks empty media folders
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1310`, `packages/proxy/src/inspector.ts`

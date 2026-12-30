@@ -10,36 +10,44 @@ Open work only. Shipped phase designs and receipts live in [`../shipped/README.m
 
 ## Open
 
-1. [`console.md`](./console.md) — **in progress.** Slices 1–3 landed. Remaining
+Work one track at a time. Do not start a proposed phase while the current track is
+open, and do not fold two proposed phases into one slice.
+
+**Now**
+
+1. [`bugs.md`](./bugs.md) — remaining mediums after the landed highs: 009–013,
+   045–049, 052, then 053 and 055. Lows 041, 044, 054 ride with storage / Overview /
+   inspector work.
+2. [`console.md`](./console.md) — **in progress.** Slices 1–3 landed. Remaining
    done-when items: a browser pass and restarting the production service on the new
    bundle.
-2. [`port-conflict.md`](./port-conflict.md) — **done.** Receipt:
-   [`../shipped/port-conflict.md`](../shipped/port-conflict.md).
-3. [`tailscale.md`](./tailscale.md) — **open follow-up:** bind to the tailnet IP only.
-   Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
-4. [`sweep.md`](./sweep.md) — **parallel-safe, proposed.** Route-by-route and page-by-page
-   sweep of the whole dashboard contract: typed API layer, handler-level contract tests,
-   and per-page intended-behavior fixes. See its parallel-safety rules before touching
-   shared files.
-5. [`storage.md`](./storage.md) — **proposed.** Centralized `bun:sqlite` state storage for
-   usage, audit, and inspector metadata; file layout and retention caps stay intact.
-6. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.** Gate translation
-   to chat endpoints only; keep video/voice/image-gen/multipart traffic byte-identical.
-7. [`provider-presets.md`](./provider-presets.md) — **proposed.** Separate provider
-   presets from wire formats; three tiers (generic wire / curated preset / dedicated
-   handler) with the boundary test.
-8. [`session-affinity.md`](./session-affinity.md) — **proposed.** Per-conversation
-   `x-opencode-session` derivation for clients that cannot send custom headers (Cursor
-   on OpenCode Go/Console). Follow-up to `provider-presets.md`.
-9. [`polish.md`](./polish.md) — **proposed.** Public surface: demo recording, README,
-   docs site, and install scripts users can read before running.
+
+**Then, in this order**
+
+3. [`storage.md`](./storage.md) — **proposed.** Capture defaults, retention presets,
+   disk status, orphan media sweep. SQLite is the later half of the same phase.
+4. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
+   navigation reuses the last payload; Refresh still refetches.
+5. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
+   Refresh and table row actions.
+6. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
+7. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+8. [`provider-presets.md`](./provider-presets.md) — **proposed.**
+9. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+10. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+    closed.
+
+[`port-conflict.md`](./port-conflict.md) is **done.** Receipt:
+[`../shipped/port-conflict.md`](../shipped/port-conflict.md).
+[`tailscale.md`](./tailscale.md) stays an open follow-up: bind to the tailnet IP only.
+Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 
 ## Proposed (starter docs)
 
-- [`sweep.md`](./sweep.md) — contract sweep of the whole dashboard, route by route and
-  page by page. Status: **proposed** (parallel-safe; detailed scope inside the doc).
-- [`storage.md`](./storage.md) — centralized state storage. Status: **proposed** (SQLite
-  for high-volume recorded state; detailed scope inside the doc).
+- [`storage.md`](./storage.md) — capture, retention, disk status, then SQLite.
+- [`dashboard-cache.md`](./dashboard-cache.md) — reuse page data across navigation.
+- [`console-compact.md`](./console-compact.md) — icon actions, compact tables.
+- [`sweep.md`](./sweep.md) — contract sweep of the whole dashboard.
 
 ## Gate between pieces of work
 

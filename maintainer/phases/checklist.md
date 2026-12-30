@@ -45,6 +45,19 @@ Fix every blocker and high entry in [`bugs.md`](./bugs.md) before the next `v*` 
 the provider rename before [`provider-presets.md`](./provider-presets.md) so that phase
 is built on the final names.
 
+### D4 — Capture and retention defaults (2026-12-30)
+
+Usage rollups stay on. Service logs stay on, with rotation and a retention preset.
+Inspector traces, bodies, and media are off until the user enables them. Every store
+gets a preset: `never`, `7d`, `30d`, `90d`, `6mo`, plus a clear-older-than action.
+Work lives in [`storage.md`](./storage.md).
+
+### D5 — Overview latency is time to first provider response (2026-12-30)
+
+Usage `ms` is recorded when the provider response starts, not when a stream finishes.
+That is the Overview / Usage "avg latency". Label it as time to first response.
+Inspector keeps both numbers: TTFB at first byte, Total when the body ends.
+
 ---
 
 ## Provider rename (D1)
