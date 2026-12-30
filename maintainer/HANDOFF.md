@@ -31,6 +31,36 @@ Everything is verified: biome clean, tsc clean, 95 core / 139 proxy / 455 CLI /
 38 web tests green, build + `bun scripts/smoke-artifact.ts` 14/14, live smoke done,
 and the primary instance restarted atomically on the new bundle.
 
+Follow-up commit `029cd64` fixed the Windows-only CI failure (the local-control
+test asserted a `0600` file mode, which Windows ignores; the mode check is now
+skipped on `win32`). Both `ci` and `architecture` workflows are green on `main`.
+
+## Next release: v0.5.0
+
+**v0.4.0 was tagged 2026-12-15; there are 134+ commits on `main` since it.** This is
+a minor release, not a patch: the storage slice is a data-format change (SQLite
+state DB replaces JSONL) plus security hardening, a console pass, and the replay
+fix.
+
+Before tagging:
+
+1. Verify BUG-056 on a real replay of an oversized trace, move it to
+   `maintainer/shipped/README.md`, and delete the entry from `bugs.md`.
+2. Per D3 in `maintainer/phases/checklist.md`, all blocker/high `bugs.md` entries
+   must be fixed first — currently only lows (BUG-041, BUG-044, BUG-054) remain;
+   they do not gate and can ride into the next batch.
+3. **Keep the `/api/clients` aliases in v0.5.0.** The checklist says they survive
+   one release because 0.4.0 shipped that name; drop them in v0.5.1 or v0.6.0.
+4. Bump the version in the root `package.json` (and package versions if they track
+   it), refresh docs if anything user-facing changed, tag `v0.5.0`, and let the
+   release workflow cut it.
+
+Do **not** fold `usage-read.md` (`GET /v1/usage`, new `usage` token scope) into the
+release. It is a new data-plane auth surface and ships in its own slice after.
+
+The console slices (compact, tables, layout, cache) stay open after the release;
+they go into v0.5.x or v0.6.0.
+
 ## Work order from here (one track at a time)
 
 The canonical order lives in `maintainer/phases/README.md` ("Now" list). Current
@@ -39,16 +69,17 @@ order:
 1. `storage.md` — slices 0–6 done; open lows BUG-041, BUG-044, BUG-054
    (`maintainer/phases/bugs.md`). BUG-056 is fixed but still listed — verify it on a
    real replay once, then move it to `maintainer/shipped/README.md`.
-2. `usage-read.md` — `GET /v1/usage` for API tokens with a new `usage` scope.
-3. `console-compact.md` — icon buttons for Refresh and table row actions.
-4. `console-tables.md` — shared table + server-backed pagination (Overview tables
+2. **Release prep: cut v0.5.0** (see "Next release" above — verify BUG-056, tag).
+3. `usage-read.md` — `GET /v1/usage` for API tokens with a new `usage` scope.
+4. `console-compact.md` — icon buttons for Refresh and table row actions.
+5. `console-tables.md` — shared table + server-backed pagination (Overview tables
    noted in its Deferred list).
-5. `console-layout.md` — small-screen layout per sidebar group; its Deferred list
+6. `console-layout.md` — small-screen layout per sidebar group; its Deferred list
    still has the toast stack cap (max 3, above bottom bar) and Settings card reflow
    from the last batch.
-6. `dashboard-cache.md` — shared page cache so navigation reuses payloads.
-7. `sweep.md` — route/page contract sweep.
-8. `non-chat-passthrough.md`, `provider-presets.md`, `session-affinity.md`,
+7. `dashboard-cache.md` — shared page cache so navigation reuses payloads.
+8. `sweep.md` — route/page contract sweep.
+9. `non-chat-passthrough.md`, `provider-presets.md`, `session-affinity.md`,
    `polish.md` — later.
 
 Small tweaks and cleanup live in `maintainer/phases/checklist.md`; open defects in
