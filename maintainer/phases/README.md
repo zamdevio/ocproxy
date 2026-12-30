@@ -20,15 +20,17 @@ open, and do not fold two proposed phases into one slice.
    Lows 041, 044, 054 ride with this work.
 2. [`console-controls.md`](./console-controls.md) — **proposed.** Header/sidebar chrome,
    Config deep links, site-wide toggles, Settings autosave. After storage.
-3. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
+3. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
+   with a `usage` scope. After storage.
+4. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
    navigation reuses the last payload; Refresh still refetches.
-4. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
+5. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
    Refresh and table row actions.
-5. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
-6. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-7. [`provider-presets.md`](./provider-presets.md) — **proposed.**
-8. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-9. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+6. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
+7. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+8. [`provider-presets.md`](./provider-presets.md) — **proposed.**
+9. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+10. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
     closed.
 
 [`console.md`](./console.md) is **done.** Receipt:
@@ -42,6 +44,7 @@ Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 
 - [`storage.md`](./storage.md) — capture, retention, disk status, then SQLite.
 - [`console-controls.md`](./console-controls.md) — chrome, config deep links, toggles.
+- [`usage-read.md`](./usage-read.md) — token-scoped usage read on the data plane.
 - [`dashboard-cache.md`](./dashboard-cache.md) — reuse page data across navigation.
 - [`console-compact.md`](./console-compact.md) — icon actions, compact tables.
 - [`sweep.md`](./sweep.md) — contract sweep of the whole dashboard.
