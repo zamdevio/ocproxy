@@ -271,6 +271,7 @@ export const api = {
   listModelsForToken: async (token: string) => {
     const res = await fetch('/openai/v1/models', {
       headers: { Authorization: `Bearer ${token}` },
+      credentials: 'omit',
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: res.statusText }));
@@ -427,6 +428,7 @@ export const api = {
     return fetch('/openai/v1/chat/completions', {
       method: 'POST',
       headers,
+      credentials: 'omit',
       body: JSON.stringify(data),
     }).then(async (res) => {
       if (!res.ok) {
@@ -463,6 +465,7 @@ export const api = {
     const res = await fetch('/openai/v1/chat/completions', {
       method: 'POST',
       headers,
+      credentials: 'omit',
       body: JSON.stringify(data),
     });
     if (!res.ok) {

@@ -34,24 +34,6 @@ Next free ID: **BUG-053**
 
 ## Security
 
-### BUG-001 — Dashboard session cookie is forwarded to providers
-- **Found:** 2026-12-29 · `packages/proxy/src/probe/forward-headers.ts`, Playground
-- **Severity:** blocker
-- **Repro:** reproduced. Send a chat completion from Playground; the provider receives the
-  browser's `ocproxy_session` cookie.
-- **Notes:** `forwardHeaders` strips only `authorization`, `x-api-key`, and
-  `x-goog-api-key`. The session cookie is `Path=/` and Playground's `fetch` sends it by
-  default. Strip `cookie` (and other browser-only headers) in `forwardHeaders`, and send
-  Playground requests with `credentials: 'omit'`.
-
-### BUG-002 — `?key=` API token is forwarded to providers and nodes
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts` (`usedPath`, mesh hops)
-- **Severity:** blocker
-- **Repro:** reproduced. A Gemini request authenticated with `?key=` reaches the provider
-  with the same query string.
-- **Notes:** `url.search` is copied onto native routes, convert routes, and both mesh
-  hops. Remove the `key` parameter from every outbound URL.
-
 ### BUG-003 — Local control routes trust any loopback caller
 - **Found:** 2026-12-29 · `apps/cli/src/commands/ui.ts`, `apps/cli/src/server.ts`
 - **Severity:** blocker
@@ -339,12 +321,6 @@ Next free ID: **BUG-053**
 - **Severity:** medium
 - **Repro:** with `PORT` set in the shell, any config write saves that port.
 - **Notes:** use `OCPROXY_`-prefixed names and keep env overrides out of stored config.
-
-### BUG-051 — Windows CI fails on a hardcoded `/tmp` path
-- **Found:** 2026-12-29 · `apps/cli/src/control/translation.test.ts:378`
-- **Severity:** blocker
-- **Repro:** reproduced on CI for `54492cf`: `ENOENT /tmp/ocproxy-probe-refresh.json`.
-- **Notes:** use a temp directory from `os.tmpdir()`.
 
 ### BUG-052 — Provider test ignores custom headers
 - **Found:** 2026-12-29 · `apps/cli/src/upstream/control.ts` (`testUpstream`)

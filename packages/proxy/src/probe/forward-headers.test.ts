@@ -8,6 +8,9 @@ function req(extra: Record<string, string> = {}): Request {
       authorization: 'Bearer ocp_client_token',
       'x-api-key': 'ocp_client_token',
       'x-goog-api-key': 'ocp_client_token',
+      cookie: 'ocproxy_session=dashboard-session',
+      origin: 'http://127.0.0.1:7410',
+      referer: 'http://127.0.0.1:7410/',
       'anthropic-version': '2023-06-01',
       'anthropic-beta': 'tools-2024-04-04',
       'content-type': 'application/json',
@@ -25,6 +28,7 @@ describe('forwardHeaders', () => {
       expect(out.has('authorization')).toBe(false);
       expect(out.has('x-api-key')).toBe(false);
       expect(out.has('x-goog-api-key')).toBe(false);
+      expect(out.has('cookie')).toBe(false);
       expect(out.get('x-custom')).toBe('keep');
       expect(out.get('content-type')).toBe('application/json');
     }

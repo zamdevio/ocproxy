@@ -77,6 +77,14 @@ export function presentedClientToken(req: Request, url: URL): string {
   return url.searchParams.get('key')?.trim() ?? '';
 }
 
+/** Outbound query string with the client `key` credential removed. */
+export function outboundSearch(search: string): string {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  params.delete('key');
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
+
 const authFailures = new Map<string, { count: number; since: number; blockedUntil: number }>();
 
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
@@ -647,7 +655,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           meshInstanceCooldown,
         ).filter((nb) => !pinNode || nb.node === pinNode);
         for (const nb of nodeOnly) {
-          const target = new URL(`${url.pathname}${url.search}`, nb.url);
+          const target = new URL(`${url.pathname}${outboundSearch(url.search)}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
           if (!check.ok) continue;
           const headers = forwardHeaders(req, route.protocol);
@@ -849,7 +857,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const rewritten = converted.body as Record<string, unknown>;
         json = rewritten;
         body = new TextEncoder().encode(JSON.stringify(rewritten));
-        const suffix = url.search;
+        const suffix = outboundSearch(url.search);
         usedPath =
           targetFormat === 'openai'
             ? `/v1/chat/completions${suffix}`
@@ -861,7 +869,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const adapter = getUpstreamAdapter(upstreamType, targetFormat, clientStream);
       if (formatSelection.kind === 'native') {
         // Native format: preserve the client's route path (only auth/URL rewrite).
-        usedPath = `${route.rest}${url.search}`;
+        usedPath = `${route.rest}${outboundSearch(url.search)}`;
       }
       const baseUrl = upstreamCfg.base_url ?? adapter.defaultBaseUrl;
       if (!baseUrl) return sendJson(500, { error: 'Provider has no base URL' });
@@ -1079,7 +1087,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           meshInstanceCooldown,
         ).filter((nb) => !pinNode || nb.node === pinNode);
         for (const nb of nodeBackends) {
-          const target = new URL(`${url.pathname}${url.search}`, nb.url);
+          const target = new URL(`${url.pathname}${outboundSearch(url.search)}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
           if (!check.ok) continue;
           const headers = forwardHeaders(req, 'openai');

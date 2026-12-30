@@ -22,6 +22,7 @@ afterEach(() => {
 interface Recorded {
   method: string;
   path: string;
+  search: string;
   headers: Record<string, string>;
   body: string;
 }
@@ -35,6 +36,7 @@ function fakeUpstream(handler: (req: Request, recorded: Recorded) => Response | 
       const recorded: Recorded = {
         method: req.method,
         path: new URL(req.url).pathname,
+        search: new URL(req.url).search,
         headers: Object.fromEntries(req.headers),
         body: req.method === 'GET' ? '' : await req.text(),
       };
@@ -452,7 +454,7 @@ describe('integration: fake upstream', () => {
       'http://127.0.0.1:7410/anthropic/v1/messages',
       token,
       { model: 'anthropic:claude-test', messages: [{ role: 'user', content: 'hi' }], max_tokens: 8 },
-      { 'x-api-key': token },
+      { 'x-api-key': token, cookie: 'ocproxy_session=dashboard-session' },
     );
     expect(res.status).toBe(200);
     expect(upstream.calls.length).toBe(1);
@@ -460,6 +462,7 @@ describe('integration: fake upstream', () => {
     expect(headers.authorization).toBeUndefined();
     expect(headers['x-api-key']).toBe('sk-upstream-key');
     expect(headers['x-goog-api-key']).toBeUndefined();
+    expect(headers.cookie).toBeUndefined();
     expect(headers['anthropic-version']).toBe('2023-06-01');
   });
 
@@ -525,6 +528,7 @@ describe('Gemini client auth variants', () => {
       expect(res.status).toBe(200);
       expect(upstream.calls.length).toBe(1);
       expect(upstream.calls[0]?.headers['x-goog-api-key']).toBe('sk-upstream');
+      expect(upstream.calls[0]?.search ?? '').not.toContain('key=');
     });
   }
 });
