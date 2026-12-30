@@ -17,4 +17,4 @@ export { freeSessionId } from './upstreams/free';
 export { freeCatalogEntries, isFreeLaneId } from './free-lane/catalog';
 export { idsFromCatalogPayload } from './catalog';
 export { readTraces, readMedia, recordTrace, traceFile, type TraceRecord } from './inspector';
-export { readFailoverConfig, shouldFailOver, failoverFile, type FailoverConfig } from './failover';
+export { shouldFailOver, type FailoverConfig } from './failover';

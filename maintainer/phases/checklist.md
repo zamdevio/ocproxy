@@ -129,7 +129,7 @@ Parity and UI work is tracked in [`console.md`](./console.md).
       code, and the `google` prefix in `genericPath`.
 - [ ] Remove the `openrouter` branch in `models/rich.ts`; no such provider type exists.
 - [ ] Remove the duplicate CORS code and the `cors.allowed_origins` read in `handler.ts`.
-- [ ] Remove `readFailoverConfig` and the `data/failover.json` comments once BUG-036 is
+- [x] Remove `readFailoverConfig` and the `data/failover.json` comments once BUG-036 is
       fixed; keep only the `loadConfig` migration.
 - [ ] Fix stale comments naming `*-control.ts`, `ui-api.ts`, and `node-rotate.ts` in
       `apps/cli/src/api/`.

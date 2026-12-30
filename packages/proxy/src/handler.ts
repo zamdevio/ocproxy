@@ -16,7 +16,7 @@ import {
 } from '@ocproxy/core';
 import { audit } from './audit';
 import { type ContextStrategy, applyContext } from './context';
-import { readFailoverConfig, shouldFailOver } from './failover';
+import { shouldFailOver } from './failover';
 import { aggregateStream } from './free-lane/aggregate';
 import {
   TOOL_SHAPES,
@@ -1079,9 +1079,12 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       };
 
       // Failover: walk the client's remaining same-type upstreams when the
-      // primary answers 429/5xx or the network fails. Configuration lives in
-      // data/failover.json, shared with the dashboard's Failover page.
-      const failoverCfg = readFailoverConfig(runtime);
+      // primary answers 429/5xx or the network fails. Settings come from the
+      // already-loaded config.json.
+      const failoverCfg = {
+        enabled: config.failover?.enabled !== false,
+        max_retries: config.failover?.max_retries ?? 3,
+      };
       const clientUpstreamNames = (
         client.upstreams
           ? Array.isArray(client.upstreams)
@@ -1092,7 +1095,13 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             : []
       ) as string[];
       const candidates = [upstreamName, ...clientUpstreamNames.filter((n) => n && n !== upstreamName)].filter(
-        (name) => (config.upstreams[name]?.type ?? 'openai-compatible') === upstreamType,
+        (name) => {
+          const cfg = config.upstreams[name];
+          if (!cfg || (cfg.type ?? 'openai-compatible') !== upstreamType) return false;
+          // The primary already passed format selection. A later hop reuses
+          // that target format and body, so the candidate has to speak it.
+          return name === upstreamName || passedFormats(cfg).includes(targetFormat);
+        },
       );
       const maxAttempts = Math.max(
         1,

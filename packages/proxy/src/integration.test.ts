@@ -1153,6 +1153,110 @@ describe('Gemini model catalogs', () => {
   });
 });
 
+describe('failover settings', () => {
+  const chatOk = {
+    id: 'x',
+    object: 'chat.completion',
+    created: 1,
+    model: 'm',
+    choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+  };
+
+  function pair() {
+    const primary = fakeUpstream(() => new Response('nope', { status: 500 }));
+    const backup = fakeUpstream(() => Response.json(chatOk));
+    return { primary, backup };
+  }
+
+  test('failover.enabled false does not walk to the next provider', async () => {
+    const { primary, backup } = pair();
+    const { configPath, token } = setup({
+      failover: { enabled: false, max_retries: 3 },
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['a', 'b'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        a: { type: 'openai-compatible', base_url: `${primary.base}/v1`, api_key: 'sk-a', enabled: true },
+        b: { type: 'openai-compatible', base_url: `${backup.base}/v1`, api_key: 'sk-b', enabled: true },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions',
+      token,
+      {
+        model: 'a:m',
+        messages: [{ role: 'user', content: 'hi' }],
+      },
+    );
+    expect(res.status).toBe(500);
+    expect(primary.calls.length).toBe(1);
+    expect(backup.calls.length).toBe(0);
+  });
+
+  test('failover skips a same-type candidate that cannot speak the target format', async () => {
+    const { primary, backup } = pair();
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['a', 'b'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        a: {
+          type: 'openai-compatible',
+          base_url: `${primary.base}/v1`,
+          api_key: 'sk-a',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+        b: {
+          type: 'openai-compatible',
+          base_url: `${backup.base}/v1`,
+          api_key: 'sk-b',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions',
+      token,
+      {
+        model: 'a:m',
+        messages: [{ role: 'user', content: 'hi' }],
+      },
+    );
+    expect(res.status).toBe(500);
+    expect(primary.calls.length).toBe(1);
+    expect(backup.calls.length).toBe(0);
+  });
+
+  test('enabled failover walks to a same-type candidate that speaks the target format', async () => {
+    const { primary, backup } = pair();
+    const { configPath, token } = setup({
+      failover: { enabled: true, max_retries: 3 },
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['a', 'b'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        a: { type: 'openai-compatible', base_url: `${primary.base}/v1`, api_key: 'sk-a', enabled: true },
+        b: { type: 'openai-compatible', base_url: `${backup.base}/v1`, api_key: 'sk-b', enabled: true },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/v1/chat/completions',
+      token,
+      {
+        model: 'a:m',
+        messages: [{ role: 'user', content: 'hi' }],
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(backup.calls.length).toBe(1);
+  });
+});
+
 describe('provider id prefix', () => {
   test('id:model routes to the named provider and strips the id', async () => {
     const upstream = fakeUpstream(

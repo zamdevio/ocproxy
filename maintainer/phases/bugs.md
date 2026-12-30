@@ -80,14 +80,6 @@ Next free ID: **BUG-053**
 - **Notes:** translate SSE incrementally. Translated error responses are not recorded in
   the inspector.
 
-### BUG-036 — Failover settings are ignored by the proxy
-- **Found:** 2026-12-29 · `packages/proxy/src/failover.ts`
-- **Severity:** high
-- **Repro:** reproduced. `failover.enabled: false` in `config.json` still reads as enabled.
-- **Notes:** `loadConfig` is called on the config directory. Use `config.failover` from
-  the handler's loaded config. Failover candidates are also not checked for the target
-  format.
-
 ### BUG-037 — Allow and deny model globs are matched literally
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:630`
 - **Severity:** high
