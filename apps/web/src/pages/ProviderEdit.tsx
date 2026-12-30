@@ -33,6 +33,7 @@ interface EditForm {
   rpm: string;
   concurrency: string;
   enabled: boolean;
+  catalogUrl: string;
   formats: FormatEntry[];
   headers: HeaderRow[];
 }
@@ -57,6 +58,7 @@ function formFor(info: UpstreamInfo): EditForm {
     rpm: text(info.rpm),
     concurrency: text(info.concurrency),
     enabled: info.enabled,
+    catalogUrl: info.catalog_url ?? '',
     formats: info.formats ?? [],
     headers: Object.entries(info.headers).map(([name, value], index) => ({
       id: `h-${index}`,
@@ -81,6 +83,7 @@ function patchFor(info: UpstreamInfo, form: EditForm): UpstreamPatch {
   const before = formFor(info);
   const patch: UpstreamPatch = {};
   if (form.baseUrl.trim() !== before.baseUrl) patch.base_url = form.baseUrl.trim() || null;
+  if (form.catalogUrl.trim() !== before.catalogUrl) patch.catalog_url = form.catalogUrl.trim() || null;
   if (form.clearApiKey) patch.api_key = null;
   else if (form.apiKey) patch.api_key = form.apiKey;
   if (form.clearSession) patch.session = null;
@@ -216,6 +219,18 @@ export function ProviderEditDialog({
               type="text"
               value={form.baseUrl}
               onChange={(e) => setField('baseUrl', e.target.value)}
+              className="w-full font-mono-data"
+            />
+          </div>
+          <div>
+            <label htmlFor="Providers-edit-catalog" className={FIELD_LABEL}>
+              Catalog URL (blank: this provider's /models)
+            </label>
+            <input
+              id="Providers-edit-catalog"
+              type="text"
+              value={form.catalogUrl}
+              onChange={(e) => setField('catalogUrl', e.target.value)}
               className="w-full font-mono-data"
             />
           </div>

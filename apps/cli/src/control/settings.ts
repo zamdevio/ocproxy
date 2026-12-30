@@ -104,8 +104,8 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
   if (body.tools_mode !== undefined && !['merge', 'template', 'client'].includes(body.tools_mode)) {
     throw new ControlError('tools_mode must be merge, template, or client');
   }
-  if (body.catalog_url !== undefined && body.catalog_url !== null && typeof body.catalog_url !== 'string') {
-    throw new ControlError('catalog_url must be a URL string or null');
+  if (body.catalog_url !== undefined && body.catalog_url !== null) {
+    throw new ControlError('catalog_url is per provider: ocproxy provider set NAME --catalog-url URL');
   }
   const ttl = optionalMs(body.session_ttl_ms, 'session_ttl_ms');
   const remoteTtl = optionalMs(body.session_ttl_remote_ms, 'session_ttl_remote_ms');
@@ -147,9 +147,7 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
     }
     if (origins !== undefined) draft.cors_origins = origins;
     if (body.tools_mode !== undefined) draft.tools_mode = body.tools_mode;
-    if (body.catalog_url !== undefined) {
-      draft.catalog_url = body.catalog_url === null ? undefined : body.catalog_url;
-    }
+    if (body.catalog_url === null) draft.catalog_url = undefined;
   });
   return getSettings(ctx);
 }

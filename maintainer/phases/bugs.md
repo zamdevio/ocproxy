@@ -34,15 +34,6 @@ Next free ID: **BUG-053**
 
 ## Security
 
-### BUG-008 — `catalog_url` sends every provider's credentials to one host
-- **Found:** 2026-12-29 · `packages/proxy/src/upstreams/shared.ts` (`modelsAt`), Settings
-- **Severity:** high
-- **Repro:** set Catalog URL in Settings; each provider's model fetch goes to that URL
-  with that provider's API key and custom headers.
-- **Notes:** remove the global override or make it per provider. `updateSettings` does not
-  validate it as a URL either.
-- **Related:** checklist cleanup
-
 ### BUG-009 — `?token=` sign-in skips the login throttle
 - **Found:** 2026-12-29 · `apps/cli/src/commands/ui.ts:448`
 - **Severity:** medium

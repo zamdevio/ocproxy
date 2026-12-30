@@ -406,6 +406,7 @@ export function mockUpstreamInfo(u: any) {
     rpm: cfg.rate_limit?.requests_per_minute ?? null,
     concurrency: cfg.concurrency ?? null,
     formats: Array.isArray(cfg.formats) ? cfg.formats : [],
+    catalog_url: cfg.catalog_url ?? null,
     cfg: { ...cfg, api_key: undefined, session: undefined, headers },
   };
 }

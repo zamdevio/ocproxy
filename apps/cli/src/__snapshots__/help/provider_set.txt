@@ -8,6 +8,7 @@ Options:
   --base-url <url|none>            Base URL; none uses the adapter default
   --api-key <key|none>             API key (stored in secrets.json); none clears it
   --header <pair|none>             Custom header as "Name: value"; repeat for more; none drops all
+  --catalog-url <url|none>         Model catalog URL for this provider; none uses base_url/models
   --session <value|none>           Session credential; none clears it
   --requires-session <true|false>  Refuse requests until a session is set (bare = true)
   --context-window <n|none>        Context window in tokens; none clears it

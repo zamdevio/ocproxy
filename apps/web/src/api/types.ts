@@ -119,6 +119,7 @@ export interface UpstreamInfo {
   rpm: number | null;
   concurrency: number | null;
   formats: FormatEntry[];
+  catalog_url: string | null;
 }
 
 export interface UpstreamCreate {
@@ -146,6 +147,7 @@ export interface UpstreamPatch {
   headers?: Record<string, string> | null;
   formats?: FormatEntry[] | null;
   enabled?: boolean;
+  catalog_url?: string | null;
 }
 
 export interface UpstreamHealth {

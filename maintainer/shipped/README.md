@@ -92,6 +92,7 @@ as the map.
 | BUG-005 | Data-plane responses drop `set-cookie` and send sandbox CSP plus nosniff. Inspector media outside a raster/audio/video allowlist is served as an attachment. |
 | BUG-006 | Local control requires a loopback peer, a local Host, and no forwarding headers. Mint uses that same check. |
 | BUG-007 | Gemini URL models are authoritative for allow/deny policy, including after alias stripping and when the body is not JSON. |
+| BUG-008 | Model catalogs fetch from the provider's own `catalog_url` or `base_url/models`. A leftover global `catalog_url` is ignored and cannot send every provider's credentials to one host. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
 
 Durable maps live under [`../systems/`](../systems/).

@@ -34,7 +34,7 @@ export function genericUrl(ctx: AdapterContext, fallback?: string): URL {
 }
 
 export function modelsAt(ctx: AdapterContext, root?: string): string | null {
-  if (ctx.config.catalog_url) return ctx.config.catalog_url;
+  if (ctx.cfg.catalog_url) return ctx.cfg.catalog_url;
   const base = root ?? baseUrl(ctx);
   return base ? `${base}/models` : null;
 }

@@ -23,7 +23,6 @@ export function SettingsView() {
   const [sessionMaxAgeHours, setSessionMaxAgeHours] = useState('');
   const [revokeOnUnexpose, setRevokeOnUnexpose] = useState(false);
   const [toolsMode, setToolsMode] = useState('merge');
-  const [catalogUrl, setCatalogUrl] = useState('');
   const [autostart, setAutostart] = useState(false);
   const [importText, setImportText] = useState('');
   const [corsOrigins, setCorsOrigins] = useState<string[]>([]);
@@ -64,7 +63,6 @@ export function SettingsView() {
         setSessionMaxAgeHours(s.session_max_age_ms ? String(s.session_max_age_ms / 3_600_000) : '');
         setRevokeOnUnexpose(s.revoke_on_unexpose === true);
         setToolsMode(s.tools_mode ?? 'merge');
-        setCatalogUrl(s.catalog_url ?? '');
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load settings', 'error');
@@ -96,7 +94,6 @@ export function SettingsView() {
           sessionMaxAgeHours.trim() === '' ? null : Math.round(Number(sessionMaxAgeHours) * 3_600_000),
         revoke_on_unexpose: revokeOnUnexpose,
         tools_mode: toolsMode,
-        catalog_url: catalogUrl.trim() || null,
       });
       showToast('Settings saved successfully (port/host apply on restart)', 'success');
       setDirty(false);
@@ -270,19 +267,6 @@ export function SettingsView() {
               <option value="template">template</option>
               <option value="client">client</option>
             </select>
-          </div>
-          <div>
-            <label htmlFor="Settings-catalog" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Catalog URL
-            </label>
-            <input
-              id="Settings-catalog"
-              type="text"
-              placeholder="adapter default"
-              value={catalogUrl}
-              onChange={(e) => setCatalogUrl(e.target.value)}
-              className="w-full font-mono-data"
-            />
           </div>
         </div>
 

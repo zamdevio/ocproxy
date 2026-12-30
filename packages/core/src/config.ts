@@ -54,6 +54,8 @@ export const UpstreamSchema = z.object({
   formats: z.array(FormatSchema).optional(),
   /** Model id sent by the format probe when set. */
   default_model: z.string().optional(),
+  /** Per-provider model catalog URL. The old global `catalog_url` is ignored. */
+  catalog_url: z.string().optional(),
 });
 
 export const ClientSchema = z

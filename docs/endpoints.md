@@ -95,7 +95,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/providers` | Provider views (`/api/upstreams` is the older path): `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
 | POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
-| GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `enabled` toggles. Built-ins refuse DELETE |
+| GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `catalog_url` is that provider's model list; `enabled` toggles. Built-ins refuse DELETE |
 | POST/DELETE | `/api/providers/:name/default` | Set the default provider / clear it (DELETE refuses when `:name` is not the default) |
 | POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, like `provider test`: `{ ok, status, ms, error? }` |
 | GET/POST | `/api/nodes` | List / create nodes. Soft-cap default **150**. Responses use `has_token`; the token secret is never returned |
@@ -129,7 +129,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/tunnel/install` | Local-only cloudflared presence check. Missing binary returns the install hint |
 | GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
-| GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `tools_mode`, `catalog_url` |
+| GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `tools_mode`. Global `catalog_url` is ignored; set it per provider |
 | GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
 | POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
 | POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |

@@ -38,6 +38,9 @@ function flagsFrom(raw: Record<string, unknown>): UpstreamFlags {
   if (typeof raw.default_model === 'string' || raw.default_model === null) {
     flags.defaultModel = raw.default_model === null ? null : String(raw.default_model);
   }
+  if (typeof raw.catalog_url === 'string' || raw.catalog_url === null) {
+    flags.catalogUrl = raw.catalog_url === null ? null : String(raw.catalog_url);
+  }
   if (raw.formats === null) flags.formats = null;
   else if (Array.isArray(raw.formats)) {
     flags.formats = raw.formats.map((entry) => {

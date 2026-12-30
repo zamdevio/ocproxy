@@ -40,7 +40,7 @@ function ctx(seed: Record<string, unknown> = {}): CliContext {
 }
 
 describe('settings control', () => {
-  test('exposes all ui.* keys, tools_mode, and catalog_url', () => {
+  test('exposes leftover catalog_url and refuses a new global catalog URL', () => {
     const c = ctx({
       ui: {
         session_ttl_ms: 3_600_000,
@@ -68,6 +68,9 @@ describe('settings control', () => {
     expect(view.metrics).toBe(true);
     expect(view.tools_mode).toBe('template');
     expect(view.catalog_url).toBe('https://catalog.example/models.json');
+    expect(() => updateSettings(c, { catalog_url: 'https://other.example/models' })).toThrow(
+      /catalog_url is per provider/,
+    );
     expect(view.cors_origins).toEqual(['https://app.example']);
   });
 

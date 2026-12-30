@@ -52,6 +52,7 @@ export interface UpstreamFlags {
   headers?: Record<string, string> | null;
   formats?: Array<{ type: 'openai' | 'anthropic' | 'gemini'; probe: 'untested' | 'passed' | 'failed' }> | null;
   defaultModel?: string | null;
+  catalogUrl?: string | null;
 }
 
 /** The mask `redactConfig` writes; sent back unchanged it means "keep". */
@@ -162,6 +163,7 @@ function changeDetail(flags: UpstreamFlags): string {
     parts.push(`formats=${(flags.formats ?? []).map((f) => `${f.type}:${f.probe}`).join(',') || 'none'}`);
   }
   if (flags.defaultModel !== undefined) parts.push(`default_model=${plain(flags.defaultModel)}`);
+  if (flags.catalogUrl !== undefined) parts.push(`catalog_url=${plain(flags.catalogUrl)}`);
   return parts.join(' ');
 }
 
@@ -216,6 +218,21 @@ export function createUpstreamAccessor(
       target.headers = Object.keys(next).length ? next : undefined;
     }
     if (flags.defaultModel !== undefined) target.default_model = flags.defaultModel || undefined;
+    if (flags.catalogUrl !== undefined) {
+      if (flags.catalogUrl === null || flags.catalogUrl === '') target.catalog_url = undefined;
+      else {
+        try {
+          const parsed = new URL(flags.catalogUrl);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            throw new UpstreamError('catalog URL must be http or https');
+          }
+        } catch (error) {
+          if (error instanceof UpstreamError) throw error;
+          throw new UpstreamError('catalog URL must be a URL');
+        }
+        target.catalog_url = flags.catalogUrl;
+      }
+    }
     if (flags.formats !== undefined) {
       if (flags.formats === null) {
         target.formats = undefined;

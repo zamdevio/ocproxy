@@ -85,6 +85,17 @@ describe('upstream control', () => {
     );
   });
 
+  test('catalog URL is stored per provider and rejected when it is not http(s)', () => {
+    const ctx = home();
+    updateUpstream(ctx, 'paid', { catalogUrl: 'https://paid.example/catalog' }, 'cli');
+    expect(getUpstream(ctx, 'paid').catalog_url).toBe('https://paid.example/catalog');
+    expect(() => updateUpstream(ctx, 'paid', { catalogUrl: 'ftp://paid.example/catalog' }, 'cli')).toThrow(
+      /catalog URL must be http or https/,
+    );
+    updateUpstream(ctx, 'paid', { catalogUrl: null }, 'cli');
+    expect(getUpstream(ctx, 'paid').catalog_url).toBeNull();
+  });
+
   test('clear default round-trips', () => {
     const ctx = home();
     expect(clearDefaultUpstream(ctx, 'cli')).toBe('paid');

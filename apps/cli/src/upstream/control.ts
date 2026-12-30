@@ -43,6 +43,7 @@ export interface UpstreamInfo {
   concurrency: number | null;
   formats: FormatEntry[];
   default_model: string | null;
+  catalog_url: string | null;
 }
 
 function accessorFor(ctx: CliContext, actor: Actor): UpstreamAccessor {
@@ -84,6 +85,7 @@ function infoOf(view: UpstreamView, defaultUpstream: string | null): UpstreamInf
     concurrency: cfg.concurrency ?? null,
     formats: (cfg.formats ?? []).map((f) => ({ type: f.type, probe: f.probe })),
     default_model: cfg.default_model ?? null,
+    catalog_url: cfg.catalog_url ?? null,
   };
 }
 

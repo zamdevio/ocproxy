@@ -56,6 +56,7 @@ export function upstreamFlagsFrom(ctx: CliContext): UpstreamFlags {
   if (raw.rpm !== undefined) flags.requestsPerMinute = numberFlag(raw.rpm);
   if (raw.concurrency !== undefined) flags.concurrency = numberFlag(raw.concurrency);
   if (raw['default-model'] !== undefined) flags.defaultModel = textFlag(raw['default-model']);
+  if (raw['catalog-url'] !== undefined) flags.catalogUrl = textFlag(raw['catalog-url']);
   if (raw.formats !== undefined) {
     if (cleared(raw.formats)) flags.formats = null;
     else {

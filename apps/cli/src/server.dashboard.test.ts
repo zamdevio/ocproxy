@@ -183,6 +183,38 @@ describe('dashboard bug regressions', () => {
     expect(png.headers.get('content-type')).toBe('image/png');
   });
 
+  test('catalog URL is stored on the provider; settings refuse a new global catalog URL', async () => {
+    const { handle, paths } = setup();
+    const auth = await signedIn(handle);
+    const json = { 'content-type': 'application/json' };
+    const globalSet = await handle(
+      new Request('http://127.0.0.1:7410/api/settings', {
+        method: 'POST',
+        headers: { cookie: auth.cookie, 'x-ocproxy-csrf': auth.csrf, ...json },
+        body: JSON.stringify({ catalog_url: 'https://global.example/models' }),
+      }),
+    );
+    expect(globalSet.status).toBe(400);
+    expect(((await globalSet.json()) as { error: string }).error).toMatch(/catalog_url is per provider/);
+
+    const patched = await handle(
+      new Request('http://127.0.0.1:7410/api/providers/go', {
+        method: 'PATCH',
+        headers: { cookie: auth.cookie, 'x-ocproxy-csrf': auth.csrf, ...json },
+        body: JSON.stringify({ catalog_url: 'https://go.example/catalog' }),
+      }),
+    );
+    expect(patched.status).toBe(200);
+    const view = (await patched.json()) as { upstream: { catalog_url: string | null } };
+    expect(view.upstream.catalog_url).toBe('https://go.example/catalog');
+    const stored = JSON.parse(fs.readFileSync(path.join(paths.config, 'config.json'), 'utf8')) as {
+      catalog_url?: string;
+      upstreams: { go: { catalog_url?: string } };
+    };
+    expect(stored.catalog_url).toBeUndefined();
+    expect(stored.upstreams.go.catalog_url).toBe('https://go.example/catalog');
+  });
+
   test('/api/models lists only configured providers from their cache files', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

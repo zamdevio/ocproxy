@@ -30,7 +30,7 @@ Useful keys:
 - `ui.session_max` — maximum active dashboard sessions, from 1 to 50. The default is 5. A new session over the limit revokes the oldest idle sessions.
 - `failover.enabled`, `failover.max_retries` — automatic same-type provider failover on `429`/`5xx`/network error/timeout. Defaults to `true` and `3` (max `20`). Legacy `data/failover.json` is migrated into `config.json` on load. `ocproxy failover show|set` edits these values.
 - `ui.metrics` — expose `/metrics` on the daemon port.
-- `catalog_url` — override the model catalog URL.
+- `upstreams.<name>.catalog_url` — model catalog URL for that provider only. The old global `catalog_url` is ignored and can be cleared.
 - `upstreams.<name>.id` — lowercase alphanumeric model-prefix ID auto-derived from the provider name on load (e.g. `My OpenAI` → `myopenai`), unique across providers. Send `id:model` in the model field to target that provider when several expose the same model name. Auto-filled for legacy configs without requiring re-entry.
 - `upstreams.<name>.headers` — custom headers sent with that provider's requests and model fetches. Secret-looking values are redacted in output.
 - `clients`, `upstreams`, `rules`, `context` — tokens, providers, policies, and context budgets.
