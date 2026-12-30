@@ -11,6 +11,7 @@ import {
   isExpired,
   recordUsage,
   resolvePathSet,
+  throttleClientKey,
   touchNodeTokenSeen,
   upstreamIdFromName,
   verifyPreviousToken,
@@ -632,7 +633,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     if (hopIds.includes(instanceId)) return sendJson(508, { error: 'Loop detected' });
 
     const presented = presentedClientToken(req, url);
-    const peer = req.headers.get('x-ocproxy-peer') ?? 'local';
+    const peer = throttleClientKey(req);
     const now = system.now();
     const failure = authFailures.get(peer);
     if (failure && now < failure.blockedUntil) {

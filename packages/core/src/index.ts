@@ -236,6 +236,10 @@ export type {
   UpstreamView,
 } from './upstream-accessor';
 
+// --- ./throttle ---
+export * as throttle from './throttle';
+export { throttleClientKey } from './throttle';
+
 // --- ./usage ---
 export * as usage from './usage';
 export {

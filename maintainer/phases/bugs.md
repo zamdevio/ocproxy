@@ -34,14 +34,6 @@ Next free ID: **BUG-056**
 
 ## Security
 
-### BUG-009 — `?token=` sign-in skips the login throttle
-- **Found:** 2026-12-29 · `apps/cli/src/commands/ui.ts:448`
-- **Severity:** medium
-- **Repro:** repeated wrong `?token=` values are never counted by `loginFailures`.
-- **Notes:** share the throttle with `POST /login`. Tunnel traffic all arrives from
-  loopback, so both throttles (`loginFailures`, `authFailures`) also lock out every remote
-  caller at once; key them on the forwarded client address only when the hop is trusted.
-
 ### BUG-010 — Custom dashboard token is shown back as its prefix
 - **Found:** 2026-12-29 · `apps/cli/src/api/settings.ts`, `apps/cli/src/commands/ui.ts`
 - **Severity:** medium

@@ -6,6 +6,7 @@ import {
   hasAdminToken,
   readUsage,
   tailscaleIp,
+  throttleClientKey,
   verifyAdminToken,
 } from '@ocproxy/core';
 import {
@@ -364,7 +365,16 @@ export function createDashboardHandler(
   const localSecret = ensureLocalControlSecret(ctx);
   const cliControl = (req: Request): boolean => isLocalControl(req) && presentedLocalControl(ctx, req, localSecret);
   const loginFailures = new Map<string, { count: number; blockedUntil: number }>();
-  const peerOf = (req: Request) => req.headers.get('x-ocproxy-peer') ?? 'local';
+  const peerOf = (req: Request) => throttleClientKey(req);
+  const noteLoginFailure = (peer: string, now: number) => {
+    const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
+    entry.count++;
+    if (entry.count >= 5) {
+      entry.blockedUntil = now + 30_000;
+      entry.count = 0;
+    }
+    loginFailures.set(peer, entry);
+  };
 
   const csrfOk = async (req: Request, active: { session: Session }): Promise<boolean> => {
     const header = req.headers.get('x-ocproxy-csrf') ?? '';
@@ -467,7 +477,14 @@ export function createDashboardHandler(
     // `?token=` signs in on any path, including the login page itself, and is
     // stripped from the URL so the secret never lingers in history.
     if (url.searchParams.has('token') && req.method === 'GET') {
+      const now = ctx.runtime.system.now();
+      const peer = peerOf(req);
+      const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
+      if (now < entry.blockedUntil) {
+        return html(stampTheme(loginPage('too many attempts, wait a moment'), req.headers.get('cookie')), 429);
+      }
       if (verifyAdminToken(ctx.runtime, config, url.searchParams.get('token') ?? '')) {
+        loginFailures.delete(peer);
         url.searchParams.delete('token');
         const target = url.pathname === '/login' ? '/' : `${url.pathname}${url.search}`;
         return new Response(null, {
@@ -475,6 +492,7 @@ export function createDashboardHandler(
           headers: { location: target, 'set-cookie': createSession(req) },
         });
       }
+      noteLoginFailure(peer, now);
     }
 
     if (url.pathname === '/login' && req.method === 'GET') {
@@ -565,12 +583,7 @@ export function createDashboardHandler(
       const form = new URLSearchParams(await req.text());
       const candidate = form.get('token') ?? '';
       if (!hasAdminToken(config) || !verifyAdminToken(ctx.runtime, config, candidate)) {
-        entry.count++;
-        if (entry.count >= 5) {
-          entry.blockedUntil = now + 30_000;
-          entry.count = 0;
-        }
-        loginFailures.set(peer, entry);
+        noteLoginFailure(peer, now);
         return html(stampTheme(loginPage('invalid token'), req.headers.get('cookie')), 401);
       }
       loginFailures.delete(peer);
