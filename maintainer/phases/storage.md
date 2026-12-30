@@ -1,9 +1,6 @@
 # Phase — Storage, capture, and retention
 
-**Status: OPEN.** Slice 0 landed ([receipt](../shipped/storage-0.md)). Slice 1 landed ([receipt](../shipped/storage-1.md)). Slice 2 landed ([receipt](../shipped/storage-2.md)). Slice 3 landed ([receipt](../shipped/storage-3.md)). [`dashboard-pass.md`](../shipped/dashboard-pass.md) is done. Next is slice 4. Keep usage tracking on, give logs and inspector capture explicit
-defaults, and stop recorded state from growing without a bound. SQLite stays the later
-query upgrade. Retention and disk hygiene land first, on the current files, because
-that is what actually fills the disk.
+**Status: OPEN.** Slices 0–5 landed ([0](../shipped/storage-0.md), [1](../shipped/storage-1.md), [2](../shipped/storage-2.md), [3](../shipped/storage-3.md), [4](../shipped/storage-4.md), [5](../shipped/storage-5.md)). Next is slice 6: backup through `state/ocproxy.db`, then remove the JSONL writers. Usage tracking stays on. Logs and inspector capture keep their explicit defaults, and retention still bounds recorded state.
 
 ## Goal
 
@@ -42,9 +39,9 @@ why Overview sat on skeletons. The disk problem is still real: empty media folde
 from [BUG-044](./bugs.md), orphan folders whose traces already left the 200-line
 window, and no user-facing retention controls.
 
-`readUsage()` still re-parses 7 days of JSONL on every Overview load (~21ms today).
-`recordTrace()` still rewrites the whole inspector file on every request. Those stay
-in the SQLite slices.
+`readUsage()` reads `state/ocproxy.db` after a one-time JSONL import. Audit and
+inspector reads use the same database. JSONL writers stay until slice 6.
+`recordTrace()` still rewrites the inspector JSONL file, and also upserts the row.
 
 Usage `ms` is time until the provider response starts ([D5](./checklist.md)), not
 full stream duration. Retention does not change that meaning.
@@ -53,10 +50,10 @@ full stream duration. Retention does not change that meaning.
 
 | Store | Default | Why |
 |---|---|---|
-| Usage rollups (`state/usage/*.jsonl`) | **on** | Overview / Usage / `/metrics` need counts, latency, bytes. No bodies. |
+| Usage rollups (`state/ocproxy.db` `requests`, JSONL still written) | **on** | Overview / Usage / `/metrics` need counts, latency, bytes. No bodies. |
 | Service logs (`proxy.log`, `cloudflared.log`) | **on** | Needed to debug the service. Size rotation already exists. |
-| Audit (`audit.jsonl`) | **on** | Control-plane history. Small. |
-| Inspector traces + bodies + media | **off until enabled** | This is the expensive, sensitive capture. Inspector page stays, empty until the user turns it on. |
+| Audit (`state/ocproxy.db` `audit`, JSONL still written) | **on** | Control-plane history. Small. |
+| Inspector traces + bodies + media | **off until enabled** | Metadata lives in `inspector_traces`. Bodies and media stay files. The page stays empty until capture is on. |
 
 Turning inspector on is a Settings + `ocproxy config` switch, local-only to change.
 Existing homes keep their current files; the new default applies to new installs and
@@ -86,13 +83,14 @@ Clear actions, separate from the preset:
 - sweep orphan `inspector-media/` folders that no remaining trace references
 
 Settings shows bytes used by config, usage, inspector, media, logs, audit, and total.
+Until slice 6, those usage, audit, and inspector counts still measure the JSONL files.
 CLI: `ocproxy storage status|clear`.
 
-## SQLite (later slices)
+## SQLite
 
-Unchanged destination: `bun:sqlite`, one `state/ocproxy.db`, WAL, usage / audit /
-inspector metadata in tables, bodies and media stay files. Do this after retention
-works on the current files. A database without retention still grows.
+`bun:sqlite`, one `state/ocproxy.db`, WAL. Usage, audit, and inspector metadata are
+in tables. Bodies and media stay files. Reads come from the database. JSONL writers
+stay until slice 6.
 
 ### Moves into the DB
 
@@ -107,9 +105,9 @@ works on the current files. A database without retention still grows.
 - `logs/`
 - sessions, nodes, models cache, completions, fingerprint
 
-Schema sketch, migration, backup, and downgrade notes from the 2026-12-29 draft still
-apply when the SQLite slices start. Config `schema_version` is already 6; the bump
-happens in the SQLite slice, not in the retention slices.
+Config `schema_version` stays 6. The database version lives in `PRAGMA user_version`
+and is currently 2. Slice 6 moves backup onto the database and removes the JSONL
+writers.
 
 ## Slices
 
@@ -121,8 +119,8 @@ happens in the SQLite slice, not in the retention slices.
 - **Slice 2 — retention presets + clear.** Config keys, Settings UI, `ocproxy storage`,
   periodic prune, manual clear by age. `never` honored. Docs.
 - **Slice 3 — core db module.** `packages/core/src/db.ts`, schema, in-memory tests.
-- **Slice 4 — usage on SQLite.** Import JSONL, CLI + `/api/usage` + `/metrics`.
-- **Slice 5 — audit + inspector on SQLite.** Retention deletes rows and media together.
+- **Slice 4 — usage on SQLite.** Landed. Import JSONL, CLI + `/api/usage` + `/metrics`.
+- **Slice 5 — audit + inspector on SQLite.** Landed. Retention deletes rows and media together.
 - **Slice 6 — backup + cleanup.** Round-trip through the DB; remove JSONL writers.
 
 Each slice ends with the full local CI gate green.

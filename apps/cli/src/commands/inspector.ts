@@ -10,7 +10,7 @@ import type { CliContext } from '../types';
  */
 export async function inspectorCommand(ctx: CliContext, args: string[]): Promise<void> {
   const sub = args[0] ?? 'list';
-  const traces = readTraces(ctx.runtime, 200).reverse();
+  const traces = readTraces(ctx.runtime, 200, ctx.paths).reverse();
 
   if (sub === 'list') {
     const limit = Number(args[1] ?? 20) || 20;

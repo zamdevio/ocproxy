@@ -42,8 +42,8 @@ export async function handleDataApi(
   if (media && req.method === 'GET') {
     const traceId = media[1] as string;
     const fileName = media[2] as string;
-    const trace: TraceRecord | undefined = readTraces(ctx.runtime, 400).find((t) => t.id === traceId);
-    const capture = readMedia(ctx.runtime, traceId, fileName);
+    const trace: TraceRecord | undefined = readTraces(ctx.runtime, 400, ctx.paths).find((t) => t.id === traceId);
+    const capture = readMedia(ctx.runtime, traceId, fileName, ctx.paths);
     if (!trace || !capture) return json(404, { error: 'media capture not found' });
     const mime = trace.media?.find((m) => m.name === fileName)?.mime ?? 'application/octet-stream';
     const inline = /^(image\/(png|jpeg|gif|webp)|audio\/[a-z0-9.+-]+|video\/(mp4|webm|ogg))$/i.test(mime);
@@ -69,7 +69,7 @@ export async function handleDataApi(
     if (req.method === 'GET') {
       const limit = Number(url.searchParams.get('limit') ?? 200) || 200;
       const enabled = loadConfig(ctx.configFile, ctx.runtime).storage?.inspector?.enabled === true;
-      return json(200, { traces: readTraces(ctx.runtime, limit).reverse(), enabled });
+      return json(200, { traces: readTraces(ctx.runtime, limit, ctx.paths).reverse(), enabled });
     }
     if (req.method === 'DELETE' || (req.method === 'POST' && (await readBody(req)).action === 'clear')) {
       if (!isLocalControl(req)) return json(403, { error: 'inspector clear is local-only' });

@@ -1,9 +1,11 @@
 import { type Config, type FormatType, createConfigStore } from '@ocproxy/core';
 import {
   type TraceRecord,
+  clearInspectorRows,
   decodeRequest,
   encodeRequest,
   getUpstreamAdapter,
+  readTraces,
   routeProtocol,
   routeUpstreamPath,
   selectFormat,
@@ -15,14 +17,7 @@ import type { CliContext } from '../types';
 const FORMAT_TYPES: FormatType[] = ['openai', 'anthropic', 'gemini'];
 
 function readContextTraces(ctx: CliContext, limit = 400): TraceRecord[] {
-  const file = ctx.runtime.path.join(ctx.paths.data, 'inspector.jsonl');
-  try {
-    if (ctx.runtime.fs.statKind(file) !== 'file') return [];
-    const lines = ctx.runtime.fs.readText(file).split('\n').filter(Boolean);
-    return lines.slice(-limit).map((line) => JSON.parse(line) as TraceRecord);
-  } catch {
-    return [];
-  }
+  return readTraces(ctx.runtime, limit, ctx.paths);
 }
 
 function asFormat(value: string | undefined): FormatType | null {
@@ -152,6 +147,9 @@ export function clearTraces(ctx: CliContext): number {
   const count = readContextTraces(ctx).length;
   try {
     if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.writeText(file, '');
+  } catch {}
+  try {
+    clearInspectorRows(ctx.runtime, ctx.paths);
   } catch {}
   const mediaRoot = ctx.runtime.path.join(ctx.paths.data, 'inspector-media');
   try {

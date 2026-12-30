@@ -2,11 +2,15 @@ import {
   type RetentionPolicy,
   type RetentionPreset,
   type RuntimeAdapters,
+  clearAuditRows,
+  clearUsageRows,
   loadConfig,
   parseRetention,
+  pruneAuditRows,
   pruneJsonlTree,
   pruneRotatedLogsOlderThan,
   pruneUsageOlderThan,
+  pruneUsageRows,
   resolveRetention,
   retentionMs,
   usageDir,
@@ -85,16 +89,20 @@ function clearStore(ctx: CliContext, store: StorageStore, maxAgeMs: number | nul
   if (store === 'usage') {
     const dir = usageDir(runtime, paths);
     if (all) {
-      if (runtime.fs.statKind(dir) !== 'directory') return 0;
       let removed = 0;
-      for (const entry of runtime.fs.listDir(dir)) {
-        if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue;
-        runtime.fs.deleteFile(runtime.path.join(dir, entry.name));
-        removed++;
+      if (runtime.fs.statKind(dir) === 'directory') {
+        for (const entry of runtime.fs.listDir(dir)) {
+          if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue;
+          runtime.fs.deleteFile(runtime.path.join(dir, entry.name));
+          removed++;
+        }
       }
+      clearUsageRows(runtime, paths);
       return removed;
     }
-    return pruneUsageOlderThan(runtime, dir, maxAgeMs).length;
+    const removed = pruneUsageOlderThan(runtime, dir, maxAgeMs).length;
+    pruneUsageRows(runtime, paths, maxAgeMs);
+    return removed;
   }
   if (store === 'audit') {
     const file = runtime.path.join(paths.state, 'audit.jsonl');
@@ -102,9 +110,12 @@ function clearStore(ctx: CliContext, store: StorageStore, maxAgeMs: number | nul
       for (const target of [file, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${file}.${n}`)]) {
         if (runtime.fs.statKind(target) === 'file') runtime.fs.writeText(target, '');
       }
+      clearAuditRows(runtime, paths);
       return 1;
     }
-    return pruneJsonlTree(runtime, file, maxAgeMs);
+    const removed = pruneJsonlTree(runtime, file, maxAgeMs);
+    pruneAuditRows(runtime, paths, maxAgeMs);
+    return removed;
   }
   if (store === 'logs') {
     const jsonl = runtime.path.join(paths.logs, 'proxy.jsonl');
@@ -133,7 +144,7 @@ function clearStore(ctx: CliContext, store: StorageStore, maxAgeMs: number | nul
     return removed;
   }
   if (all) return clearTraces(ctx);
-  return pruneInspectorOlderThan(runtime, maxAgeMs);
+  return pruneInspectorOlderThan(runtime, maxAgeMs, paths);
 }
 
 /** Apply the configured retention windows. `never` leaves that store alone. */

@@ -8,7 +8,7 @@ One responsibility per directory, resolved in `packages/core/src/paths.ts`:
 |-----|-------|
 | `config` | `config.json`, client/admin tokens |
 | `data` | `nodes.json`, fingerprint captures, durable catalogs |
-| `state` | usage rollups, sessions, service records |
+| `state` | `ocproxy.db` usage, audit, and inspector rows; matching JSONL until the cleanup slice; sessions; service records |
 | `cache` | model catalogs and other regenerable files (safe to delete) |
 | `logs` | service logs |
 | `runtime` | pid/state files, locks, sockets (ephemeral) |

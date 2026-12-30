@@ -21,6 +21,9 @@ ocproxy backup import ~/ocproxy.ocbackup --only config,secrets --yes
 | `state` | usage history, dashboard sessions, tunnel timing | optional |
 | `logs` | service logs, audit log, inspector traces and media | optional |
 
+Usage, audit, and inspector reads come from `state/ocproxy.db`. Backup still copies
+the JSONL files until the storage cleanup slice.
+
 `export` writes `config` and `state` by default. `--include` picks bundles
 (`--include config,secrets,nodes`), and `--all` takes every bundle.
 

@@ -13,7 +13,7 @@ describe('state db', () => {
   test('opens an in-memory database with the usage, audit, and inspector tables', () => {
     const db = openStateDb(':memory:');
     expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: STATE_DB_VERSION });
-    expect(tableNames(db)).toEqual(['audit', 'inspector_traces', 'requests']);
+    expect(tableNames(db)).toEqual(['audit', 'inspector_traces', 'meta', 'requests']);
     db.query(
       'INSERT INTO requests (ts, client, upstream, model, status, ms, bytes_in, bytes_out) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(1_700_000_000_000, 'local', 'venice', 'model', 200, 12, 10, 20);
@@ -38,6 +38,29 @@ describe('state db', () => {
     migrateStateDb(db);
     expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: STATE_DB_VERSION });
     expect(db.query('SELECT name FROM audit').get()).toEqual({ name: 'local' });
+    db.close();
+  });
+
+  test('a version 1 database gains the meta table and keeps request rows', () => {
+    const db = new Database(':memory:');
+    db.exec(`CREATE TABLE requests (
+      id INTEGER PRIMARY KEY,
+      ts INTEGER NOT NULL,
+      client TEXT,
+      upstream TEXT,
+      model TEXT,
+      status INTEGER NOT NULL,
+      ms INTEGER,
+      bytes_in INTEGER,
+      bytes_out INTEGER,
+      reason TEXT
+    )`);
+    db.query('INSERT INTO requests (ts, client, status) VALUES (?, ?, ?)').run(1, 'local', 200);
+    db.exec('PRAGMA user_version = 1');
+    migrateStateDb(db);
+    expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: STATE_DB_VERSION });
+    expect(tableNames(db)).toContain('meta');
+    expect(db.query('SELECT client FROM requests').get()).toEqual({ client: 'local' });
     db.close();
   });
 

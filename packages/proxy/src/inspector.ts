@@ -1,11 +1,15 @@
+import type { Database } from 'bun:sqlite';
 import {
   DEFAULT_RETENTION,
+  type PathSet,
   type RuntimeAdapters,
   configFile,
   loadConfig,
+  openStateDb,
   resolvePathSet,
   resolveRetention,
   retentionMs,
+  stateDbFile,
 } from '@ocproxy/core';
 
 /**
@@ -68,19 +72,23 @@ const KEEP_REQUEST_HEADERS = [
   'x-stainless-package-version',
 ];
 
-export function traceFile(runtime: RuntimeAdapters): string {
-  return runtime.path.join(resolvePathSet(runtime).data, 'inspector.jsonl');
+function homePaths(runtime: RuntimeAdapters, paths?: PathSet): PathSet {
+  return paths ?? resolvePathSet(runtime);
 }
 
-export function mediaDir(runtime: RuntimeAdapters, traceId: string): string {
-  return runtime.path.join(resolvePathSet(runtime).data, 'inspector-media', traceId);
+export function traceFile(runtime: RuntimeAdapters, paths?: PathSet): string {
+  return runtime.path.join(homePaths(runtime, paths).data, 'inspector.jsonl');
 }
 
-export function mediaRoot(runtime: RuntimeAdapters): string {
-  return runtime.path.join(resolvePathSet(runtime).data, 'inspector-media');
+export function mediaDir(runtime: RuntimeAdapters, traceId: string, paths?: PathSet): string {
+  return runtime.path.join(homePaths(runtime, paths).data, 'inspector-media', traceId);
 }
 
-/** Drop media folders whose trace id is no longer in inspector.jsonl. */
+export function mediaRoot(runtime: RuntimeAdapters, paths?: PathSet): string {
+  return runtime.path.join(homePaths(runtime, paths).data, 'inspector-media');
+}
+
+/** Drop media folders whose trace id is no longer stored. */
 export function sweepOrphanMedia(runtime: RuntimeAdapters): string[] {
   const root = mediaRoot(runtime);
   if (runtime.fs.statKind(root) !== 'directory') return [];
@@ -141,20 +149,223 @@ function redactPreview(text: string | undefined): string | undefined {
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/g, '$1***');
 }
 
-export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void {
-  const file = traceFile(runtime);
+const INSPECTOR_IMPORT = 'inspector_jsonl_imported';
+const TRACE_CAP = 200;
+
+function withStateDb<T>(runtime: RuntimeAdapters, paths: PathSet, fn: (db: Database) => T): T {
+  runtime.fs.mkdirp(paths.state);
+  const db = openStateDb(stateDbFile(runtime, paths));
   try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
+function jsonText(value: unknown): string | null {
+  return value === undefined ? null : JSON.stringify(value);
+}
+
+function parseJson<T>(value: string | null): T | undefined {
+  if (!value) return undefined;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+function upsertTrace(db: Database, record: TraceRecord): void {
+  db.query(
+    `INSERT INTO inspector_traces (
+      id, timestamp, client, model, upstream, protocol, method, path, status, status_text, egress,
+      streaming, request_headers, request_body, response_headers, response_content_type, response_body,
+      media, bytes, latency_ms, ttfb_ms, prompt, reason, tools, media_path
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      timestamp = excluded.timestamp,
+      client = excluded.client,
+      model = excluded.model,
+      upstream = excluded.upstream,
+      protocol = excluded.protocol,
+      method = excluded.method,
+      path = excluded.path,
+      status = excluded.status,
+      status_text = excluded.status_text,
+      egress = excluded.egress,
+      streaming = excluded.streaming,
+      request_headers = excluded.request_headers,
+      request_body = excluded.request_body,
+      response_headers = excluded.response_headers,
+      response_content_type = excluded.response_content_type,
+      response_body = excluded.response_body,
+      media = excluded.media,
+      bytes = excluded.bytes,
+      latency_ms = excluded.latency_ms,
+      ttfb_ms = excluded.ttfb_ms,
+      prompt = excluded.prompt,
+      reason = excluded.reason,
+      tools = excluded.tools,
+      media_path = excluded.media_path`,
+  ).run(
+    record.id,
+    record.timestamp,
+    record.client,
+    record.model,
+    record.upstream,
+    record.protocol ?? null,
+    record.method,
+    record.path,
+    record.status,
+    record.status_text ?? null,
+    record.egress ?? null,
+    record.streaming ? 1 : 0,
+    jsonText(record.request_headers),
+    record.request_body ?? null,
+    jsonText(record.response_headers),
+    record.response_content_type ?? null,
+    record.response_body ?? null,
+    jsonText(record.media),
+    record.bytes ?? null,
+    record.latency_ms,
+    record.ttfb_ms ?? null,
+    record.prompt ?? null,
+    record.reason ?? null,
+    jsonText(record.tools),
+    record.media?.length ? record.id : null,
+  );
+}
+
+function rowToTrace(row: Record<string, unknown>): TraceRecord {
+  const trace: TraceRecord = {
+    id: String(row.id),
+    timestamp: String(row.timestamp),
+    client: String(row.client ?? ''),
+    model: String(row.model ?? ''),
+    upstream: String(row.upstream ?? ''),
+    method: String(row.method ?? ''),
+    path: String(row.path ?? ''),
+    status: Number(row.status ?? 0),
+    latency_ms: Number(row.latency_ms ?? 0),
+  };
+  if (row.protocol) trace.protocol = String(row.protocol);
+  if (row.status_text) trace.status_text = String(row.status_text);
+  if (row.egress) trace.egress = String(row.egress);
+  if (row.streaming) trace.streaming = true;
+  const requestHeaders = parseJson<Record<string, string>>(row.request_headers as string | null);
+  if (requestHeaders) trace.request_headers = requestHeaders;
+  if (row.request_body) trace.request_body = String(row.request_body);
+  const responseHeaders = parseJson<Record<string, string>>(row.response_headers as string | null);
+  if (responseHeaders) trace.response_headers = responseHeaders;
+  if (row.response_content_type) trace.response_content_type = String(row.response_content_type);
+  if (row.response_body) trace.response_body = String(row.response_body);
+  const media = parseJson<TraceMedia[]>(row.media as string | null);
+  if (media) trace.media = media;
+  if (row.bytes != null) trace.bytes = Number(row.bytes);
+  if (row.ttfb_ms != null) trace.ttfb_ms = Number(row.ttfb_ms);
+  if (row.prompt) trace.prompt = String(row.prompt);
+  if (row.reason) trace.reason = String(row.reason);
+  const tools = parseJson<{ total: number; client: number }>(row.tools as string | null);
+  if (tools) trace.tools = tools;
+  return trace;
+}
+
+function inspectorImported(db: Database): boolean {
+  const row = db.query('SELECT value FROM meta WHERE key = ?').get(INSPECTOR_IMPORT) as { value: string } | null;
+  return row?.value === '1';
+}
+
+function importInspectorJsonl(runtime: RuntimeAdapters, paths: PathSet, db: Database): void {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const file = traceFile(runtime, paths);
+    if (runtime.fs.statKind(file) === 'file') {
+      for (const line of runtime.fs.readText(file).split('\n')) {
+        if (!line.trim()) continue;
+        try {
+          const record = JSON.parse(line) as TraceRecord;
+          if (!record.id) continue;
+          upsertTrace(db, { ...record, timestamp: record.timestamp || '' });
+        } catch {
+          /* skip a broken line */
+        }
+      }
+    }
+    if (!inspectorImported(db)) {
+      db.query('INSERT INTO meta (key, value) VALUES (?, ?)').run(INSPECTOR_IMPORT, '1');
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function dropTraceRow(runtime: RuntimeAdapters, paths: PathSet, db: Database, id: string): void {
+  db.query('DELETE FROM inspector_traces WHERE id = ?').run(id);
+  const dir = mediaDir(runtime, id, paths);
+  if (runtime.fs.statKind(dir) === 'directory') runtime.fs.removeDir(dir);
+}
+
+/** Keep the newest TRACE_CAP rows and drop media for anything older than retention. */
+function trimInspectorRows(runtime: RuntimeAdapters, paths: PathSet, db: Database): void {
+  const rows = db.query('SELECT id, timestamp FROM inspector_traces ORDER BY timestamp ASC, id ASC').all() as {
+    id: string;
+    timestamp: string;
+  }[];
+  const overflow = rows.slice(0, Math.max(rows.length - TRACE_CAP, 0));
+  for (const row of overflow) dropTraceRow(runtime, paths, db, row.id);
+  const maxAge = inspectorAgeMs(runtime);
+  if (maxAge === null) return;
+  const cutoff = runtime.system.now() - maxAge;
+  for (const row of rows.slice(overflow.length)) {
+    const ts = Date.parse(row.timestamp);
+    if (Number.isFinite(ts) && ts < cutoff) dropTraceRow(runtime, paths, db, row.id);
+  }
+}
+
+function readTraceRows(runtime: RuntimeAdapters, paths: PathSet, limit: number): TraceRecord[] {
+  return withStateDb(runtime, paths, (db) => {
+    importInspectorJsonl(runtime, paths, db);
+    const rows = db
+      .query('SELECT * FROM inspector_traces ORDER BY timestamp DESC, id DESC LIMIT ?')
+      .all(limit) as Record<string, unknown>[];
+    return rows.reverse().map(rowToTrace);
+  });
+}
+
+/** Delete every inspector row. Media folders are removed by the caller. */
+export function clearInspectorRows(runtime: RuntimeAdapters, paths?: PathSet): number {
+  const home = homePaths(runtime, paths);
+  return withStateDb(runtime, home, (db) => {
+    importInspectorJsonl(runtime, home, db);
+    return db.query('DELETE FROM inspector_traces').run().changes;
+  });
+}
+
+export function recordTrace(runtime: RuntimeAdapters, record: TraceRecord): void {
+  const paths = homePaths(runtime);
+  const file = traceFile(runtime, paths);
+  try {
+    const stored: TraceRecord = {
+      ...record,
+      request_body: redactPreview(record.request_body),
+      response_body: redactPreview(record.response_body),
+    };
+    try {
+      withStateDb(runtime, paths, (db) => {
+        importInspectorJsonl(runtime, paths, db);
+        upsertTrace(db, stored);
+        trimInspectorRows(runtime, paths, db);
+      });
+    } catch {
+      /* the JSONL rewrite below still records the trace if the database write fails */
+    }
     let existing: string[] = [];
     try {
       if (runtime.fs.statKind(file) === 'file') existing = runtime.fs.readText(file).split('\n').filter(Boolean);
     } catch {}
-    existing.push(
-      JSON.stringify({
-        ...record,
-        request_body: redactPreview(record.request_body),
-        response_body: redactPreview(record.response_body),
-      }),
-    );
+    existing.push(JSON.stringify(stored));
     const dropped = existing.slice(0, Math.max(existing.length - 200, 0));
     const keep = existing.slice(-200);
     const aged = dropExpiredTraces(runtime, keep);
@@ -207,38 +418,62 @@ function dropExpiredTraces(runtime: RuntimeAdapters, lines: string[]): { keep: s
 }
 
 /** Drop traces older than the inspector retention window, and their media. */
-export function pruneInspectorOlderThan(runtime: RuntimeAdapters, maxAgeMs: number | null): number {
-  const file = traceFile(runtime);
-  if (maxAgeMs === null || runtime.fs.statKind(file) !== 'file') return 0;
+export function pruneInspectorOlderThan(runtime: RuntimeAdapters, maxAgeMs: number | null, paths?: PathSet): number {
+  if (maxAgeMs === null) return 0;
+  const home = homePaths(runtime, paths);
   const cutoff = runtime.system.now() - maxAgeMs;
+  let removed = 0;
+  try {
+    removed = withStateDb(runtime, home, (db) => {
+      importInspectorJsonl(runtime, home, db);
+      const rows = db.query('SELECT id, timestamp FROM inspector_traces').all() as { id: string; timestamp: string }[];
+      let count = 0;
+      for (const row of rows) {
+        const ts = Date.parse(row.timestamp);
+        if (!Number.isFinite(ts) || ts >= cutoff) continue;
+        dropTraceRow(runtime, home, db, row.id);
+        count++;
+      }
+      return count;
+    });
+  } catch {
+    removed = 0;
+  }
+  const file = traceFile(runtime, home);
+  if (runtime.fs.statKind(file) !== 'file') return removed;
   const lines = runtime.fs.readText(file).split('\n').filter(Boolean);
   const keep: string[] = [];
-  let removed = 0;
+  let fileRemoved = 0;
   for (const line of lines) {
     try {
       const row = JSON.parse(line) as { timestamp?: string; id?: string };
       const ts = row.timestamp ? Date.parse(row.timestamp) : Number.NaN;
       if (Number.isFinite(ts) && ts < cutoff) {
-        removed++;
+        fileRemoved++;
         removeTraceMedia(runtime, line);
         continue;
       }
     } catch {}
     keep.push(line);
   }
-  if (removed > 0) runtime.fs.writeText(file, keep.length ? `${keep.join('\n')}\n` : '');
-  return removed;
+  if (fileRemoved > 0) runtime.fs.writeText(file, keep.length ? `${keep.join('\n')}\n` : '');
+  return removed || fileRemoved;
 }
 
 /** Read the newest traces, oldest first. */
-export function readTraces(runtime: RuntimeAdapters, limit = 200): TraceRecord[] {
-  const file = traceFile(runtime);
+export function readTraces(runtime: RuntimeAdapters, limit = 200, paths?: PathSet): TraceRecord[] {
+  const home = homePaths(runtime, paths);
   try {
-    if (runtime.fs.statKind(file) !== 'file') return [];
-    const lines = runtime.fs.readText(file).split('\n').filter(Boolean);
-    return lines.slice(-limit).map((line) => JSON.parse(line) as TraceRecord);
+    return readTraceRows(runtime, home, limit);
   } catch {
-    return [];
+    const file = traceFile(runtime, home);
+    try {
+      if (runtime.fs.statKind(file) !== 'file') return [];
+      const lines = runtime.fs.readText(file).split('\n').filter(Boolean);
+      return lines.slice(-limit).map((line) => JSON.parse(line) as TraceRecord);
+    } catch {
+      return [];
+    }
   }
 }
 
@@ -247,9 +482,10 @@ export function readMedia(
   runtime: RuntimeAdapters,
   traceId: string,
   name: string,
+  paths?: PathSet,
 ): { bytes: Uint8Array; mime: string } | null {
   if (!/^[A-Za-z0-9._-]+$/.test(traceId) || !/^[A-Za-z0-9._-]+$/.test(name)) return null;
-  const file = runtime.path.join(mediaDir(runtime, traceId), name);
+  const file = runtime.path.join(mediaDir(runtime, traceId, paths), name);
   try {
     if (runtime.fs.statKind(file) !== 'file') return null;
     return { bytes: runtime.fs.readBinary(file), mime: 'application/octet-stream' };

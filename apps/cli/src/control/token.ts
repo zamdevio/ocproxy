@@ -7,6 +7,7 @@ import {
   isExpired,
   mintToken,
   parseExpiry,
+  readAuditEntries,
   rotateToken,
 } from '@ocproxy/core';
 import { ControlError } from '.';
@@ -413,25 +414,13 @@ export function preparePlaygroundToken(ctx: CliContext): { token: string; rotate
  * for that token, including those from before it was renamed.
  */
 export function readAudit(ctx: CliContext, name?: string, lines = 50): AuditRow[] {
-  const file = ctx.runtime.path.join(ctx.paths.state, 'audit.jsonl');
-  if (ctx.runtime.fs.statKind(file) !== 'file') return [];
-  const rows: AuditRow[] = [];
-  for (const line of ctx.runtime.fs.readText(file).split('\n')) {
-    if (!line.trim()) continue;
-    let entry: Record<string, unknown>;
-    try {
-      entry = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    rows.push({
-      time: String(entry.ts ?? ''),
-      action: String(entry.event ?? ''),
-      subject: String(entry.name ?? ''),
-      actor: String(entry.actor ?? ''),
-      detail: String(entry.detail ?? ''),
-    });
-  }
+  const rows: AuditRow[] = readAuditEntries(ctx.runtime, ctx.paths).map((entry) => ({
+    time: entry.ts,
+    action: entry.event,
+    subject: entry.name ?? '',
+    actor: entry.actor,
+    detail: entry.detail ?? '',
+  }));
   if (!name) return rows.slice(-Math.max(1, lines));
   // Walk backwards so an old name only counts up to the rename that retired it.
   const names = new Set([name]);

@@ -101,7 +101,7 @@ export function snapshotEvents(runtime: RuntimeAdapters, paths: PathSet): { logs
       }
     } catch {}
   }
-  return { logs, traces: readTraces(runtime, 50).reverse() };
+  return { logs, traces: readTraces(runtime, 50, paths).reverse() };
 }
 
 /** Build the SSE response body for `/api/events` (session already checked). */

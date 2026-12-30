@@ -1,5 +1,7 @@
+import type { Database } from 'bun:sqlite';
 import { loadConfig } from './config';
-import { type PathSet, configFile, resolvePathSet } from './paths';
+import { openStateDb, stateDbFile } from './db';
+import { type PathSet, configFile } from './paths';
 import { DEFAULT_RETENTION, pruneUsageOlderThan, resolveRetention, retentionMs } from './retention';
 import type { RuntimeAdapters } from './runtime/contracts';
 
@@ -50,24 +52,96 @@ function dayOf(ts: number): string {
   return new Date(ts).toISOString().slice(0, 10);
 }
 
-/** Append-only JSONL: safe under concurrency, aggregated on read. Never throws. */
-export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: UsageEvent): void {
+const IMPORT_KEY = 'usage_jsonl_imported';
+
+function withStateDb<T>(runtime: RuntimeAdapters, paths: PathSet, fn: (db: Database) => T): T {
+  runtime.fs.mkdirp(paths.state);
+  const db = openStateDb(stateDbFile(runtime, paths));
   try {
-    const dir = usageDir(runtime, paths);
-    runtime.fs.mkdirp(dir);
-    runtime.fs.appendText(runtime.path.join(dir, `${dayOf(event.ts)}.jsonl`), `${JSON.stringify(event)}\n`);
-    let preset = DEFAULT_RETENTION.usage;
-    try {
-      preset = resolveRetention(
-        loadConfig(configFile(runtime, resolvePathSet(runtime)), runtime).storage?.retention,
-      ).usage;
-    } catch {
-      /* keep the default window when config cannot be read */
-    }
-    pruneUsageOlderThan(runtime, dir, retentionMs(preset), event.ts);
-  } catch {
-    /* usage must never break a request */
+    return fn(db);
+  } finally {
+    db.close();
   }
+}
+
+function insertUsageEvent(db: Database, event: UsageEvent): void {
+  db.query(
+    `INSERT INTO requests (ts, client, upstream, model, status, ms, bytes_in, bytes_out, reason)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    event.ts,
+    event.client ?? null,
+    event.upstream ?? null,
+    event.model ?? null,
+    event.status,
+    event.ms ?? null,
+    event.bytesIn ?? null,
+    event.bytesOut ?? null,
+    event.reason ?? null,
+  );
+}
+
+function usageImported(db: Database): boolean {
+  const row = db.query('SELECT value FROM meta WHERE key = ?').get(IMPORT_KEY) as { value: string } | null;
+  return row?.value === '1';
+}
+
+/** Copy retained JSONL day files into `requests` once. Later reads use the table. */
+function importUsageJsonl(runtime: RuntimeAdapters, paths: PathSet, db: Database): void {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (usageImported(db)) {
+      db.exec('COMMIT');
+      return;
+    }
+    const dir = usageDir(runtime, paths);
+    if (runtime.fs.statKind(dir) === 'directory') {
+      for (const entry of runtime.fs.listDir(dir)) {
+        if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue;
+        const lines = runtime.fs.readText(runtime.path.join(dir, entry.name)).split('\n');
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let event: UsageEvent;
+          try {
+            event = JSON.parse(line) as UsageEvent;
+          } catch {
+            continue;
+          }
+          if (!Number.isFinite(event.ts) || !Number.isFinite(event.status)) continue;
+          insertUsageEvent(db, event);
+        }
+      }
+    }
+    db.query('INSERT INTO meta (key, value) VALUES (?, ?)').run(IMPORT_KEY, '1');
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function rowToEvent(row: {
+  ts: number;
+  client: string | null;
+  upstream: string | null;
+  model: string | null;
+  status: number;
+  ms: number | null;
+  bytes_in: number | null;
+  bytes_out: number | null;
+  reason: string | null;
+}): UsageEvent {
+  return {
+    ts: row.ts,
+    client: row.client ?? undefined,
+    upstream: row.upstream ?? undefined,
+    model: row.model ?? undefined,
+    status: row.status,
+    ms: row.ms ?? undefined,
+    bytesIn: row.bytes_in ?? undefined,
+    bytesOut: row.bytes_out ?? undefined,
+    reason: row.reason ?? undefined,
+  };
 }
 
 export interface UsageDay {
@@ -85,18 +159,45 @@ export interface UsageSummary {
   series: UsageDay[];
 }
 
-export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: number): UsageSummary {
-  const dir = usageDir(runtime, paths);
-  const cutoff = runtime.system.now() - sinceMs;
+function summarize(events: { day: string; event: UsageEvent }[]): UsageSummary {
   const summary: UsageSummary = { totals: emptyTotals(), byClient: {}, byUpstream: {}, days: [], series: [] };
   const byDay = new Map<string, UsageDay>();
-  if (runtime.fs.statKind(dir) !== 'directory') return summary;
+  const usedDays = new Set<string>();
+  for (const { day, event } of events) {
+    usedDays.add(day);
+    add(summary.totals, event);
+    const bucket = byDay.get(day) ?? { day, requests: 0, errors: 0, ms: 0 };
+    bucket.requests++;
+    if (event.status >= 400) bucket.errors++;
+    bucket.ms += event.ms ?? 0;
+    byDay.set(day, bucket);
+    if (event.client) {
+      summary.byClient[event.client] ??= emptyTotals();
+      add(summary.byClient[event.client] as UsageTotals, event);
+    }
+    if (event.upstream) {
+      summary.byUpstream[event.upstream] ??= emptyTotals();
+      add(summary.byUpstream[event.upstream] as UsageTotals, event);
+    }
+  }
+  summary.days = [...usedDays].sort();
+  summary.series = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+  if (summary.series.length >= 2) {
+    const previous = summary.series[summary.series.length - 2]?.requests ?? 0;
+    const latest = summary.series[summary.series.length - 1]?.requests ?? 0;
+    if (previous > 0) summary.totals.deltaRequests = Math.round(((latest - previous) / previous) * 1000) / 10;
+  }
+  return summary;
+}
 
+function readUsageFiles(runtime: RuntimeAdapters, paths: PathSet, cutoff: number): UsageSummary {
+  const dir = usageDir(runtime, paths);
+  if (runtime.fs.statKind(dir) !== 'directory') return summarize([]);
+  const events: { day: string; event: UsageEvent }[] = [];
   for (const entry of runtime.fs.listDir(dir)) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue;
     const day = entry.name.slice(0, 10);
     const lines = runtime.fs.readText(runtime.path.join(dir, entry.name)).split('\n');
-    let used = false;
     for (const line of lines) {
       if (!line.trim()) continue;
       let event: UsageEvent;
@@ -106,32 +207,92 @@ export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: num
         continue;
       }
       if (event.ts < cutoff) continue;
-      used = true;
-      add(summary.totals, event);
-      const bucket = byDay.get(day) ?? { day, requests: 0, errors: 0, ms: 0 };
-      bucket.requests++;
-      if (event.status >= 400) bucket.errors++;
-      bucket.ms += event.ms ?? 0;
-      byDay.set(day, bucket);
-      if (event.client) {
-        summary.byClient[event.client] ??= emptyTotals();
-        add(summary.byClient[event.client] as UsageTotals, event);
-      }
-      if (event.upstream) {
-        summary.byUpstream[event.upstream] ??= emptyTotals();
-        add(summary.byUpstream[event.upstream] as UsageTotals, event);
-      }
+      events.push({ day, event });
     }
-    if (used) summary.days.push(day);
   }
-  summary.days.sort();
-  summary.series = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
-  if (summary.series.length >= 2) {
-    const previous = summary.series[summary.series.length - 2]?.requests ?? 0;
-    const latest = summary.series[summary.series.length - 1]?.requests ?? 0;
-    if (previous > 0) summary.totals.deltaRequests = Math.round(((latest - previous) / previous) * 1000) / 10;
+  return summarize(events);
+}
+
+function readUsageRows(runtime: RuntimeAdapters, paths: PathSet, cutoff: number): UsageSummary {
+  return withStateDb(runtime, paths, (db) => {
+    importUsageJsonl(runtime, paths, db);
+    const rows = db
+      .query(
+        `SELECT ts, client, upstream, model, status, ms, bytes_in, bytes_out, reason
+         FROM requests WHERE ts >= ? ORDER BY ts`,
+      )
+      .all(cutoff) as Parameters<typeof rowToEvent>[0][];
+    return summarize(rows.map((row) => ({ day: dayOf(row.ts), event: rowToEvent(row) })));
+  });
+}
+
+function usageRetentionMs(runtime: RuntimeAdapters, paths: PathSet): number | null {
+  let preset = DEFAULT_RETENTION.usage;
+  try {
+    preset = resolveRetention(loadConfig(configFile(runtime, paths), runtime).storage?.retention).usage;
+  } catch {
+    /* keep the default window when config cannot be read */
   }
-  return summary;
+  return retentionMs(preset);
+}
+
+/** Drop request rows whose UTC day is older than the window. `never` keeps every row. */
+export function pruneUsageRows(
+  runtime: RuntimeAdapters,
+  paths: PathSet,
+  maxAgeMs: number | null,
+  now = runtime.system.now(),
+): number {
+  if (maxAgeMs === null) return 0;
+  const cutoff = dayOf(now - maxAgeMs);
+  return withStateDb(runtime, paths, (db) => {
+    importUsageJsonl(runtime, paths, db);
+    const result = db.query("DELETE FROM requests WHERE strftime('%Y-%m-%d', ts / 1000, 'unixepoch') < ?").run(cutoff);
+    return result.changes;
+  });
+}
+
+/** Delete every usage row. The JSONL import flag stays set so a later read does not restore them. */
+export function clearUsageRows(runtime: RuntimeAdapters, paths: PathSet): number {
+  return withStateDb(runtime, paths, (db) => {
+    importUsageJsonl(runtime, paths, db);
+    return db.query('DELETE FROM requests').run().changes;
+  });
+}
+
+/** Append-only JSONL plus a SQLite row. Never throws. JSONL writers stay until the cleanup slice. */
+export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: UsageEvent): void {
+  try {
+    const dir = usageDir(runtime, paths);
+    runtime.fs.mkdirp(dir);
+    try {
+      withStateDb(runtime, paths, (db) => {
+        importUsageJsonl(runtime, paths, db);
+        insertUsageEvent(db, event);
+      });
+    } catch {
+      /* the JSONL line below still records the event if the database write fails */
+    }
+    runtime.fs.appendText(runtime.path.join(dir, `${dayOf(event.ts)}.jsonl`), `${JSON.stringify(event)}\n`);
+    const maxAge = usageRetentionMs(runtime, paths);
+    pruneUsageOlderThan(runtime, dir, maxAge, event.ts);
+    try {
+      pruneUsageRows(runtime, paths, maxAge, event.ts);
+    } catch {
+      /* pruning rows must not break a request */
+    }
+  } catch {
+    /* usage must never break a request */
+  }
+}
+
+export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: number): UsageSummary {
+  const cutoff = runtime.system.now() - sinceMs;
+  try {
+    return readUsageRows(runtime, paths, cutoff);
+  } catch {
+    return readUsageFiles(runtime, paths, cutoff);
+  }
 }
 
 export function parseSince(input: string | undefined, fallbackMs = 7 * 86_400_000): number {

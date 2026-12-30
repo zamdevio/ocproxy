@@ -15,7 +15,7 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`storage.md`](./storage.md) — slices 0–3 landed. Next is slice 4, usage on SQLite.
+1. [`storage.md`](./storage.md) — slices 0–5 landed. Next is slice 6, backup and JSONL cleanup.
    Lows 041, 044, 054 ride with this work.
 2. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
    with a `usage` scope. After storage.

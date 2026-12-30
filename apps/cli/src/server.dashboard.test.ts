@@ -374,6 +374,32 @@ describe('dashboard bug regressions', () => {
     expect(remoteClear.status).toBe(403);
   });
 
+  test('GET /api/usage and /metrics read imported usage rows', async () => {
+    const { handle, paths } = setup();
+    const configFile = path.join(paths.config, 'config.json');
+    const config = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, unknown>;
+    config.ui = { ...(config.ui as Record<string, unknown>), metrics: true };
+    fs.writeFileSync(configFile, JSON.stringify(config), { mode: 0o600 });
+    const ts = Date.now();
+    const dir = path.join(paths.state, 'usage');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, `${new Date(ts).toISOString().slice(0, 10)}.jsonl`),
+      `${JSON.stringify({ ts, client: 'local', upstream: 'go', status: 200, ms: 8, bytesIn: 4, bytesOut: 6 })}\n${JSON.stringify({ ts: ts + 1, client: 'local', upstream: 'go', status: 500, ms: 9, bytesIn: 1, bytesOut: 1 })}\n`,
+    );
+    const auth = await signedIn(handle);
+    const usage = await api(handle, auth, '/api/usage');
+    expect(usage.status).toBe(200);
+    const body = (await usage.json()) as { totals: { requests: number; errors: number; bytesIn: number } };
+    expect(body.totals).toMatchObject({ requests: 2, errors: 1, bytesIn: 5 });
+    const metrics = await api(handle, auth, '/metrics');
+    expect(metrics.status).toBe(200);
+    const text = await metrics.text();
+    expect(text).toContain('ocproxy_requests_total 2');
+    expect(text).toContain('ocproxy_errors_total 1');
+    expect(text).toContain('ocproxy_upstream_requests_total{upstream="go"} 2');
+  });
+
   test('/api/status reports the host os for the profile icon', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

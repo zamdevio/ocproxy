@@ -17,6 +17,7 @@ export { freeSessionId } from './upstreams/free';
 export { freeCatalogEntries, isFreeLaneId } from './free-lane/catalog';
 export { idsFromCatalogPayload } from './catalog';
 export {
+  clearInspectorRows,
   mediaRoot,
   pruneInspectorOlderThan,
   readTraces,

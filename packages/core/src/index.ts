@@ -181,9 +181,12 @@ export * as audit from './audit';
 export {
   appendAudit,
   auditPrefix,
+  clearAuditRows,
+  pruneAuditRows,
+  readAuditEntries,
   upstreamDetail,
 } from './audit';
-export type { AuditEntry } from './audit';
+export type { AuditEntry, AuditRecord } from './audit';
 
 // --- ./pairing ---
 export * as pairing from './pairing';
@@ -262,8 +265,10 @@ export { throttleClientKey } from './throttle';
 // --- ./usage ---
 export * as usage from './usage';
 export {
+  clearUsageRows,
   emptyTotals,
   parseSince,
+  pruneUsageRows,
   readUsage,
   recordUsage,
   usageDir,

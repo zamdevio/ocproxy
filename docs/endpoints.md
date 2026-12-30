@@ -118,7 +118,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
 | GET/PATCH/DELETE | `/api/tokens/:name` | One API token. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
-| GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log, newest last; with `name`, follows the token through renames |
+| GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log from `state/ocproxy.db`, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
 | PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode); `/api/policies/clients/:name` still works |
 | PATCH | `/api/policies/providers/:name` | Provider policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/providers/:name`. `/api/policies/upstreams/:name` is the older path |
@@ -139,7 +139,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
 | POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
 | POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |
-| GET | `/api/usage` | 7-day rollups |
+| GET | `/api/usage` | 7-day rollups from `state/ocproxy.db` |
 | GET | `/api/logs?name=&lines=` | Log tail (`proxy`, `cloudflared`) |
 | POST | `/api/service` | `{ name: "proxy", action: "stop"\|"restart" }`. The reply is sent first; stop then ends the process, restart schedules `ocproxy service restart`. Start is CLI-only because the dashboard is unreachable while the service is down |
 | GET | `/api/events` | Server-Sent Events (`text/event-stream`): `{ type: "log"\|"request"\|"health" }` frames; recent snapshot first, 20s heartbeat |

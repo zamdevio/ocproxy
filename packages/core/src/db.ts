@@ -3,7 +3,7 @@ import type { PathSet } from './paths';
 import type { RuntimeAdapters } from './runtime/contracts';
 
 /** SQLite schema version stored in `PRAGMA user_version`. Independent of config `schema_version`. */
-export const STATE_DB_VERSION = 1;
+export const STATE_DB_VERSION = 2;
 
 export function stateDbFile(runtime: RuntimeAdapters, paths: PathSet): string {
   return runtime.path.join(paths.state, 'ocproxy.db');
@@ -65,6 +65,11 @@ CREATE TABLE IF NOT EXISTS inspector_traces (
   media_path TEXT
 );
 CREATE INDEX IF NOT EXISTS inspector_traces_timestamp ON inspector_traces(timestamp);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 `;
 
 /** Apply the current schema. Safe to call on an already-migrated database. */
