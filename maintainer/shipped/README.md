@@ -66,6 +66,8 @@ as the map.
 | [dashboard-config-4](./dashboard-config-4.md) | Slice 4: shared rules and context control modules; rule edit and reorder; per-token context overrides |
 | [dashboard-config-5](./dashboard-config-5.md) | Slice 5: shared nodes and egress control modules |
 | [console-ui](./console-ui.md) | Console-style dashboard restyle (`b7544e9`); final pass moved to [`console`](../phases/console.md) |
+| BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |
+| BUG-015 | Dashboard stop/restart reply with JSON first; restart uses `scheduleServiceRestart`; start is CLI-only. |
 
 Durable maps live under [`../systems/`](../systems/).
 

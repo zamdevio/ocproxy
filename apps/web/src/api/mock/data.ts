@@ -48,13 +48,16 @@ export function mockData<T>({ path, method, body }: MockRequest): T {
 
   if (path === '/api/service' && method === 'POST') {
     const { name, action } = body;
+    if (action !== 'stop' && action !== 'restart') {
+      throw new Error('action must be stop or restart');
+    }
     const srv = mockDb.status.services.find((s) => s.name === name);
     if (srv) {
-      srv.running = action === 'start' || action === 'restart';
+      srv.running = action === 'restart';
       srv.pid = srv.running ? Math.floor(10000 + Math.random() * 50000) : null;
       srv.port = srv.running ? (name === 'proxy' ? 7410 : 7411) : null;
     }
-    return { exitCode: 0, stdout: `service ${name} ${action}ed successfully`, stderr: '' } as unknown as T;
+    return { ok: true, action } as unknown as T;
   }
 
   throw MISS;

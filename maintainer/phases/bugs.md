@@ -152,29 +152,6 @@ Next free ID: **BUG-053**
 
 ## Dashboard API
 
-### BUG-014 — Every dashboard POST loses its request body
-- **Found:** 2026-12-29 · `apps/cli/src/api/settings.ts:27`
-- **Severity:** blocker
-- **Repro:** reproduced. `POST /api/failover` ignores the body and reports success;
-  `POST /api/tokens` fails. This is also the Tunnel page failure described in
-  [`sweep.md`](./sweep.md).
-- **Notes:** `handleSettingsApi` reads the body of every POST and DELETE before
-  `handleApi` runs. Read it only on routes that module owns. `readBody` in `api/util.ts`
-  should reject malformed or already-consumed bodies with 400 instead of returning `{}`.
-  Add tests that go through `createUnifiedHandler`; today no test calls
-  `createDashboardHandler`.
-- **Related:** [`sweep.md`](./sweep.md)
-
-### BUG-015 — Service stop and restart from the dashboard are broken
-- **Found:** 2026-12-29 · `apps/cli/src/api/index.ts:48-56`, `apps/web/src/pages/Overview.tsx`
-- **Severity:** high
-- **Repro:** Restart on Overview stops the proxy and never starts it again.
-- **Notes:** `stopService` and `serviceStatus` are CLI printers that return `void`, so the
-  response body is empty and stop kills the process before replying. Use
-  `scheduleServiceRestart` for restart, reply before stopping, and drop `start` (the
-  dashboard cannot be reached while stopped). Update the Overview confirm text.
-- **Related:** BUG-045
-
 ### BUG-016 — Remote Overview and Playground fail on `/api/config`
 - **Found:** 2026-12-29 · `apps/web/src/pages/Overview.tsx:33`, `Playground.tsx:155`
 - **Severity:** high

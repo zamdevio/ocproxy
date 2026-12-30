@@ -17,14 +17,54 @@ import type { CliContext } from '../types';
 import { isLocalControl } from './local';
 import { control, json, readBody } from './util';
 
+const OWNED_PATHS = new Set([
+  '/api/pair/status',
+  '/api/pair/mint',
+  '/api/pair/token',
+  '/api/config/validate',
+  '/api/config/key',
+  '/api/service/autostart',
+  '/api/tunnel/login',
+  '/api/tailscale/login',
+  '/api/settings',
+  '/api/cors',
+]);
+
+function ownsSettingsRoute(path: string): boolean {
+  return OWNED_PATHS.has(path);
+}
+
+/** Tunnel and Tailscale host-level checks need the `action` field without consuming the body. */
+function needsActionPeek(path: string): boolean {
+  return (
+    (path.startsWith('/api/tunnel') && path !== '/api/tunnel/login') ||
+    (path.startsWith('/api/tailscale') && path !== '/api/tailscale/login')
+  );
+}
+
+async function peekBody(req: Request): Promise<Record<string, unknown>> {
+  try {
+    return await readBody(req.clone());
+  } catch {
+    return {};
+  }
+}
+
 /**
  * `/api/settings`, `/api/cors`, pairing, autostart, local-only login, and raw
  * config-key routes. Every config write goes through `settings-control.ts`.
+ * Bodies are read only for routes this module owns; other POSTs stay unread
+ * so later handlers still see them.
  */
 export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {
   const path = url.pathname;
+  const owned = ownsSettingsRoute(path);
+  const mutating = req.method === 'POST' || req.method === 'DELETE';
 
-  const action = req.method === 'POST' || req.method === 'DELETE' ? await readBody(req) : {};
+  let action: Record<string, unknown> = {};
+  if (mutating && owned) action = await readBody(req);
+  else if (req.method !== 'GET' && needsActionPeek(path)) action = await peekBody(req);
+
   if (req.method !== 'GET') {
     const hostLevel =
       path === '/api/service' ||
@@ -43,6 +83,8 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
       return json(403, { error: 'this control can only be run from this machine (127.0.0.1)' });
     }
   }
+
+  if (!owned) return null;
 
   if (path === '/api/pair/status' && req.method === 'GET') {
     const proxy = readService(ctx, 'proxy');
@@ -66,8 +108,7 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
 
   if (path === '/api/pair/token' && req.method === 'POST') {
     if (!isLocalControl(req)) return json(403, { error: 'dashboard tokens can only be minted from this machine' });
-    const body = await readBody(req);
-    const provided = typeof body.token === 'string' && body.token ? body.token : null;
+    const provided = typeof action.token === 'string' && action.token ? action.token : null;
     const minted = mintAdminToken(ctx.runtime);
     const token = provided ?? minted.token;
     const store = createConfigStore(ctx.configFile, ctx.runtime);
@@ -138,8 +179,7 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
   if (path === '/api/settings') {
     if (req.method === 'GET') return json(200, getSettings(ctx));
     if (req.method === 'POST') {
-      const body = (await readBody(req)) as SettingsPatch;
-      return control(() => json(200, { ok: true, settings: updateSettings(ctx, body) }));
+      return control(() => json(200, { ok: true, settings: updateSettings(ctx, action as SettingsPatch) }));
     }
     return json(405, { error: 'method not allowed' });
   }
@@ -147,11 +187,10 @@ export async function handleSettingsApi(ctx: CliContext, req: Request, url: URL)
   if (path === '/api/cors') {
     if (req.method === 'GET') return json(200, getCors(ctx));
     if (req.method === 'POST') {
-      const body = await readBody(req);
-      return control(() => json(200, updateCors(ctx, body)));
+      return control(() => json(200, updateCors(ctx, action)));
     }
     return json(405, { error: 'method not allowed' });
   }
 
-  return null;
+  return json(405, { error: 'method not allowed' });
 }

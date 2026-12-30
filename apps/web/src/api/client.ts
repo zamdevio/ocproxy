@@ -348,7 +348,7 @@ export const api = {
       body: JSON.stringify({ config, replace: options.replace === true, dry_run: options.dryRun === true }),
     }),
   getLogs: (name: string, lines = 300) => apiFetch<any>(`/api/logs?name=${name}&lines=${lines}`),
-  controlService: (name: string, action: 'start' | 'stop' | 'restart') =>
+  controlService: (name: string, action: 'stop' | 'restart') =>
     apiFetch<any>('/api/service', { method: 'POST', body: JSON.stringify({ name, action }) }),
   getContextBudget: () => apiFetch<ContextBudget>('/api/context'),
   saveContextBudget: (data: Partial<Omit<ContextBudget, 'configured' | 'strategies'>>) =>

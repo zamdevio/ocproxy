@@ -83,7 +83,7 @@ Fix the dashboard entries in [`bugs.md`](./bugs.md) first, starting with BUG-014
 - [ ] Sessions: add revoke-all to the page.
 - [ ] Pairing: one control module for the dashboard token, shared by `pair token` and
       `/api/pair/token`. Allow clearing the token from the page.
-- [ ] Service: working stop and restart from Overview (BUG-015).
+- [x] Service: working stop and restart from Overview (BUG-015).
 - [ ] Tunnel: "create and use" in one step, and cloudflared install as a local-only
       action.
 - [ ] Move tunnel list/create and tailscale serve reset into their control modules.

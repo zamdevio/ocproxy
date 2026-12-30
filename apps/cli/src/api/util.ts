@@ -6,9 +6,28 @@ export function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
-export async function readBody(req: Request): Promise<Record<string, unknown>> {
-  const parsed = await req.json().catch(() => ({}));
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+type BodySource = { bodyUsed?: boolean; text(): Promise<string> };
+
+/** Parse a JSON object body. Empty bodies become `{}`. Malformed or already-read bodies throw. */
+export async function readBody(req: BodySource): Promise<Record<string, unknown>> {
+  if (req.bodyUsed) throw new ControlError('request body already consumed');
+  let text: string;
+  try {
+    text = await req.text();
+  } catch {
+    throw new ControlError('invalid request body');
+  }
+  if (!text.trim()) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ControlError('invalid JSON body');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new ControlError('request body must be a JSON object');
+  }
+  return parsed as Record<string, unknown>;
 }
 
 /** A blank field or null clears a limit; anything else must be a number. */

@@ -1,7 +1,7 @@
 import { createConfigStore, createUpstreamAccessor } from '@ocproxy/core';
 import type { SessionSurface } from '../auth/sessions';
 import { readNodes, updateNode } from '../control/nodes';
-import { serviceStatus, stopService } from '../service/services';
+import { stopServiceQuiet } from '../service/services';
 import type { CliContext } from '../types';
 import { canonicalApiUrl } from './aliases';
 import { handleBackupApi } from './backup';
@@ -10,7 +10,7 @@ import { handleContextApi } from './context';
 import { handleDataApi } from './data';
 import { handleEgressApi } from './egress';
 import { handleExposureApi } from './exposure';
-import { type ApiHooks, controlErrorResponse } from './hooks';
+import { type ApiHooks, controlErrorResponse, scheduleServiceRestart } from './hooks';
 import { handleNodeLinksApi } from './node-links';
 import { handleNodesApi } from './nodes';
 import { handleRulesApi } from './rules';
@@ -46,12 +46,17 @@ export async function handleApi(
       reloadError: hooks.reloadError,
       lastGood: hooks.lastGood as never,
       runService: async (action) => {
-        if (action === 'stop') return stopService(ctx, 'proxy');
-        if (action === 'restart') {
-          await stopService(ctx, 'proxy');
-          return serviceStatus(ctx, 'proxy');
+        if (action === 'stop') {
+          setTimeout(() => {
+            void stopServiceQuiet(ctx, 'proxy');
+          }, 500);
+          return { ok: true, action: 'stop' };
         }
-        return serviceStatus(ctx, 'proxy');
+        if (action === 'restart') {
+          scheduleServiceRestart(ctx);
+          return { ok: true, action: 'restart' };
+        }
+        return { ok: false, error: 'action must be stop or restart' };
       },
     });
     if (data) return data;

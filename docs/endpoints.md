@@ -134,7 +134,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |
 | GET | `/api/usage` | 7-day rollups |
 | GET | `/api/logs?name=&lines=` | Log tail (`proxy`, `cloudflared`) |
-| POST | `/api/service` | `{ name: "proxy", action: "start"\|"stop"\|"restart" }` |
+| POST | `/api/service` | `{ name: "proxy", action: "stop"\|"restart" }`. The reply is sent first; stop then ends the process, restart schedules `ocproxy service restart`. Start is CLI-only because the dashboard is unreachable while the service is down |
 | GET | `/api/events` | Server-Sent Events (`text/event-stream`): `{ type: "log"\|"request"\|"health" }` frames; recent snapshot first, 20s heartbeat |
 | GET | `/api/models?rich=1[&refresh=1]` | Normalized per-upstream model catalog (name, description, pricing, context, capabilities) with cache |
 | GET | `/api/models?mesh=1[&refresh=1]` | Merged catalog: `(providerType, modelId)` → local + node backends; probes workers with stored tokens (TTL ~10m; stale keeps last-known) |

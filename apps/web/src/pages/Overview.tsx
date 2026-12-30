@@ -49,7 +49,7 @@ export function OverviewView() {
 
   const requestServiceControl = (name: string, action: 'start' | 'stop' | 'restart') => {
     if (action === 'stop' || (name === 'proxy' && action === 'restart')) {
-      setConfirmStop({ name, action });
+      setConfirmStop({ name, action: action === 'restart' ? 'restart' : 'stop' });
       return;
     }
     void handleServiceControl(name, action);
@@ -62,11 +62,12 @@ export function OverviewView() {
       const res =
         name === 'cloudflared'
           ? await api.controlTunnel(action === 'restart' ? 'rotate' : action)
-          : await api.controlService(name, action);
+          : await api.controlService(name, action === 'restart' ? 'restart' : 'stop');
       if (res.stderr) {
         showToast(res.stderr, 'error');
       } else {
-        showToast(`Service ${name} ${action}ed successfully`, 'success');
+        const verb = action === 'stop' ? 'stopped' : action === 'start' ? 'started' : 'restarted';
+        showToast(`Service ${name} ${verb}`, 'success');
       }
       void loadData(true);
     } catch (err: any) {
@@ -492,7 +493,7 @@ export function OverviewView() {
                       >
                         {pendingService === srv.name ? 'Waiting…' : 'Stop'}
                       </button>
-                    ) : (
+                    ) : isCloudflared ? (
                       <button
                         type="button"
                         disabled={pendingService !== null}
@@ -501,6 +502,10 @@ export function OverviewView() {
                       >
                         {pendingService === srv.name ? 'Waiting…' : 'Start'}
                       </button>
+                    ) : (
+                      <span className="text-[10px] font-mono-data text-[var(--muted)]">
+                        Start from the CLI: ocproxy service start
+                      </span>
                     )}
                     {isRunning ? (
                       <button
@@ -527,11 +532,13 @@ export function OverviewView() {
         }}
         title={confirmStop?.action === 'restart' ? 'Restart service' : 'Stop service'}
         message={
-          confirmStop?.name === 'proxy'
-            ? 'Stopping or restarting the proxy also takes this dashboard offline until `ocproxy service start` brings it back.'
-            : confirmStop?.name === 'cloudflared' && window.location.hostname.endsWith('trycloudflare.com')
-              ? 'This browser is using the Cloudflare tunnel. Stopping it disconnects this page until the tunnel is started again.'
-              : `Stop ${confirmStop?.name ?? 'this service'}?`
+          confirmStop?.name === 'proxy' && confirmStop.action === 'restart'
+            ? 'Restarting the proxy takes this dashboard offline for a moment, then it comes back.'
+            : confirmStop?.name === 'proxy'
+              ? 'Stopping the proxy takes this dashboard offline until `ocproxy service start` brings it back.'
+              : confirmStop?.name === 'cloudflared' && window.location.hostname.endsWith('trycloudflare.com')
+                ? 'This browser is using the Cloudflare tunnel. Stopping it disconnects this page until the tunnel is started again.'
+                : `Stop ${confirmStop?.name ?? 'this service'}?`
         }
         confirmText={confirmStop?.action === 'restart' ? 'Restart' : 'Stop'}
         isDanger

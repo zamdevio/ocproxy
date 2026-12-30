@@ -158,7 +158,7 @@ Parity and UI work is tracked in [`console.md`](./console.md).
 Parity and UI work is tracked in [`console.md`](./console.md).
 
 - [ ] Cache the CSRF token instead of fetching `/api/session` before every write.
-- [ ] Fix the "Service proxy stoped successfully" toast on Overview.
+- [x] Fix the "Service proxy stoped successfully" toast on Overview.
 - [ ] Add the first `apps/web` tests for the API client and routing.
 
 ### Translation

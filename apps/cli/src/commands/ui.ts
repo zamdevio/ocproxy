@@ -19,6 +19,7 @@ import {
   verifyPairingHash,
 } from '@ocproxy/core';
 import { handleApi } from '../api';
+import { controlErrorResponse } from '../api/hooks';
 import { isLocalControl as isLoopbackOnly } from '../api/local';
 import { handleSessionApi } from '../api/session';
 import { handleSettingsApi } from '../api/settings';
@@ -594,53 +595,59 @@ export function createDashboardHandler(
       });
     }
 
-    const sessionResponse = await handleSessionApi(ctx, req, url, {
-      entries: () => sessions.entries(),
-      max: () => sessionMax(config),
-      active: () => active,
-      persist: persistSessions,
-      trim: trimSessions,
-      revokeWhere,
-      revokeScope,
-      revokeHost,
-    });
-    if (sessionResponse) return sessionResponse;
-
-    // Live push channel (session-protected): logs, inspector traces, health.
-    if (url.pathname === '/api/events') {
-      return sseStream(events, ctx.runtime, ctx.paths);
-    }
-
-    if (url.pathname === '/metrics') {
-      if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
-      const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
-      const lines = [
-        '# HELP ocproxy_requests_total Upstream requests in the last 7 days.',
-        '# TYPE ocproxy_requests_total counter',
-        `ocproxy_requests_total ${usage.totals.requests}`,
-        '# TYPE ocproxy_errors_total counter',
-        `ocproxy_errors_total ${usage.totals.errors}`,
-        '# TYPE ocproxy_bytes_in_total counter',
-        `ocproxy_bytes_in_total ${usage.totals.bytesIn}`,
-        '# TYPE ocproxy_bytes_out_total counter',
-        `ocproxy_bytes_out_total ${usage.totals.bytesOut}`,
-        ...Object.entries(usage.byUpstream).map(
-          ([name, totals]) => `ocproxy_upstream_requests_total{upstream="${name}"} ${totals.requests}`,
-        ),
-        '',
-      ];
-      return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; version=0.0.4' } });
-    }
-
-    if (url.pathname.startsWith('/api/')) {
-      const handled = await handleSettingsApi(ctx, req, url);
-      if (handled) return handled;
-      return handleApi(ctx, req, url, {
-        reloadError: configLoader.error(),
-        lastGood: configLoader.lastGood(),
-        sessions: sessionHook,
-        surface: remoteSurface(req) ?? 'local',
+    try {
+      const sessionResponse = await handleSessionApi(ctx, req, url, {
+        entries: () => sessions.entries(),
+        max: () => sessionMax(config),
+        active: () => active,
+        persist: persistSessions,
+        trim: trimSessions,
+        revokeWhere,
+        revokeScope,
+        revokeHost,
       });
+      if (sessionResponse) return sessionResponse;
+
+      // Live push channel (session-protected): logs, inspector traces, health.
+      if (url.pathname === '/api/events') {
+        return sseStream(events, ctx.runtime, ctx.paths);
+      }
+
+      if (url.pathname === '/metrics') {
+        if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
+        const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
+        const lines = [
+          '# HELP ocproxy_requests_total Upstream requests in the last 7 days.',
+          '# TYPE ocproxy_requests_total counter',
+          `ocproxy_requests_total ${usage.totals.requests}`,
+          '# TYPE ocproxy_errors_total counter',
+          `ocproxy_errors_total ${usage.totals.errors}`,
+          '# TYPE ocproxy_bytes_in_total counter',
+          `ocproxy_bytes_in_total ${usage.totals.bytesIn}`,
+          '# TYPE ocproxy_bytes_out_total counter',
+          `ocproxy_bytes_out_total ${usage.totals.bytesOut}`,
+          ...Object.entries(usage.byUpstream).map(
+            ([name, totals]) => `ocproxy_upstream_requests_total{upstream="${name}"} ${totals.requests}`,
+          ),
+          '',
+        ];
+        return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; version=0.0.4' } });
+      }
+
+      if (url.pathname.startsWith('/api/')) {
+        const handled = await handleSettingsApi(ctx, req, url);
+        if (handled) return handled;
+        return handleApi(ctx, req, url, {
+          reloadError: configLoader.error(),
+          lastGood: configLoader.lastGood(),
+          sessions: sessionHook,
+          surface: remoteSurface(req) ?? 'local',
+        });
+      }
+    } catch (e) {
+      const mapped = controlErrorResponse(e);
+      if (mapped) return mapped;
+      throw e;
     }
 
     const root = webDist(ctx);
