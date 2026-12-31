@@ -1,6 +1,6 @@
 # Phase — Console tweaks: blocked-surface UX, settings layout, autosave
 
-**Status: PROPOSED 2026-12-31.** From `temp/tweaks.md` (raw request kept there).
+**Status: DONE 2026-12-31** (commit `87c04f2`; receipt below). From `temp/tweaks.md` (raw request kept there).
 Slots after `usage-read.md` in the work order, before `console-compact.md`.
 One track, small slices, same gate (`docs/maintainer/README.md` gate between
 pieces of work).
@@ -104,3 +104,22 @@ the form. Help/docs touch: `docs/dashboard.md` settings section wording.
 - Save applies to Network & Session only; tools mode and harness prompt autosave;
   every other control autosaves and refreshes from the server response.
 - Full gate green; primary instance restarted atomically on the new bundle.
+
+## Receipt — DONE 2026-12-31 (`87c04f2`)
+
+- Server: 403 body carries `code: 'dashboard_not_exposed'`; message unchanged.
+- `api/client.ts`: marked 403 → `DashboardBlockedError` + `ocp:blocked` event.
+- `ConnectionBanner`: full-screen blocked card, surface-aware (tunnel / tailnet
+  copy), names the exact Settings toggles and the `ocproxy config set` command,
+  notes `/v1/*` still answers, polls every 4 s and clears when exposure returns.
+  Verified live by dispatching `ocp:blocked` on the sandbox dashboard.
+- Settings: expose toggles open a lock-out ConfirmDialog when turned off from a
+  remote session (`saveExpose`); local saves directly.
+- Settings cards: Network & Session (Save at top, port/host/TTLs only),
+  Free lane (tools mode autosave + harness toggle), General (remaining toggles).
+- Found and fixed during verification: `POST /api/settings` returns
+  `{ok, settings}` — the client now unwraps `settings` before applying it
+  (`applySettings`), so every autosave refreshes the form from the server object.
+- Gate: biome clean, tsc ×4 clean, 95 core / 139 proxy / 458 CLI / 50 web tests,
+  build + smoke-artifact 14/14. Sandbox verified blocked card, data-plane
+  pass-through while blocked, and tools-mode autosave round trip.
