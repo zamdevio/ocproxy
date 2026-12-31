@@ -321,6 +321,11 @@ export function SettingsView() {
               onChange={(e) => setHost(e.target.value)}
               className="w-full font-mono-data"
             />
+            <p className="text-[11px] text-[var(--muted)] mt-1">
+              {host === '0.0.0.0'
+                ? 'Bound to all interfaces: the tailnet IP link answers directly, besides tailscale serve.'
+                : 'Loopback: local dashboard, cloudflared, and tailscale serve reach it. Widening to 0.0.0.0 additionally exposes the direct tailnet-IP link.'}
+            </p>
           </div>
         </div>
 

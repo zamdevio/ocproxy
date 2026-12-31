@@ -1,4 +1,4 @@
-import { loadConfig } from '@ocproxy/core';
+import { createConfigStore, loadConfig } from '@ocproxy/core';
 import {
   ensureTailscaleServe,
   proxyBind,
@@ -34,6 +34,7 @@ export async function handleTailscaleApi(
     if (req.method === 'POST') {
       const body = await readBody(req);
       try {
+        const action = String(body.action ?? '');
         switch (body.action) {
           case 'serve':
           case 'serve-start': {
@@ -70,8 +71,30 @@ export async function handleTailscaleApi(
             scheduleServiceRestart(ctx);
             return json(200, { ok: true, rebind: 'scheduled', host: proxy.configured_host });
           }
+          case 'widen':
+          case 'narrow': {
+            // Persist an explicit bind choice in config, then let the service
+            // pick it up on restart. `widen` → 0.0.0.0, `narrow` → 127.0.0.1.
+            const target: string = action === 'widen' ? '0.0.0.0' : '127.0.0.1';
+            const store = createConfigStore(ctx.configFile, ctx.runtime);
+            const previous = store.get('host');
+            store.set('host', target);
+            const record = readService(ctx, 'proxy');
+            let restarted = false;
+            if (isRunning(ctx, record) && record?.host !== target) {
+              scheduleServiceRestart(ctx);
+              restarted = true;
+            }
+            return json(200, {
+              ok: true,
+              action,
+              host: target,
+              previous: typeof previous === 'string' ? previous : null,
+              restarted,
+            });
+          }
           default:
-            return json(400, { error: 'action must be serve, serve-stop, reset, on, off, or rebind' });
+            return json(400, { error: 'action must be serve, serve-stop, reset, on, off, rebind, widen, or narrow' });
         }
       } catch (e) {
         return json(400, { error: String((e as Error).message) });

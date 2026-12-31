@@ -9,7 +9,7 @@ import { Toggle } from '../components/Toggle';
 import { recallPage, rememberPage } from '../lib/cache';
 import { usePageRefresh } from '../usePageRefresh';
 
-type Action = 'serve-start' | 'serve-stop' | 'reset' | 'on' | 'off' | 'rebind';
+type Action = 'serve-start' | 'serve-stop' | 'reset' | 'on' | 'off' | 'rebind' | 'widen' | 'narrow';
 
 const CONFIRM: Partial<Record<Action, { title: string; confirm: string }>> = {
   'serve-stop': { title: 'Stop Tailscale serve', confirm: 'Stop serve' },
@@ -123,6 +123,26 @@ export function TailscaleView() {
     }
   };
 
+  /** Persist an explicit bind choice (0.0.0.0 / 127.0.0.1) via the tailscale API. */
+  const setBind = async (direction: 'widen' | 'narrow') => {
+    if (busy) return;
+    setBusy(direction as Action);
+    try {
+      const res = await api.setProxyBind(direction);
+      showToast(
+        res.restarted
+          ? `Config set to ${res.host} — the proxy restarts to apply it`
+          : `Config set to ${res.host} (applies on the next start)`,
+        'success',
+      );
+      await load();
+    } catch (err: any) {
+      showToast(err.message || 'Could not change the bind', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const requestRun = (action: Action) => {
     if (CONFIRM[action]) setPending(action);
     else void run(action);
@@ -224,6 +244,28 @@ export function TailscaleView() {
         {rebindSuggested && (
           <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => requestRun('rebind')}>
             {busy === 'rebind' ? 'Restarting…' : `Move proxy to ${proxy.configured_host}`}
+          </button>
+        )}
+        {!rebindSuggested && proxy.host !== '0.0.0.0' && proxy.configured_host !== '0.0.0.0' && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy !== null}
+            onClick={() => void setBind('widen')}
+            title="Writes host: 0.0.0.0 in config and restarts the proxy — the direct tailnet-IP link (http://<ip>:port) starts answering"
+          >
+            {busy === 'widen' ? 'Widening…' : 'Bind 0.0.0.0 (direct tailnet link)'}
+          </button>
+        )}
+        {!rebindSuggested && (proxy.host === '0.0.0.0' || proxy.configured_host === '0.0.0.0') && (
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy !== null}
+            onClick={() => void setBind('narrow')}
+            title="Writes host: 127.0.0.1 in config and restarts the proxy — tailscale serve keeps working; only the direct tailnet-IP link goes away"
+          >
+            {busy === 'narrow' ? 'Narrowing…' : 'Bind 127.0.0.1 (loopback)'}
           </button>
         )}
         <button

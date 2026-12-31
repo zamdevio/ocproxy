@@ -449,6 +449,8 @@ export const api = {
   getTailscale: () => apiFetch<any>('/api/tailscale'),
   controlTailscale: (action: string, extra: Record<string, string | boolean> = {}) =>
     apiFetch<any>('/api/tailscale', { method: 'POST', body: JSON.stringify({ action, ...extra }) }),
+  setProxyBind: (direction: 'widen' | 'narrow') =>
+    apiFetch<any>('/api/tailscale', { method: 'POST', body: JSON.stringify({ action: direction }) }),
   getCors: () => apiFetch<any>('/api/cors'),
   saveCors: (data: { action?: string; origin?: string; origins?: string[] }) =>
     apiFetch<any>('/api/cors', { method: 'POST', body: JSON.stringify(data) }),
