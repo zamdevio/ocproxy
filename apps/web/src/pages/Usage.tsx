@@ -1,36 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { api } from '../api';
 import { type Column, DataTable } from '../components/DataTable';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
-import { useToast } from '../components/Toasts';
-import { usePageRefresh } from '../usePageRefresh';
+import { usePageQuery } from '../usePageQuery';
 import { rankUsage } from './overviewRank';
 
 export function UsageView() {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const { showToast } = useToast();
+  const { data, isLoading } = usePageQuery('usage', () => api.getUsage());
+  const loading = isLoading && !data;
 
-  const loadUsage = async (soft = false) => {
-    try {
-      if (!soft) setLoading(true);
-      const res = await api.getUsage();
-      setData(res);
-    } catch (err: any) {
-      showToast(err.message || 'Failed to load usage statistics', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadUsage(false);
-  }, []);
-
-  usePageRefresh(() => loadUsage(true), 'usage');
-
-  if (loading && !data) {
+  if (loading) {
     return <LoadingBlock label="Loading usage analytics" />;
   }
 

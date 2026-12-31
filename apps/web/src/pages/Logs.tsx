@@ -3,35 +3,39 @@ import { api, subscribeEvents } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
-import { usePageRefresh } from '../usePageRefresh';
+import { usePageQuery } from '../usePageQuery';
 
 export function LogsView() {
   const [serviceName, setServiceName] = useState('proxy');
   const [linesCount, setLinesCount] = useState(300);
-  const [logs, setLogs] = useState<string[]>([]);
+  const [liveLogs, setLiveLogs] = useState<string[]>([]);
   const [following, setFollowing] = useState(true);
-  const [loading, setLoading] = useState(true);
   const [clearOpen, setClearOpen] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
 
+  const { data, isLoading, invalidate } = usePageQuery('logs', () => api.getLogs(serviceName, linesCount));
+  const logs: string[] = liveLogs.length > 0 ? liveLogs : (data?.lines ?? []);
+  const loading = isLoading && !data;
+
+  // Refetch when the log selector changes. Cache still serves the last batch
+  // on revisit until it goes stale.
+  useEffect(() => {
+    setLiveLogs([]);
+    invalidate();
+  }, [serviceName, linesCount, invalidate]);
+
   const fetchLogs = async () => {
     try {
       const res = await api.getLogs(serviceName, linesCount);
-      setLogs(res.lines || []);
+      setLiveLogs([]);
+      invalidate();
+      return res;
     } catch (err: any) {
       showToast(err.message || 'Failed to fetch logs', 'error');
-    } finally {
-      setLoading(false);
     }
   };
-
-  useEffect(() => {
-    void fetchLogs();
-  }, [serviceName, linesCount]);
-
-  usePageRefresh(() => fetchLogs(), 'logs');
 
   // Live follow over the push channel; fall back to 3s polling only if the
   // stream fails (e.g. proxy/edge buffering).
@@ -44,7 +48,7 @@ export function LogsView() {
         if (event.type !== 'log') return;
         const name = (event.name ?? 'proxy').toLowerCase();
         if (name !== serviceName) return;
-        setLogs((prev) => [...prev, event.line ?? ''].slice(-1000));
+        setLiveLogs((prev) => [...prev, event.line ?? ''].slice(-1000));
       },
       onOpen: () => {
         if (poll) {
@@ -122,7 +126,8 @@ export function LogsView() {
             .clearLogs(serviceName)
             .then(() => {
               setClearOpen(false);
-              setLogs([]);
+              setLiveLogs([]);
+              invalidate();
               showToast(`${serviceName} log cleared`, 'success');
             })
             .catch((err: any) => showToast(err.message || 'Could not clear log', 'error'));

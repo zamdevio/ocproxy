@@ -9,7 +9,7 @@ import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { formatTime, useTimeZone } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
-import { usePageRefresh } from '../usePageRefresh';
+import { usePageQuery } from '../usePageQuery';
 
 interface TraceMedia {
   kind: 'image' | 'video' | 'audio' | 'file';
@@ -207,9 +207,7 @@ function MediaBlock({
 
 export function InspectorView() {
   useTimeZone();
-  const [traces, setTraces] = useState<Trace[]>([]);
-  const [captureEnabled, setCaptureEnabled] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [liveTraces, setLiveTraces] = useState<Trace[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('timeline');
   const [replaying, setReplaying] = useState(false);
@@ -226,27 +224,26 @@ export function InspectorView() {
     showToast(`${label} copied`, 'success');
   };
 
-  const loadTraces = async (soft = false) => {
-    try {
-      if (!soft) setLoading(true);
-      const res = await api.getInspectorTraces();
-      const list = res.traces || [];
-      setCaptureEnabled(res.enabled === true);
-      setTraces(list);
-      setSelectedId((prev) => prev ?? list[0]?.id ?? null);
-    } catch (err: any) {
-      showToast(err.message || 'Failed to load inspection traces', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data, isLoading } = usePageQuery('inspector', () => api.getInspectorTraces());
+  const captureEnabled = data?.enabled === true;
+  const loading = isLoading && !data;
+
+  const traces = useMemo(() => {
+    const base: Trace[] = data?.traces ?? [];
+    const seen = new Set(base.map((trace) => trace.id));
+    return [...liveTraces.filter((trace) => !seen.has(trace.id)), ...base];
+  }, [data, liveTraces]);
 
   useEffect(() => {
-    void loadTraces(false);
+    const first = data?.traces?.[0]?.id ?? null;
+    if (first) setSelectedId((prev) => prev ?? first);
+  }, [data]);
+
+  useEffect(() => {
     const close = subscribeEvents({
       onEvent: (event) => {
         if (event.type !== 'request' || !event.trace) return;
-        setTraces((prev) => {
+        setLiveTraces((prev) => {
           if (prev.some((t) => t.id === event.trace.id)) return prev;
           return [event.trace as Trace, ...prev].slice(0, 200);
         });
@@ -254,8 +251,6 @@ export function InspectorView() {
     });
     return close;
   }, []);
-
-  usePageRefresh(() => loadTraces(true), 'inspector');
 
   const selected = useMemo(() => traces.find((t) => t.id === selectedId) ?? null, [traces, selectedId]);
 

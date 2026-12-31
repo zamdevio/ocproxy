@@ -1,6 +1,6 @@
 # Phase — Dashboard page cache
 
-**Status: PROPOSED 2026-12-30.** Stop remounting every console page into a skeleton.
+**Status: DONE 2026-12-31.** Receipt: [`../shipped/dashboard-cache.md`](../shipped/dashboard-cache.md). Stop remounting every console page into a skeleton.
 Reuse the last successful payload while navigating, and keep Refresh plus the 30s
 auto-refresh as the way to fetch again.
 

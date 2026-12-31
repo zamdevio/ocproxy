@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { api } from '../api';
 import { type Column, DataTable } from '../components/DataTable';
 import { ConfirmDialog } from '../components/Dialog';
@@ -7,7 +7,7 @@ import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { activeTimeZone, useTimeZone } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
-import { usePageRefresh } from '../usePageRefresh';
+import { usePageQuery } from '../usePageQuery';
 import { rankUsage } from './overviewRank';
 
 function sparkPath(series: Array<{ requests?: number }>, key: 'requests' | 'errors' | 'ms' = 'requests'): string {
@@ -24,10 +24,6 @@ function sparkPath(series: Array<{ requests?: number }>, key: 'requests' | 'erro
 }
 
 export function OverviewView() {
-  const [status, setStatus] = useState<any>(null);
-  const [config, setConfig] = useState<any>(null);
-  const [usage, setUsage] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
   const [pathsOpen, setPathsOpen] = useState(false);
   const [pendingService, setPendingService] = useState<string | null>(null);
   const [confirmStop, setConfirmStop] = useState<{ name: string; action: 'stop' | 'restart' } | null>(null);
@@ -35,35 +31,29 @@ export function OverviewView() {
   const local = useLocalControl();
   const timeZone = useTimeZone();
 
-  const loadData = async (soft = false) => {
-    try {
-      if (!soft) setLoading(true);
-      const [s, tokens, u, up] = await Promise.all([
-        api.getStatus(),
-        api.listTokens(),
-        api.getUsage(),
-        api.getUpstreams(),
-      ]);
-      setStatus(s);
-      setConfig({
+  const { data, isLoading, invalidate } = usePageQuery('overview', async () => {
+    const [s, tokens, u, up] = await Promise.all([
+      api.getStatus(),
+      api.listTokens(),
+      api.getUsage(),
+      api.getUpstreams(),
+    ]);
+    return {
+      status: s,
+      config: {
         clients: Object.fromEntries((tokens.tokens ?? []).map((token) => [token.name, token])),
         upstreams: up?.upstreams || up || [],
         _reload_error: s.reload_error,
         port: s.port || 7410,
-      });
-      setUsage(u);
-    } catch (err: any) {
-      showToast(err.message || 'Failed to load status', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
+      },
+      usage: u,
+    };
+  });
 
-  useEffect(() => {
-    void loadData(false);
-  }, []);
-
-  usePageRefresh(() => loadData(true), 'overview');
+  const status = data?.status ?? null;
+  const config = data?.config ?? null;
+  const usage = data?.usage ?? null;
+  const loading = isLoading && !data;
 
   const requestServiceControl = (name: string, action: 'start' | 'stop' | 'restart') => {
     if (action === 'stop' || (name === 'proxy' && action === 'restart')) {
@@ -87,7 +77,7 @@ export function OverviewView() {
         const verb = action === 'stop' ? 'stopped' : action === 'start' ? 'started' : 'restarted';
         showToast(`Service ${name} ${verb}`, 'success');
       }
-      void loadData(true);
+      invalidate();
     } catch (err: any) {
       showToast(err.message || 'Service control failed', 'error');
     } finally {
