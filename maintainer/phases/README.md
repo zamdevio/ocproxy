@@ -18,10 +18,10 @@ open, and do not fold two proposed phases into one slice.
 1. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
    with a `usage` scope. Storage is done (all seven slices + BUG-056 verification
    landed; receipt [`../shipped/storage.md`](../shipped/storage.md)).
-2. [`console-tweaks.md`](./console-tweaks.md) — **proposed.** Blocked-surface error
-   page instead of a toast, expose-toggle lock-out safety on public surfaces, Save
-   Settings scoped to Network & Session at the top of the card, tools/harness moved
-   to an autosaving Free lane section (from `temp/tweaks.md`).
+2. [`console-tweaks.md`](./console-tweaks.md) — **DONE.** Blocked-surface error
+   card, expose-toggle lock-out safety, Save Settings scoped to Network & Session,
+   autosaving Free lane section; follow-ups (toast-hold fix, harness-prompt default
+   off) landed 2026-12-31.
 3. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
    Refresh and table row actions.
 4. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
@@ -40,6 +40,14 @@ open, and do not fold two proposed phases into one slice.
 10. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
 11. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
     closed.
+11. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
+    surface: local full access, public surfaces read-only by default with per-
+    capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
+    dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
+12. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
+    (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
+    posting through the normal settings API. Sits after `access-tiers` — its
+    Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
 
 Exposure & pairing tweaks (decided 2026-12-31, tracked in the checklist):
 
