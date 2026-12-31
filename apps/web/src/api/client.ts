@@ -1,7 +1,4 @@
 import { notifyNotImplemented } from './events';
-import { handleMockRequest } from './mock/handler';
-import { setCsrfToken } from './mock/state';
-import { USE_MOCK } from './runtime';
 import type {
   AuditRow,
   ContextBudget,
@@ -18,6 +15,18 @@ import type {
   UpstreamInfo,
   UpstreamPatch,
 } from './types';
+
+/**
+ * Preview mode: set VITE_USE_MOCK=true to run on in-memory mock data without a
+ * daemon. Checked inline (not via a shared const) so the bundler can statically
+ * eliminate these branches and tree-shake the entire mock tree out of prod.
+ */
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+
+/** Lazily pull in the mock API; only reachable when VITE_USE_MOCK is on. */
+async function mockApi(): Promise<typeof import('./mock/handler')> {
+  return import('./mock/handler');
+}
 
 let csrf = 'ocp_csrf_token_mock_99a8f';
 
@@ -46,7 +55,6 @@ async function apiRequest(path: string, options?: RequestInit): Promise<Response
       const session = await apiFetch<{ csrf: string }>('/api/session');
       if (session?.csrf) {
         csrf = session.csrf;
-        setCsrfToken(session.csrf);
       }
     } catch {
       // fall back to cached token
@@ -90,6 +98,7 @@ async function apiRequest(path: string, options?: RequestInit): Promise<Response
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   if (USE_MOCK) {
+    const { handleMockRequest } = await mockApi();
     await new Promise((r) => setTimeout(r, 150));
     return handleMockRequest<T>(path, options);
   }
@@ -448,7 +457,9 @@ export const api = {
   saveSettings: (data: any) => apiFetch<any>('/api/settings', { method: 'POST', body: JSON.stringify(data) }),
   chatCompletion: (token: string, data: any, opts?: { pinNode?: string }) => {
     if (USE_MOCK) {
-      return handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
+      return mockApi().then(({ handleMockRequest }) =>
+        handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) }),
+      );
     }
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -481,10 +492,15 @@ export const api = {
     opts?: { pinNode?: string },
   ): Promise<string> => {
     if (USE_MOCK) {
-      const res = handleMockRequest<any>('/openai/v1/chat/completions', { method: 'POST', body: JSON.stringify(data) });
-      const text = res?.choices?.[0]?.message?.content ?? '';
-      onToken?.(text, text);
-      return text;
+      return mockApi().then(({ handleMockRequest }) => {
+        const res = handleMockRequest<any>('/openai/v1/chat/completions', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        });
+        const text = res?.choices?.[0]?.message?.content ?? '';
+        onToken?.(text, text);
+        return text;
+      });
     }
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',

@@ -1,33 +1,54 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { Dialog } from './components/Dialog';
+import { LoadingBlock } from './components/LoadingBlock';
 import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toasts';
+import { ViewBoundary } from './components/ViewBoundary';
 import { queryClient } from './lib/cache';
 import { setConfiguredTimeZone } from './lib/time';
 
-import { BackupView } from './pages/Backup';
-import { ConfigView } from './pages/Config';
-import { ContextView } from './pages/Context';
-import { EgressView } from './pages/Egress';
-import { FailoverView } from './pages/Failover';
-import { InspectorView } from './pages/Inspector';
-import { LogsView } from './pages/Logs';
-import { ModelsView } from './pages/Models';
-import { NodesView } from './pages/Nodes';
-import { OverviewView } from './pages/Overview';
-import { PairingView } from './pages/Pairing';
-import { PlaygroundView } from './pages/Playground';
-import { PoliciesView } from './pages/Policies';
-import { ProvidersView } from './pages/Providers';
-import { SessionsView } from './pages/Sessions';
-import { SettingsView } from './pages/Settings';
-import { TailscaleView } from './pages/Tailscale';
-import { TokensView } from './pages/Tokens';
-import { TunnelView } from './pages/Tunnel';
-import { UsageView } from './pages/Usage';
+/**
+ * `React.lazy` for a named page export. The pages export named view
+ * components (`OverviewView`, …), which needs the `{ default }` wrapper.
+ * Typed on the loader so a wrong export name fails at compile time.
+ */
+function lazyNamed<M extends Record<string, React.ComponentType>, Name extends keyof M & string>(
+  load: () => Promise<M>,
+  name: Name,
+): React.LazyExoticComponent<M[Name]> {
+  return React.lazy(async () => ({ default: (await load())[name] }));
+}
+
+/**
+ * Route-level code splitting: each view is its own lazy chunk so the initial
+ * bundle only ships react, react-query, Shell and shared components. Views
+ * stay mounted with `hidden`, so a chunk loads once on first visit.
+ */
+const VIEWS: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
+  overview: lazyNamed(() => import('./pages/Overview'), 'OverviewView'),
+  inspector: lazyNamed(() => import('./pages/Inspector'), 'InspectorView'),
+  failover: lazyNamed(() => import('./pages/Failover'), 'FailoverView'),
+  tokens: lazyNamed(() => import('./pages/Tokens'), 'TokensView'),
+  providers: lazyNamed(() => import('./pages/Providers'), 'ProvidersView'),
+  models: lazyNamed(() => import('./pages/Models'), 'ModelsView'),
+  nodes: lazyNamed(() => import('./pages/Nodes'), 'NodesView'),
+  policies: lazyNamed(() => import('./pages/Policies'), 'PoliciesView'),
+  context: lazyNamed(() => import('./pages/Context'), 'ContextView'),
+  config: lazyNamed(() => import('./pages/Config'), 'ConfigView'),
+  pairing: lazyNamed(() => import('./pages/Pairing'), 'PairingView'),
+  tunnel: lazyNamed(() => import('./pages/Tunnel'), 'TunnelView'),
+  tailscale: lazyNamed(() => import('./pages/Tailscale'), 'TailscaleView'),
+  logs: lazyNamed(() => import('./pages/Logs'), 'LogsView'),
+  usage: lazyNamed(() => import('./pages/Usage'), 'UsageView'),
+  settings: lazyNamed(() => import('./pages/Settings'), 'SettingsView'),
+  backup: lazyNamed(() => import('./pages/Backup'), 'BackupView'),
+  sessions: lazyNamed(() => import('./pages/Sessions'), 'SessionsView'),
+  playground: lazyNamed(() => import('./pages/Playground'), 'PlaygroundView'),
+  egress: lazyNamed(() => import('./pages/Egress'), 'EgressView'),
+};
 
 const REFRESH_MS = 30_000;
 
@@ -47,53 +68,6 @@ function viewFromHash(): string {
   const raw = window.location.hash.replace(/^#\/?/, '');
   const path = (raw.split('?')[0] ?? '').split('/')[0] ?? '';
   return canonicalView(path || 'overview');
-}
-
-function renderNamed(view: string) {
-  switch (view) {
-    case 'overview':
-      return <OverviewView />;
-    case 'inspector':
-      return <InspectorView />;
-    case 'failover':
-      return <FailoverView />;
-    case 'tokens':
-      return <TokensView />;
-    case 'providers':
-      return <ProvidersView />;
-    case 'models':
-      return <ModelsView />;
-    case 'nodes':
-      return <NodesView />;
-    case 'policies':
-      return <PoliciesView />;
-    case 'context':
-      return <ContextView />;
-    case 'config':
-      return <ConfigView />;
-    case 'pairing':
-      return <PairingView />;
-    case 'tunnel':
-      return <TunnelView />;
-    case 'tailscale':
-      return <TailscaleView />;
-    case 'logs':
-      return <LogsView />;
-    case 'usage':
-      return <UsageView />;
-    case 'settings':
-      return <SettingsView />;
-    case 'backup':
-      return <BackupView />;
-    case 'sessions':
-      return <SessionsView />;
-    case 'playground':
-      return <PlaygroundView />;
-    case 'egress':
-      return <EgressView />;
-    default:
-      return <OverviewView />;
-  }
 }
 
 export default function App() {
@@ -158,11 +132,18 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <Shell currentView={currentView} onNavigate={handleNavigate} onRefresh={refreshCurrent}>
-          {seen.map((view) => (
-            <div key={view} hidden={view !== currentView} className="page-enter">
-              {renderNamed(view)}
-            </div>
-          ))}
+          {seen.map((view) => {
+            const View = VIEWS[view] ?? VIEWS.overview;
+            return (
+              <div key={view} hidden={view !== currentView} className="page-enter">
+                <ViewBoundary>
+                  <Suspense fallback={<LoadingBlock label="Loading view…" />}>
+                    <View />
+                  </Suspense>
+                </ViewBoundary>
+              </div>
+            );
+          })}
         </Shell>
         <ConnectionBanner />
         <Dialog isOpen={!!notImpl} onClose={() => setNotImpl(null)} title="Not yet implemented">
