@@ -82,7 +82,8 @@ order:
 8. Contract sweep + bind-coherence + non-chat-passthrough — done 2026-12-31
    (receipts `maintainer/shipped/console-sweep.md`, `bind-coherence.md`,
    `non-chat-passthrough.md`; phase docs removed).
-9. `provider-presets.md` — **active**; then `session-affinity.md`, `polish.md`.
+9. Provider presets — done 2026-12-31 (receipt `maintainer/shipped/provider-presets.md`).
+10. `session-affinity.md` — **active**; then `polish.md`.
 
 Small tweaks and cleanup live in `maintainer/phases/checklist.md`; open defects in
 `maintainer/phases/bugs.md` (next free ID BUG-057). Deferred architecture review

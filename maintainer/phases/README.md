@@ -24,10 +24,14 @@ authority; upgrade hardening: orphan reap, retry, rollback; confirm-to-widen;
 one-click rebind), non-chat-passthrough (chat-only translation gate; raw byte
 pass-through for media/embeddings routes).
 
-1. [`provider-presets.md`](./provider-presets.md) — **active 2026-12-31.** Preset icons go in
-   `apps/web/src/assets/providers/`, next to `assets/os/`.
-2. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-3. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+Landed with provider-presets: curated registry (`packages/core/src/provider-presets.ts`),
+schema 7 (`openai-compatible` → `openai`), CLI `provider add --preset`, dashboard
+gallery (receipt `../shipped/provider-presets.md`; phase doc removed 2026-12-31).
+Deferred cosmetic bit: preset icons in `apps/web/src/assets/providers/` next to
+`assets/os/` — the gallery renders fine with text cards today.
+
+1. [`session-affinity.md`](./session-affinity.md) — **active 2026-12-31.** Follow-up to presets.
+2. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
    closed.
 4. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
    surface: local full access, public surfaces read-only by default with per-
