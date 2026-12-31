@@ -1,6 +1,6 @@
 # Phase — Bind coherence: config `host` is the single source of truth
 
-**Status: PROPOSED 2026-12-31.** Opening phase of v0.6.0. Motivated by two live
+**Status: ACTIVE 2026-12-31** (slices 0–1 landed, commit 7f773a6). Opening phase of v0.6.0. Motivated by two live
 incidents on 2026-12-31: `upgrade --apply` 0.4.0→0.5.0 failed mid-start (orphan
 listener on 0.0.0.0:7410 + hard-fail with no retry/rollback) and `pair rotate`
 silently widening the bind to `0.0.0.0` (IDE-connected proxy restarting under
