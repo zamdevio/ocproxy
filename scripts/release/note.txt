@@ -1,9 +1,23 @@
-version: 0.4.0
+version: 0.5.0
 
-Install and upgrade hardening milestone (still pre-1.0).
+Storage, console, and exposure milestone (still pre-1.0).
 
-- Upgrade check marks the matching path as `(recommended)`: `--apply` for release binaries, pnpm/npm/bun for package installs.
-- Package lines and `--apply` pin the exact version (`@0.x.y`), not `@latest`, so release-age gates and registry lag cannot leave you on an older build.
-- Windows binary self-upgrade: quiet `.cmd` finish helper via `cmd /c start "" /b`, awaited with ignored stdio so the trampoline cannot deadlock after download 100%; retries the `.old` replace and logs to `upgrade.log`.
-- Completions guide / upgrade output styling; docs and LLM digests aligned with provider-first `/v1` mesh (no stale gateway story).
-- TypeScript configs: remove deprecated `baseUrl`, keep explicit `paths` for TS 6/7.
+- **Storage & usage**: seven retention/clear slices shipped, with a single
+  Clear data dialog (pick store and window, 7d–6mo), per-store dropdowns,
+  inspector Clear traces, Sweep orphans, and BUG-056 closed after a real
+  oversized-trace replay.
+- **Console**: blocked-surface recovery card replaces the 403 toast;
+  styled HTML recovery page on first load of a blocked surface instead of
+  raw JSON; expose-toggle lockout safety on public surfaces; Save Settings
+  scoped to Network & Session and disabled until dirty; tools mode and
+  harness prompt in an autosaving Free lane card; toast hover now pauses
+  instead of dismissing; disconnect/reconnect auto-refreshes page data;
+  section anchors (`#/settings#retention`) and info dialogs explaining
+  disabled host-level controls.
+- **Free lane**: `free_lane.harness_prompt` now defaults to `false` (clean
+  model); `tools_mode` stays `client`. Set `harness_prompt: true` to restore
+  the OpenCode harness persona.
+- **Exposure**: pairing links and the Pairing mint-surface chooser honor
+  `ui.expose`, `ui.expose_tailscale`, and `ui.expose_cloudflared`; the data
+  plane (`/v1/*`) stays reachable on blocked surfaces.
+- **Docs**: shipped receipts consolidated into one clean file per area.
