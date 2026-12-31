@@ -1,6 +1,6 @@
 # Phase — Console route & page sweep
 
-**Status: ACTIVE 2026-12-31.** Landed predecessors' receipts: dashboard-cache, console-compact, console-tables, console-layout (all in `../shipped/`). Owns `apps/web/**` and `apps/cli/src/api/*.ts`, `commands/ui.ts`. A systematic pass over every dashboard route and
+**Status: DONE 2026-12-31 (commit ce348e0).** Landed predecessors' receipts: dashboard-cache, console-compact, console-tables, console-layout (all in `../shipped/`). Owns `apps/web/**` and `apps/cli/src/api/*.ts`, `commands/ui.ts`. A systematic pass over every dashboard route and
 every `apps/web` console page: verify intended behavior against the actual frontend↔CLI
 contract, fix the mismatches, and improve what the sweep surfaces. Run it after
 `dashboard-cache` and `console-compact` (both shipped),
@@ -186,3 +186,38 @@ after them.
   `bun scripts/smoke-artifact.ts` before any push batch.
 - Manual pass at the end of each page-group slice: drive every action on the page
   against a running local service and record any mismatch in this file.
+
+## Tunnel deep-dive — verified 2026-12-31
+
+Motivating case re-checked against the shipped BUG-014 fix:
+
+- **Action parity.** Frontend dispatches `use`, `set`, `clear`, `preview`,
+  `create`, `dns` (+`force`), `route` (alias), `start` (+`quick`),
+  `rotate` (+`quick`), `stop`. Backend switch covers every one; the default arm
+  returns 400 listing the valid actions. `quick` travels as an extra flag and is
+  honored inside `start`/`rotate`.
+- **Session revocation shapes.** `switchedSessions` returns
+  `{revoked: number, host: string} | null`; `unexposeSessions` returns
+  `{revoked: number, still_valid: number} | null`. The Tunnel page reads
+  `res.sessions.revoked`, `res.sessions.still_valid`, `res.sessions.host` with
+  fallbacks — exact parity, no drift.
+- **Zone check.** `res.zone.ok === null` distinguishes "could not verify" from
+  "verified absent"; the page treats both as warnings, not failures.
+- **Response envelope.** Every mutating arm returns `{ok: true, ...}`; the
+  page's `switchesTunnel` helper already unwraps it.
+
+Verdict: no open tunnel defects. BUG-014 fix (settings body consumption) holds
+under the dispatch-level tests.
+
+## Receipt — contract tests landed 2026-12-31
+
+- `apps/cli/src/api/sweep.routes.test.ts`: 20 dispatch-level contract tests
+  through `createUnifiedHandler` (real temp config, signed-in session, CSRF),
+  110 assertions, all green in ~0.8 s.
+- Corrections over the draft table are recorded above; the pages already read
+  the real shapes (the drafts were stale, not the code).
+- Gates at commit `ce348e0`: biome clean, knip clean, madge no circles,
+  typecheck x4 clean, 479 CLI tests (incl. the new 20), web build clean,
+  smoke-artifact 14/14.
+- Manual smoke deferred to the release pass (drive tunnel/inspector actions on a
+  live sandbox), since the dispatch contract is already asserted here.

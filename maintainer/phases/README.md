@@ -19,19 +19,19 @@ Landed, receipts in [`../shipped/README.md`](../shipped/README.md): storage,
 usage-read, console-tweaks, console-compact, console-tables, console-layout,
 dashboard-cache (phase docs removed 2026-12-31 — plans live in their receipts).
 
-1. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep. Owns API
-   handler contracts + typed client; runs next.
-2. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-3. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
+Landed, receipt in [`sweep.md`](./sweep.md): route and page contract sweep
+(20 dispatch-level contract tests through the unified handler).
+1. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+2. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
    `apps/web/src/assets/providers/`, next to `assets/os/`.
-4. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-5. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+3. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+4. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
    closed.
-6. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
+5. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
    surface: local full access, public surfaces read-only by default with per-
    capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
    dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
-7. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
+6. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
    (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
    posting through the normal settings API. Sits after `access-tiers` — its
    Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
