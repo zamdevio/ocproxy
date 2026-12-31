@@ -173,6 +173,12 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 - [ ] Cache the CSRF token instead of fetching `/api/session` before every write.
 - [x] Fix the "Service proxy stoped successfully" toast on Overview.
 - [ ] Add the first `apps/web` tests for the API client and routing.
+- [ ] Failover page (`apps/web/src/pages/Failover.tsx`): say failover covers
+      429, 5xx, timeouts, and network errors — not a `200` whose stream ends
+      before its terminal event (BUG-057). Show the clear options there:
+      detect and signal truncated streams, retry empty `200`s before the first
+      byte, optional buffered strict retry. Do not imply every dead request
+      fails over.
 - [ ] Toast stack cap at 3 with collapse, and above the bottom bar on small screens
       (see [`console-layout.md`](./console-layout.md) deferred list).
 - [x] Free-lane harness toggle (`free_lane.harness_prompt`, default on) with the
