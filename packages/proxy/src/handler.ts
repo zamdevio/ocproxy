@@ -53,7 +53,9 @@ import {
   sanitizeHeaders,
 } from './inspector';
 import { forwardHeaders } from './probe/forward-headers';
+import { isChatEndpoint } from './routing';
 import {
+  type FormatSelection,
   decodeRequest,
   encodeRequest,
   estimateRequestTokens,
@@ -672,6 +674,10 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       });
     }
     const forcedUpstream = 'upstream' in route ? (route.upstream as string) : undefined;
+    // Only chat endpoints go through translation. Everything else
+    // (/v1/images/*, /v1/audio/*, /v1/videos/*, /v1/embeddings, ...) is raw
+    // pass-through: same path, same bytes, auth/base-url rewritten only.
+    const chatRoute = isChatEndpoint(route.rest);
 
     const hopIds = (req.headers.get('x-ocproxy-hop') ?? '')
       .split(',')
@@ -911,7 +917,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           : json && Array.isArray(json.contents)
             ? json.contents
             : null;
-      if (contextCfg.enabled !== false && json && conversation) {
+      if (chatRoute && contextCfg.enabled !== false && json && conversation) {
         const window = upstreamCfg.context_window;
         const budget =
           contextCfg.max_tokens ??
@@ -945,8 +951,10 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         json?.stream === true || (protocol === 'gemini' && /:streamGenerateContent(?:$|\?)/.test(url.pathname));
       // Format selection is derived from the route (client format) and the
       // upstream's passed probes — never configured per client-upstream pair.
-      let formatSelection = selectFormat(protocol, upstreamCfg);
-      if (upstreamType === 'opencode-free' && protocol !== 'openai') {
+      let formatSelection: FormatSelection = chatRoute
+        ? selectFormat(protocol, upstreamCfg)
+        : { kind: 'native', format: protocol };
+      if (chatRoute && upstreamType === 'opencode-free' && protocol !== 'openai') {
         // The free lane gate only accepts the CLI's OpenAI-shaped request.
         if (!passedFormats(upstreamCfg).includes('openai')) {
           formatSelection = { kind: 'none', reason: 'the free lane needs a passed openai probe' };
@@ -1007,7 +1015,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       let freeLaneAggregate = false;
       let freeLaneMergedTools = false;
       let freeLaneTools: { total: number; client: number } | undefined;
-      if (upstreamCfg.type === 'opencode-free' && json && Array.isArray(json.messages)) {
+      if (chatRoute && upstreamCfg.type === 'opencode-free' && json && Array.isArray(json.messages)) {
         const sanitized = sanitizeMessages(json.messages);
         const { body: freeBody, merged } = buildFreeBody(
           resolvedModel,

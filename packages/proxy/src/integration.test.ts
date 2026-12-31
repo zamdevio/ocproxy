@@ -418,6 +418,155 @@ describe('integration: fake upstream', () => {
     }
   });
 
+  describe('non-chat passthrough (bind-coherence for the data plane)', () => {
+    const PASSTHROUGH_UPSTREAM = (base: string) => ({
+      'opencode-free': {
+        type: 'openai-compatible',
+        base_url: `${base}/v1`,
+        api_key: 'sk-local',
+        enabled: true,
+        // Only anthropic passed: a chat request to /v1/chat/completions would
+        // convert; passthrough routes must skip the gate entirely.
+        formats: [{ type: 'anthropic', probe: 'passed' }],
+      },
+    });
+    const MULTIPLE_UPSTREAMS = (base: string) => ({
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['opencode-free', 'opencode-free-b'],
+          scopes: ['proxy'],
+        },
+      },
+      upstreams: {
+        'opencode-free': {
+          type: 'openai-compatible',
+          base_url: `${base}/v1`,
+          api_key: 'sk-local',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+        'opencode-free-b': {
+          type: 'openai-compatible',
+          base_url: `${base}/v1`,
+          api_key: 'sk-local-b',
+          enabled: true,
+          formats: [{ type: 'anthropic', probe: 'passed' }],
+        },
+      },
+    });
+
+    test('embeddings JSON passes through on the original path, untouched', async () => {
+      const upstream = fakeUpstream(
+        () => new Response('{"object":"list"}', { headers: { 'content-type': 'application/json' } }),
+      );
+      const { configPath, token } = setup({ upstreams: PASSTHROUGH_UPSTREAM(upstream.base) });
+      const body = '{"model":"text-embedding-3-small","input":"hello world"}';
+      const res = await chat(
+        createProxyHandler({ configPath, runtime }),
+        'http://127.0.0.1:7410/openai/v1/embeddings',
+        token,
+        body,
+      );
+      expect(res.status).toBe(200);
+      expect(upstream.calls.length).toBe(1);
+      expect(upstream.calls[0]?.path).toBe('/v1/embeddings');
+      // Byte-for-byte: no chat decode, no model rewrite, no context trim.
+      expect(upstream.calls[0]?.body).toBe(body);
+    });
+
+    test('multipart image upload preserves content-type and bytes (forced upstream)', async () => {
+      const upstream = fakeUpstream(() => new Response('{"created":1}'));
+      const { configPath, token } = setup({
+        clients: {
+          test: {
+            token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+            upstreams: ['opencode-free'],
+            scopes: ['proxy'],
+          },
+        },
+        upstreams: {
+          'opencode-free': {
+            type: 'openai-compatible',
+            base_url: `${upstream.base}/v1`,
+            api_key: 'sk-local',
+            enabled: true,
+            formats: [{ type: 'anthropic', probe: 'passed' }],
+          },
+        },
+      });
+      const boundary = '----ocproxy-it';
+      const raw = [
+        `--${boundary}`,
+        'Content-Disposition: form-data; name="model"',
+        '',
+        'dall-e-3',
+        `--${boundary}`,
+        'Content-Disposition: form-data; name="image"; filename="pixel.png"',
+        'Content-Type: image/png',
+        '',
+        '\u0000\u0001\u0002\uFFFDbinary',
+        `--${boundary}--`,
+        '',
+      ].join('\r\n');
+      const res = await new Promise<Response>((resolve) =>
+        resolve(
+          createProxyHandler({ configPath, runtime })(
+            new Request('http://127.0.0.1:7410/openai/v1/images/edits?model=compat:dall-e-3', {
+              method: 'POST',
+              headers: {
+                authorization: `Bearer ${token}`,
+                'content-type': `multipart/form-data; boundary=${boundary}`,
+              },
+              body: Buffer.from(raw, 'latin1'),
+            }),
+          ),
+        ),
+      );
+      expect(res.status).toBe(200);
+      expect(upstream.calls.length).toBe(1);
+      expect(upstream.calls[0]?.path).toBe('/v1/images/edits');
+      expect(upstream.calls[0]?.headers['content-type']).toContain('multipart/form-data');
+      const sent = Buffer.from(upstream.calls[0]?.body ?? '', 'latin1');
+      expect(sent.equals(Buffer.from(raw, 'latin1'))).toBe(true);
+    });
+
+    test('non-JSON video/audio bodies resolve the single configured upstream without a model', async () => {
+      const upstream = fakeUpstream(() => new Response('{"id":"job"}'));
+      const { configPath, token } = setup({ upstreams: PASSTHROUGH_UPSTREAM(upstream.base) });
+      const bytes = '\u0001\u0002MP3DATA';
+      const res = await new Promise<Response>((resolve) =>
+        resolve(
+          createProxyHandler({ configPath, runtime })(
+            new Request('http://127.0.0.1:7410/openai/v1/audio/transcriptions', {
+              method: 'POST',
+              headers: { authorization: `Bearer ${token}`, 'content-type': 'audio/mpeg' },
+              body: Buffer.from(bytes, 'latin1'),
+            }),
+          ),
+        ),
+      );
+      expect(res.status).toBe(200);
+      expect(upstream.calls[0]?.path).toBe('/v1/audio/transcriptions');
+      expect(Buffer.from(upstream.calls[0]?.body ?? '', 'latin1').equals(Buffer.from(bytes, 'latin1'))).toBe(true);
+    });
+
+    test('unknown JSON path without a model: upstream from a single configured upstream still resolves', async () => {
+      const upstream = fakeUpstream(() => new Response('{"ok":true}'));
+      const { configPath, token } = setup({ upstreams: PASSTHROUGH_UPSTREAM(upstream.base) });
+      const body = '{"custom_field":{"nested":[1,2,3]}}';
+      const res = await chat(
+        createProxyHandler({ configPath, runtime }),
+        'http://127.0.0.1:7410/openai/v1/some-future-endpoint',
+        token,
+        body,
+      );
+      expect(res.status).toBe(200);
+      expect(upstream.calls[0]?.path).toBe('/v1/some-future-endpoint');
+      expect(upstream.calls[0]?.body).toBe(body);
+    });
+  });
+
   test('native multi-format: a passed Anthropic format passes through untouched', async () => {
     const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const { configPath, token } = setup({
