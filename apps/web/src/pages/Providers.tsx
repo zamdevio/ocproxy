@@ -1,7 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type FormatEntry, type UpstreamHealth, api } from '../api';
 import type { PresetSummary } from '../api/types';
-import { ICON_BTN, ICON_BTN_GHOST, IconEdit, IconTest } from '../components/ActionIcons';
 import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
@@ -9,6 +8,7 @@ import { FormatEditor, formatChips } from '../components/FormatEditor';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, upstreamPolicySummary } from '../components/PolicyChip';
+import { ProviderIcon } from '../components/ProviderIcon';
 import { RowMenu } from '../components/RowMenu';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
@@ -17,13 +17,11 @@ import { usePageRefresh } from '../usePageRefresh';
 import { ProviderEditDialog } from './ProviderEdit';
 
 const TYPE_LABELS: Record<string, string> = {
-  'openai-compatible': 'openai-compatible (any OpenAI-style API: Ollama, vLLM, gateways)',
   openai: 'openai',
   anthropic: 'anthropic',
   google: 'google (Gemini)',
   'opencode-go': 'opencode-go',
   'opencode-console': 'opencode-console',
-  'opencode-free': 'opencode-free',
 };
 
 export function ProvidersView() {
@@ -37,7 +35,7 @@ export function ProvidersView() {
   const [presetFormat, setPresetFormat] = useState<string>('');
 
   const [name, setName] = useState('');
-  const [type, setType] = useState('openai-compatible');
+  const [type, setType] = useState('openai');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [formats, setFormats] = useState<FormatEntry[]>([]);
@@ -196,8 +194,9 @@ export function ProvidersView() {
       key: 'name',
       header: 'Name',
       render: (u: any) => (
-        <span className="font-semibold text-[var(--ink)] inline-flex items-center gap-2">
-          <span>{u.name}</span>
+        <span className="font-semibold text-[var(--ink)] inline-flex items-center gap-2 min-w-0">
+          <ProviderIcon name={u.name} size="md" />
+          <span className="truncate">{u.name}</span>
           {u.default && <StatusChip tone="accent">default</StatusChip>}
         </span>
       ),
@@ -208,7 +207,12 @@ export function ProvidersView() {
       cellClass: 'font-mono-data text-[var(--muted)]',
       render: (u: any) => u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, ''),
     },
-    { key: 'type', header: 'Type', cellClass: 'text-[var(--muted)]', render: (u: any) => u.cfg?.type },
+    {
+      key: 'type',
+      header: 'Type',
+      cellClass: 'text-[var(--muted)]',
+      render: (u: any) => u.cfg?.type,
+    },
     {
       key: 'base_url',
       header: 'Base URL',
@@ -245,19 +249,18 @@ export function ProvidersView() {
       title: (u: any) => results[u.name]?.error ?? '',
       render: (u: any) => {
         const isEnabled = u.cfg?.enabled !== false;
+        const health = results[u.name];
         return (
           <span className="inline-flex items-center gap-2">
-            <span className="relative flex h-2.5 w-2.5 items-center justify-center">
-              {isEnabled ? (
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
-              ) : (
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
-              )}
-            </span>
-            <StatusChip tone={isEnabled ? 'live' : 'muted'}>{isEnabled ? 'Enabled' : 'Disabled'}</StatusChip>
-            {results[u.name] ? (
-              <span className={results[u.name]?.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}>
-                {results[u.name]?.ok ? `${results[u.name]?.ms}ms` : 'unreachable'}
+            <span
+              className={`relative inline-flex rounded-full h-2 w-2 ${
+                isEnabled ? 'bg-[var(--live)]' : 'border border-[var(--muted)]'
+              }`}
+            />
+            <span className="text-[var(--muted)]">{isEnabled ? 'Enabled' : 'Disabled'}</span>
+            {health ? (
+              <span className={health.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}>
+                {health.ok ? `${health.ms}ms` : 'unreachable'}
               </span>
             ) : null}
           </span>
@@ -277,64 +280,45 @@ export function ProvidersView() {
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: '',
       align: 'right',
-      cellClass: 'whitespace-nowrap',
+      cellClass: 'whitespace-nowrap w-10',
       render: (u: any) => {
         const isEnabled = u.cfg?.enabled !== false;
         return (
-          <div className="inline-flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setEditTarget(u.name)}
-              title={`Edit ${u.name}`}
-              aria-label={`Edit ${u.name}`}
-              className={ICON_BTN}
-            >
-              <IconEdit />
-            </button>
-            <button
-              type="button"
-              disabled={testing === u.name}
-              aria-label={testing === u.name ? `Testing ${u.name}` : `Test ${u.name}`}
-              title={testing === u.name ? 'Testing…' : `Test ${u.name}`}
-              onClick={() => handleTest(u.name)}
-              className={testing === u.name ? ICON_BTN_GHOST : ICON_BTN}
-            >
-              <IconTest />
-            </button>
-            <RowMenu
-              label={`More actions for ${u.name}`}
-              items={[
-                {
-                  label: 'History',
-                  onSelect: () => {
-                    setHistory({ name: u.name, rows: null });
-                    void api
-                      .getAudit(u.name)
-                      .then((res) => setHistory({ name: u.name, rows: [...res.audit].reverse() }))
-                      .catch((err: any) => {
-                        setHistory(null);
-                        showToast(err.message || 'Failed to load history', 'error');
-                      });
-                  },
+          <RowMenu
+            label={`Actions for ${u.name}`}
+            items={[
+              { label: 'Edit', onSelect: () => setEditTarget(u.name) },
+              { label: 'Test connection', onSelect: () => handleTest(u.name) },
+              {
+                label: 'History',
+                onSelect: () => {
+                  setHistory({ name: u.name, rows: null });
+                  void api
+                    .getAudit(u.name)
+                    .then((res) => setHistory({ name: u.name, rows: [...res.audit].reverse() }))
+                    .catch((err: any) => {
+                      setHistory(null);
+                      showToast(err.message || 'Failed to load history', 'error');
+                    });
                 },
-                {
-                  label: isEnabled ? 'Disable' : 'Enable',
-                  onSelect: () => {
-                    void api
-                      .updateUpstream(u.name, { enabled: !isEnabled })
-                      .then(() => {
-                        showToast(`${u.name} ${isEnabled ? 'disabled' : 'enabled'}`, 'success');
-                        void loadUpstreams(true);
-                      })
-                      .catch((err: any) => showToast(err.message || 'Could not update provider', 'error'));
-                  },
+              },
+              {
+                label: isEnabled ? 'Disable' : 'Enable',
+                onSelect: () => {
+                  void api
+                    .updateUpstream(u.name, { enabled: !isEnabled })
+                    .then(() => {
+                      showToast(`${u.name} ${isEnabled ? 'disabled' : 'enabled'}`, 'success');
+                      void loadUpstreams(true);
+                    })
+                    .catch((err: any) => showToast(err.message || 'Could not update provider', 'error'));
                 },
-                ...(!u.builtin ? [{ label: 'Delete', danger: true, onSelect: () => setDeleteTarget(u.name) }] : []),
-              ]}
-            />
-          </div>
+              },
+              ...(!u.builtin ? [{ label: 'Delete', danger: true, onSelect: () => setDeleteTarget(u.name) }] : []),
+            ]}
+          />
         );
       },
     },
@@ -403,18 +387,21 @@ export function ProvidersView() {
             <div className="text-[12px] font-medium text-[var(--muted)] mb-2">
               Start from a preset — base URL and auth come baked in, then verify with a live probe
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto pr-1">
               {presets.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
                   onClick={() => pickPreset(preset)}
                   title={preset.summary}
-                  className="text-left border border-[var(--border)] hover:border-[var(--accent)] p-2 transition-colors"
+                  className="group text-left border border-[var(--border)] hover:border-[var(--accent)] hover:bg-[var(--surface-2)] p-3 transition-colors rounded-md"
                 >
-                  <div className="text-[12px] font-medium">{preset.display}</div>
+                  <div className="flex items-center gap-2.5 mb-1.5">
+                    <ProviderIcon name={preset.icon_name ?? preset.id} size="md" />
+                    <span className="text-[12px] font-medium leading-tight">{preset.display}</span>
+                  </div>
                   <div className="text-[10px] text-[var(--muted)] font-mono-data">{preset.formats.join(' · ')}</div>
-                  <div className="text-[10px] text-[var(--muted)] truncate">{preset.base_url}</div>
+                  <div className="text-[10px] text-[var(--muted)] truncate mt-0.5">{preset.base_url}</div>
                 </button>
               ))}
             </div>
@@ -511,11 +498,13 @@ export function ProvidersView() {
                   onChange={(e) => setType(e.target.value)}
                   className="w-full font-mono-data cursor-pointer"
                 >
-                  {(data?.types ?? Object.keys(TYPE_LABELS)).map((name: string) => (
-                    <option key={name} value={name}>
-                      {TYPE_LABELS[name] ?? name}
-                    </option>
-                  ))}
+                  {(data?.types ?? Object.keys(TYPE_LABELS))
+                    .filter((name: string) => name !== 'opencode-free')
+                    .map((name: string) => (
+                      <option key={name} value={name}>
+                        {TYPE_LABELS[name] ?? name}
+                      </option>
+                    ))}
                 </select>
               </div>
             )}

@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { Dialog } from '../components/Dialog';
 import { FormatEditor } from '../components/FormatEditor';
+import { ProviderIcon, providerCustomIconUrl } from '../components/ProviderIcon';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 
@@ -192,6 +193,7 @@ export function ProviderEditDialog({
             {info.type} · {info.builtin ? 'built-in' : 'custom'}
             {info.default ? ' · default' : ''}
           </p>
+          <IconUploadRow info={info} onChanged={onSaved} onError={(message) => showToast(message, 'error')} />
           <div>
             <label htmlFor="Providers-edit-id" className={FIELD_LABEL}>
               Model prefix ID (auto-derived from name)
@@ -213,7 +215,7 @@ export function ProviderEditDialog({
           </div>
           <div>
             <label htmlFor="Providers-edit-base" className={FIELD_LABEL}>
-              Base URL {info.type === 'openai-compatible' ? '' : '(blank: adapter default)'}
+              Base URL (blank: adapter default)
             </label>
             <input
               id="Providers-edit-base"
@@ -362,8 +364,12 @@ export function ProviderEditDialog({
                 form.clearApiKey ||
                 Boolean(form.session) ||
                 form.clearSession ||
+                form.formats.some(
+                  (entry) =>
+                    entry.base_url?.trim() !== (info.formats.find((f) => f.type === entry.type)?.base_url ?? ''),
+                ) ||
                 JSON.stringify(headerMap(form.headers)) !== JSON.stringify(headerMap(formFor(info).headers))
-                  ? 'Save the base URL, key, session, or headers before probing'
+                  ? 'Save the base URL, key, session, endpoints, or headers before probing'
                   : undefined
               }
             />
@@ -424,5 +430,108 @@ export function ProviderEditDialog({
         </form>
       ) : null}
     </Dialog>
+  );
+}
+
+const ACCEPTED_IMAGES = 'image/png,image/jpeg,image/webp,image/svg+xml';
+
+/**
+ * Custom icon upload for non-built-in providers. Stored server-side under the
+ * data dir; presets keep their baked-in brand marks and offer no upload.
+ */
+function IconUploadRow({
+  info,
+  onChanged,
+  onError,
+}: {
+  info: UpstreamInfo;
+  onChanged: () => void;
+  onError: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [exists, setExists] = useState<boolean | null>(null);
+  const [cacheBust, setCacheBust] = useState(0);
+  if (info.builtin) return null;
+
+  const iconUrl = `${providerCustomIconUrl(info.name)}?v=${cacheBust}`;
+
+  const upload = async (file: File) => {
+    setBusy(true);
+    try {
+      const res = await fetch(providerCustomIconUrl(info.name), {
+        method: 'PUT',
+        headers: { 'content-type': file.type || 'application/octet-stream' },
+        body: await file.arrayBuffer(),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        onError(body.error ?? `Upload failed (HTTP ${res.status})`);
+        return;
+      }
+      setExists(true);
+      setCacheBust((value) => value + 1);
+      onChanged();
+    } catch (err: any) {
+      onError(err.message || 'Upload failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await fetch(providerCustomIconUrl(info.name), { method: 'DELETE' });
+      setExists(false);
+      setCacheBust((value) => value + 1);
+      onChanged();
+    } catch (err: any) {
+      onError(err.message || 'Could not remove the icon');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-8 h-8 rounded-full overflow-hidden border border-[var(--rule)] flex items-center justify-center bg-[var(--surface-2)]">
+        {exists !== false ? (
+          <img
+            src={iconUrl}
+            alt=""
+            aria-hidden="true"
+            onError={() => setExists(false)}
+            className="w-full h-full object-cover"
+            draggable={false}
+          />
+        ) : (
+          <ProviderIcon name={info.name} size="md" />
+        )}
+      </span>
+      <label className={`btn-secondary text-[11px] py-1 px-2 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+        {exists ? 'Replace icon' : 'Upload icon'}
+        <input
+          type="file"
+          accept={ACCEPTED_IMAGES}
+          className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void upload(file);
+            e.currentTarget.value = '';
+          }}
+        />
+      </label>
+      {exists ? (
+        <button
+          type="button"
+          className="btn-secondary text-[11px] py-1 px-2"
+          disabled={busy}
+          onClick={() => void remove()}
+        >
+          Remove
+        </button>
+      ) : null}
+      <span className="text-[11px] text-[var(--muted)]">PNG, JPEG, WebP, or SVG up to 256 KiB.</span>
+    </div>
   );
 }

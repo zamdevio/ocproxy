@@ -3,6 +3,7 @@ import { api } from '../api';
 import { type Column, DataTable } from '../components/DataTable';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
+import { ProviderIcon } from '../components/ProviderIcon';
 import { usePageQuery } from '../usePageQuery';
 import { rankUsage } from './overviewRank';
 
@@ -20,13 +21,7 @@ export function UsageView() {
   const rankedClients = rankUsage(byClient);
   const rankedUpstreams = rankUsage(byUpstream);
 
-  const usageColumns: Array<Column<{ name: string; stats: any }>> = [
-    {
-      key: 'name',
-      header: 'Name',
-      cellClass: 'font-semibold text-[var(--ink)]',
-      render: ({ name }) => name,
-    },
+  const usageColumnsTail: Array<Column<{ name: string; stats: any }>> = [
     {
       key: 'requests',
       header: 'Requests',
@@ -56,6 +51,31 @@ export function UsageView() {
       render: ({ stats }) =>
         `${(stats.bytesIn / 1024 / 1024).toFixed(1)} MB / ${(stats.bytesOut / 1024 / 1024).toFixed(1)} MB`,
     },
+  ];
+
+  const clientColumns: Array<Column<{ name: string; stats: any }>> = [
+    {
+      key: 'name',
+      header: 'Token',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: ({ name }) => name,
+    },
+    ...usageColumnsTail,
+  ];
+
+  const upstreamColumns: Array<Column<{ name: string; stats: any }>> = [
+    {
+      key: 'name',
+      header: 'Provider',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: ({ name }) => (
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <ProviderIcon name={name} size="sm" />
+          <span className="truncate">{name}</span>
+        </span>
+      ),
+    },
+    ...usageColumnsTail,
   ];
 
   return (
@@ -103,7 +123,7 @@ export function UsageView() {
       <div className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by token</h2>
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
-          <DataTable columns={usageColumns} rows={rankedClients} rowKey={({ name }) => name} />
+          <DataTable columns={clientColumns} rows={rankedClients} rowKey={({ name }) => name} />
         </div>
       </div>
 
@@ -111,7 +131,7 @@ export function UsageView() {
       <div className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by provider</h2>
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
-          <DataTable columns={usageColumns} rows={rankedUpstreams} rowKey={({ name }) => name} />
+          <DataTable columns={upstreamColumns} rows={rankedUpstreams} rowKey={({ name }) => name} />
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ProviderIcon } from './ProviderIcon';
 import { Toggle } from './Toggle';
 
 export interface ProviderChoice {
@@ -87,6 +88,7 @@ export function ProviderPicker({
                 }`}
               >
                 <Toggle checked={checked} onChange={() => toggle(item.name)} label={item.name} />
+                <ProviderIcon name={item.name} size="sm" />
                 <button
                   type="button"
                   className="min-w-0 flex-1 text-left cursor-pointer"

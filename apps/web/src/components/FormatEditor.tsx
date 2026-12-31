@@ -101,6 +101,36 @@ export function FormatEditor({
       </div>
       {upstreamName ? (
         <div className="space-y-2 pl-0.5">
+          {formats.map((entry) => (
+            <div
+              key={entry.type}
+              className="flex flex-wrap items-center gap-2 border border-[var(--rule)] rounded-md p-2"
+            >
+              <button
+                type="button"
+                disabled={disabled || probing !== null || Boolean(probeBlocked)}
+                onClick={() => void probe(entry.type)}
+                className="btn-secondary text-[11px] py-1 px-2"
+              >
+                {probing === entry.type ? 'Probing…' : `Probe ${entry.type}`}
+              </button>
+              <input
+                type="text"
+                value={entry.base_url ?? ''}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  onChange(
+                    formats.map((item) =>
+                      item.type === entry.type ? { ...item, base_url: value.trim() ? value : undefined } : item,
+                    ),
+                  );
+                }}
+                placeholder={`${entry.type} endpoint (blank: provider base URL)`}
+                aria-label={`${entry.type} base URL override`}
+                className="font-mono-data text-[11px] flex-1 min-w-[220px]"
+              />
+            </div>
+          ))}
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
@@ -110,21 +140,10 @@ export function FormatEditor({
               aria-label="Probe model"
               className="font-mono-data text-[11px] flex-1 min-w-[200px]"
             />
-            {formats.map((entry) => (
-              <button
-                key={entry.type}
-                type="button"
-                disabled={disabled || probing !== null || Boolean(probeBlocked)}
-                onClick={() => void probe(entry.type)}
-                className="btn-secondary text-[11px] py-1 px-2"
-              >
-                {probing === entry.type ? 'Probing…' : `Probe ${entry.type}`}
-              </button>
-            ))}
           </div>
           <p className="text-[11px] text-[var(--muted)]">
             {probeBlocked ??
-              'A declared format is unused until its probe passes. Changing the base URL or API key resets probe verdicts.'}
+              'A declared format is unused until its probe passes. Changing the base URLs or API key resets probe verdicts.'}
           </p>
         </div>
       ) : (

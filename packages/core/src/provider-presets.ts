@@ -156,6 +156,8 @@ export interface PresetSummary {
   requires_session: boolean;
   summary: string;
   docs_url?: string;
+  /** Provider name the web brand-icon lookup keys on (defaults to `id`). */
+  icon_name?: string;
 }
 
 export function presetSummaries(): PresetSummary[] {
@@ -169,7 +171,21 @@ export function presetSummaries(): PresetSummary[] {
       upstream_type: upstreamType,
       requires_session: requiresSession === true,
       summary,
+      // The web brand-icon lookup keys on the market name ('googlegemini',
+      // 'deepseek', …); presets whose id differs carry it via icon_name.
+      icon_name: PRESET_ICON_NAMES[id] ?? id,
       ...(docsUrl ? { docs_url: docsUrl } : {}),
     }),
   );
 }
+
+/** Map a preset id onto its brand asset stem in apps/web/src/assets/providers. */
+const PRESET_ICON_NAMES: Record<string, string> = {
+  gemini: 'googlegemini',
+  google: 'googlegemini',
+  openai: 'openai',
+  anthropic: 'anthropic',
+  deepseek: 'deepseek',
+  openrouter: 'openrouter',
+  venice: 'venice',
+};

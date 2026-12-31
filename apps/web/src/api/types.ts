@@ -54,7 +54,8 @@ export const TOKEN_PROTOCOLS = ['openai', 'anthropic', 'google'] as const;
 export interface TokenView {
   name: string;
   prefix: string | null;
-  status: 'active' | 'expired' | 'grace';
+  /** Epoch ms of the last proxied request with this token; null = never used. */
+  last_used: number | null;
   scopes: string[];
   protocol: string;
   formats: string[];
@@ -86,10 +87,12 @@ export const UPSTREAM_FORMATS = ['openai', 'anthropic', 'gemini'] as const;
 export type UpstreamFormat = (typeof UPSTREAM_FORMATS)[number];
 export type FormatProbeState = 'untested' | 'passed' | 'failed';
 
-/** Declared upstream wire format and its real probe verdict. Only `passed` formats are usable. */
+/** Declared upstream wire format, its real probe verdict, and an optional per-format endpoint. */
 export interface FormatEntry {
   type: UpstreamFormat;
   probe: FormatProbeState;
+  /** Serve this format from a different endpoint than the provider base URL. */
+  base_url?: string;
 }
 
 export interface ProbeOutcome {
@@ -112,6 +115,8 @@ export interface PresetSummary {
   requires_session: boolean;
   summary: string;
   docs_url?: string;
+  /** Provider name the brand-icon lookup keys on (defaults to `id`). */
+  icon_name?: string;
 }
 
 export interface UpstreamInfo {
