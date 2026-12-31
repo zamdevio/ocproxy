@@ -75,6 +75,8 @@ const UPSTREAM_FORMATS = {
     'Declared wire formats as type:probe (openai|anthropic|gemini:untested|passed|failed; comma-separated; none clears)',
 };
 
+const PRESET_FLAG = { flags: '--preset <id>', summary: 'Curated provider preset; run provider presets for the list' };
+
 const UPSTREAM_TYPE = {
   flags: '--type <type>',
   summary: 'Provider type (gemini maps to google; format is separate from type)',
@@ -182,13 +184,14 @@ export function buildRegistry(): CommandSpec {
         'provider',
         'Manage providers',
         [
-          leaf('add', 'Add a provider', undefined, UPSTREAM_FIELDS),
+          leaf('add', 'Add a provider', undefined, [PRESET_FLAG, ...UPSTREAM_FIELDS]),
           leaf('probe', 'Prove one wire format with a real 1-token completion', undefined, [
             { flags: '--format <type>', summary: 'Wire format: openai, anthropic, or gemini', default: 'openai' },
             { flags: '--model <id>', summary: 'Model id sent by the format probe' },
             { flags: '--all', summary: 'Re-probe all stale (untested/failed) formats' },
           ]),
           leaf('list', 'List providers'),
+          leaf('presets', 'List curated provider presets'),
           leaf('get', 'Show one provider (credentials masked)'),
           leaf('set', 'Update a provider; none clears a value', undefined, UPSTREAM_FIELDS),
           leaf('remove', 'Remove a provider (built-ins refuse)'),
@@ -206,13 +209,14 @@ export function buildRegistry(): CommandSpec {
           'upstream',
           'Same as provider (older name)',
           [
-            leaf('add', 'Add a provider', undefined, UPSTREAM_FIELDS),
+            leaf('add', 'Add a provider', undefined, [PRESET_FLAG, ...UPSTREAM_FIELDS]),
             leaf('probe', 'Prove one wire format with a real 1-token completion', undefined, [
               { flags: '--format <type>', summary: 'Wire format: openai, anthropic, or gemini', default: 'openai' },
               { flags: '--model <id>', summary: 'Model id sent by the format probe' },
               { flags: '--all', summary: 'Re-probe all stale (untested/failed) formats' },
             ]),
             leaf('list', 'List providers'),
+            leaf('presets', 'List curated provider presets'),
             leaf('get', 'Show one provider (credentials masked)'),
             leaf('set', 'Update a provider; none clears a value', undefined, UPSTREAM_FIELDS),
             leaf('remove', 'Remove a provider (built-ins refuse)'),

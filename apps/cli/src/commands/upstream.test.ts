@@ -40,6 +40,87 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+describe('provider presets (CLI)', () => {
+  test('provider presets lists curated entries with base urls', async () => {
+    const dir = home();
+    const result = await run(dir, ['provider', 'presets', '--json']);
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout) as { data?: { presets?: Array<{ id: string; base_url: string }> } };
+    const ids = (body.data?.presets ?? []).map((p) => p.id);
+    expect(ids).toContain('openai');
+    expect(ids).toContain('opencode-go');
+  });
+
+  test('provider add --preset bakes base url and type; unknown preset fails cleanly', async () => {
+    const dir = home();
+    const bad = await run(dir, ['provider', 'add', 'x', '--preset', 'nope', '--json']);
+    expect(bad.code).not.toBe(0);
+    expect(`${bad.stderr}${bad.stdout}`).toContain("unknown preset 'nope'");
+
+    // Fake upstream speaking the OpenAI wire so the probe can pass.
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (req) => {
+        const url = new URL(req.url);
+        if (url.pathname.endsWith('/models')) {
+          return Response.json({ data: [{ id: 'mirror-model' }] });
+        }
+        return Response.json({
+          id: 'x',
+          object: 'chat.completion',
+          created: 1,
+          model: 'mirror-model',
+          choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        });
+      },
+    });
+    try {
+      const port = server.port;
+      const created = await run(dir, [
+        'provider',
+        'add',
+        'mirror',
+        '--preset',
+        'venice',
+        '--base-url',
+        `http://127.0.0.1:${port}/v1`,
+        '--api-key',
+        'sk-mirror',
+        '--json',
+      ]);
+      expect(created.code).toBe(0);
+      expect(created.stdout).toContain('"preset": "venice"');
+      const get = await run(dir, ['provider', 'get', 'mirror', '--json']);
+      const body = JSON.parse(get.stdout) as { data?: { type?: string; base_url?: string } };
+      expect(body.data?.type).toBe('openai-compatible');
+      expect(body.data?.base_url).toBe(`http://127.0.0.1:${port}/v1`);
+      // The picked format starts untested until the live probe runs.
+      const probe = await run(dir, [
+        'provider',
+        'probe',
+        'mirror',
+        '--format',
+        'openai',
+        '--model',
+        'mirror-model',
+        '--json',
+      ]);
+      expect(probe.code).toBe(0);
+      expect(probe.stdout).toContain('"probe": "passed"');
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test('multi-format preset rejects an unsupported format choice', async () => {
+    const dir = home();
+    const bad = await run(dir, ['provider', 'add', 'go1', '--preset', 'opencode-go', '--format', 'gemini', '--json']);
+    expect(bad.code).not.toBe(0);
+    expect(`${bad.stderr}${bad.stdout}`).toContain('supports formats');
+  });
+});
+
 describe('provider CLI flags', () => {
   test('--default-model is a known flag and stores the model id', async () => {
     const dir = home();

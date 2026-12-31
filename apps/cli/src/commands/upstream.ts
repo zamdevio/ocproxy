@@ -22,6 +22,7 @@ import {
   updateUpstream,
   upstreamType,
 } from '../upstream/control';
+import { listPresets, resolvePreset } from '../upstream/presets';
 
 const CLEAR = new Set(['none', 'off']);
 
@@ -152,8 +153,50 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
     return;
   }
 
+  if (sub === 'presets') {
+    const rows = listPresets(ctx);
+    showTable(
+      'provider presets',
+      ['id', 'display', 'formats', 'auth', 'base url'],
+      rows.map((r) => [r.id, r.display, r.formats.join(','), r.auth, r.base_url]),
+      ctx.opts,
+      { presets: rows },
+      'add one with: ocproxy provider add NAME --preset ID --api-key KEY',
+    );
+    return;
+  }
+
   if (sub === 'add') {
-    if (!name) fail('usage: ocproxy provider add NAME --type TYPE [--base-url URL] [--api-key KEY]', ctx.opts);
+    if (!name)
+      fail('usage: ocproxy provider add NAME (--preset ID | --type TYPE) [--base-url URL] [--api-key KEY]', ctx.opts);
+    if (ctx.flags.preset !== undefined) {
+      // Preset path: defaults from the registry, explicit flags win, formats
+      // start untested until the mandatory live probe runs below.
+      const resolved = await controlOrFail(ctx, () =>
+        resolvePreset(ctx, String(ctx.flags.preset), {
+          format: ctx.flags.format !== undefined ? String(ctx.flags.format) : undefined,
+          baseUrl: ctx.flags['base-url'] !== undefined ? String(ctx.flags['base-url']) : undefined,
+        }),
+      );
+      const presetFlags = upstreamFlagsFrom(ctx);
+      presetFlags.type = resolved.preset.upstreamType;
+      presetFlags.baseUrl = resolved.baseUrl;
+      if (resolved.preset.requiresSession) presetFlags.requiresSession = true;
+      const info = await controlOrFail(ctx, () => addUpstream(ctx, name, presetFlags, 'cli'));
+      show(
+        'provider add (preset)',
+        [
+          ['name', name],
+          ['preset', resolved.preset.id],
+          ['format', resolved.format],
+          ['base', info.base_url ?? '(adapter default)'],
+          ['probe', 'pending — run ocproxy provider probe ' + name],
+        ],
+        ctx.opts,
+        { name, preset: resolved.preset.id, format: resolved.format, base_url: info.base_url },
+      );
+      return;
+    }
     const info = await controlOrFail(ctx, () => addUpstream(ctx, name, upstreamFlagsFrom(ctx), 'cli'));
     show(
       'provider add',
