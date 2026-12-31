@@ -21,17 +21,21 @@ dashboard-cache (phase docs removed 2026-12-31 — plans live in their receipts)
 
 Landed, receipt in [`sweep.md`](./sweep.md): route and page contract sweep
 (20 dispatch-level contract tests through the unified handler).
-1. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-2. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
+1. [`bind-coherence.md`](./bind-coherence.md) — **active 2026-12-31.** Config
+   `host` is the single source of truth; pair stops widening silently; upgrade
+   hardened (orphan reap, retry, rollback). Motivated by the 0.5.0 upgrade
+   incident. Owns `pair.ts`, `upgrade.ts`, `tailscale.ts`, settings APIs.
+2. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+3. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
    `apps/web/src/assets/providers/`, next to `assets/os/`.
-3. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-4. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+4. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+5. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
    closed.
-5. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
+6. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
    surface: local full access, public surfaces read-only by default with per-
    capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
    dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
-6. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
+7. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
    (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
    posting through the normal settings API. Sits after `access-tiers` — its
    Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
