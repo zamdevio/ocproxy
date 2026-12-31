@@ -1,110 +1,135 @@
-# Agent handoff — ocproxy (2026-12-31)
+# Agent handoff — ocproxy
 
 You are continuing work on **ocproxy** at `/home/amf/Tools/ocproxy` (Bun monorepo:
 `packages/core`, `packages/proxy`, `apps/cli`, `apps/web`; dashboard talks to the CLI
 over `/api/*` routes; user-facing docs in `docs/`, internal plans in `maintainer/`).
 
+**Freshness anchor:** this file was last synced at commit
+**`fe185d3` (2026-12-31 UTC)**. Check `git log --oneline -1` before trusting
+the "Where the work stands" section — if HEAD has moved well past the anchor
+without this file updating, treat the later commits as newer-than-handoff work
+and re-read them first. (The sync commit itself naturally trails HEAD by one
+commit; only real *work* commits after it indicate staleness.) Rule: **every
+session ends by re-syncing this file to the new HEAD.**
+
+## Repo map in 30 seconds
+
+- `packages/core` — config (zod, schema migrations), paths, runtime ports
+  (runtime-agnostic; Bun adapters under `runtime/bun/`), logger, errors.
+- `packages/proxy` — data plane: request handler, upstream adapters
+  (`upstreams/*`), protocol translation (Anthropic ⇄ OpenAI ⇄ Gemini), probes.
+- `apps/cli` — published CLI (`@zamdevio/ocproxy`, bin `ocproxy`) + the unified
+  server exposing `/api/*` for the dashboard. Thin composition root; business
+  logic lives in packages.
+- `apps/web` — Vite + React + TS dashboard. Talks only to `/api/*`.
+- `docs/` — user-facing docs (`dashboard.md`, `endpoints.md`, `configuration.md`,
+  `guides/`). `maintainer/` — contributor docs (you are here).
+- Deeper maps: [`agents/architecture.md`](agents/architecture.md),
+  [`systems/README.md`](systems/README.md).
+
 ## Where the work stands
 
-Last batch landed **2026-12-31** as commit `2c53a6f` — now folded into
-`maintainer/shipped/console.md` (2026-12-31 shipped-docs consolidation: one
-file per area, numbered slice receipts removed). It covered:
+**v0.5.0 is released and tagged** (2026-12-31; release workflow green, npm +
+GitHub artifacts published, notes extended in `scripts/release/note.txt` before
+tagging). Everything up to and including the presets work is in it.
 
-- Config page: key editor in a dialog, token/provider cards dropped, managed keys
-  read-only with `Edit on {page}` redirects.
-- Import dry-run: git-style hunk diff (`apps/web/src/lib/diff.ts` + `DiffView.tsx`);
-  unknown schema keys detected server-side (`/api/import` returns `unknown`), warned
-  in the UI, dropped on import.
-- Backup restore preview dialog with the file plan.
-- Settings: config export card removed, `formatBytes` (B/KB/MB/GB) disk usage,
-  one **Clear data** retention dialog (store + 7d–6mo + loss warnings), inspector
-  section with capture switch and Clear traces.
-- Inspector header: Clear → **Manage** (routes to Settings retention).
-- Toasts: countdown holds on pointer enter/down or focus, restarts on leave.
-- Inspector replay: JSON request bodies up to 256 KB (`REPLAY_BODY_LIMIT`) stored
-  whole (`replayRequestBody` in `packages/proxy/src/handler.ts`), so replay no
-  longer dies with "captured body is truncated or not valid JSON" (BUG-056).
-- Free lane: `tools_mode` default changed to `client`; OpenCode free-lane badge on
-  the global setting; new `free_lane.harness_prompt` (default `true`) drops the
-  OpenCode harness system prompt when off (`buildFreeBody(..., { harness })`).
+Since `v0.5.0` there are **31 local commits on `main` (ahead of `origin/main`,
+not pushed yet)** landing in this order:
 
-Everything is verified: biome clean, tsc clean, 95 core / 139 proxy / 455 CLI /
-38 web tests green, build + `bun scripts/smoke-artifact.ts` 14/14, live smoke done,
-and the primary instance restarted atomically on the new bundle.
+1. **Bind coherence** — config `host` is the single bind authority; confirmed
+   widen-to-`0.0.0.0` with a UI warning + one-click rebind; tailscale page
+   coherent with the bind; upgrade hardening (orphan reap, retry, rollback).
+   Receipt `maintainer/shipped/bind-coherence.md`.
+2. **Non-chat passthrough** — chat-only translation gate; media/embedding routes
+   pass bytes raw; `?model=` provider selection on media routes; translation
+   drops audited. Receipt `maintainer/shipped/non-chat-passthrough.md`.
+3. **Provider identity + presets, console face-lift** — the big UI batch:
+   - Provider preset registry (`packages/core/src/provider-presets.ts`),
+     schema 7 (`openai-compatible` → `openai`), `provider add --preset`,
+     dashboard Add-Provider gallery with brand icons
+     (`apps/web/src/assets/providers/`).
+   - Per-format base URLs (`formats[].base_url`) end to end — config, proxy wire
+     resolution, format probes, editor UI.
+   - Custom provider icon API `GET/PUT/DELETE /api/providers/:name/icon`
+     (≤256 KiB, magic-sniffed, SVG sandboxed by CSP).
+   - Deterministic monogram fallback (`monoAvatar.ts`), shared
+     `ProviderIcon.tsx` used everywhere providers appear.
+   - API tokens table: name+prefix+format glyphs merged, `status` dropped from
+     storage/API/UI, throttled `last_used` tracking
+     (`packages/core/src/tokens/node-seen.ts`, 60s flush debounce), provider
+     icon stack (3 + `+N` dialog → `#/providers?item=`), 3-dots `RowMenu`,
+     "No expiry" wording.
+   - Policies tables got the same treatment; Nodes page is now a device-card
+     grid (status chip, fingerprint, usage meter, action row); Egress page is a
+     card grid with a direct/allowlist banner and scheme badges.
+   - Docs refreshed: `docs/dashboard.md`, `docs/endpoints.md`.
+   - Verified: biome clean, tsc clean, 103 core / 159 proxy / 492 CLI / 60 web
+     tests green, `pnpm build` clean. Tests updated to the new UI contract in
+     `dataTable.test.ts` / `compactControls.test.ts` (Nodes + Egress are
+     card-grid pages; the Nodes minted-list intentionally stays a DataTable).
 
-Follow-up commit `029cd64` fixed the Windows-only CI failure (the local-control
-test asserted a `0600` file mode, which Windows ignores; the mode check is now
-skipped on `win32`). Both `ci` and `architecture` workflows are green on `main`.
+CI on `origin/main` is green (ci / architecture / Exports). The unpushed batch
+should go out at the next natural boundary after a local gate pass.
 
-## Next release: v0.5.0
+## Work order from here
 
-**v0.4.0 was tagged 2026-12-15; there are 134+ commits on `main` since it.** This is
-a minor release, not a patch: the storage slice is a data-format change (SQLite
-state DB replaces JSONL) plus security hardening, a console pass, and the replay
-fix.
+Canonical order lives in [`phases/README.md`](phases/README.md) ("Now") — always
+re-check it. Summary:
 
-Before tagging:
+1. **Push the batch** (31 commits, gate-green) and watch the workflows.
+2. [`phases/session-affinity.md`](phases/session-affinity.md) — **next active
+   phase (PROPOSED, not started)**: derive a stable `x-opencode-session` for
+   clients that cannot send headers (OpenCode Go/Console, Cursor BYOK). Tier-3
+   handler work; design rationale is in the phase doc.
+3. [`phases/polish.md`](phases/polish.md) — proposed, after the console closes.
+4. [`phases/access-tiers.md`](phases/access-tiers.md) — agreed 2026-12-31, no
+   code: per-surface permission matrix, server-side 403 boundaries.
+5. [`phases/onboarding.md`](phases/onboarding.md) — agreed 2026-12-31, no code:
+   first-pair setup page; sits after access-tiers.
+6. Open low bugs (BUG-041, BUG-044, BUG-054) ride along with Overview /
+   inspector work; check [`phases/bugs.md`](phases/bugs.md) for the live list
+   (next free ID BUG-057).
+7. Exposure & pairing tweaks decided 2026-12-31 (CLI pairing honors `ui.expose*`,
+   pairing-page mint-surface chooser, `#/settings#<section>` anchors) — tracked
+   in [`phases/checklist.md`](phases/checklist.md), slot into a console slice or
+   a standalone tweak.
 
-1. Verify BUG-056 on a real replay of an oversized trace, move it to
-   `maintainer/shipped/README.md`, and delete the entry from `bugs.md`.
-2. Per D3 in `maintainer/phases/checklist.md`, all blocker/high `bugs.md` entries
-   must be fixed first — currently only lows (BUG-041, BUG-044, BUG-054) remain;
-   they do not gate and can ride into the next batch.
-3. **Keep the `/api/clients` aliases in v0.5.0.** The checklist says they survive
-   one release because 0.4.0 shipped that name; drop them in v0.5.1 or v0.6.0.
-4. Bump the version in the root `package.json` (and package versions if they track
-   it), refresh docs if anything user-facing changed, tag `v0.5.0`, and let the
-   release workflow cut it.
+Also queued in [`phases/tailscale.md`](phases/tailscale.md): bind to the tailnet
+IP only (deprioritized; revisit if asked).
 
-Do **not** fold `usage-read.md` (`GET /v1/usage`, new `usage` token scope) into the
-release. It is a new data-plane auth surface and ships in its own slice after.
+## Session-ending ritual (how this file stays fresh)
 
-The console slices (compact, tables, layout, cache) stay open after the release;
-they go into v0.5.x or v0.6.0.
+When wrapping a session (whether the work shipped or stalled mid-flight):
 
-## Work order from here (one track at a time)
+1. Land/fold everything clean; leave the tree without half-edited files.
+2. Run the gate (below) or record honestly what is red and why.
+3. Update **this file**: rewrite "Where the work stands" around the new
+   `git log --oneline -1` hash + date, compress anything already reflected in
+   `maintainer/shipped/` receipts, and keep only what the next agent cannot
+   infer from receipts and phase docs.
+4. Adjust the "Work order" list to what is actually next.
 
-The canonical order lives in `maintainer/phases/README.md` ("Now" list). Current
-order:
-
-1. Storage — done (all seven slices + BUG-056 verified on a real 216 KB replay
-   and closed); receipt [`maintainer/shipped/storage.md`](shipped/storage.md).
-   Open lows BUG-041, BUG-044, BUG-054 stay in `maintainer/phases/bugs.md`.
-2. **Release prep: cut v0.5.0** (see "Next release" above — verify BUG-056, tag).
-3. `usage-read.md` — `GET /v1/usage` for API tokens with a new `usage` scope.
-4. `console-compact.md` — icon buttons for Refresh and table row actions.
-5. `console-tables.md` — shared table + server-backed pagination (Overview tables
-   noted in its Deferred list).
-6. `console-layout.md` — small-screen layout per sidebar group; its Deferred list
-   still has the toast stack cap (max 3, above bottom bar) and Settings card reflow
-   from the last batch.
-7. `dashboard-cache.md` — shared page cache so navigation reuses payloads.
-8. Contract sweep + bind-coherence + non-chat-passthrough — done 2026-12-31
-   (receipts `maintainer/shipped/console-sweep.md`, `bind-coherence.md`,
-   `non-chat-passthrough.md`; phase docs removed).
-9. Provider presets — done 2026-12-31 (receipt `maintainer/shipped/provider-presets.md`).
-10. `session-affinity.md` — **active**; then `polish.md`.
-
-Small tweaks and cleanup live in `maintainer/phases/checklist.md`; open defects in
-`maintainer/phases/bugs.md` (next free ID BUG-057). Deferred architecture review
-rows are in `maintainer/phases/README.md`.
+Staleness signal for readers: the anchor hash ≠ recent history ⇒ someone forgot
+step 3; trust git over this file.
 
 ## Working rules
 
 - One track at a time. Do not start a proposed phase while the current one is open.
 - TDD per slice: write the failing test, implement, then run the full gate.
 - Gate between slices (must be green before the next slice starts):
-  `pnpm exec biome check` (run from repo root), per-package `tsc --noEmit`,
-  `bun test` in `packages/core`, `packages/proxy`, `apps/cli`, `apps/web`,
-  `pnpm build`, `bun scripts/smoke-artifact.ts`.
-- Commit each slice locally. Push only at a natural batch boundary with the gate
-  green, then watch the remote workflows.
-- Docs move with the work: user-facing pages in `docs/` (dashboard.md,
-  configuration.md, endpoints.md, guides/) and receipts in `maintainer/shipped/`
-  (merge into the one file per area and index it in `maintainer/shipped/README.md`;
-  no numbered slice files).
+  `pnpm exec biome check` (repo root), per-package `tsc --noEmit`, `bun test` in
+  `packages/core`, `packages/proxy`, `apps/cli`, `apps/web`, `pnpm build`,
+  `bun scripts/smoke-artifact.ts`.
+- Commit each slice locally (conventional commits; see
+  [`agents/git.md`](agents/git.md)). Push only at a natural batch boundary with
+  the gate green, then watch the remote workflows.
+- Docs move with the work: user-facing pages in `docs/`, receipts in
+  `maintainer/shipped/` (one file per area, indexed in
+  [`shipped/README.md`](shipped/README.md); no numbered slice files). Phase docs
+  are deleted on ship; their plans live on in the receipt.
 - Naming rule: UI copy says **provider**, never "upstream" —
   `apps/cli/src/dashboard-naming.test.ts` enforces it.
+- Durable lessons land in [`systems/`](systems/README.md), not in chat memory.
 
 ## Environment rules (do not break these)
 
@@ -116,11 +141,12 @@ rows are in `maintainer/phases/README.md`.
 - For isolated smoke tests use a throwaway `OCPROXY_HOME`-style sandbox on port
   7411 (`XDG_CONFIG_HOME/XDG_DATA_HOME/XDG_STATE_HOME/XDG_CACHE_HOME` under
   `/tmp`), run it detached with `setsid`, and delete it afterwards. Note:
-  `capture` and `pair token --new` inside a sandbox need `XDG_DATA_HOME` pointed at
-  the real `~/.local/share` for the OpenCode identity.
-- Config schema: `packages/core/src/config.ts` (zod, `schema_version` 6, managed by
-  migrations). Secrets split into `secrets.json` (0600) on write; `***` in exports
-  is restored from the current config on import.
+  `capture` and `pair token --new` inside a sandbox need `XDG_DATA_HOME` pointed
+  at the real `~/.local/share` for the OpenCode identity.
+- Config schema: `packages/core/src/config.ts` (zod, schema_version 7 after the
+  presets migration, managed by migrations). Secrets split into `secrets.json`
+  (0600) on write; `***` in exports is restored from the current config on
+  import.
 
-Start by reading `maintainer/phases/README.md` and the phase doc for the slice you
-pick, confirm the plan in one short message, then begin the slice.
+Start by reading [`phases/README.md`](phases/README.md) and the phase doc for the
+slice you pick, confirm the plan in one short message, then begin.
