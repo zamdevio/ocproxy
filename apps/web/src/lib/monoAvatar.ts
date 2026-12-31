@@ -17,8 +17,3 @@ export function monoAvatarStyle(name: string): React.CSSProperties {
     color: `hsl(${hue} 70% 78%)`,
   };
 }
-
-/** Kept for callers that want a seed distinct from the raw name. */
-export function providerInitialsSeed(name: string): string {
-  return name;
-}

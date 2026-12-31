@@ -25,40 +25,6 @@ export function IconEdit({ className }: IconProps) {
   );
 }
 
-export function IconTest({ className }: IconProps) {
-  return (
-    <svg
-      aria-hidden="true"
-      className={base(className)}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={1.75}
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d="M5 12l5 5L20 6" />
-    </svg>
-  );
-}
-
-export function IconRotate({ className }: IconProps) {
-  return (
-    <svg
-      aria-hidden="true"
-      className={base(className)}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={1.75}
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M4 4v6h6M20 20v-6h-6M5.5 15a8 8 0 0013-2.5M18.5 9a8 8 0 00-13 2.5"
-      />
-    </svg>
-  );
-}
-
 export function IconDelete({ className }: IconProps) {
   return (
     <svg
