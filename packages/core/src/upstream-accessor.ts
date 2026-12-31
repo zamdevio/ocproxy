@@ -262,8 +262,8 @@ export function createUpstreamAccessor(
         target.formats = target.formats.map((entry) => ({ ...entry, probe: 'untested' }));
       }
     }
-    if (flags.baseUrl === null && target.type === 'openai-compatible') {
-      throw new UpstreamError('openai-compatible providers need a base URL');
+    if (flags.baseUrl === null && (target.type === 'openai' || target.type === 'openai-compatible')) {
+      throw new UpstreamError('providers without an adapter default need a base URL');
     }
   };
 
@@ -339,8 +339,9 @@ export function createUpstreamAccessor(
         if (otherId === id) throw new UpstreamError(`provider id '${id}' already used by '${otherName}'`);
       }
       const baseUrl = normalizeBaseUrl(flags.baseUrl ?? undefined);
-      if ((!flags.type || flags.type === 'openai-compatible') && !baseUrl) {
-        throw new UpstreamError('openai-compatible providers need a base URL');
+      const chosen = flags.type ?? 'openai-compatible';
+      if ((chosen === 'openai' || chosen === 'openai-compatible') && !baseUrl) {
+        throw new UpstreamError('providers without an adapter default need a base URL');
       }
       let created: UpstreamConfig | null = null;
       store.update((draft) => {

@@ -4,7 +4,7 @@
  * writes the result back (with a backup).
  */
 
-export const CONFIG_SCHEMA_VERSION = 6;
+export const CONFIG_SCHEMA_VERSION = 7;
 
 export interface ConfigMigration {
   from: number;
@@ -106,6 +106,21 @@ export const CONFIG_MIGRATIONS: ConfigMigration[] = [
       Reflect.deleteProperty(out, 'expose');
       Reflect.deleteProperty(out, 'proxy_token');
       if (isRecord(out.ui)) Reflect.deleteProperty(out.ui, 'port');
+      return out;
+    },
+  },
+  {
+    from: 6,
+    to: 7,
+    summary: "upstream type 'openai-compatible' renamed to 'openai' (base URLs preserved)",
+    migrate(raw) {
+      const out = structuredClone(raw);
+      const upstreams = out.upstreams;
+      if (isRecord(upstreams)) {
+        for (const cfg of Object.values(upstreams)) {
+          if (isRecord(cfg) && cfg.type === 'openai-compatible') cfg.type = 'openai';
+        }
+      }
       return out;
     },
   },

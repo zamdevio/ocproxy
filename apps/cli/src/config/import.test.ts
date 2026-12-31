@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type PathSet, loadConfig, redactConfig } from '@ocproxy/core';
+import { CONFIG_SCHEMA_VERSION, type PathSet, loadConfig, redactConfig } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { ControlError } from '../control';
 import type { CliContext } from '../types';
@@ -116,6 +116,6 @@ describe('config import', () => {
     expect(() => importConfig(ctx, { schema_version: 8, port: 7410 }, { merge: true })).toThrow(/schema_version/);
     expect(() => importConfig(ctx, { schema_version: 8, port: 7410 }, { merge: false })).toThrow(ControlError);
     expect(fs.readFileSync(ctx.configFile, 'utf8')).toBe(before);
-    expect(loadConfig(ctx.configFile, ctx.runtime).schema_version).toBe(6);
+    expect(loadConfig(ctx.configFile, ctx.runtime).schema_version).toBe(CONFIG_SCHEMA_VERSION);
   });
 });

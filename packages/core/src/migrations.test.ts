@@ -47,6 +47,22 @@ describe('config migrations', () => {
     expect(result.config.port).toBe(1234);
   });
 
+  test('v6 upstream type openai-compatible renames to openai, preserving base URL', () => {
+    const result = migrateConfigRaw({
+      schema_version: 6,
+      upstreams: {
+        venice: { type: 'openai-compatible', base_url: 'https://api.venice.ai/api/v1', api_key: 'sk-x' },
+        keep: { type: 'anthropic', base_url: 'https://api.anthropic.com/v1' },
+      },
+    });
+    expect(result.from).toBe(6);
+    expect(result.applied.map((m) => m.to)).toContain(7);
+    const upstreams = result.config.upstreams as Record<string, { type: string; base_url?: string }>;
+    expect(upstreams.venice?.type).toBe('openai');
+    expect(upstreams.venice?.base_url).toBe('https://api.venice.ai/api/v1');
+    expect(upstreams.keep?.type).toBe('anthropic');
+  });
+
   test('a config from a newer CLI refuses with a clear error', () => {
     expect(() => migrateConfigRaw({ schema_version: CONFIG_SCHEMA_VERSION + 1 })).toThrow(/newer than this CLI/);
   });

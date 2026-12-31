@@ -38,6 +38,9 @@ const ADAPTERS: Record<string, UpstreamAdapter> = {
   [anthropicAdapter.type]: anthropicAdapter,
   [googleAdapter.type]: googleAdapter,
   [openaiCompatibleAdapter.type]: openaiCompatibleAdapter,
+  // Legacy spelling kept resolving after the schema 7 rename: an unmigrated
+  // config or an explicitly-set old type behaves identically to 'openai'.
+  'openai-compatible': openaiCompatibleAdapter,
 };
 
 export function getUpstreamAdapter(type: string, nativeFormat?: Wire, stream = false): UpstreamAdapter {

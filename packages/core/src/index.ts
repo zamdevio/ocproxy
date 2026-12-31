@@ -239,6 +239,17 @@ export {
 } from './secrets';
 export type { SecretsRecord } from './secrets';
 
+// --- ./provider-presets ---
+export * as providerPresets from './provider-presets';
+export {
+  PROVIDER_PRESETS,
+  type PresetSummary,
+  type ProviderPreset,
+  presetById,
+  presetModelsUrl,
+  presetSummaries,
+} from './provider-presets';
+
 // --- ./upstream-accessor ---
 export * as upstreamAccessor from './upstream-accessor';
 export {

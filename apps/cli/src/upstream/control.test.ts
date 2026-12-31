@@ -169,7 +169,7 @@ describe('upstreams API', () => {
     };
     const paid = list.upstreams.find((u) => u.name === 'paid');
     expect(paid?.default).toBe(true);
-    expect(paid?.cfg.type).toBe('openai-compatible');
+    expect(paid?.cfg.type).toBe('openai'); // schema 7 renamed openai-compatible
     expect(JSON.stringify(list)).not.toContain('sk-live');
     expect((await call(ctx, 'POST', '/api/upstreams', { name: 'x', type: 'unlisted' }))?.status).toBe(400);
     const created = await call(ctx, 'POST', '/api/upstreams', {
