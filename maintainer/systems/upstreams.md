@@ -13,6 +13,27 @@ CLI `provider presets` / `provider add NAME --preset ID`, dashboard gallery on
 the Providers page (rides `GET /api/providers`). The mandatory live probe still
 gates the format verdict — presets are convenience, never trust.
 
+Per-format endpoints: `formats[].base_url` overrides the provider-wide
+`base_url` for that wire only (some providers serve OpenAI and Anthropic
+compatibility on different hosts). Adapters, the format probe, and model
+catalog reads all resolve through `wireBaseUrl`/`baseUrl` in
+`packages/proxy/src/upstreams/shared.ts`; changing a per-format endpoint resets
+that format's probe verdict only. The dashboard FormatEditor exposes one
+endpoint field per declared format.
+
+Custom provider icons: `PUT/GET/DELETE /api/providers/:name/icon`
+(`apps/cli/src/api/provider-icons.ts`) stores one image ≤256 KiB (PNG/JPEG/
+WebP/SVG, magic-byte sniffed) under `data/provider-icons/` and serves it with
+scripts stripped for SVG. Uploaded icons render wherever `ProviderIcon` does;
+presets keep their baked-in brand marks from `apps/web/src/assets/providers/`,
+and every other provider falls back to a deterministic two-letter monogram.
+
+Dashboard last-used tracking: every proxied token touch writes a throttled
+(≥60s) timestamp to `state/node-link-seen.json` (filename predates the
+generalization), surfaced as `last_used` on token views and the API tokens
+table. Token `status` was dropped from views/API/UI — expiry is visible via
+`expires_at` and the grace note in the edit dialog.
+
 Routing: `<provider>:<model>` forces a provider; provider-alias prefixes stripped;
 otherwise first provider whose catalog contains the model; no match → 400 with list.
 A client format that passed routes native. Otherwise the request converts to the
