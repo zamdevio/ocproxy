@@ -3,7 +3,15 @@
 Adapter contract: `fetchModels`, `buildUrl`, `applyAuth`, `request`.
 
 Types: `opencode-free`, `opencode-go`, `opencode-console`, `openai`, `anthropic`,
-`google`, `openai-compatible`.
+`google`. Schema 7 renamed `openai-compatible` to `openai` (base URL semantics
+unchanged: no adapter default means the config must supply one); the legacy
+spelling still resolves through the adapter registry.
+
+Provider presets: `packages/core/src/provider-presets.ts` is a pure-data
+registry (formats, baked-in base URL, auth shape, docs link). Creation flows:
+CLI `provider presets` / `provider add NAME --preset ID`, dashboard gallery on
+the Providers page (rides `GET /api/providers`). The mandatory live probe still
+gates the format verdict — presets are convenience, never trust.
 
 Routing: `<provider>:<model>` forces a provider; provider-alias prefixes stripped;
 otherwise first provider whose catalog contains the model; no match → 400 with list.
@@ -26,7 +34,8 @@ config fields (e.g. Venice), curated preset data (e.g. OpenCode Go/Console), and
 dedicated request-aware handlers (`opencode-free`, and future derived session
 affinity). A provider earns a handler only when it needs the request body, a derived
 value, or mutable state; static defaults and static headers stay data.
-`go.ts` and `console.ts` are currently Tier 2 data expressed as adapters.
+``go.ts` and `console.ts` are Tier 2 data expressed as adapters (their type
+values are also preset `upstream_type`s).
 
 `opencode-go` requires a stable per-conversation `x-opencode-session` for routing
 and prompt caching; `opencode-console` uses it for prompt caching. A static
