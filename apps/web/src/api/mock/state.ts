@@ -465,10 +465,7 @@ export function mockTokenView(name: string, client: any): TokenView {
   return {
     name,
     prefix: client.token_prefix ?? null,
-    status:
-      client.expires_at && client.expires_at !== 'never' && Date.parse(client.expires_at) < Date.now()
-        ? 'expired'
-        : 'active',
+    last_used: null,
     scopes: client.scopes ?? ['proxy'],
     protocol: client.protocol ?? 'openai',
     formats: mockTokenFormats(client),

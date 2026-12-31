@@ -707,7 +707,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       return sendJson(401, { error: 'Invalid or missing token' });
     }
     authFailures.delete(peer);
-    if (client.node_link) touchNodeTokenSeen(runtime, client.name, now);
+    // every token tracks last-used (throttled to one write per minute each).
+    touchNodeTokenSeen(runtime, client.name, now);
     // `usage` is a read scope; proxy traffic still needs `proxy`.
     if (!(client.scopes ?? []).includes('proxy')) {
       return sendJson(403, { error: 'token lacks the proxy scope' });

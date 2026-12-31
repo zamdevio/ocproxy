@@ -1,13 +1,15 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type AuditRow, TOKEN_PROTOCOLS, type TokenPatch, type TokenView, api } from '../api';
-import { ICON_BTN, IconEdit, IconRotate } from '../components/ActionIcons';
 import { type Column, DataTable, Pager } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { FormatGlyph } from '../components/FormatGlyph';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
+import { ProviderIcon } from '../components/ProviderIcon';
 import { type ProviderChoice, ProviderPicker } from '../components/ProviderPicker';
+import { ProvidersCell } from '../components/ProvidersCell';
 import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { formatDate, formatDateTime, useTimeZone } from '../lib/time';
@@ -27,9 +29,19 @@ function providerChoices(payload: any): ProviderChoice[] {
 }
 
 function when(value: string | null): string {
-  if (!value || value === 'never') return 'Never';
+  if (!value || value === 'never') return '—';
   const ms = Date.parse(value);
   return Number.isNaN(ms) ? value : formatDateTime(ms);
+}
+
+/** Relative-ish stamp: today/yesterday shows clock time, older shows the date. */
+function lastUsedLabel(ms: number | null): string {
+  if (!ms) return 'Never used';
+  const diff = Date.now() - ms;
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
+  return formatDate(ms);
 }
 
 function csv(value: string): string[] {
@@ -273,23 +285,18 @@ export function TokensView() {
     {
       key: 'name',
       header: 'Name',
-      cellClass: 'font-semibold text-[var(--ink)] whitespace-nowrap',
-      render: (view) => view.name,
-    },
-    {
-      key: 'prefix',
-      header: 'Prefix',
-      cellClass: 'text-[var(--muted)] whitespace-nowrap',
-      render: (view) => `${view.prefix ?? '—'}…`,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      cellClass: 'whitespace-nowrap',
-      title: (view) => (view.grace_expires_at ? `Old token works until ${when(view.grace_expires_at)}` : undefined),
+      cellClass: 'font-semibold text-[var(--ink)]',
       render: (view) => (
-        <span className={view.status === 'expired' ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}>
-          {view.status}
+        <span className="flex flex-col gap-0.5 min-w-0">
+          <span className="truncate">{view.name}</span>
+          <span className="flex items-center gap-1.5 text-[10px] font-normal text-[var(--muted)]">
+            <span className="font-mono-data">{view.prefix ?? '—'}…</span>
+            <span className="inline-flex items-center gap-1" title={`Speaks: ${view.formats.join(', ') || 'none'}`}>
+              {view.formats.map((format) => (
+                <FormatGlyph key={format} format={format} className="w-3 h-3" />
+              ))}
+            </span>
+          </span>
         </span>
       ),
     },
@@ -297,17 +304,7 @@ export function TokensView() {
       key: 'providers',
       header: 'Providers',
       truncate: true,
-      cellClass: 'text-[var(--muted)]',
-      title: (view) => view.upstreams.join(', '),
-      render: (view) => view.upstreams.join(', ') || 'none',
-    },
-    {
-      key: 'formats',
-      header: 'Formats',
-      truncate: true,
-      cellClass: 'text-[var(--muted)]',
-      title: (view) => view.formats.join(', '),
-      render: (view) => view.formats.join(', ') || 'none',
+      render: (view) => <ProvidersCell names={view.upstreams} />,
     },
     {
       key: 'policy',
@@ -326,44 +323,33 @@ export function TokensView() {
       ),
     },
     {
+      key: 'last_used',
+      header: 'Last used',
+      cellClass: 'text-[var(--muted)] whitespace-nowrap tabular-nums',
+      title: (view) => (view.last_used ? new Date(view.last_used).toLocaleString() : undefined),
+      render: (view) => lastUsedLabel(view.last_used),
+    },
+    {
       key: 'expires',
       header: 'Expires',
-      cellClass: 'text-[var(--muted)]',
-      render: (view) => (view.expires_at === 'never' ? 'Never' : formatDate(view.expires_at)),
+      cellClass: 'text-[var(--muted)] whitespace-nowrap',
+      render: (view) => (view.expires_at === 'never' ? 'No expiry' : formatDate(view.expires_at)),
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: '',
       align: 'right',
-      cellClass: 'whitespace-nowrap',
+      cellClass: 'whitespace-nowrap w-10',
       render: (view) => (
-        <div className="inline-flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openEdit(view)}
-            title={`Edit ${view.name}`}
-            aria-label={`Edit ${view.name}`}
-            className={ICON_BTN}
-          >
-            <IconEdit />
-          </button>
-          <button
-            type="button"
-            onClick={() => setRotateTarget(view.name)}
-            title={`Rotate ${view.name}`}
-            aria-label={`Rotate ${view.name}`}
-            className={ICON_BTN}
-          >
-            <IconRotate />
-          </button>
-          <RowMenu
-            label={`More actions for ${view.name}`}
-            items={[
-              { label: 'History', onSelect: () => void openHistory(view.name) },
-              { label: 'Remove', danger: true, onSelect: () => setDeleteTarget(view.name) },
-            ]}
-          />
-        </div>
+        <RowMenu
+          label={`Actions for ${view.name}`}
+          items={[
+            { label: 'Edit', onSelect: () => openEdit(view) },
+            { label: 'Rotate token', onSelect: () => setRotateTarget(view.name) },
+            { label: 'History', onSelect: () => void openHistory(view.name) },
+            { label: 'Remove', danger: true, onSelect: () => setDeleteTarget(view.name) },
+          ]}
+        />
       ),
     },
   ];
@@ -470,7 +456,10 @@ export function TokensView() {
         {editTarget && editForm ? (
           <form onSubmit={handleSave} className="space-y-4">
             <p className="text-[11px] text-[var(--muted)] font-mono-data">
-              {editTarget.prefix ?? '—'}… · {editTarget.status}
+              {editTarget.prefix ?? '—'}…
+              {editTarget.last_used
+                ? ` · last used ${when(new Date(editTarget.last_used).toISOString())}`
+                : ' · never used'}
               {editTarget.grace_expires_at ? ` · old token works until ${when(editTarget.grace_expires_at)}` : ''}
               {editTarget.issued_at ? ` · issued ${when(editTarget.issued_at)}` : ''}
             </p>

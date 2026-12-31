@@ -35,7 +35,7 @@ export function DataTable<T>({ columns, rows, rowKey, rowClass }: DataTableProps
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`py-3 px-3 font-semibold ${col.align === 'right' ? 'text-right' : ''} ${
+                  className={`py-2 px-2.5 sm:px-3 font-semibold ${col.align === 'right' ? 'text-right' : ''} ${
                     col.truncate ? 'max-w-0' : ''
                   }`}
                 >
@@ -53,7 +53,7 @@ export function DataTable<T>({ columns, rows, rowKey, rowClass }: DataTableProps
                 {columns.map((col) => (
                   <td
                     key={col.key}
-                    className={`py-3 px-3 align-middle ${col.align === 'right' ? 'text-right' : ''} ${
+                    className={`py-2 px-2.5 sm:px-3 align-middle ${col.align === 'right' ? 'text-right' : ''} ${
                       col.truncate ? 'max-w-0 truncate' : ''
                     } ${col.cellClass ?? ''}`}
                     title={col.title?.(row)}

@@ -79,7 +79,7 @@ describe('token control', () => {
     expect(verifyPreviousToken(runtime.crypto, OLD, stored, now)).toBe(true);
     expect(verifyPreviousToken(runtime.crypto, OLD, stored, now + 25 * 3_600_000)).toBe(false);
     expect(rotated.grace_expires_at).not.toBeNull();
-    expect(getToken(ctx, 'alice').status).toBe('grace');
+    expect(getToken(ctx, 'alice').grace_expires_at).not.toBeNull();
   });
 
   test('rotate with no grace clears the previous token', () => {

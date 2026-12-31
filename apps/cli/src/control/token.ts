@@ -8,6 +8,7 @@ import {
   mintToken,
   parseExpiry,
   readAuditEntries,
+  readNodeTokenSeen,
   rotateToken,
 } from '@ocproxy/core';
 import { ControlError } from '.';
@@ -34,7 +35,8 @@ type ToolsMode = (typeof TOOLS_MODES)[number];
 export interface TokenView {
   name: string;
   prefix: string | null;
-  status: 'active' | 'expired' | 'grace';
+  /** Epoch ms of the last proxied request with this token; null = never used. */
+  last_used: number | null;
   scopes: string[];
   protocol: Protocol;
   /** Formats inherited from the token's scoped upstreams' passed probes. */
@@ -84,7 +86,13 @@ function upstreamsOf(client: ClientConfig): string[] {
   return client.upstreams ?? (client.upstream ? [client.upstream] : []);
 }
 
-export function tokenView(name: string, client: ClientConfig, nowMs: number, cfg: Config): TokenView {
+export function tokenView(
+  name: string,
+  client: ClientConfig,
+  nowMs: number,
+  cfg: Config,
+  lastUsed: number | null = null,
+): TokenView {
   const expired = isExpired(nowMs, client.expires_at);
   const graceLive =
     !expired &&
@@ -93,7 +101,7 @@ export function tokenView(name: string, client: ClientConfig, nowMs: number, cfg
   return {
     name,
     prefix: client.token_prefix ?? (client.token ? 'legacy' : null),
-    status: expired ? 'expired' : graceLive ? 'grace' : 'active',
+    last_used: lastUsed,
     scopes: client.scopes ?? ['proxy'],
     protocol: client.protocol ?? 'openai',
     formats: clientFormats(cfg, name),
@@ -221,16 +229,18 @@ function audit(ctx: CliContext, entry: AuditEntry): void {
 export function listTokens(ctx: CliContext): TokenView[] {
   const now = ctx.runtime.system.now();
   const cfg = store(ctx).read();
+  const seen = readNodeTokenSeen(ctx.runtime);
   return Object.entries(cfg.clients)
     .filter(([name]) => name !== PLAYGROUND_TOKEN_NAME)
-    .map(([name, client]) => tokenView(name, client, now, cfg));
+    .map(([name, client]) => tokenView(name, client, now, cfg, seen[name] ?? null));
 }
 
 export function getToken(ctx: CliContext, name: string): TokenView {
   const cfg = store(ctx).read();
   const client = cfg.clients[name];
   if (!client) throw new ControlError(`token '${name}' not found`);
-  return tokenView(name, client, ctx.runtime.system.now(), cfg);
+  const seen = readNodeTokenSeen(ctx.runtime);
+  return tokenView(name, client, ctx.runtime.system.now(), cfg, seen[name] ?? null);
 }
 
 /** Create a token. `value` stores a caller-chosen secret (hash only) instead of minting one. */
@@ -271,7 +281,8 @@ export function addToken(
     draft.clients[name] = client;
     created = client;
   });
-  const view = tokenView(name, created as ClientConfig, now, store(ctx).read());
+  const seen = readNodeTokenSeen(ctx.runtime);
+  const view = tokenView(name, created as ClientConfig, now, store(ctx).read(), seen[name] ?? null);
   audit(ctx, {
     actor,
     event: 'token.created',

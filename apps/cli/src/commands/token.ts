@@ -58,7 +58,7 @@ function viewRows(view: TokenView): Array<[string, string]> {
   return [
     ['name', view.name],
     ['prefix', view.prefix ?? '-'],
-    ['status', view.grace_expires_at ? `grace until ${view.grace_expires_at}` : view.status],
+    ['last used', view.last_used ? new Date(view.last_used).toISOString() : '-'],
     ['protocol', view.protocol],
     ['providers', view.upstreams.join(', ') || '-'],
     ['formats', view.formats.join(', ') || '-'],
@@ -81,19 +81,19 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
       prefix: view.prefix ?? '-',
       scopes: view.scopes,
       expires: view.expires_at,
-      status: view.status,
+      last_used: view.last_used ? new Date(view.last_used).toISOString() : '-',
       upstreams: view.upstreams,
       formats: view.formats,
     }));
     showTable(
       'tokens',
-      ['name', 'prefix', 'scopes', 'expires', 'status', 'providers', 'formats'],
+      ['name', 'prefix', 'scopes', 'expires', 'last used', 'providers', 'formats'],
       rows.map((r) => [
         r.name,
         r.prefix,
         r.scopes.join(','),
         r.expires,
-        r.status,
+        r.last_used,
         r.upstreams.join(','),
         r.formats.join(',') || '-',
       ]),

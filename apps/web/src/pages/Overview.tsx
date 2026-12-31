@@ -115,7 +115,9 @@ export function OverviewView() {
   }
 
   const clients = config?.clients || {};
-  const upstreams: any[] = Array.isArray(config?.upstreams) ? config.upstreams : (config?.upstreams?.upstreams ?? []);
+  const upstreams: any[] = Array.isArray(config?.upstreams)
+    ? (config.upstreams as any[])
+    : ((config?.upstreams as any)?.upstreams ?? []);
   const reloadError = config?._reload_error;
   const totals = usage?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0 };
   const series = padSeries(usage?.series || []);

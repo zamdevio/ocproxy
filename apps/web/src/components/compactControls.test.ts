@@ -13,16 +13,19 @@ test('shell refresh is a single icon button with an accessible name', () => {
   expect(shell.match(/IconRefresh/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
 });
 
-test('routing table rows use icon action buttons with titles', () => {
+test('table rows collapse actions into a labelled 3-dots menu', () => {
   const providers = read('Providers.tsx');
-  expect(providers).toContain('IconEdit');
-  expect(providers).toContain('IconTest');
-  expect(providers).toContain('aria-label={`Edit ${u.name}`}');
+  expect(providers).toContain('<RowMenu');
+  expect(providers).toContain('label={`Actions for ${u.name}`}');
+  // Every row keeps its primary actions reachable through the menu.
+  expect(providers).toMatch(/label: 'Edit'/);
+  expect(providers).toMatch(/label: 'Test connection'/);
 
   const tokens = read('Tokens.tsx');
-  expect(tokens).toContain('IconEdit');
-  expect(tokens).toContain('IconRotate');
-  expect(tokens).toContain('aria-label={`Rotate ${view.name}`}');
+  expect(tokens).toContain('<RowMenu');
+  expect(tokens).toContain('label={`Actions for ${view.name}`}');
+  expect(tokens).toMatch(/label: 'Rotate token'/);
+  expect(tokens).toMatch(/label: 'Remove'/);
 
   const nodes = read('Nodes.tsx');
   for (const icon of ['IconEdit', 'IconPower', 'IconProbe', 'IconWake', 'IconDelete', 'IconMint']) {

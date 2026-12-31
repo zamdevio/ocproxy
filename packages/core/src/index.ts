@@ -224,6 +224,7 @@ export type { NodeTokenEnrollment } from './tokens/node';
 export * as nodeTokenSeen from './tokens/node-seen';
 export {
   clearNodeTokenSeen,
+  flushNodeTokenSeen,
   readNodeTokenSeen,
   touchNodeTokenSeen,
 } from './tokens/node-seen';
