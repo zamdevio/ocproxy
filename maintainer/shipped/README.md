@@ -88,6 +88,7 @@ as the map.
 | [dashboard-pass](./dashboard-pass.md) | Dashboard pass design: toasts, timezone, overview, chrome, models |
 | [dashboard-pass-receipt](./dashboard-pass-receipt.md) | Dashboard pass landed |
 | [console-polish-0](./console-polish-0.md) | Config dialogs + git-style import diff, backup preview, settings retention dialog + byte units, inspector Manage, toast hold, replay 256 KB bodies, harness toggle + client default |
+| [bug056-verify](./bug056-verify.md) | BUG-056 verified on a real 216 KB trace replay (200) on the primary instance; defect closed |
 | BUG-050 | Schema 6 drops unused `nodes`, `expose`, `ui.port`, and `proxy_token` so defaults cannot restore them. |
 | BUG-014 | Dashboard POSTs keep their bodies: settings reads only owned routes; malformed JSON is 400. Tests go through `createUnifiedHandler`. |
 | BUG-015 | Dashboard stop/restart reply with JSON first; restart uses `scheduleServiceRestart`; start is CLI-only. |
@@ -140,6 +141,7 @@ as the map.
 | BUG-053 | Overview Traffic over time bars get a used track height, so daily request columns paint. |
 | BUG-055 | Inspector Total on streams is measured when the response body ends, so it can exceed TTFB. |
 | BUG-051 | Probe-refresh tests already use `os.tmpdir()` via `mkdtemp`; the hardcoded `/tmp` path is gone. |
+| BUG-056 | Replay of an oversized capture works: JSON request bodies up to 256 KB are stored whole (`REPLAY_BODY_LIMIT`); bigger ones keep the preview and replay reports "too large to store whole". Verified 2026-12-31 on a real 216 KB free-lane trace replayed with a 200 response. |
 
 Durable maps live under [`../systems/`](../systems/).
 

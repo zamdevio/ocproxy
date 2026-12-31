@@ -19,7 +19,7 @@ doc ([`README.md`](./README.md)).
 Entries marked **reproduced** were observed running against an isolated home or a fake
 upstream. The rest were confirmed by reading the code.
 
-Next free ID: **BUG-056**
+Next free ID: **BUG-057**
 
 ```markdown
 ### BUG-NNN — short title
@@ -59,14 +59,4 @@ Next free ID: **BUG-056**
 - **Notes:** Gemini traces still miss prompt, media, and stream details. Empty media
   folders are gone: `captureRequestMedia` creates a folder only on first write.
 
-### BUG-056 — Replay of an oversized captured body failed with a raw JSON error
-- **Found:** 2026-12-30 · `apps/cli/src/inspector/replay.ts`, `packages/proxy/src/handler.ts`
-- **Severity:** medium
-- **Reproduced:** yes (user report, v0.4.0)
-- **Repro:** send a free-lane request whose JSON body exceeds 32 KB; the inspector
-  stored a truncated preview, and Replay failed with `captured body is truncated or
-  not valid JSON`.
-- **Notes:** fixed 2026-12-31 — JSON request bodies up to 256 KB (`REPLAY_BODY_LIMIT`)
-  are stored whole; larger ones keep the preview and Replay reports "too large to
-  store whole". Verify on the next replay of a real trace, then move to shipped.
 
