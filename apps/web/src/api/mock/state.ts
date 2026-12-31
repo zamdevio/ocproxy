@@ -32,7 +32,7 @@ export const UPSTREAM_TYPES = [
 ];
 export const CONTEXT_STRATEGIES = ['passthrough', 'drop-tool-results', 'trim-oldest', 'truncate-middle'];
 
-export let csrfToken = 'ocp_csrf_token_mock_99a8f';
+export const csrfToken = 'ocp_csrf_token_mock_99a8f';
 
 export interface ClientConfig {
   token_prefix: string;
@@ -483,8 +483,4 @@ export function mockTokenView(name: string, client: any): TokenView {
     tools_mode: client.tools_mode ?? null,
     node_link: client.node_link === true,
   };
-}
-
-export function setCsrfToken(token: string) {
-  csrfToken = token;
 }

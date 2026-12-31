@@ -41,6 +41,26 @@ function setup(ui: Record<string, unknown>) {
 }
 
 describe('dashboard exposure gating', () => {
+  test('blocked surface browser navigation gets a styled HTML recovery page', async () => {
+    const { handle } = setup({ expose_cloudflared: false });
+    const res = await handle(
+      new Request('https://tunnel.example.com/?pair=ocpair_test', {
+        headers: {
+          host: 'tunnel.example.com',
+          'x-forwarded-for': '203.0.113.9',
+          accept: 'text/html,application/xhtml+xml',
+        },
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get('content-type') ?? '').toContain('text/html');
+    const body = await res.text();
+    expect(body).toContain('The dashboard is not exposed on this tunnel');
+    expect(body).toContain('ocproxy config set ui.expose_cloudflared true');
+    expect(body).toContain('tunnel.example.com');
+    expect(body).not.toContain('dashboard_not_exposed');
+  });
+
   test('blocked surface 403 carries the dashboard_not_exposed code marker', async () => {
     const { handle } = setup({ expose_cloudflared: false });
     // Remote (tunnel) host requests the dashboard; loopback peer via remote Host

@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { DisabledReason } from '../components/DisabledReason';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
@@ -8,6 +9,13 @@ import { Toggle } from '../components/Toggle';
 import { formatBytes } from '../lib/bytes';
 import { setConfiguredTimeZone, timezoneChoices } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
+
+const LOCAL_DIALOG = {
+  reason: LOCAL_ONLY_REASON,
+  remedy:
+    'Host-level controls change the machine running ocproxy (service, files, and local settings), so they are only offered on the loopback dashboard. Nothing is wrong with your session — public and tailnet surfaces remain read-only for these actions.',
+};
+
 import { usePageRefresh } from '../usePageRefresh';
 
 type StoreName = 'usage' | 'logs' | 'audit' | 'inspector';
@@ -22,6 +30,63 @@ const STORE_LABELS: Record<ClearStore, string> = {
 };
 
 const CLEAR_WINDOWS = ['7d', '14d', '30d', '90d', '6mo'] as const;
+
+/**
+ * Destructive control that stays disabled on remote surfaces but still opens a
+ * detailed reason dialog when the user clicks it (native disabled buttons don't
+ * fire click events, so we render the disabled state with aria-disabled instead).
+ */
+function LocalOnlyAction({
+  label,
+  detail,
+  busy,
+  local,
+  className = 'btn-secondary text-xs',
+  onClick,
+}: {
+  label: string;
+  detail: string;
+  busy?: boolean;
+  local: boolean;
+  className?: string;
+  onClick: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <button
+        type="button"
+        className={className}
+        aria-disabled={!local || busy}
+        title={local ? undefined : LOCAL_ONLY_REASON}
+        onClick={() => {
+          if (!local) {
+            setOpen(true);
+            return;
+          }
+          if (busy) return;
+          onClick();
+        }}
+      >
+        {label}
+      </button>
+      {!local ? <DisabledReason label={label} reason={LOCAL_DIALOG.reason} remedy={detail} /> : null}
+      {open && (
+        <Dialog isOpen={open} onClose={() => setOpen(false)} title={`Why is ${label} disabled?`}>
+          <div className="space-y-3 text-[13px] leading-relaxed">
+            <p className="text-[var(--ink)]">{LOCAL_DIALOG.reason}</p>
+            <p className="text-[var(--muted)]">{detail}</p>
+            <div className="flex justify-end pt-2">
+              <button type="button" className="btn-secondary text-xs" onClick={() => setOpen(false)}>
+                Got it
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </span>
+  );
+}
 
 /**
  * Dashboard-exposure toggles. Turning one off from a public surface can lock the
@@ -225,8 +290,10 @@ export function SettingsView() {
         className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs"
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-[var(--ink)]">Network & Session</h2>
-          <button type="submit" className="btn-primary text-xs" disabled={pendingSwitch !== null}>
+          <h2 id="network-session" className="text-sm font-semibold text-[var(--ink)]">
+            Network & Session
+          </h2>
+          <button type="submit" className="btn-primary text-xs" disabled={!dirty || pendingSwitch !== null}>
             Save Settings
           </button>
         </div>
@@ -425,7 +492,9 @@ export function SettingsView() {
       </form>
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
-        <h2 className="text-sm font-semibold text-[var(--ink)]">General</h2>
+        <h2 id="general" className="text-sm font-semibold text-[var(--ink)]">
+          General
+        </h2>
         <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Start ocproxy on login</span>
@@ -438,6 +507,14 @@ export function SettingsView() {
             label="Start ocproxy on login"
             onChange={(next) => saveSwitch('autostart', next, setAutostart, () => api.setAutostart(next))}
           />
+          {!local ? (
+            <DisabledReason
+              label="Start ocproxy on login"
+              reason={LOCAL_DIALOG.reason}
+              remedy="Autostart registers an OS login entry on the machine running ocproxy. From this remote surface you cannot verify or change that entry, so the switch stays off-limits here. Open the dashboard on the host (http://127.0.0.1:7410) to change it, or run `ocproxy service autostart on`."
+              command="ocproxy service autostart on"
+            />
+          ) : null}
         </div>
 
         <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
@@ -584,16 +661,18 @@ export function SettingsView() {
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-[var(--ink)]">Inspector capture</h2>
+                <h2 id="inspector-capture" className="text-sm font-semibold text-[var(--ink)]">
+                  Inspector capture
+                </h2>
                 <p className="text-xs text-[var(--muted)]">
                   Keeps at most 200 traces. Retention and clearing live under Retention below.
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn-secondary text-xs"
-                disabled={!local || clearing === 'inspector'}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+              <LocalOnlyAction
+                label="Clear traces"
+                local={local}
+                busy={clearing === 'inspector'}
+                detail="Clearing inspector traces deletes captured request/response bodies and media from this machine's disk. That action is only available from the local dashboard (http://127.0.0.1:7410); open it there to clear traces."
                 onClick={() => {
                   setClearing('inspector');
                   void api
@@ -606,9 +685,7 @@ export function SettingsView() {
                     .catch((err: Error) => showToast(err.message || 'Could not clear inspector', 'error'))
                     .finally(() => setClearing(null));
                 }}
-              >
-                Clear traces
-              </button>
+              />
             </div>
             <div className="flex items-center gap-2 text-xs text-[var(--ink)]">
               <Toggle
@@ -626,6 +703,12 @@ export function SettingsView() {
                     .finally(() => setSavingCapture(false));
                 }}
               />
+              <DisabledReason
+                label="Record inspector traces"
+                reason={LOCAL_DIALOG.reason}
+                remedy="Capturing traces writes request and response bodies to this machine's disk, so the switch is local-only. Use the host dashboard (http://127.0.0.1:7410) or `ocproxy config set storage.inspector.enabled true`."
+                command="ocproxy config set storage.inspector.enabled true"
+              />
               Record inspector traces
             </div>
             <p className="text-xs text-[var(--muted)]">
@@ -636,12 +719,15 @@ export function SettingsView() {
 
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-[var(--ink)]">Disk usage</h2>
-              <button
-                type="button"
+              <h2 id="disk-usage" className="text-sm font-semibold text-[var(--ink)]">
+                Disk usage
+              </h2>
+              <LocalOnlyAction
+                label="Sweep orphans"
                 className="btn-secondary"
-                disabled={sweeping || !local}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                local={local}
+                busy={sweeping}
+                detail="Sweeping deletes inspector media folders whose traces are already gone. It reads and removes files on the host, so it is only available on the local dashboard (http://127.0.0.1:7410)."
                 onClick={() => {
                   setSweeping(true);
                   void api
@@ -654,9 +740,7 @@ export function SettingsView() {
                     .catch((err: Error) => showToast(err.message || 'Could not sweep orphan media', 'error'))
                     .finally(() => setSweeping(false));
                 }}
-              >
-                Sweep orphans
-              </button>
+              />
             </div>
             {(
               [
@@ -680,24 +764,24 @@ export function SettingsView() {
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-semibold text-[var(--ink)]">Retention</h2>
+                <h2 id="retention" className="text-sm font-semibold text-[var(--ink)]">
+                  Retention
+                </h2>
                 <p className="text-xs text-[var(--muted)]">
                   Never keeps every file. The inspector still keeps at most 200 traces.
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn-secondary text-xs"
-                disabled={!local || clearing !== null}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+              <LocalOnlyAction
+                label="Clear data"
+                local={local}
+                busy={clearing !== null}
+                detail="Clearing data permanently deletes usage records, logs, audit entries, and inspector traces from this machine. Because it is destructive, it is only available from the local dashboard (http://127.0.0.1:7410)."
                 onClick={() => {
                   setClearStoreSel('usage');
                   setClearWindow('30d');
                   setClearOpen(true);
                 }}
-              >
-                Clear data
-              </button>
+              />
             </div>
             {(['usage', 'logs', 'audit', 'inspector'] as const).map((store) => (
               <div key={store} className="flex items-center justify-between gap-3 text-xs">
@@ -827,6 +911,9 @@ export function SettingsView() {
               : key === 'expose_tailscale'
                 ? setExposeTailscale(v)
                 : setExposeCloudflared(v);
+          // The surface being turned off is the one we are on: show the
+          // recovery card right away rather than waiting for an API call to fail.
+          window.dispatchEvent(new Event('ocp:blocked'));
           saveSwitch(key, !checked, apply, () => api.saveSettings({ [entry.key]: !checked }));
         }}
         title="Turn the dashboard off on this surface?"

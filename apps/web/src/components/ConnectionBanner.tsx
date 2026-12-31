@@ -103,6 +103,9 @@ export function ConnectionBanner() {
     try {
       const res = await fetch('/api/status', { credentials: 'same-origin' });
       if (res.ok) {
+        // Connection is back: reload current page data so nothing stays stale
+        // behind the recovery card (soft refresh keeps unsaved form edits intact).
+        window.dispatchEvent(new CustomEvent('ocp:refresh', { detail: { soft: true } }));
         setOffline(false);
         setBlocked(false);
         setDetail('');

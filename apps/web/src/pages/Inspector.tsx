@@ -320,7 +320,7 @@ export function InspectorView() {
               type="button"
               className="btn-secondary text-xs"
               onClick={() => {
-                window.location.hash = '#/settings';
+                window.location.hash = '#/settings#retention';
               }}
             >
               Manage

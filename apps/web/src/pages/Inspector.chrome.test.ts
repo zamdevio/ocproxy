@@ -13,6 +13,6 @@ test('inspector leaves refresh to the shell and keeps gate filter off the header
 test('inspector routes trace management to Settings retention', () => {
   const source = fs.readFileSync(path.join(import.meta.dir, 'Inspector.tsx'), 'utf8');
   expect(source).not.toContain('clearInspector');
-  expect(source).toContain("'#/settings'");
+  expect(source).toContain("'#/settings#retention'");
   expect(source).toContain('Manage');
 });

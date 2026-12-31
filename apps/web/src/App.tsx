@@ -80,8 +80,19 @@ export default function App() {
     const handleHashChange = () => {
       const hash = viewFromHash();
       setCurrentView(hash);
+      // `#/settings#retention` — deep link to a section on the target page.
+      const raw = window.location.hash.replace(/^#\/?/, '');
+      const second = raw.split('#')[1] ?? '';
+      const anchor = second.split('?')[0] ?? '';
+      if (anchor) {
+        window.setTimeout(() => {
+          document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+      }
     };
     window.addEventListener('hashchange', handleHashChange);
+    // Handle a deep-linked section on first load as well.
+    handleHashChange();
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 

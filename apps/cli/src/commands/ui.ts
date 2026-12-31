@@ -200,6 +200,72 @@ function escapeHtml(value: string): string {
   );
 }
 
+/**
+ * Full-page recovery card for browser document navigations to a blocked surface.
+ * The SPA never loads on a first visit here, so the server renders the same
+ * surface-aware guidance the client recovery card would show.
+ */
+function blockedPage(surface: 'tailscale' | 'cloudflared' | 'outside' | null, host: string): string {
+  const title =
+    surface === 'cloudflared'
+      ? 'The dashboard is not exposed on this tunnel'
+      : surface === 'tailscale'
+        ? 'The dashboard is not exposed on the tailnet'
+        : 'The dashboard is not exposed on this surface';
+  const setting =
+    surface === 'cloudflared'
+      ? '“Dashboard on public tunnels” and “Dashboard on cloudflared”'
+      : surface === 'tailscale'
+        ? '“Dashboard on tailscale”'
+        : 'the dashboard on this surface';
+  const cmd =
+    surface === 'cloudflared'
+      ? 'ocproxy config set ui.expose_cloudflared true'
+      : surface === 'tailscale'
+        ? 'ocproxy config set ui.expose_tailscale true'
+        : 'ocproxy config set ui.expose true';
+  const dataPlane = surface === 'tailscale' ? ' on the tailnet' : surface === 'cloudflared' ? ' on this tunnel' : '';
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(title)} — ocproxy</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101010">
+<style>
+@font-face{font-family:"Inter Variable";src:url("/inter.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+:root{--bg:#f8f8f8;--surface:#fcfcfc;--ink:#171717;--muted:#666666;--rule:#e5e5e5;--accent:#034cff;--btn-primary-bg:#171717;--btn-primary-ink:#fcfcfc;color-scheme:light}
+html.dark,html[data-theme="dark"]{--bg:#101010;--surface:#1c1c1c;--ink:rgba(255,255,255,.936);--muted:rgba(255,255,255,.494);--rule:#282828;--accent:#9dbefe;--btn-primary-bg:#ededed;--btn-primary-ink:#171717;color-scheme:dark}
+@media (prefers-color-scheme:dark){html:not([data-theme="light"]):not(.dark){--bg:#101010;--surface:#1c1c1c;--ink:rgba(255,255,255,.936);--muted:rgba(255,255,255,.494);--rule:#282828;--accent:#9dbefe;--btn-primary-bg:#ededed;--btn-primary-ink:#171717;color-scheme:dark}}
+*{box-sizing:border-box}
+body{font:14px/1.5 "Inter Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:440;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;background:var(--bg);color:var(--ink)}
+main{width:min(480px,100%);display:grid;gap:14px;padding:24px;border:1px solid var(--rule);border-radius:8px;background:var(--surface)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:670;font-size:18px;letter-spacing:-.16px}
+.brand .mark{width:18px;height:18px;border-radius:5px;background:#171717}
+html.dark .brand .mark,html[data-theme="dark"] .brand .mark{background:#ededed}
+h1{font-size:16px;font-weight:620;margin:0}
+p{margin:0;color:var(--muted);font-size:13px}
+ol{margin:0;padding-left:20px;display:grid;gap:10px;font-size:13px}
+code{background:var(--surface);border:1px solid var(--rule);border-radius:4px;padding:1px 5px;font-size:12px;font-family:ui-monospace,"SF Mono",Menlo,monospace}
+code.host{word-break:break-all}
+a.btn{display:inline-block;text-align:center;text-decoration:none;padding:8px 12px;border-radius:6px;width:100%;background:var(--btn-primary-bg);color:var(--btn-primary-ink);font-weight:530;font-size:13px}
+</style>
+<script src="/theme.js"></script>
+</head>
+<body><main>
+<div class="brand"><span class="mark"></span> ocproxy</div>
+<h1>${escapeHtml(title)}</h1>
+<p>This page is on <code class="host">${escapeHtml(host)}</code>. Dashboard exposure is turned off here, so the sign-in page is intentionally unavailable.</p>
+<ol>
+<li>From this machine, open <code>http://127.0.0.1:7410</code> and sign in.</li>
+<li>Go to Settings and turn on ${setting}.</li>
+<li>Or run <code>${escapeHtml(cmd)}</code>.</li>
+<li>The data plane (<code>/v1/…</code>) still answers${dataPlane}.</li>
+</ol>
+<a class="btn" href="/">Retry</a>
+</main></body></html>`;
+}
+
 const LOGIN_PUBLIC = new Set(['/favicon.svg', '/apple-touch-icon.png', '/inter.woff2', '/theme.js']);
 
 function loginPage(error = '', notice = ''): string {
@@ -468,6 +534,13 @@ export function createDashboardHandler(
         url.searchParams.has('pair') ||
         url.searchParams.has('token');
       if (dashboardPath) {
+        // Document navigations can't run the SPA to show the recovery card, so
+        // answer with a styled HTML page carrying the same instructions.
+        const wantsHtml = (req.headers.get('accept') ?? '').includes('text/html');
+        if (wantsHtml || url.pathname === '/' || url.pathname === '/login') {
+          const page = stampTheme(blockedPage(remoteSurface(req), requestHost(req)), req.headers.get('cookie'));
+          return html(page, 403);
+        }
         return new Response(
           JSON.stringify({ error: 'dashboard is not exposed on this surface', code: 'dashboard_not_exposed' }),
           {
