@@ -10,6 +10,8 @@ const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 /** Dismiss delay once visible. Paused while the pointer is over a toast. */
 export const TOAST_TTL_MS = 5000;
+/** Timer used while the pointer or focus holds a toast: effectively paused. */
+export const TOAST_HOLD_MS = 5 * 60_000;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -52,8 +54,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  /** Hover/focus/hold pauses the countdown; leaving restarts it from the full TTL. */
-  const hold = (id: string) => schedule(id, 0);
+  /**
+   * Hover/focus/hold pauses the countdown by rescheduling a long timer;
+   * leaving restarts it from the full TTL. (A 0 ms "pause" removed the toast
+   * on hover — the opposite of the intent.)
+   */
+  const hold = (id: string) => schedule(id, TOAST_HOLD_MS);
   const resume = (id: string) => schedule(id, TOAST_TTL_MS);
 
   return (

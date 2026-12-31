@@ -33,7 +33,7 @@ Useful keys:
 - `ui.session_max_age_ms` — absolute session cap. Default 8 × the sliding lifetime.
 - `ui.revoke_on_unexpose` — `true` makes `tunnel stop` and `tailscale off` end that surface's sessions. Default `false`.
 - `tools_mode`, `clients.<name>.tools_mode` — how free-lane requests combine the OpenCode tool roster with the caller's tools: `client` (default), `merge`, or `template`. `client` sends only the caller's tools — the safest default because the free-lane roster tools usually do not exist on the caller. A client value overrides the global one.
-- `free_lane.harness_prompt` — keep the OpenCode harness system prompt on free-lane requests. Default `true`. `false` sends requests as a clean model with no harness persona; the free provider's gate may reject those.
+- `free_lane.harness_prompt` — add the OpenCode harness system prompt to free-lane requests. Default `false`: requests go out as a clean model. `true` restores the harness persona; the free provider's gate may reject clean bodies, so turn it on if free-lane calls start failing.
 - `ui.timezone` — IANA zone for dashboard clocks. Unset follows the browser's local zone. `ocproxy settings set --timezone UTC` or `--timezone local`.
 - `ui.session_max` — maximum active dashboard sessions, from 1 to 50. The default is 5. A new session over the limit revokes the oldest idle sessions.
 - `failover.enabled`, `failover.max_retries` — automatic same-type provider failover on `429`/`5xx`/network error/timeout. Defaults to `true` and `3` (max `20`). Legacy `data/failover.json` is migrated into `config.json` on load. `ocproxy failover show|set` edits these values.

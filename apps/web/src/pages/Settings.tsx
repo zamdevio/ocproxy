@@ -152,8 +152,10 @@ export function SettingsView() {
   };
 
   /** Refresh form state from a settings object (the server returns the full view after each write). */
-  const applySettings = (s: any) => {
-    if (s && typeof s === 'object' && 'settings' in s && typeof s.settings === 'object') s = s.settings;
+  const applySettings = (raw: any) => {
+    // POST /api/settings answers {ok, settings}; GET answers the view directly.
+    const s =
+      raw && typeof raw === 'object' && 'settings' in raw && typeof raw.settings === 'object' ? raw.settings : raw;
     if (!s) return;
     setPort(s.port || 7410);
     setHost(s.host || '127.0.0.1');

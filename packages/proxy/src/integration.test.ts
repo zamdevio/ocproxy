@@ -128,6 +128,7 @@ describe('integration: fake upstream', () => {
     );
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const res = await chat(
       createProxyHandler({ configPath, runtime }),
@@ -162,6 +163,7 @@ describe('integration: fake upstream', () => {
     );
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const res = await chat(
       createProxyHandler({ configPath, runtime }),
@@ -188,6 +190,7 @@ describe('integration: fake upstream', () => {
     );
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const res = await chat(
       createProxyHandler({ configPath, runtime }),
@@ -362,6 +365,7 @@ describe('integration: fake upstream', () => {
     const upstream = fakeUpstream(() => new Response('{}'));
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const many: Record<string, string> = {};
     for (let i = 0; i < 120; i++) many[`x-h-${i}`] = 'v';
@@ -396,6 +400,7 @@ describe('integration: fake upstream', () => {
     });
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const prev = process.env.UPSTREAM_TIMEOUT_MS;
     process.env.UPSTREAM_TIMEOUT_MS = '100';
@@ -695,6 +700,7 @@ describe('integration: fake upstream', () => {
     const upstream = fakeUpstream(() => new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const res = await chat(createProxyHandler({ configPath, runtime }), 'http://127.0.0.1:7410/v1/messages', token, {
       model: 'opencode-free:test-model',
@@ -1809,6 +1815,7 @@ describe('free-lane shaping after translation', () => {
     const upstream = fakeUpstream(() => new Response(openaiSse, { headers: { 'content-type': 'text/event-stream' } }));
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const res = await chat(createProxyHandler({ configPath, runtime }), 'http://127.0.0.1:7410/v1/messages', token, {
       model: 'opencode-free:test-model',
@@ -1830,6 +1837,7 @@ describe('free-lane shaping after translation', () => {
     const upstream = fakeUpstream(() => new Response(openaiSse, { headers: { 'content-type': 'text/event-stream' } }));
     const { configPath, token } = setup({
       upstreams: { 'opencode-free': { type: 'opencode-free', base_url: `${upstream.base}/v1`, enabled: true } },
+      free_lane: { harness_prompt: true },
     });
     const res = await chat(
       createProxyHandler({ configPath, runtime }),

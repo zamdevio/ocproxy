@@ -74,7 +74,7 @@ ocproxy policy token set cursor --tools-mode template
 
 The global default is `client`: only the caller's tools go out. `merge`
 adds the caller's tools to the OpenCode roster; `template` sends the OpenCode
-roster only. `free_lane.harness_prompt: false` drops the OpenCode harness
+roster only. `free_lane.harness_prompt: true` adds the OpenCode harness (default is off, a clean model)
 system prompt so the free lane answers as a clean model, but the gate may
 reject those requests.
 

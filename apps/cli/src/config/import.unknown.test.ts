@@ -46,7 +46,7 @@ describe('config import unknown fields', () => {
     expect(plan.unknown).toContain('not_a_real_key');
     expect(plan.unknown).toContain('free_lane.nope');
     expect(plan.unknown).toContain('clients.alice.bogus');
-    expect(plan.config.free_lane).toEqual({ harness_prompt: true });
+    expect(plan.config.free_lane).toEqual({ harness_prompt: false });
     expect(loadConfig(ctx.configFile, ctx.runtime).port).toBe(7410);
   });
 

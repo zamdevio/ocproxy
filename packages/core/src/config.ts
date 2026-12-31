@@ -142,10 +142,10 @@ export const ConfigSchema = z.object({
   cors_origins: z.array(z.string()).default([]),
   catalog_url: z.string().optional(),
   tools_mode: z.enum(['merge', 'template', 'client']).default('client'),
-  /** Free-lane extras. `harness_prompt: false` drops the OpenCode harness system prompt. */
+  /** Free-lane extras. `harness_prompt` (default false) adds the OpenCode harness system prompt to free-lane requests. */
   free_lane: z
     .object({
-      harness_prompt: z.boolean().default(true),
+      harness_prompt: z.boolean().default(false),
     })
     .optional(),
   failover: z

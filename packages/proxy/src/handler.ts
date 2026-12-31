@@ -991,7 +991,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           Number(json.max_completion_tokens ?? json.max_tokens) || undefined,
           client.tools_mode ?? config.tools_mode ?? 'merge',
           undefined,
-          { harness: config.free_lane?.harness_prompt !== false },
+          { harness: config.free_lane?.harness_prompt === true },
         );
         freeLaneTools = {
           total: freeBody.tools.length,
