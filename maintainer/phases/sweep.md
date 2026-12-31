@@ -110,6 +110,36 @@ Also verified but not page-bound: `/api/pair/mint` (loopback pair flow), `/api/e
 (SSE hub for logs + inspector), `/metrics` (opt-in via `ui.metrics`), `/api/session`
 (CSRF issuance), `/api/service` (start/stop/restart from the header).
 
+## Contract of record — verified through the unified handler (2026-12-31)
+
+Contract tests live in `apps/cli/src/api/sweep.routes.test.ts` and drive every
+route family through `createUnifiedHandler` (signed-in session, CSRF header),
+asserting the exact shapes the pages read. Verified corrections against the
+earlier draft table:
+
+| Draft assumption | Actual verified contract |
+|---|---|
+| `GET /api/inspector/traces` | `GET /api/inspector` → `{traces: [], enabled: bool}` (single resource; `/inspector/replay`, `/inspector/media/:trace/:name` are the sub-paths) |
+| status returns `ok/version` wrapper | `GET /api/status` → `{port, host, services: [], tunnel, ...}` — no `ok` wrapper; Overview reads `services[].running`, `tunnel.url` |
+| POST /api/failover returns the view | returns `{ok: true, failover: {...}}` — the Failover page already unwraps `res?.failover ?? {...}` |
+| `/api/sessions/revoke-*` (dashboard POSTs) | `POST /api/sessions/revoke-all` + scope variants handled in `api/session.ts`; page reads `res.sessions.{revoked,still_valid}` where applicable |
+| Legacy aliases | `/api/clients/*` → `/api/tokens/*`, `/api/policies/clients` → `/api/policies/tokens`, `/api/policies/providers` ↔ `/api/policies/upstreams` (one-release compat, `api/aliases.ts`) |
+| Storage routes | `/api/storage` (GET), `/api/storage/sweep` (POST, local-only), `/api/storage/clear` (POST, local-only) — served by `api/storage.ts` |
+| 404 path | unknown `/api/*` returns a real 404 JSON error, never a silent empty state |
+
+Routes verified shape-by-shape (20 passing contract tests): status, config,
+usage, tokens (list/create/rotate/patch/get/delete + `limit/offset/total`
+paging), legacy alias mapping, providers, egress, nodes, failover (GET+POST),
+context, policies composite board, rules, settings, cors, inspector, logs,
+models, audit, and the unknown-route 404.
+
+**Auth surface per route family** (matches the page expectations):
+- Local-only (`isLocalControl`): inspector replay/clear, storage sweep/clear,
+  tunnel/tailscale control POSTs, config export, service autostart.
+- Signed-in session + CSRF: every `/api/*` read/write above.
+- Session-scoped: `/api/events` (SSE), `/api/session` (CSRF issuance).
+- Opt-in public: `/metrics` (behind `ui.metrics`).
+
 ## Known bugs
 
 Known dashboard and CLI defects are tracked in [`bugs.md`](./bugs.md). The Tunnel page
