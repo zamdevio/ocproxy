@@ -27,9 +27,7 @@ test('list pages render through DataTable instead of hand-rolled tables', () => 
   const pages = [
     'Tokens.tsx',
     'Providers.tsx',
-    'Nodes.tsx',
     'Policies.tsx',
-    'Egress.tsx',
     'Sessions.tsx',
     'Usage.tsx',
     'Overview.tsx',
@@ -41,4 +39,16 @@ test('list pages render through DataTable instead of hand-rolled tables', () => 
     expect(src).toContain('DataTable');
     expect(src).not.toContain('<table');
   }
+});
+
+test('device-style pages render as card grids, not cramped tables', () => {
+  // Nodes are devices (status, meter, action row per tile) and egress targets
+  // are few and chunky — both read better as cards than table rows. Nodes may
+  // still keep a small DataTable for its minted-credential list.
+  for (const name of ['Nodes.tsx', 'Egress.tsx']) {
+    const src = read(`../pages/${name}`);
+    expect(src).not.toContain('<table');
+  }
+  expect(read('../pages/Nodes.tsx')).toContain('grid gap-3 sm:grid-cols-2');
+  expect(read('../pages/Egress.tsx')).toContain('grid gap-2 sm:grid-cols-2');
 });

@@ -34,6 +34,8 @@ test('table rows collapse actions into a labelled 3-dots menu', () => {
   expect(nodes).toContain('aria-label={`Probe ${n.name}`}');
 
   const policies = read('Policies.tsx');
-  expect(policies).toContain('IconEdit');
-  expect(policies).toContain('aria-label={`Edit ${c.name}`}');
+  expect(policies).toContain('<RowMenu');
+  expect(policies).toMatch(/label: 'Edit policy'/);
+  // Policy tables keep the provider identity system.
+  expect(policies).toContain('<ProviderIcon');
 });
