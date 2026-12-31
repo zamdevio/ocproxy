@@ -143,7 +143,7 @@ export function buildRegistry(): CommandSpec {
         'Manage API tokens',
         [
           leaf('add', 'Create a token', undefined, [
-            { flags: '--scopes <list>', summary: 'proxy', default: 'proxy' },
+            { flags: '--scopes <list>', summary: 'proxy,usage', default: 'proxy' },
             { flags: '--expires <when>', summary: 'never, an ISO date, or 30d/12h/30m', default: 'never' },
             {
               flags: '--providers <list>',
@@ -163,7 +163,7 @@ export function buildRegistry(): CommandSpec {
           leaf('remove', 'Remove a token'),
           leaf('rename', 'Rename a token'),
           leaf('update', 'Update token settings', undefined, [
-            { flags: '--scopes <list>', summary: 'proxy' },
+            { flags: '--scopes <list>', summary: 'proxy,usage' },
             { flags: '--protocol <p>', summary: 'openai, anthropic, or google' },
             ...TOKEN_POLICY,
           ]),

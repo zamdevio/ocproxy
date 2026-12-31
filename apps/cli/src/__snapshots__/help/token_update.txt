@@ -4,7 +4,7 @@ Usage:
 Update token settings
 
 Options:
-  --scopes <list>          proxy
+  --scopes <list>          proxy,usage
   --protocol <p>           openai, anthropic, or google
   --providers <list>       Comma-separated provider names
   --upstreams <list>       Same as --providers (older name)

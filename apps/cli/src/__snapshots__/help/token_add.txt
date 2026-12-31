@@ -4,7 +4,7 @@ Usage:
 Create a token
 
 Options:
-  --scopes <list>          proxy (default: proxy)
+  --scopes <list>          proxy,usage (default: proxy)
   --expires <when>         never, an ISO date, or 30d/12h/30m (default: never)
   --providers <list>       Comma-separated provider names (default: the default provider, else all enabled)
   --provider <name>        Single provider name

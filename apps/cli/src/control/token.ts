@@ -171,8 +171,10 @@ function applyPatch(cfg: Config, client: ClientConfig, patch: TokenPatch, nowMs:
   }
   if (patch.scopes !== undefined) {
     const scopes = models(patch.scopes);
-    if (!scopes.length || scopes.some((scope) => scope !== 'proxy')) throw new ControlError('scopes must be proxy');
-    client.scopes = ['proxy'];
+    if (!scopes.length || scopes.some((scope) => scope !== 'proxy' && scope !== 'usage')) {
+      throw new ControlError('scopes must be a subset of: proxy, usage');
+    }
+    client.scopes = [...new Set(scopes)] as Array<'proxy' | 'usage'>;
   }
   if (patch.protocol !== undefined) {
     if (!(TOKEN_PROTOCOLS as readonly string[]).includes(patch.protocol)) {

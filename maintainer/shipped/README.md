@@ -30,6 +30,7 @@ for open work live under [`../phases/`](../phases/README.md).
 |---------|--------|
 | [auth](./auth.md) | Client + dashboard auth |
 | [data-plane](./data-plane.md) | Proxy handler, guards, audit |
+| [usage-read](./usage-read.md) | `GET /v1/usage` for tokens with the `usage` scope |
 | [unified-server](./unified-server.md) | Single-port server + feedback |
 | [protocol-translation](./protocol-translation.md) | Anthropic ⇄ OpenAI ⇄ Gemini translation, wire codecs, probes, hardening |
 | [upstreams-builtins](./upstreams-builtins.md) | Built-in registry + accessor |

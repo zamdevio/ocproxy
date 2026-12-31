@@ -89,10 +89,10 @@ export const ClientSchema = z
       .preprocess(
         (value) => {
           if (!Array.isArray(value)) return ['proxy'];
-          const kept = value.filter((item) => item === 'proxy');
+          const kept = value.filter((item) => item === 'proxy' || item === 'usage');
           return kept.length ? kept : ['proxy'];
         },
-        z.array(z.literal('proxy')),
+        z.array(z.enum(['proxy', 'usage'])),
       )
       .default(['proxy']),
     protocol: z.enum(['openai', 'anthropic', 'google']).default('openai'),

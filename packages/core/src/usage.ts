@@ -190,7 +190,7 @@ function summarize(events: { day: string; event: UsageEvent }[]): UsageSummary {
   return summary;
 }
 
-function readUsageFiles(runtime: RuntimeAdapters, paths: PathSet, cutoff: number): UsageSummary {
+function readUsageFiles(runtime: RuntimeAdapters, paths: PathSet, cutoff: number, client?: string): UsageSummary {
   const dir = usageDir(runtime, paths);
   if (runtime.fs.statKind(dir) !== 'directory') return summarize([]);
   const events: { day: string; event: UsageEvent }[] = [];
@@ -207,21 +207,31 @@ function readUsageFiles(runtime: RuntimeAdapters, paths: PathSet, cutoff: number
         continue;
       }
       if (event.ts < cutoff) continue;
+      if (client && event.client !== client) continue;
       events.push({ day, event });
     }
   }
   return summarize(events);
 }
 
-function readUsageRows(runtime: RuntimeAdapters, paths: PathSet, cutoff: number): UsageSummary {
+function readUsageRows(runtime: RuntimeAdapters, paths: PathSet, cutoff: number, client?: string): UsageSummary {
   return withStateDb(runtime, paths, (db) => {
     importUsageJsonl(runtime, paths, db);
-    const rows = db
-      .query(
-        `SELECT ts, client, upstream, model, status, ms, bytes_in, bytes_out, reason
-         FROM requests WHERE ts >= ? ORDER BY ts`,
-      )
-      .all(cutoff) as Parameters<typeof rowToEvent>[0][];
+    const rows = (
+      client
+        ? db
+            .query(
+              `SELECT ts, client, upstream, model, status, ms, bytes_in, bytes_out, reason
+               FROM requests WHERE ts >= ? AND client = ? ORDER BY ts`,
+            )
+            .all(cutoff, client)
+        : db
+            .query(
+              `SELECT ts, client, upstream, model, status, ms, bytes_in, bytes_out, reason
+               FROM requests WHERE ts >= ? ORDER BY ts`,
+            )
+            .all(cutoff)
+    ) as Parameters<typeof rowToEvent>[0][];
     return summarize(rows.map((row) => ({ day: dayOf(row.ts), event: rowToEvent(row) })));
   });
 }
@@ -275,12 +285,17 @@ export function recordUsage(runtime: RuntimeAdapters, paths: PathSet, event: Usa
   }
 }
 
-export function readUsage(runtime: RuntimeAdapters, paths: PathSet, sinceMs: number): UsageSummary {
+export function readUsage(
+  runtime: RuntimeAdapters,
+  paths: PathSet,
+  sinceMs: number,
+  options: { client?: string } = {},
+): UsageSummary {
   const cutoff = runtime.system.now() - sinceMs;
   try {
-    return readUsageRows(runtime, paths, cutoff);
+    return readUsageRows(runtime, paths, cutoff, options.client);
   } catch {
-    return readUsageFiles(runtime, paths, cutoff);
+    return readUsageFiles(runtime, paths, cutoff, options.client);
   }
 }
 

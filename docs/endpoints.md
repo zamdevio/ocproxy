@@ -14,6 +14,7 @@ All JSON errors look like `{ "error": string }`.
 | GET | `/health` | `{"ok":true}` only |
 | GET | `/api/node-info` | Public callers get `{ host_id }` only. A node-session bearer token also returns `{ os, arch, hostname, user }` for `nodes probe` |
 | POST | `/api/pair/mint` | Loopback only. CLI callers send the local control secret; a signed-in local dashboard session can mint too |
+| GET | `/v1/usage` | Usage rollup for the calling API token (`usage` scope; `?since=7d`). Own rows only — totals, by-client, by-provider, by-day. A `proxy` token is refused with 403, a `usage`-only token cannot call the proxy |
 | * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane; may hop to a registered node under the stored node token |
 | * | `/anthropic/v1/*` | Anthropic data plane |
 | * | `/gemini/v1beta/*`, `/google/v1beta/*` | Google data plane |

@@ -7,3 +7,5 @@
 - JSONL audit log in the logs dir (`proxy.jsonl`) for auth, rate, body,
   upstream, and request records; never logs tokens or message content.
 - Graceful SIGTERM/SIGINT shutdown of the server handle.
+- `GET /v1/usage` (usage scope) returns the calling token's own usage rollup;
+  see [`usage-read.md`](./usage-read.md).

@@ -9,6 +9,8 @@ import {
   createConfigLoader,
   dataPlaneCorsHeaders,
   isExpired,
+  parseSince,
+  readUsage,
   recordUsage,
   resolvePathSet,
   throttleClientKey,
@@ -643,6 +645,25 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     if (req.method === 'GET' && url.pathname === '/health') return sendJson(200, { ok: true });
     if (headersOverLimit(req)) return sendJson(431, { error: 'Request headers too large' });
 
+    // Data-plane usage read: requires a token with the `usage` scope.
+    if (url.pathname === '/v1/usage' || url.pathname === '/v1/usage/') {
+      if (req.method !== 'GET') return sendJson(405, { error: 'method not allowed' });
+      const presented = presentedClientToken(req, url);
+      const client = presented ? findClient(config, presented, runtime) : null;
+      if (!client) return sendJson(401, { error: 'Invalid or missing token' });
+      if (!(client.scopes ?? []).includes('usage')) {
+        return sendJson(403, { error: 'token lacks the usage scope' });
+      }
+      const since = url.searchParams.get('since') ?? undefined;
+      const sinceMs = parseSince(since);
+      const summary = readUsage(runtime, paths, sinceMs, { client: client.name });
+      return sendJson(200, {
+        since: since ?? '7d',
+        window_ms: sinceMs,
+        ...summary,
+      });
+    }
+
     const route = routeProtocol(url.pathname) ?? routeUpstreamPath(url.pathname, config);
     if (!route) {
       return sendJson(404, {
@@ -681,6 +702,10 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     }
     authFailures.delete(peer);
     if (client.node_link) touchNodeTokenSeen(runtime, client.name, now);
+    // `usage` is a read scope; proxy traffic still needs `proxy`.
+    if (!(client.scopes ?? []).includes('proxy')) {
+      return sendJson(403, { error: 'token lacks the proxy scope' });
+    }
 
     const clientRate = rateAllowed(`client:${client.name}`, client.rate_limit?.requests_per_minute);
     if (!clientRate.ok) {

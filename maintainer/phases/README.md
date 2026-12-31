@@ -15,9 +15,9 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
-   with a `usage` scope. Storage is done (all seven slices + BUG-056 verification
-   landed; receipt [`../shipped/storage.md`](../shipped/storage.md)).
+1. [`usage-read.md`](./usage-read.md) — **DONE.** `GET /v1/usage` with a
+   `usage` scope, own-rows filtering, scope boundaries both ways; receipt
+   [`../shipped/usage-read.md`](../shipped/usage-read.md).
 2. [`console-tweaks.md`](./console-tweaks.md) — **DONE.** Blocked-surface error
    card, expose-toggle lock-out safety, Save Settings scoped to Network & Session,
    autosaving Free lane section; follow-ups (toast-hold fix, harness-prompt default
