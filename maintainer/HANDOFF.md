@@ -6,8 +6,9 @@ over `/api/*` routes; user-facing docs in `docs/`, internal plans in `maintainer
 
 ## Where the work stands
 
-Last batch landed **2026-12-31** as commit `2c53a6f` — receipt
-`maintainer/shipped/console-polish-0.md`. It covered:
+Last batch landed **2026-12-31** as commit `2c53a6f` — now folded into
+`maintainer/shipped/console.md` (2026-12-31 shipped-docs consolidation: one
+file per area, numbered slice receipts removed). It covered:
 
 - Config page: key editor in a dialog, token/provider cards dropped, managed keys
   read-only with `Edit on {page}` redirects.
@@ -66,9 +67,9 @@ they go into v0.5.x or v0.6.0.
 The canonical order lives in `maintainer/phases/README.md` ("Now" list). Current
 order:
 
-1. `storage.md` — slices 0–6 done; open lows BUG-041, BUG-044, BUG-054
-   (`maintainer/phases/bugs.md`). BUG-056 is fixed but still listed — verify it on a
-   real replay once, then move it to `maintainer/shipped/README.md`.
+1. Storage — done (all seven slices + BUG-056 verified on a real 216 KB replay
+   and closed); receipt [`maintainer/shipped/storage.md`](shipped/storage.md).
+   Open lows BUG-041, BUG-044, BUG-054 stay in `maintainer/phases/bugs.md`.
 2. **Release prep: cut v0.5.0** (see "Next release" above — verify BUG-056, tag).
 3. `usage-read.md` — `GET /v1/usage` for API tokens with a new `usage` scope.
 4. `console-compact.md` — icon buttons for Refresh and table row actions.
@@ -98,7 +99,8 @@ rows are in `maintainer/phases/README.md`.
   green, then watch the remote workflows.
 - Docs move with the work: user-facing pages in `docs/` (dashboard.md,
   configuration.md, endpoints.md, guides/) and receipts in `maintainer/shipped/`
-  (add one per landed slice, index it in `maintainer/shipped/README.md`).
+  (merge into the one file per area and index it in `maintainer/shipped/README.md`;
+  no numbered slice files).
 - Naming rule: UI copy says **provider**, never "upstream" —
   `apps/cli/src/dashboard-naming.test.ts` enforces it.
 

@@ -25,4 +25,4 @@
   dispatches between the dashboard handler (`createDashboardHandler`) and the
   proxy handler; the dashboard reloads config per request so token changes
   apply without a restart. The gateway pool later moved in-process (see
-  [`nodes-gateway-merge.md`](./nodes-gateway-merge.md)).
+  [`nodes.md`](./nodes.md)).

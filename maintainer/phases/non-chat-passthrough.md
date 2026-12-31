@@ -1,7 +1,7 @@
 # Phase — Non-chat pass-through and attachment safety (proposed)
 
 **Status: PROPOSED 2026-12-29.** Follow-up to the shipped protocol translation
-phase ([`../shipped/translation-hardening.md`](../shipped/translation-hardening.md)).
+phase ([`../shipped/protocol-translation.md`](../shipped/protocol-translation.md)).
 Translation closes the OpenAI / Anthropic / Gemini *chat* triangle; this phase
 makes sure every other traffic type passes through untouched instead of being
 rewritten or rejected by it.

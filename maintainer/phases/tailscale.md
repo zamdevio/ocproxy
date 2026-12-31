@@ -4,8 +4,8 @@
 `apps/cli/src/tailscale-control.ts` (tests: `tailscale-control.test.ts`), used by
 `ocproxy tailscale` and the dashboard `/api/tailscale`.
 
-Related: [`tunnel.md`](../shipped/tunnel.md) (cloudflared side of exposure),
-[`dashboard-sessions.md`](../shipped/dashboard-sessions.md) (sessions outlive exposure).
+Related: [`../shipped/exposure.md`](../shipped/exposure.md) (tunnel + tailscale
+lifecycle and remote session hygiene).
 
 ## Why
 
@@ -49,8 +49,8 @@ Related: [`tunnel.md`](../shipped/tunnel.md) (cloudflared side of exposure),
    re-auth; WSL2 NAT) — still not doing, revisit later.
 
 Shipped alongside: bind reason and drift in `service status`, `doctor check`, and the
-Overview proxy card; sessions on unexpose (`dashboard-sessions.md`), user docs in
-`docs/guides/exposure.md`. Receipt: [`../shipped/exposure-lifecycle.md`](../shipped/exposure-lifecycle.md).
+Overview proxy card; sessions on unexpose (see `../shipped/exposure.md`), user docs in
+`docs/guides/exposure.md`. Receipt: [`../shipped/exposure.md`](../shipped/exposure.md).
 
 ## Not doing
 

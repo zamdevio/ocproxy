@@ -1,6 +1,6 @@
 # Provider-first mesh (design)
 
-**Status:** design locked; core mesh slice shipped (see [`../shipped/provider-mesh.md`](../shipped/provider-mesh.md)).  
+**Status:** design locked; core mesh slice shipped (see [`../shipped/nodes.md`](../shipped/nodes.md)).  
 **Cursor plan:** `provider_mesh_design_7f6847aa`  
 **Extends:** nodes inventory + softCap/probe/wake from phases 1–5.
 
@@ -161,7 +161,7 @@ Scopes are **path gates on the receiving machine**.
 3. Catalog merge + probe — TTL, trust intersection, Models provenance.
 4. Provider-first routing on `/v1` — backend pick + instance/node cooldown/failover.
 5. Playground docs + optional pin UI — done (`docs/guides/playground.md`).
-6. Fold into `systems/nodes.md` on ship; session receipt at [`../shipped/provider-mesh.md`](../shipped/provider-mesh.md).
+6. Fold into `systems/nodes.md` on ship; session receipt at [`../shipped/nodes.md`](../shipped/nodes.md).
 
 ## Relationship to shipped work
 

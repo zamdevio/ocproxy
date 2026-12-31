@@ -20,7 +20,7 @@ Small features, tweaks, decisions, and cleanup that should not get lost. Defects
 ### D1 — "Upstream" becomes "Provider" (2026-12-29)
 
 Same approach as the client → API token rename
-([`../shipped/dashboard-config-1.md`](../shipped/dashboard-config-1.md)): every label,
+([`../shipped/console.md`](../shipped/console.md), naming section): every label,
 command, page, and message a person reads says **provider**.
 
 - Config keys (`upstreams`, `upstream`, `defaults.upstream`) and JSON response keys stay,
@@ -194,8 +194,6 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
 User-facing docs are covered by [`polish.md`](./polish.md).
 
-- [ ] `maintainer/shipped/README.md`: add `translation-hardening`.
-- [ ] `maintainer/shipped/translation-hardening.md`: the test count still says 468/468.
 - [ ] Update old module paths in `tailscale.md`.
 - [ ] `maintainer/phases/README.md`: drop the duplicate "Proposed" list and point the
       architecture-review rows at the phase docs that now cover them.

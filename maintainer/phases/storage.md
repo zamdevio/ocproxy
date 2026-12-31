@@ -1,6 +1,6 @@
 # Phase — Storage, capture, and retention
 
-**Status: OPEN.** Slices 0–6 landed ([0](../shipped/storage-0.md), [1](../shipped/storage-1.md), [2](../shipped/storage-2.md), [3](../shipped/storage-3.md), [4](../shipped/storage-4.md), [5](../shipped/storage-5.md), [6](../shipped/storage-6.md)). Usage tracking stays on. Logs and inspector capture keep their explicit defaults, and retention still bounds recorded state.
+**Status: DONE 2026-12-31** — all seven slices landed and archived to [`../shipped/storage.md`](../shipped/storage.md). Usage tracking stays on. Logs and inspector capture keep their explicit defaults, and retention still bounds recorded state.
 
 ## Goal
 
