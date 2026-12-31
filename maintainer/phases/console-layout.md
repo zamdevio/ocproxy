@@ -1,6 +1,6 @@
 # Phase — Console layout on small screens
 
-**Status: PROPOSED 2026-12-30.** The console works on a phone through the bottom
+**Status: SHIPPED 2026-12-31.** Receipt: [`../shipped/console-layout.md`](../shipped/console-layout.md). The console works on a phone through the bottom
 bar and the More drawer. Page bodies still assume a wide table and a desktop
 header. There are too many pages to restyle in one pass.
 

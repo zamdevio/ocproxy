@@ -27,10 +27,9 @@ open, and do not fold two proposed phases into one slice.
 4. [`console-tables.md`](./console-tables.md) — **DONE.** Shared table + pager,
    server-backed tokens pagination, routing/list tables converted; receipt
    [`../shipped/console-tables.md`](../shipped/console-tables.md).
-5. [`console-layout.md`](./console-layout.md) — **proposed.** Phone and tablet
-   layout, one sidebar group per slice. Its Deferred list has the toast stack cap
-   and Settings card reflow left from the console polish work
-   ([`../shipped/console.md`](../shipped/console.md)).
+5. [`console-layout.md`](./console-layout.md) — **DONE.** Shell padding, toast
+   stack placement and cap, Settings card reflow and responsive grids; receipt
+   [`../shipped/console-layout.md`](../shipped/console-layout.md).
 6. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
    navigation reuses the last payload; Refresh still refetches.
 7. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
