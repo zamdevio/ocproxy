@@ -1,12 +1,13 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { type PolicyRule, api } from '../api';
-import { ICON_BTN, IconEdit } from '../components/ActionIcons';
 import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { EntityPicker, isPickedEntity } from '../components/EntityPicker';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
+import { ProviderIcon } from '../components/ProviderIcon';
+import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { usePageQuery } from '../usePageQuery';
@@ -368,6 +369,30 @@ export function PoliciesView() {
           ? 'Edit Provider'
           : 'Edit Node';
 
+  const openTokenPolicy = (c: any) => {
+    fillClientForm(c);
+    setEditClient(c);
+    setCreateOpen(true);
+    writeDeepLink('tokens', c.name);
+    setFocusName(c.name);
+  };
+
+  const openProviderPolicy = (u: any) => {
+    fillUpstreamForm(u);
+    setEditUpstream(u);
+    setCreateOpen(true);
+    writeDeepLink('providers', u.name);
+    setFocusName(u.name);
+  };
+
+  const openNodePolicy = (n: any) => {
+    fillNodeForm(n);
+    setEditNode(n);
+    setCreateOpen(true);
+    writeDeepLink('nodes', n.name);
+    setFocusName(n.name);
+  };
+
   const policyTokenColumns: Array<Column<any>> = [
     {
       key: 'name',
@@ -397,30 +422,34 @@ export function PoliciesView() {
       key: 'providers',
       header: 'Providers',
       truncate: true,
-      cellClass: 'text-[var(--muted)]',
-      render: (c: any) => (c.upstreams ?? []).join(', ') || 'default',
+      render: (c: any) =>
+        (c.upstreams ?? []).length > 0 ? (
+          <span className="flex -space-x-1.5 items-center">
+            {(c.upstreams ?? []).slice(0, 3).map((name: string) => (
+              <span key={name} className="rounded-full ring-2 ring-[var(--surface)]" title={name}>
+                <ProviderIcon name={name} size="xs" />
+              </span>
+            ))}
+            {(c.upstreams ?? []).length > 3 ? (
+              <span className="font-mono-data text-[10px] text-[var(--muted)] ml-1.5">
+                +{(c.upstreams ?? []).length - 3}
+              </span>
+            ) : null}
+          </span>
+        ) : (
+          <span className="text-[var(--muted)]">default</span>
+        ),
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: '',
       align: 'right',
-      cellClass: 'whitespace-nowrap',
+      cellClass: 'whitespace-nowrap w-10',
       render: (c: any) => (
-        <button
-          type="button"
-          className={ICON_BTN}
-          title={`Edit ${c.name}`}
-          aria-label={`Edit ${c.name}`}
-          onClick={() => {
-            fillClientForm(c);
-            setEditClient(c);
-            setCreateOpen(true);
-            writeDeepLink('tokens', c.name);
-            setFocusName(c.name);
-          }}
-        >
-          <IconEdit />
-        </button>
+        <RowMenu
+          label={`Actions for token ${c.name}`}
+          items={[{ label: 'Edit policy', onSelect: () => openTokenPolicy(c) }]}
+        />
       ),
     },
   ];
@@ -431,10 +460,13 @@ export function PoliciesView() {
       header: 'Provider',
       cellClass: 'font-semibold text-[var(--ink)]',
       render: (u: any) => (
-        <>
-          {u.name}
-          {u.type ? <span className="text-[var(--muted)] font-normal"> · {u.type}</span> : null}
-        </>
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <ProviderIcon name={u.name} size="sm" />
+          <span className="truncate">
+            {u.name}
+            {u.type ? <span className="text-[var(--muted)] font-normal"> · {u.type}</span> : null}
+          </span>
+        </span>
       ),
     },
     {
@@ -467,25 +499,14 @@ export function PoliciesView() {
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: '',
       align: 'right',
-      cellClass: 'whitespace-nowrap',
+      cellClass: 'whitespace-nowrap w-10',
       render: (u: any) => (
-        <button
-          type="button"
-          className={ICON_BTN}
-          title={`Edit ${u.name}`}
-          aria-label={`Edit ${u.name}`}
-          onClick={() => {
-            fillUpstreamForm(u);
-            setEditUpstream(u);
-            setCreateOpen(true);
-            writeDeepLink('providers', u.name);
-            setFocusName(u.name);
-          }}
-        >
-          <IconEdit />
-        </button>
+        <RowMenu
+          label={`Actions for provider ${u.name}`}
+          items={[{ label: 'Edit policy', onSelect: () => openProviderPolicy(u) }]}
+        />
       ),
     },
   ];
@@ -503,18 +524,27 @@ export function PoliciesView() {
       ),
     },
     {
-      key: 'cap',
-      header: 'Soft cap',
-      align: 'right',
-      cellClass: 'tabular-nums text-[var(--muted)]',
-      render: (n: any) => n.cap ?? n.softCap ?? 150,
-    },
-    {
-      key: 'used',
-      header: 'Used today',
-      align: 'right',
-      cellClass: 'tabular-nums text-[var(--muted)]',
-      render: (n: any) => n.usedToday ?? 0,
+      key: 'usage',
+      header: 'Used today / cap',
+      cellClass: 'text-[var(--muted)]',
+      render: (n: any) => {
+        const cap = n.cap ?? n.softCap ?? 150;
+        const used = n.usedToday ?? 0;
+        const pct = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0;
+        return (
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <span className="w-20 h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden shrink-0">
+              <span
+                className={`block h-full rounded-full ${pct >= 100 ? 'bg-[var(--danger)]' : pct >= 80 ? 'bg-[var(--warn)]' : 'bg-[var(--live)]'}`}
+                style={{ width: `${pct}%` }}
+              />
+            </span>
+            <span className="tabular-nums text-[11px]">
+              {used} / {cap}
+            </span>
+          </span>
+        );
+      },
     },
     {
       key: 'enabled',
@@ -532,25 +562,14 @@ export function PoliciesView() {
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: '',
       align: 'right',
-      cellClass: 'whitespace-nowrap',
+      cellClass: 'whitespace-nowrap w-10',
       render: (n: any) => (
-        <button
-          type="button"
-          className={ICON_BTN}
-          title={`Edit ${n.name}`}
-          aria-label={`Edit ${n.name}`}
-          onClick={() => {
-            fillNodeForm(n);
-            setEditNode(n);
-            setCreateOpen(true);
-            writeDeepLink('nodes', n.name);
-            setFocusName(n.name);
-          }}
-        >
-          <IconEdit />
-        </button>
+        <RowMenu
+          label={`Actions for node ${n.name}`}
+          items={[{ label: 'Edit policy', onSelect: () => openNodePolicy(n) }]}
+        />
       ),
     },
   ];
