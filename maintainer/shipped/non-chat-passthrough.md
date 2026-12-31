@@ -1,7 +1,6 @@
 # Shipped — Non-chat pass-through and attachment safety
 
-**Shipped 2026-12-31.** Phase doc: [`../phases/non-chat-passthrough.md`](../phases/non-chat-passthrough.md).
-Commits `298bb32`, `374dafe`, `4ef29cc` (after `v0.5.0`, part of v0.6.0).
+**Shipped 2026-12-31.** Commits `298bb32`, `374dafe`, `4ef29cc` (after `v0.5.0`, part of v0.6.0).
 
 ## What landed
 

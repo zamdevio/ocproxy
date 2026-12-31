@@ -4,12 +4,12 @@
 
 ## What is left
 
-1. **Open phases:** locked order in [`phases/README.md`](./phases/README.md). Lows 041, 044, 054 are still open. Next up: [`phases/sweep.md`](./phases/sweep.md), then pass-through, presets, session affinity, polish, access tiers, onboarding. Lows 041, 044, 054 ride with Overview / inspector work.
+1. **Open phases:** locked order in [`phases/README.md`](./phases/README.md). Lows 041, 044, 054 are still open. Next up: [`phases/provider-presets.md`](./phases/provider-presets.md) (**active**), then session affinity, polish, access tiers, onboarding. Lows 041, 044, 054 ride with Overview / inspector work.
    Decisions and small changes: [`phases/checklist.md`](./phases/checklist.md).
 2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 
-Recently landed (UI/policies wrap): shell light/dark + mobile icons, typed Policies, hyphen-free hex tokens, TanStack `usePageQuery` on Policies, topology lines + traffic caps, always-fresh web on `cli:build`.
+Recently landed: contract sweep (20 dispatch-level tests), bind-coherence (bind authority + upgrade hardening + confirm-to-widen), non-chat passthrough (chat-only translation gate, byte-identical media routes). Earlier (UI/policies wrap): shell light/dark + mobile icons, typed Policies, hyphen-free hex tokens, TanStack `usePageQuery` on Policies, topology lines + traffic caps, always-fresh web on `cli:build`.
 
 Shipped receipts: [`shipped/README.md`](./shipped/README.md). Systems: [`systems/`](./systems/).
 

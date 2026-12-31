@@ -79,9 +79,10 @@ order:
    still has the toast stack cap (max 3, above bottom bar) and Settings card reflow
    from the last batch.
 7. `dashboard-cache.md` — shared page cache so navigation reuses payloads.
-8. `sweep.md` — route/page contract sweep.
-9. `non-chat-passthrough.md`, `provider-presets.md`, `session-affinity.md`,
-   `polish.md` — later.
+8. Contract sweep + bind-coherence + non-chat-passthrough — done 2026-12-31
+   (receipts `maintainer/shipped/console-sweep.md`, `bind-coherence.md`,
+   `non-chat-passthrough.md`; phase docs removed).
+9. `provider-presets.md` — **active**; then `session-affinity.md`, `polish.md`.
 
 Small tweaks and cleanup live in `maintainer/phases/checklist.md`; open defects in
 `maintainer/phases/bugs.md` (next free ID BUG-057). Deferred architecture review

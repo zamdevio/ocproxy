@@ -190,7 +190,7 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 - [ ] Decode Anthropic requests straight into the IR instead of going through
       `anthropicToOpenai` (`packages/proxy/src/translate/ir.ts`).
 - [ ] Map the remaining lossy chat fields listed under "Out of scope" in
-      [`non-chat-passthrough.md`](./non-chat-passthrough.md).
+      the shipped receipt [`../shipped/non-chat-passthrough.md`](../shipped/non-chat-passthrough.md).
 - [ ] Assert the outbound URL, auth, and body in the translation integration tests, and
       use each format's real adapter type there.
 

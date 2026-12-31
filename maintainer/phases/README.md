@@ -15,27 +15,25 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-Landed, receipts in [`../shipped/README.md`](../shipped/README.md): storage,
-usage-read, console-tweaks, console-compact, console-tables, console-layout,
-dashboard-cache (phase docs removed 2026-12-31 — plans live in their receipts).
+Landed, receipts in [`../shipped/README.md`](../shipped/README.md) (phase docs
+removed 2026-12-31 — plans live in their receipts): storage, usage-read,
+console-tweaks, console-compact, console-tables, console-layout, dashboard-cache,
+console-sweep (route and page contract sweep, 20 dispatch-level contract tests
+through the unified handler), bind-coherence (config `host` is the single bind
+authority; upgrade hardening: orphan reap, retry, rollback; confirm-to-widen;
+one-click rebind), non-chat-passthrough (chat-only translation gate; raw byte
+pass-through for media/embeddings routes).
 
-Landed, receipt in [`sweep.md`](./sweep.md): route and page contract sweep
-(20 dispatch-level contract tests through the unified handler).
-1. [`bind-coherence.md`](./bind-coherence.md) — **active 2026-12-31.** Config
-   `host` is the single source of truth; pair stops widening silently; upgrade
-   hardened (orphan reap, retry, rollback). Motivated by the 0.5.0 upgrade
-   incident. Owns `pair.ts`, `upgrade.ts`, `tailscale.ts`, settings APIs.
-2. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-3. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
+1. [`provider-presets.md`](./provider-presets.md) — **active 2026-12-31.** Preset icons go in
    `apps/web/src/assets/providers/`, next to `assets/os/`.
-4. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-5. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+2. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+3. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
    closed.
-6. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
+4. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
    surface: local full access, public surfaces read-only by default with per-
    capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
    dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
-7. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
+5. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
    (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
    posting through the normal settings API. Sits after `access-tiers` — its
    Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.

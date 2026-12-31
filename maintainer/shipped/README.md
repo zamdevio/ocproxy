@@ -48,6 +48,7 @@ for open work live under [`../phases/`](../phases/README.md).
 | [console-compact](./console-compact.md) | Icon buttons for Refresh and table/row actions |
 | [console-tables](./console-tables.md) | Shared DataTable + Pager, server-paged Tokens, all list tables converted |
 | [console-layout](./console-layout.md) | Small-screen shell padding, toast placement/cap, Settings card reflow |
+| [console-sweep](./console-sweep.md) | Route/page contract sweep: 20 dispatch-level tests through the unified handler |
 
 The separate `dashboard*.md`, `console-*.md`, and `dashboard-config-*.md`
 files were folded into `console.md` (2026-12-31); `pairing.md` covers only the
@@ -65,6 +66,13 @@ pairing links/QR surface.
 | Receipt | Notes |
 |---------|--------|
 | [port-conflict](./port-conflict.md) | Fail-fast port bind names another ocproxy on Windows or WSL |
+
+## v0.6.0 tracks
+
+| Receipt | Notes |
+|---------|--------|
+| [bind-coherence](./bind-coherence.md) | Config `host` is the single bind authority; upgrade hardening (orphan reap, retry, rollback); confirm-to-widen; one-click rebind |
+| [non-chat-passthrough](./non-chat-passthrough.md) | Chat-only translation gate; raw byte pass-through for media/embeddings routes; `?model=` selection; audited translation drops |
 
 ## Bugs fixed (closed defects)
 

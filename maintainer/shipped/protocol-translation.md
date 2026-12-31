@@ -73,5 +73,5 @@ Durable maps: [`../systems/upstreams.md`](../systems/upstreams.md),
 
 - The OpenAI Responses API (Codex CLI) as a fourth wire — separate phase if asked.
 - Rewriting `StreamEvent` translation semantics further; see
-  [`../phases/non-chat-passthrough.md`](../phases/non-chat-passthrough.md) for
+  the shipped receipt [`non-chat-passthrough.md`](./non-chat-passthrough.md) for
   non-chat protection.
