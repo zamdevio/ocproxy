@@ -1,4 +1,4 @@
-import { UPSTREAM_TYPES, type UpstreamFlags } from '@ocproxy/core';
+import { UPSTREAM_TYPES, type UpstreamFlags, presetSummaries } from '@ocproxy/core';
 import { ControlError } from '../control';
 import { parseFormat, probeUpstreamFormat } from '../control/translation';
 import type { CliContext } from '../types';
@@ -136,7 +136,8 @@ export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL
   }
 
   if (path === '/api/upstreams') {
-    if (req.method === 'GET') return json(200, { types: UPSTREAM_TYPES, upstreams: listUpstreams(ctx).map(withCfg) });
+    if (req.method === 'GET')
+      return json(200, { types: UPSTREAM_TYPES, presets: presetSummaries(), upstreams: listUpstreams(ctx).map(withCfg) });
     if (req.method === 'POST') {
       const raw = await readBody(req);
       return control(() => {

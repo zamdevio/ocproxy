@@ -173,14 +173,18 @@ describe('sweep: dashboard route contract through the unified handler', () => {
     expect(Array.isArray(body.tokens)).toBe(true);
   });
 
-  test('GET /api/providers — Providers page reads types/upstreams', async () => {
+  test('GET /api/providers — Providers page reads types/presets/upstreams', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);
     const res = await api(handle, auth, '/api/providers');
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { types?: unknown[]; upstreams?: unknown[] };
+    const body = (await res.json()) as { types?: unknown[]; presets?: unknown[]; upstreams?: unknown[] };
     expect(Array.isArray(body.types ?? [])).toBe(true);
     expect(Array.isArray(body.upstreams ?? [])).toBe(true);
+    // The preset gallery rides the same response; pure data, no secrets.
+    expect(Array.isArray(body.presets ?? [])).toBe(true);
+    expect((body.presets as Array<{ id?: string }>).some((p) => p.id === 'openai')).toBe(true);
+    expect(JSON.stringify(body.presets)).not.toContain('sk-');
   });
 
   test('GET /api/egress — Egress page reads egress/mode', async () => {

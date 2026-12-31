@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type FormatEntry, type UpstreamHealth, api } from '../api';
+import type { PresetSummary } from '../api/types';
 import { ICON_BTN, ICON_BTN_GHOST, IconEdit, IconTest } from '../components/ActionIcons';
 import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
@@ -31,6 +32,9 @@ export function ProvidersView() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [createOpen, setCreateOpen] = useState(false);
+  /** Gallery step: null = browsing presets, 'custom' = raw type form. */
+  const [pickedPreset, setPickedPreset] = useState<PresetSummary | null>(null);
+  const [presetFormat, setPresetFormat] = useState<string>('');
 
   const [name, setName] = useState('');
   const [type, setType] = useState('openai-compatible');
@@ -77,6 +81,34 @@ export function ProvidersView() {
     if (providerNames.includes(name)) setEditTarget(name);
   });
 
+  const presets: PresetSummary[] = Array.isArray(data?.presets) ? data.presets : [];
+
+  const openGallery = () => {
+    setPickedPreset(null);
+    setCreateOpen(true);
+  };
+
+  const pickPreset = (preset: PresetSummary) => {
+    setPickedPreset(preset);
+    setPresetFormat(preset.formats[0] ?? 'openai');
+    // Preset defaults prefill the form; every field stays editable (mirrors,
+    // enterprise endpoints), and the type comes from the preset.
+    setType(preset.upstream_type);
+    setBaseUrl(preset.base_url);
+    setFormats(preset.formats.map((f) => ({ type: f, probe: 'untested' as const })));
+  };
+
+  const resetCreateForm = () => {
+    setName('');
+    setType('openai');
+    setBaseUrl('');
+    setApiKey('');
+    setFormats([]);
+    setHeaders([{ id: 'header-0', name: '', value: '' }]);
+    setPickedPreset(null);
+    setPresetFormat('');
+  };
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -94,13 +126,14 @@ export function ProvidersView() {
         headers: Object.keys(custom).length ? custom : undefined,
       });
       setCreateOpen(false);
-      setName('');
-      setBaseUrl('');
-      setApiKey('');
-      setFormats([]);
-      setHeaders([{ id: 'header-0', name: '', value: '' }]);
+      resetCreateForm();
       loadUpstreams();
-      showToast('Provider created successfully', 'success');
+      showToast(
+        pickedPreset
+          ? `${name.trim()} created from the ${pickedPreset.display} preset — run a probe to verify the connection`
+          : 'Provider created successfully',
+        'success',
+      );
     } catch (err: any) {
       showToast(err.message || 'Failed to create provider', 'error');
     }
@@ -322,7 +355,7 @@ export function ProvidersView() {
             >
               Default
             </button>
-            <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+            <button type="button" onClick={openGallery} className="btn-primary">
               Add Provider
             </button>
           </>
@@ -334,7 +367,7 @@ export function ProvidersView() {
           title="No providers configured"
           description="Add a provider like Anthropic, OpenAI, or a custom LLM gateway."
           actionText="Add Provider"
-          onAction={() => setCreateOpen(true)}
+          onAction={openGallery}
         />
       ) : (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
@@ -357,133 +390,213 @@ export function ProvidersView() {
       )}
 
       {/* Create provider modal */}
-      <Dialog isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Add Provider">
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label htmlFor="Providers-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Provider Name
-            </label>
-            <input
-              id="Providers-field-0"
-              type="text"
-              required
-              placeholder="e.g. custom-llm, corporate-proxy"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full font-mono-data"
-            />
-          </div>
-          <div>
-            <label htmlFor="Providers-field-id" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Model prefix ID (auto-derived from name)
-            </label>
-            <input
-              id="Providers-field-id"
-              type="text"
-              readOnly
-              value={name.toLowerCase().replace(/[^a-z0-9]/g, '')}
-              placeholder="auto-generated"
-              className="w-full font-mono-data opacity-75"
-            />
-            <p className="text-[11px] text-[var(--muted)] mt-1">
-              Lowercase letters and digits only. Use <span className="font-mono-data">id:model</span> to target this
-              provider when two providers share a model name.
-            </p>
-          </div>
-          <div>
-            <label htmlFor="Providers-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Type
-            </label>
-            <select
-              id="Providers-field-1"
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              className="w-full font-mono-data cursor-pointer"
-            >
-              {(data?.types ?? Object.keys(TYPE_LABELS)).map((name: string) => (
-                <option key={name} value={name}>
-                  {TYPE_LABELS[name] ?? name}
-                </option>
+      <Dialog
+        isOpen={createOpen}
+        onClose={() => {
+          setCreateOpen(false);
+          resetCreateForm();
+        }}
+        title={pickedPreset ? `Add Provider — ${pickedPreset.display}` : 'Add Provider'}
+      >
+        {!pickedPreset && (
+          <div className="mb-5">
+            <div className="text-[12px] font-medium text-[var(--muted)] mb-2">
+              Start from a preset — base URL and auth come baked in, then verify with a live probe
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+              {presets.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => pickPreset(preset)}
+                  title={preset.summary}
+                  className="text-left border border-[var(--border)] hover:border-[var(--accent)] p-2 transition-colors"
+                >
+                  <div className="text-[12px] font-medium">{preset.display}</div>
+                  <div className="text-[10px] text-[var(--muted)] font-mono-data">{preset.formats.join(' · ')}</div>
+                  <div className="text-[10px] text-[var(--muted)] truncate">{preset.base_url}</div>
+                </button>
               ))}
-            </select>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary text-[11px] py-1 px-2 mt-2"
+              onClick={() =>
+                setPickedPreset({
+                  id: 'custom',
+                  display: 'Custom provider',
+                  formats: ['openai', 'anthropic', 'gemini'],
+                  auth: 'bearer',
+                  base_url: '',
+                  upstream_type: 'openai',
+                  requires_session: false,
+                  summary: 'Bring your own endpoint',
+                })
+              }
+            >
+              Custom provider (pick a wire format)
+            </button>
           </div>
-          <div>
-            <label htmlFor="Providers-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Base URL (optional)
-            </label>
-            <input
-              id="Providers-field-2"
-              type="text"
-              placeholder="https://api.openai.com/v1"
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              className="w-full font-mono-data"
-            />
-          </div>
-          <div>
-            <label htmlFor="Providers-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              API Key (password)
-            </label>
-            <input
-              id="Providers-field-3"
-              type="password"
-              placeholder="sk-..."
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              className="w-full font-mono-data"
-            />
-          </div>
-          <div className="space-y-2">
-            <span className="block text-[12px] font-medium text-[var(--muted)]">Wire formats</span>
-            <FormatEditor formats={formats} onChange={setFormats} disabled={!name.trim()} />
-          </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="block text-[12px] font-medium text-[var(--muted)]">Custom headers</span>
-              <button
-                type="button"
-                className="btn-secondary text-[11px] py-1 px-2"
-                onClick={() =>
-                  setHeaders((prev) => [...prev, { id: `header-${Date.now()}-${prev.length}`, name: '', value: '' }])
-                }
-              >
-                Add header
+        )}
+        {pickedPreset && (
+          <form onSubmit={handleCreate} className="space-y-4">
+            <div>
+              <div className="flex items-center justify-between">
+                <label htmlFor="Providers-field-0" className="block text-[12px] font-medium text-[var(--muted)]">
+                  Provider Name
+                </label>
+                <button
+                  type="button"
+                  className="text-[11px] text-[var(--muted)] hover:text-[var(--fg)] underline"
+                  onClick={resetCreateForm}
+                >
+                  ← all presets
+                </button>
+              </div>
+              <input
+                id="Providers-field-0"
+                type="text"
+                required
+                placeholder="e.g. custom-llm, corporate-proxy"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div>
+              <label htmlFor="Providers-field-id" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                Model prefix ID (auto-derived from name)
+              </label>
+              <input
+                id="Providers-field-id"
+                type="text"
+                readOnly
+                value={name.toLowerCase().replace(/[^a-z0-9]/g, '')}
+                placeholder="auto-generated"
+                className="w-full font-mono-data opacity-75"
+              />
+              <p className="text-[11px] text-[var(--muted)] mt-1">
+                Lowercase letters and digits only. Use <span className="font-mono-data">id:model</span> to target this
+                provider when two providers share a model name.
+              </p>
+            </div>
+            {pickedPreset.id !== 'custom' ? (
+              <div>
+                <span className="block text-[12px] font-medium text-[var(--muted)] mb-1">Wire format</span>
+                {pickedPreset.formats.length > 1 ? (
+                  <div className="flex gap-2">
+                    {pickedPreset.formats.map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setPresetFormat(f)}
+                        className={`chip font-mono-data ${presetFormat === f ? 'chip-live' : 'chip-muted'}`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="chip chip-muted font-mono-data">{pickedPreset.formats[0]}</span>
+                )}
+              </div>
+            ) : (
+              <div>
+                <label htmlFor="Providers-field-1" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                  Type
+                </label>
+                <select
+                  id="Providers-field-1"
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                  className="w-full font-mono-data cursor-pointer"
+                >
+                  {(data?.types ?? Object.keys(TYPE_LABELS)).map((name: string) => (
+                    <option key={name} value={name}>
+                      {TYPE_LABELS[name] ?? name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div>
+              <label htmlFor="Providers-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                Base URL (optional)
+              </label>
+              <input
+                id="Providers-field-2"
+                type="text"
+                placeholder="https://api.openai.com/v1"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div>
+              <label htmlFor="Providers-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                API Key (password)
+              </label>
+              <input
+                id="Providers-field-3"
+                type="password"
+                placeholder="sk-..."
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div className="space-y-2">
+              <span className="block text-[12px] font-medium text-[var(--muted)]">Wire formats</span>
+              <FormatEditor formats={formats} onChange={setFormats} disabled={!name.trim()} />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="block text-[12px] font-medium text-[var(--muted)]">Custom headers</span>
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  onClick={() =>
+                    setHeaders((prev) => [...prev, { id: `header-${Date.now()}-${prev.length}`, name: '', value: '' }])
+                  }
+                >
+                  Add header
+                </button>
+              </div>
+              {headers.map((header, index) => (
+                <div key={header.id} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    value={header.name}
+                    placeholder="Header name"
+                    className="font-mono-data"
+                    onChange={(e) =>
+                      setHeaders((prev) =>
+                        prev.map((item, i) => (i === index ? { ...item, name: e.target.value } : item)),
+                      )
+                    }
+                  />
+                  <input
+                    value={header.value}
+                    placeholder="Value"
+                    className="font-mono-data"
+                    onChange={(e) =>
+                      setHeaders((prev) =>
+                        prev.map((item, i) => (i === index ? { ...item, value: e.target.value } : item)),
+                      )
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-3 pt-4">
+              <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary">
+                Save Provider
               </button>
             </div>
-            {headers.map((header, index) => (
-              <div key={header.id} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  value={header.name}
-                  placeholder="Header name"
-                  className="font-mono-data"
-                  onChange={(e) =>
-                    setHeaders((prev) =>
-                      prev.map((item, i) => (i === index ? { ...item, name: e.target.value } : item)),
-                    )
-                  }
-                />
-                <input
-                  value={header.value}
-                  placeholder="Value"
-                  className="font-mono-data"
-                  onChange={(e) =>
-                    setHeaders((prev) =>
-                      prev.map((item, i) => (i === index ? { ...item, value: e.target.value } : item)),
-                    )
-                  }
-                />
-              </div>
-            ))}
-          </div>
-          <div className="flex justify-end gap-3 pt-4">
-            <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">
-              Cancel
-            </button>
-            <button type="submit" className="btn-primary">
-              Save Provider
-            </button>
-          </div>
-        </form>
+          </form>
+        )}
       </Dialog>
 
       <DefaultUpstreamDialog

@@ -102,6 +102,18 @@ export interface ProbeOutcome {
 }
 
 /** `/api/upstreams/:name`: one upstream as `ocproxy upstream get` sees it. Credentials never come back. */
+export interface PresetSummary {
+  id: string;
+  display: string;
+  formats: Array<'openai' | 'anthropic' | 'gemini'>;
+  auth: 'bearer' | 'x-api-key' | 'x-goog-api-key';
+  base_url: string;
+  upstream_type: string;
+  requires_session: boolean;
+  summary: string;
+  docs_url?: string;
+}
+
 export interface UpstreamInfo {
   name: string;
   /** Lowercase alphanumeric prefix (`id:model`) to disambiguate shared model names. */

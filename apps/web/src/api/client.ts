@@ -4,6 +4,7 @@ import type {
   ContextBudget,
   ContextOverride,
   PolicyRule,
+  PresetSummary,
   ProbeOutcome,
   RulePatch,
   TokenContext,
@@ -184,7 +185,8 @@ export const api = {
       `/api/tokens/${encodeURIComponent(name)}/rotate`,
       { method: 'POST', body: JSON.stringify({ grace_hours: graceHours }) },
     ),
-  getUpstreams: () => apiFetch<{ types: string[]; upstreams: UpstreamInfo[] }>('/api/providers'),
+  getUpstreams: () =>
+    apiFetch<{ types: string[]; presets: PresetSummary[]; upstreams: UpstreamInfo[] }>('/api/providers'),
   getUpstream: (name: string) => apiFetch<UpstreamInfo>(`/api/providers/${encodeURIComponent(name)}`),
   createUpstream: (data: UpstreamCreate) =>
     apiFetch<{ ok: boolean; upstream: UpstreamInfo }>('/api/providers', {
