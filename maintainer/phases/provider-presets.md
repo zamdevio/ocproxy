@@ -1,6 +1,6 @@
 # Phase — Provider presets (proposed)
 
-**Status: PROPOSED, NOT STARTED (2026-12-29).** Source: provider-preset design discussion
+**Status: DONE 2026-12-31** (receipt: ../shipped/provider-presets.md). Source: provider-preset design discussion
 and the OpenCode "Add provider" dialog, where the user browses curated providers with
 baked-in base URLs and auth shapes instead of hand-filling wire protocol fields. This
 doc tracks the design only; no implementation has begun.
