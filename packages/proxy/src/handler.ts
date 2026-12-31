@@ -1014,6 +1014,19 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         }
         translated = true;
         inputTokens = estimateRequestTokens(json, converted.dropped);
+        if (converted.dropped.length > 0) {
+          // Translation losses: bounded sample in the audit log so unsupported
+          // fields and media parts stay diagnosable without echoing to clients.
+          audit(runtime, {
+            id,
+            event: 'translation',
+            client: client.name,
+            upstream: upstreamName,
+            detail:
+              converted.dropped.slice(0, 16).join(', ') +
+              (converted.dropped.length > 16 ? `, +${converted.dropped.length - 16} more` : ''),
+          });
+        }
         const rewritten = converted.body as Record<string, unknown>;
         json = rewritten;
         body = new TextEncoder().encode(JSON.stringify(rewritten));

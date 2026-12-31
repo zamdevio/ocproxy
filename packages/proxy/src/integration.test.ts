@@ -621,6 +621,67 @@ describe('integration: fake upstream', () => {
       expect(upstream.calls[0]?.headers.authorization).toBe('Bearer sk-local-b');
     });
 
+    test('a translating chat request that loses fields leaves an audit trail', async () => {
+      const upstream = fakeUpstream(
+        () =>
+          new Response(
+            JSON.stringify({
+              id: 'x',
+              object: 'chat.completion',
+              created: 1,
+              model: 'm',
+              choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+            }),
+            { headers: { 'content-type': 'application/json' } },
+          ),
+      );
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-drop-audit-'));
+      dirs.push(home);
+      const previousHome = process.env.OCPROXY_HOME;
+      process.env.OCPROXY_HOME = home;
+      try {
+        // Only openai passed: an Anthropic-speaking client converts, so
+        // anthropic-only fields land in `dropped`.
+        const { configPath, token } = setup({
+          upstreams: {
+            'opencode-free': {
+              type: 'openai-compatible',
+              base_url: `${upstream.base}/v1`,
+              api_key: 'sk-local',
+              enabled: true,
+              formats: [{ type: 'openai', probe: 'passed' }],
+            },
+          },
+        });
+        const res = await chat(
+          createProxyHandler({ configPath, runtime }),
+          'http://127.0.0.1:7410/anthropic/v1/messages',
+          token,
+          {
+            model: 'opencode-free:m',
+            max_tokens: 16,
+            top_k: 5,
+            metadata: { user_id: 'u' },
+            messages: [{ role: 'user', content: 'hi' }],
+          },
+        );
+        expect(res.status).toBe(200);
+        // Audit JSONL carries a bounded drop list.
+        const auditLines = fs.readFileSync(path.join(home, 'logs', 'proxy.jsonl'), 'utf8');
+        const entries = auditLines
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as { event?: string; upstream?: string; detail?: string })
+          .filter((e) => e.event === 'translation');
+        expect(entries.length).toBe(1);
+        expect(entries[0]?.upstream).toBe('opencode-free');
+        expect(entries[0]?.detail).toContain('top_k');
+      } finally {
+        if (previousHome === undefined) Reflect.deleteProperty(process.env, 'OCPROXY_HOME');
+        else process.env.OCPROXY_HOME = previousHome;
+      }
+    });
+
     test('unknown JSON path without a model: upstream from a single configured upstream still resolves', async () => {
       const upstream = fakeUpstream(() => new Response('{"ok":true}'));
       const { configPath, token } = setup({ upstreams: PASSTHROUGH_UPSTREAM(upstream.base) });
