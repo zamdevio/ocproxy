@@ -72,6 +72,7 @@ export function NodesView() {
   const [cap, setCap] = useState(DEFAULT_SOFT_CAP);
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetChoice, setResetChoice] = useState('');
 
@@ -296,173 +297,12 @@ export function NodesView() {
   const nodes = data?.nodes || [];
   const now = Date.now();
 
-  const nodeColumns: Array<Column<any>> = [
-    {
-      key: 'node',
-      header: 'Node',
-      render: (n: any) => (
-        <>
-          <div className="font-semibold text-[var(--ink)]">{n.name}</div>
-          {n.label ? <div className="text-[11px] text-[var(--muted)] mt-0.5">{n.label}</div> : null}
-        </>
-      ),
-    },
-    {
-      key: 'host',
-      header: 'Host',
-      cellClass: 'text-[var(--muted)]',
-      render: (n: any) =>
-        n.fingerprint ? (
-          <div className="space-y-0.5">
-            <div className="text-[var(--ink)]">{n.fingerprint.hostname || '—'}</div>
-            <div className="text-[10px]">
-              {[n.fingerprint.os, n.fingerprint.arch].filter(Boolean).join('/') || '—'}
-              {n.fingerprint.user ? ` · ${n.fingerprint.user}` : ''}
-            </div>
-          </div>
-        ) : (
-          <span className="text-[var(--muted)]">—</span>
-        ),
-    },
-    {
-      key: 'url',
-      header: 'URL',
-      truncate: true,
-      cellClass: 'text-[var(--muted)]',
-      title: (n: any) => n.url,
-      render: (n: any) => n.url,
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (n: any) => {
-        const cooling = typeof n.cooldownUntil === 'number' && n.cooldownUntil > Date.now();
-        return (
-          <>
-            <span className="inline-flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5 items-center justify-center">
-                {n.enabled && !cooling ? (
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
-                ) : (
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
-                )}
-              </span>
-              <StatusChip tone={!n.enabled ? 'muted' : cooling ? 'warn' : 'live'}>
-                {!n.enabled ? 'Disabled' : cooling ? 'Cooling' : 'Active'}
-              </StatusChip>
-            </span>
-            {n.lastProbe?.detail ? (
-              <div className="text-[10px] text-[var(--muted)] mt-1 truncate max-w-[10rem]" title={n.lastProbe.detail}>
-                {n.lastProbe.ok ? 'ok' : 'fail'}: {n.lastProbe.detail}
-              </div>
-            ) : null}
-          </>
-        );
-      },
-    },
-    {
-      key: 'token',
-      header: 'Token',
-      cellClass: 'text-[var(--muted)]',
-      render: (n: any) =>
-        n.token_count && n.token_count > 0
-          ? `${n.token_count} token${n.token_count === 1 ? '' : 's'}`
-          : n.has_token
-            ? 'set'
-            : '—',
-    },
-    {
-      key: 'meter',
-      header: 'Usage Meter (Today / Soft Cap)',
-      render: (n: any) => {
-        const softCap = Math.max(1, Number(n.softCap) || 150);
-        const used = Number(n.usedToday) || 0;
-        const pct = Math.min(100, Math.round((used / softCap) * 100));
-        return (
-          <div className="space-y-1.5 w-48">
-            <div className="flex justify-between text-[11px] tabular-nums">
-              <span>{used.toLocaleString()}</span>
-              <span className="text-[var(--muted)]">
-                / {softCap.toLocaleString()} ({pct}%)
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full ${pct > 85 ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]'}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <PolicyChip type="nodes" name={n.name} summary={`cap ${softCap}`} />
-          </div>
-        );
-      },
-    },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      cellClass: 'whitespace-nowrap',
-      render: (n: any) => (
-        <div className="inline-flex flex-wrap justify-end gap-1">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => openEdit(n)}
-            title={`Edit ${n.name}`}
-            aria-label={`Edit ${n.name}`}
-            className={ICON_BTN}
-          >
-            <IconEdit />
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void mutate(
-                () => (n.enabled ? api.disableNode(n.name) : api.enableNode(n.name)),
-                n.enabled ? `Disabled ${n.name}` : `Enabled ${n.name}`,
-              )
-            }
-            title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
-            aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
-            className={ICON_BTN_GHOST}
-          >
-            <IconPower on={n.enabled} />
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void mutate(() => api.probeNode(n.name), `Probed ${n.name}`)}
-            title={`Probe ${n.name}`}
-            aria-label={`Probe ${n.name}`}
-            className={ICON_BTN_GHOST}
-          >
-            <IconProbe />
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void mutate(() => api.wakeNode(n.name), `Woke ${n.name}`)}
-            title={`Wake ${n.name}`}
-            aria-label={`Wake ${n.name}`}
-            className={ICON_BTN_GHOST}
-          >
-            <IconWake />
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setDeleteTarget(n.name)}
-            title={`Remove ${n.name}`}
-            aria-label={`Remove ${n.name}`}
-            className={ICON_BTN_DANGER}
-          >
-            <IconDelete />
-          </button>
-        </div>
-      ),
-    },
-  ];
+  /** Usage share for the meter fill; clamped, cap-safe. */
+  const usagePct = (n: any) => {
+    const softCap = Math.max(1, Number(n.softCap) || 150);
+    const used = Number(n.usedToday) || 0;
+    return Math.min(100, Math.round((used / softCap) * 100));
+  };
 
   const mintedColumns: Array<Column<any>> = [
     {
@@ -652,18 +492,139 @@ export function NodesView() {
           onAction={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
-          <DataTable columns={nodeColumns} rows={pageSlice(nodes, page, pageSize)} rowKey={(n) => n.name} />
-          <Pager
-            page={page}
-            pageSize={pageSize}
-            total={nodes.length}
-            onPage={setPage}
-            onPageSize={(size) => {
-              setPageSize(size);
-              setPage(1);
-            }}
-          />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {pageSlice(nodes, page, pageSize).map((n: any) => {
+            const cooling = typeof n.cooldownUntil === 'number' && n.cooldownUntil > now;
+            const pct = usagePct(n);
+            return (
+              <div
+                key={n.name}
+                className={`bg-[var(--surface)] border rounded-lg p-4 flex flex-col gap-3 transition-colors ${
+                  highlight === n.name
+                    ? 'border-[var(--accent)]'
+                    : 'border-[var(--rule)] hover:border-[var(--accent)]/60'
+                }`}
+              >
+                {/* Head: identity + live state */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[var(--ink)] truncate">{n.name}</div>
+                    <div className="text-[11px] text-[var(--muted)] truncate">
+                      {n.fingerprint?.hostname ||
+                        [n.fingerprint?.os, n.fingerprint?.arch].filter(Boolean).join('/') ||
+                        n.label ||
+                        '—'}
+                      {n.fingerprint?.user ? ` · ${n.fingerprint.user}` : ''}
+                    </div>
+                  </div>
+                  <StatusChip tone={!n.enabled ? 'muted' : cooling ? 'warn' : 'live'}>
+                    {!n.enabled ? 'Disabled' : cooling ? 'Cooling' : 'Active'}
+                  </StatusChip>
+                </div>
+
+                {/* Endpoint */}
+                {n.url ? (
+                  <div className="text-[11px] font-mono-data text-[var(--muted)] truncate" title={n.url}>
+                    {n.url}
+                  </div>
+                ) : null}
+
+                {/* Usage meter */}
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[11px] tabular-nums">
+                    <span className="text-[var(--muted)]">Today</span>
+                    <span className={pct > 85 ? 'text-[var(--danger)]' : ''}>
+                      {(Number(n.usedToday) || 0).toLocaleString()} / {(Number(n.softCap) || 150).toLocaleString()} (
+                      {pct}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${pct > 85 ? 'bg-[var(--danger)]' : pct > 60 ? 'bg-[var(--warn)]' : 'bg-[var(--accent)]'}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Meta: tokens + last probe */}
+                <div className="text-[10px] text-[var(--muted)] space-y-1 min-h-[1rem]">
+                  <div>
+                    {n.token_count && n.token_count > 0
+                      ? `${n.token_count} session token${n.token_count === 1 ? '' : 's'}`
+                      : n.has_token
+                        ? 'token set'
+                        : 'no token'}
+                    {' · '}
+                    cap {(Number(n.softCap) || 150).toLocaleString()}
+                  </div>
+                  {n.lastProbe?.detail ? (
+                    <div className="truncate" title={n.lastProbe.detail}>
+                      {n.lastProbe.ok ? 'ok' : 'fail'}: {n.lastProbe.detail}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Actions */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--rule)] mt-auto">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => openEdit(n)}
+                    title={`Edit ${n.name}`}
+                    aria-label={`Edit ${n.name}`}
+                    className={ICON_BTN}
+                  >
+                    <IconEdit />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void mutate(
+                        () => (n.enabled ? api.disableNode(n.name) : api.enableNode(n.name)),
+                        n.enabled ? `Disabled ${n.name}` : `Enabled ${n.name}`,
+                      )
+                    }
+                    title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+                    aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+                    className={ICON_BTN_GHOST}
+                  >
+                    <IconPower on={n.enabled} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void mutate(() => api.probeNode(n.name), `Probed ${n.name}`)}
+                    title={`Probe ${n.name}`}
+                    aria-label={`Probe ${n.name}`}
+                    className={ICON_BTN_GHOST}
+                  >
+                    <IconProbe />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void mutate(() => api.wakeNode(n.name), `Woke ${n.name}`)}
+                    title={`Wake ${n.name}`}
+                    aria-label={`Wake ${n.name}`}
+                    className={ICON_BTN_GHOST}
+                  >
+                    <IconWake />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setDeleteTarget(n.name)}
+                    title={`Remove ${n.name}`}
+                    aria-label={`Remove ${n.name}`}
+                    className={`${ICON_BTN_DANGER} ml-auto`}
+                  >
+                    <IconDelete />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
