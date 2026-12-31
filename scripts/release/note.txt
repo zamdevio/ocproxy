@@ -14,6 +14,20 @@ Storage, console, and exposure milestone (still pre-1.0).
   instead of dismissing; disconnect/reconnect auto-refreshes page data;
   section anchors (`#/settings#retention`) and info dialogs explaining
   disabled host-level controls.
+- **Tables & pagination**: shared `DataTable` + `Pager` across every list
+  page (tokens, providers, nodes, policies, egress, sessions, usage,
+  overrides, rules) — no more page-level horizontal scroll; token listing
+  is server-paged (`limit`/`offset`/`total`) with mesh-worker links counted
+  separately; compact icon row actions replace wrapped text buttons.
+- **Small screens**: shell paddings, toast stack (above the mobile nav bar,
+  capped at 3), settings cards, and multi-column grids reflow to a single
+  column on phones and tablets.
+- **Page cache**: navigating away and back no longer flickers a skeleton —
+  the last payload serves instantly, and Refresh (plus the 30 s timer)
+  still refetches.
+- **Contract sweep**: 20 dispatch-level route contract tests pin every
+  dashboard API path's response shape through the unified handler,
+  including the token paging contract and legacy alias mapping.
 - **Free lane**: `free_lane.harness_prompt` now defaults to `false` (clean
   model); `tools_mode` stays `client`. Set `harness_prompt: true` to restore
   the OpenCode harness persona.
