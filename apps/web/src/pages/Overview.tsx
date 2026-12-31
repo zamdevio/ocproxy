@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
+import { type Column, DataTable } from '../components/DataTable';
 import { ConfirmDialog } from '../components/Dialog';
 import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
@@ -123,6 +124,45 @@ export function OverviewView() {
   const shareColors = ['var(--accent)', 'var(--live)', 'var(--warn)', 'var(--danger)', '#7aa2ff', '#c084fc'];
 
   const errorRate = totals.requests > 0 ? ((totals.errors / totals.requests) * 100).toFixed(2) : '0.00';
+
+  const overviewTokenColumns: Array<Column<{ name: string }>> = [
+    {
+      key: 'name',
+      header: 'Token',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: (row) => row.name,
+    },
+    {
+      key: 'requests',
+      header: 'Requests',
+      align: 'right',
+      cellClass: 'tabular-nums',
+      render: (row) => {
+        const stats = byClient[row.name] || { requests: 0, errors: 0, ms: 0 };
+        return stats.requests.toLocaleString();
+      },
+    },
+    {
+      key: 'errors',
+      header: 'Errors',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--danger)]',
+      render: (row) => {
+        const stats = byClient[row.name] || { requests: 0, errors: 0, ms: 0 };
+        return stats.errors.toLocaleString();
+      },
+    },
+    {
+      key: 'latency',
+      header: 'Latency',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--muted)]',
+      render: (row) => {
+        const stats = byClient[row.name] || { requests: 0, errors: 0, ms: 0 };
+        return `${stats.requests ? Math.round(stats.ms / stats.requests) : 0}ms`;
+      },
+    },
+  ];
 
   return (
     <div className="space-y-8">
@@ -379,41 +419,12 @@ export function OverviewView() {
             </a>
           </div>
 
-          <div className="overflow-auto flex-1 min-h-0">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--rule)] font-mono-data text-[var(--muted)] text-[11px] uppercase">
-                  <th className="py-2.5 px-3 font-semibold">Token</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Requests</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Errors</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Latency</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-                {rankedTokens.length === 0 && (
-                  <tr>
-                    <td className="py-4 px-3 text-[var(--muted)]" colSpan={4}>
-                      No token traffic in the last 7 days.
-                    </td>
-                  </tr>
-                )}
-                {rankedTokens.map((row) => {
-                  const stats = byClient[row.name] || { requests: 0, errors: 0, ms: 0 };
-                  return (
-                    <tr key={row.name} className="hover:bg-[var(--surface-2)] transition-colors">
-                      <td className="py-3 px-3 font-semibold text-[var(--ink)]">{row.name}</td>
-                      <td className="py-3 px-3 text-right tabular-nums">{stats.requests.toLocaleString()}</td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--danger)]">
-                        {stats.errors.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
-                        {stats.requests ? Math.round(stats.ms / stats.requests) : 0}ms
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="flex-1 min-h-0">
+            {rankedTokens.length === 0 ? (
+              <p className="py-4 text-xs text-[var(--muted)]">No token traffic in the last 7 days.</p>
+            ) : (
+              <DataTable columns={overviewTokenColumns} rows={rankedTokens} rowKey={(row) => row.name} />
+            )}
           </div>
         </div>
 

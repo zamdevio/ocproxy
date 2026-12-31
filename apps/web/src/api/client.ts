@@ -144,7 +144,19 @@ export const api = {
     }),
   getStatus: () => apiFetch<any>('/api/status'),
   getConfig: () => apiFetch<any>('/api/config'),
-  listTokens: () => apiFetch<{ tokens: TokenView[] }>('/api/tokens'),
+  listTokens: (opts?: { limit?: number; offset?: number }) => {
+    const query = new URLSearchParams();
+    if (opts?.limit !== undefined) query.set('limit', String(opts.limit));
+    if (opts?.offset !== undefined) query.set('offset', String(opts.offset));
+    const qs = query.toString();
+    return apiFetch<{
+      tokens: TokenView[];
+      total?: number;
+      node_link_total?: number;
+      offset?: number;
+      limit?: number;
+    }>(`/api/tokens${qs ? `?${qs}` : ''}`);
+  },
   getToken: (name: string) => apiFetch<TokenView>(`/api/tokens/${encodeURIComponent(name)}`),
   createToken: (data: { name: string; upstreams?: string[]; expires?: string }) =>
     apiFetch<{ name: string; token: string; expires: string; upstreams: string[]; upstreams_defaulted: boolean }>(

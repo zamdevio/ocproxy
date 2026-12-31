@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
@@ -8,6 +9,8 @@ import { usePageRefresh } from '../usePageRefresh';
 
 export function EgressView() {
   const [list, setList] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [mode, setMode] = useState<'allowlist' | 'direct'>('direct');
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
@@ -99,6 +102,52 @@ export function EgressView() {
     }
   };
 
+  const egressColumns: Array<Column<string>> = [
+    {
+      key: 'url',
+      header: 'Destination',
+      truncate: true,
+      render: (eurl) => <span className="text-[var(--ink)]">{eurl}</span>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (eurl) => (
+        <div className="inline-flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => void runProbe(eurl)}
+            className="btn-ghost text-[11px] py-1 px-2"
+            disabled={busy}
+          >
+            Probe
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditFrom(eurl);
+              setEditTo(eurl);
+            }}
+            className="btn-ghost text-[11px] py-1 px-2"
+            disabled={busy}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => setRemoveTarget(eurl)}
+            className="btn-ghost text-[11px] py-1 px-2 text-[var(--danger)]"
+            disabled={busy}
+          >
+            Remove
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6 max-w-2xl">
       <PageHeader
@@ -139,7 +188,7 @@ export function EgressView() {
           specific destinations.
         </div>
       ) : (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
           <div className="p-3 border-b border-[var(--rule)] bg-[var(--surface-2)] font-mono-data text-xs font-semibold text-[var(--muted)] flex items-center justify-between gap-2 flex-wrap">
             <span>Allowed outbound destinations ({list.length})</span>
             <button
@@ -151,42 +200,17 @@ export function EgressView() {
               Reset to direct
             </button>
           </div>
-          <div className="divide-y divide-[var(--rule)] font-mono-data text-xs">
-            {list.map((eurl) => (
-              <div key={eurl} className="p-3 text-[var(--ink)] flex items-center justify-between gap-2">
-                <span className="truncate">{eurl}</span>
-                <div className="flex gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void runProbe(eurl)}
-                    className="btn-ghost text-[11px] py-1 px-2"
-                    disabled={busy}
-                  >
-                    Probe
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditFrom(eurl);
-                      setEditTo(eurl);
-                    }}
-                    className="btn-ghost text-[11px] py-1 px-2"
-                    disabled={busy}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRemoveTarget(eurl)}
-                    className="btn-ghost text-[11px] py-1 px-2 text-[var(--danger)]"
-                    disabled={busy}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          <DataTable columns={egressColumns} rows={pageSlice(list, page, pageSize)} rowKey={(eurl) => eurl} />
+          <Pager
+            page={page}
+            pageSize={pageSize}
+            total={list.length}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

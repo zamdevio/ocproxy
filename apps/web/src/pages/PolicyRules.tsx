@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useId, useState } from 'react';
 import { type PolicyRule, RULE_ACTIONS, type RulePatch, api } from '../api';
+import { type Column, DataTable } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { useToast } from '../components/Toasts';
@@ -61,6 +62,72 @@ export function RulesPanel({
     }
   };
 
+  const ruleColumns: Array<Column<any>> = [
+    {
+      key: 'index',
+      header: '#',
+      cellClass: 'text-[var(--muted)]',
+      render: (rule: any) => rules.indexOf(rule),
+    },
+    {
+      key: 'id',
+      header: 'ID',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: (rule: any) => rule.id,
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      render: (rule: any) => (
+        <span
+          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+            rule.action === 'allow'
+              ? 'bg-[var(--live)]/10 text-[var(--live)]'
+              : rule.action === 'limit'
+                ? 'bg-[var(--warn)]/10 text-[var(--warn)]'
+                : 'bg-[var(--danger)]/10 text-[var(--danger)]'
+          }`}
+        >
+          {rule.action}
+        </span>
+      ),
+    },
+    {
+      key: 'client',
+      header: 'Token',
+      cellClass: 'text-[var(--muted)]',
+      render: (rule: any) => rule.match?.client || '*',
+    },
+    {
+      key: 'model',
+      header: 'Model',
+      cellClass: 'text-[var(--muted)]',
+      render: (rule: any) => rule.match?.model || '*',
+    },
+    {
+      key: 'limits',
+      header: 'Limits',
+      cellClass: 'text-[var(--muted)]',
+      render: (rule: any) => limitText(rule),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (rule: any) => (
+        <div className="inline-flex items-center gap-2">
+          <button type="button" onClick={() => setEditing(rule)} className="btn-secondary text-[11px] py-1 px-2">
+            Edit
+          </button>
+          <button type="button" onClick={() => setRemoveTarget(rule.id)} className="btn-danger text-[11px] py-1 px-2">
+            Remove
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <>
       <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)] flex items-center justify-between gap-4">
@@ -88,70 +155,20 @@ export function RulesPanel({
           onAction={onAdd}
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                <th className="py-3 px-3 font-semibold">#</th>
-                <th className="py-3 px-3 font-semibold">ID</th>
-                <th className="py-3 px-3 font-semibold">Action</th>
-                <th className="py-3 px-3 font-semibold">Token</th>
-                <th className="py-3 px-3 font-semibold">Model</th>
-                <th className="py-3 px-3 font-semibold">Limits</th>
-                <th className="py-3 px-3 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {rules.map((rule, index) => {
-                const highlighted =
-                  focusName &&
-                  (rule.id === focusName ||
-                    rule.match?.model === focusName ||
-                    (focusName !== '*' && String(rule.match?.model ?? '').includes(focusName)));
-                return (
-                  <tr
-                    key={rule.id}
-                    className={`hover:bg-[var(--surface-2)] transition-colors ${highlighted ? 'bg-[var(--accent)]/5' : ''}`}
-                  >
-                    <td className="py-3 px-3 text-[var(--muted)]">{index}</td>
-                    <td className="py-3 px-3 font-semibold text-[var(--ink)]">{rule.id}</td>
-                    <td className="py-3 px-3">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                          rule.action === 'allow'
-                            ? 'bg-[var(--live)]/10 text-[var(--live)]'
-                            : rule.action === 'limit'
-                              ? 'bg-[var(--warn)]/10 text-[var(--warn)]'
-                              : 'bg-[var(--danger)]/10 text-[var(--danger)]'
-                        }`}
-                      >
-                        {rule.action}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{rule.match?.client || '*'}</td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{rule.match?.model || '*'}</td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{limitText(rule)}</td>
-                    <td className="py-3 px-3 text-right space-x-2 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setEditing(rule)}
-                        className="btn-secondary text-[11px] py-1 px-2"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRemoveTarget(rule.id)}
-                        className="btn-danger text-[11px] py-1 px-2"
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+          <DataTable
+            columns={ruleColumns}
+            rows={rules}
+            rowKey={(rule) => rule.id}
+            rowClass={(rule) =>
+              focusName &&
+              (rule.id === focusName ||
+                rule.match?.model === focusName ||
+                (focusName !== '*' && String(rule.match?.model ?? '').includes(focusName)))
+                ? 'bg-[var(--accent)]/5'
+                : ''
+            }
+          />
         </div>
       )}
 

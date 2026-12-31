@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type AuditRow, TOKEN_PROTOCOLS, type TokenPatch, type TokenView, api } from '../api';
 import { ICON_BTN, IconEdit, IconRotate } from '../components/ActionIcons';
+import { type Column, DataTable, Pager } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -87,6 +88,10 @@ const FIELD_LABEL = 'block text-[12px] font-medium text-[var(--muted)] mb-1';
 
 export function TokensView() {
   const [tokens, setTokens] = useState<TokenView[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [nodeTokenCount, setNodeTokenCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
@@ -112,8 +117,17 @@ export function TokensView() {
   const loadTokens = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
-      const res = await api.listTokens();
-      setTokens(res.tokens);
+      const res = await api.listTokens({ limit: pageSize, offset: (page - 1) * pageSize });
+      const rows = res.tokens ?? [];
+      const reportedTotal = typeof res.total === 'number' ? res.total : rows.length;
+      // Deleting the last row on a page should not strand the user on an empty page.
+      if (rows.length === 0 && page > 1 && reportedTotal > 0) {
+        setPage(Math.max(1, Math.ceil(reportedTotal / pageSize)));
+        return;
+      }
+      setTokens(rows);
+      setTotal(reportedTotal);
+      setNodeTokenCount(typeof res.node_link_total === 'number' ? res.node_link_total : 0);
     } catch (err: any) {
       showToast(err.message || 'Failed to load tokens', 'error');
     } finally {
@@ -123,7 +137,7 @@ export function TokensView() {
 
   useEffect(() => {
     void loadTokens(false);
-  }, []);
+  }, [page, pageSize]);
 
   usePageRefresh(() => loadTokens(true), 'tokens');
 
@@ -253,9 +267,106 @@ export function TokensView() {
     return <LoadingBlock label="Loading tokens" />;
   }
 
-  const allTokens = tokens ?? [];
-  const tokenEntries = allTokens.filter((view) => !view.node_link);
-  const nodeTokenCount = allTokens.length - tokenEntries.length;
+  const tokenEntries = tokens ?? [];
+
+  const tokenColumns: Array<Column<TokenView>> = [
+    {
+      key: 'name',
+      header: 'Name',
+      cellClass: 'font-semibold text-[var(--ink)] whitespace-nowrap',
+      render: (view) => view.name,
+    },
+    {
+      key: 'prefix',
+      header: 'Prefix',
+      cellClass: 'text-[var(--muted)] whitespace-nowrap',
+      render: (view) => `${view.prefix ?? '—'}…`,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      cellClass: 'whitespace-nowrap',
+      title: (view) => (view.grace_expires_at ? `Old token works until ${when(view.grace_expires_at)}` : undefined),
+      render: (view) => (
+        <span className={view.status === 'expired' ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}>
+          {view.status}
+        </span>
+      ),
+    },
+    {
+      key: 'providers',
+      header: 'Providers',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      title: (view) => view.upstreams.join(', '),
+      render: (view) => view.upstreams.join(', ') || 'none',
+    },
+    {
+      key: 'formats',
+      header: 'Formats',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      title: (view) => view.formats.join(', '),
+      render: (view) => view.formats.join(', ') || 'none',
+    },
+    {
+      key: 'policy',
+      header: 'Policy',
+      render: (view) => (
+        <PolicyChip
+          type="tokens"
+          name={view.name}
+          summary={tokenPolicySummary({
+            rate_limit: view.rpm ?? undefined,
+            allowed_models: view.allowed_models,
+            denied_models: view.denied_models,
+            upstreams: view.upstreams,
+          })}
+        />
+      ),
+    },
+    {
+      key: 'expires',
+      header: 'Expires',
+      cellClass: 'text-[var(--muted)]',
+      render: (view) => (view.expires_at === 'never' ? 'Never' : formatDate(view.expires_at)),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (view) => (
+        <div className="inline-flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openEdit(view)}
+            title={`Edit ${view.name}`}
+            aria-label={`Edit ${view.name}`}
+            className={ICON_BTN}
+          >
+            <IconEdit />
+          </button>
+          <button
+            type="button"
+            onClick={() => setRotateTarget(view.name)}
+            title={`Rotate ${view.name}`}
+            aria-label={`Rotate ${view.name}`}
+            className={ICON_BTN}
+          >
+            <IconRotate />
+          </button>
+          <RowMenu
+            label={`More actions for ${view.name}`}
+            items={[
+              { label: 'History', onSelect: () => void openHistory(view.name) },
+              { label: 'Remove', danger: true, onSelect: () => setDeleteTarget(view.name) },
+            ]}
+          />
+        </div>
+      ),
+    },
+  ];
   const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) =>
     setEditForm((prev) => (prev ? { ...prev, [key]: value } : prev));
 
@@ -291,85 +402,18 @@ export function TokensView() {
           onAction={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                <th className="py-3 px-3 font-semibold whitespace-nowrap">Name</th>
-                <th className="py-3 px-3 font-semibold">Prefix</th>
-                <th className="py-3 px-3 font-semibold">Status</th>
-                <th className="py-3 px-3 font-semibold">Providers</th>
-                <th className="py-3 px-3 font-semibold">Formats</th>
-                <th className="py-3 px-3 font-semibold">Policy</th>
-                <th className="py-3 px-3 font-semibold">Expires</th>
-                <th className="py-3 px-3 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {tokenEntries.map((view) => (
-                <tr key={view.name} className="hover:bg-[var(--hover-fill)] transition-colors">
-                  <td className="py-3 px-3 font-semibold text-[var(--ink)] whitespace-nowrap">{view.name}</td>
-                  <td className="py-3 px-3 text-[var(--muted)] whitespace-nowrap">{view.prefix ?? '—'}…</td>
-                  <td
-                    className={`py-3 px-3 whitespace-nowrap ${view.status === 'expired' ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}
-                    title={view.grace_expires_at ? `Old token works until ${when(view.grace_expires_at)}` : undefined}
-                  >
-                    {view.status}
-                  </td>
-                  <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={view.upstreams.join(', ')}>
-                    {view.upstreams.join(', ') || 'none'}
-                  </td>
-                  <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={view.formats.join(', ')}>
-                    {view.formats.join(', ') || 'none'}
-                  </td>
-                  <td className="py-3 px-3">
-                    <PolicyChip
-                      type="tokens"
-                      name={view.name}
-                      summary={tokenPolicySummary({
-                        rate_limit: view.rpm ?? undefined,
-                        allowed_models: view.allowed_models,
-                        denied_models: view.denied_models,
-                        upstreams: view.upstreams,
-                      })}
-                    />
-                  </td>
-                  <td className="py-3 px-3 text-[var(--muted)]">
-                    {view.expires_at === 'never' ? 'Never' : formatDate(view.expires_at)}
-                  </td>
-                  <td className="py-3 px-3 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(view)}
-                        title={`Edit ${view.name}`}
-                        aria-label={`Edit ${view.name}`}
-                        className={ICON_BTN}
-                      >
-                        <IconEdit />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRotateTarget(view.name)}
-                        title={`Rotate ${view.name}`}
-                        aria-label={`Rotate ${view.name}`}
-                        className={ICON_BTN}
-                      >
-                        <IconRotate />
-                      </button>
-                      <RowMenu
-                        label={`More actions for ${view.name}`}
-                        items={[
-                          { label: 'History', onSelect: () => void openHistory(view.name) },
-                          { label: 'Remove', danger: true, onSelect: () => setDeleteTarget(view.name) },
-                        ]}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+          <DataTable columns={tokenColumns} rows={tokenEntries} rowKey={(view) => view.name} />
+          <Pager
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

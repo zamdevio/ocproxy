@@ -85,9 +85,24 @@ export async function handleTokensApi(ctx: CliContext, req: Request, url: URL): 
 
   if (path === '/api/tokens') {
     if (req.method === 'GET') {
-      const tokens = listTokens(ctx);
+      // Mesh worker tokens are managed on the Nodes page; the tokens table
+      // pages over the rest and reports how many node tokens were left out.
+      const every = listTokens(ctx);
+      const nodeLinkCount = every.filter((view) => view.node_link).length;
+      const all = every.filter((view) => !view.node_link);
+      // Slice 0 of console-tables: optional limit/offset with a total so the
+      // pager fetches batches instead of every token.
+      const rawLimit = url.searchParams.get('limit');
+      const rawOffset = url.searchParams.get('offset');
+      const limit = rawLimit === null ? null : Math.min(500, Math.max(1, Number(rawLimit) || 25));
+      const offset = rawOffset === null ? 0 : Math.max(0, Number(rawOffset) || 0);
+      const tokens = limit === null ? all : all.slice(offset, offset + limit);
       return json(200, {
         tokens,
+        total: all.length,
+        node_link_total: nodeLinkCount,
+        offset,
+        limit: limit ?? all.length,
         clients: tokens.map((view) => ({ name: view.name, token_prefix: view.prefix })),
       });
     }

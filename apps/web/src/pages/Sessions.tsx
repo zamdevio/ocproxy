@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ICON_BTN, ICON_BTN_DANGER, IconDelete, IconMint } from '../components/ActionIcons';
+import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -91,6 +92,8 @@ export function SessionsView() {
   const [presets, setPresets] = useState<number[]>([3, 5, 10, 20]);
   const [custom, setCustom] = useState('5');
   const [loading, setLoading] = useState(true);
+  const [sessionsPage, setSessionsPage] = useState(1);
+  const [sessionsPageSize, setSessionsPageSize] = useState(25);
   const [revokeId, setRevokeId] = useState<string | null>(null);
   const [revokeOthers, setRevokeOthers] = useState(false);
   const [revokeAll, setRevokeAll] = useState(false);
@@ -222,6 +225,126 @@ export function SessionsView() {
     return <LoadingBlock label="Loading sessions" />;
   }
 
+  const sessionColumns: Array<Column<any>> = [
+    {
+      key: 'session',
+      header: 'Session',
+      render: (row: any) => (
+        <>
+          <div className="font-mono-data">{row.id}</div>
+          <div className="text-[var(--muted)] truncate max-w-xs">{row.label}</div>
+          {row.current ? <div className="text-[var(--live)]">This session</div> : null}
+        </>
+      ),
+    },
+    {
+      key: 'surface',
+      header: 'Surface',
+      render: (row: any) => (
+        <>
+          <div className="font-mono-data">{SURFACE_LABEL[row.surface ?? 'unknown'] ?? row.surface}</div>
+          {row.host ? <div className="text-[var(--muted)] truncate max-w-[12rem]">{row.host}</div> : null}
+        </>
+      ),
+    },
+    {
+      key: 'seen',
+      header: 'Last seen',
+      cellClass: 'font-mono-data',
+      render: (row: any) => when(row.seen),
+    },
+    {
+      key: 'created',
+      header: 'Created',
+      cellClass: 'font-mono-data',
+      render: (row: any) => when(row.created),
+    },
+    {
+      key: 'requests',
+      header: 'Requests',
+      align: 'right',
+      cellClass: 'text-right font-mono-data',
+      render: (row: any) => row.requests,
+    },
+    {
+      key: 'action',
+      header: '',
+      align: 'right',
+      cellClass: 'text-right whitespace-nowrap',
+      render: (row: any) => (
+        <button
+          type="button"
+          className="btn-danger text-[11px] py-1 px-2"
+          disabled={row.current}
+          onClick={() => setRevokeId(row.id)}
+        >
+          Revoke
+        </button>
+      ),
+    },
+  ];
+
+  const nodeSessionColumns: Array<Column<any>> = [
+    {
+      key: 'name',
+      header: 'Name',
+      render: (row: any) => (
+        <>
+          <div className="font-semibold">{row.name}</div>
+          <div className="font-mono-data text-[var(--muted)]">{row.prefix}…</div>
+        </>
+      ),
+    },
+    {
+      key: 'allowlist',
+      header: 'Allowlist',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      title: (row: any) => allowlistSummary(row),
+      render: (row: any) => allowlistSummary(row),
+    },
+    {
+      key: 'last_used',
+      header: 'Last used',
+      cellClass: 'font-mono-data',
+      render: (row: any) => (row.last_used_at ? when(row.last_used_at) : '—'),
+    },
+    {
+      key: 'expires',
+      header: 'Expires',
+      cellClass: 'font-mono-data',
+      render: (row: any) => formatExpiry(row.expires_at),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'text-right whitespace-nowrap',
+      render: (row: any) => (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            className={ICON_BTN}
+            title={`Mint new token for ${row.name}`}
+            aria-label={`Mint new token for ${row.name}`}
+            onClick={() => setRotateTarget(row.name)}
+          >
+            <IconMint />
+          </button>
+          <button
+            type="button"
+            className={ICON_BTN_DANGER}
+            title={`Revoke ${row.name}`}
+            aria-label={`Revoke ${row.name}`}
+            onClick={() => setRevokeTarget(row.name)}
+          >
+            <IconDelete />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6 max-w-4xl">
       <PageHeader
@@ -348,47 +471,22 @@ export function SessionsView() {
                 </button>
               </span>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                    <th className="py-2.5 px-3">Session</th>
-                    <th className="py-2.5 px-3">Surface</th>
-                    <th className="py-2.5 px-3">Last seen</th>
-                    <th className="py-2.5 px-3">Created</th>
-                    <th className="py-2.5 px-3 text-right">Requests</th>
-                    <th className="py-2.5 px-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--rule)]">
-                  {rows.map((row) => (
-                    <tr key={row.id}>
-                      <td className="py-3 px-3">
-                        <div className="font-mono-data">{row.id}</div>
-                        <div className="text-[var(--muted)] truncate max-w-xs">{row.label}</div>
-                        {row.current ? <div className="text-[var(--live)]">This session</div> : null}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="font-mono-data">{SURFACE_LABEL[row.surface ?? 'unknown'] ?? row.surface}</div>
-                        {row.host ? <div className="text-[var(--muted)] truncate max-w-[12rem]">{row.host}</div> : null}
-                      </td>
-                      <td className="py-3 px-3 font-mono-data">{when(row.seen)}</td>
-                      <td className="py-3 px-3 font-mono-data">{when(row.created)}</td>
-                      <td className="py-3 px-3 text-right font-mono-data">{row.requests}</td>
-                      <td className="py-3 px-3 text-right">
-                        <button
-                          type="button"
-                          className="btn-danger text-[11px] py-1 px-2"
-                          disabled={row.current}
-                          onClick={() => setRevokeId(row.id)}
-                        >
-                          Revoke
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="bg-[var(--surface)] border-t border-[var(--rule)] rounded-lg overflow-hidden">
+              <DataTable
+                columns={sessionColumns}
+                rows={pageSlice(rows, sessionsPage, sessionsPageSize)}
+                rowKey={(row: any) => row.id}
+              />
+              <Pager
+                page={sessionsPage}
+                pageSize={sessionsPageSize}
+                total={rows.length}
+                onPage={setSessionsPage}
+                onPageSize={(size: number) => {
+                  setSessionsPageSize(size);
+                  setSessionsPage(1);
+                }}
+              />
             </div>
           </div>
         </>
@@ -471,57 +569,8 @@ export function SessionsView() {
               <div className="p-3 border-b border-[var(--rule)] text-xs font-semibold text-[var(--muted)]">
                 {links.length} node session token{links.length === 1 ? '' : 's'} on this worker
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                      <th className="py-2.5 px-3">Name</th>
-                      <th className="py-2.5 px-3">Allowlist</th>
-                      <th className="py-2.5 px-3">Last used</th>
-                      <th className="py-2.5 px-3">Expires</th>
-                      <th className="py-2.5 px-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--rule)]">
-                    {links.map((row) => (
-                      <tr key={row.name}>
-                        <td className="py-3 px-3">
-                          <div className="font-semibold">{row.name}</div>
-                          <div className="font-mono-data text-[var(--muted)]">{row.prefix}…</div>
-                        </td>
-                        <td className="py-3 px-3 text-[var(--muted)] max-w-sm">
-                          <div className="truncate" title={allowlistSummary(row)}>
-                            {allowlistSummary(row)}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 font-mono-data">{row.last_used_at ? when(row.last_used_at) : '—'}</td>
-                        <td className="py-3 px-3 font-mono-data">{formatExpiry(row.expires_at)}</td>
-                        <td className="py-3 px-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              className={ICON_BTN}
-                              title={`Mint new token for ${row.name}`}
-                              aria-label={`Mint new token for ${row.name}`}
-                              onClick={() => setRotateTarget(row.name)}
-                            >
-                              <IconMint />
-                            </button>
-                            <button
-                              type="button"
-                              className={ICON_BTN_DANGER}
-                              title={`Revoke ${row.name}`}
-                              aria-label={`Revoke ${row.name}`}
-                              onClick={() => setRevokeTarget(row.name)}
-                            >
-                              <IconDelete />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="overflow-hidden">
+                <DataTable columns={nodeSessionColumns} rows={links} rowKey={(row: any) => row.name} />
               </div>
             </div>
           )}

@@ -46,6 +46,7 @@ for open work live under [`../phases/`](../phases/README.md).
 |---------|--------|
 | [console](./console.md) | Everything: config management, naming, control layers, console look, controls, polish; includes the early dashboard v1 + pairing receipts |
 | [console-compact](./console-compact.md) | Icon buttons for Refresh and table/row actions |
+| [console-tables](./console-tables.md) | Shared DataTable + Pager, server-paged Tokens, all list tables converted |
 
 The separate `dashboard*.md`, `console-*.md`, and `dashboard-config-*.md`
 files were folded into `console.md` (2026-12-31); `pairing.md` covers only the

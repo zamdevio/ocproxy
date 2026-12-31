@@ -1,6 +1,6 @@
 # Phase — Shared console tables
 
-**Status: PROPOSED 2026-12-30.** Routing pages still draw their own tables.
+**Status: SHIPPED 2026-12-31.** Receipt: [`../shipped/console-tables.md`](../shipped/console-tables.md). Routing pages still draw their own tables.
 Nodes, Providers, Tokens, and Policies overflow sideways, row actions wrap, and
 each page scrolls a different way. The API Tokens table still forces a page-level
 horizontal scrollbar. Failover is a settings form, not a table.

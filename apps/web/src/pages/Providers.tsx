@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type FormatEntry, type UpstreamHealth, api } from '../api';
 import { ICON_BTN, ICON_BTN_GHOST, IconEdit, IconTest } from '../components/ActionIcons';
+import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormatEditor, formatChips } from '../components/FormatEditor';
@@ -27,6 +28,8 @@ const TYPE_LABELS: Record<string, string> = {
 export function ProvidersView() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [createOpen, setCreateOpen] = useState(false);
 
   const [name, setName] = useState('');
@@ -155,6 +158,155 @@ export function ProvidersView() {
 
   const upstreams = data?.upstreams || [];
 
+  const providerColumns: Array<Column<any>> = [
+    {
+      key: 'name',
+      header: 'Name',
+      render: (u: any) => (
+        <span className="font-semibold text-[var(--ink)] inline-flex items-center gap-2">
+          <span>{u.name}</span>
+          {u.default && <StatusChip tone="accent">default</StatusChip>}
+        </span>
+      ),
+    },
+    {
+      key: 'id',
+      header: 'ID',
+      cellClass: 'font-mono-data text-[var(--muted)]',
+      render: (u: any) => u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, ''),
+    },
+    { key: 'type', header: 'Type', cellClass: 'text-[var(--muted)]', render: (u: any) => u.cfg?.type },
+    {
+      key: 'base_url',
+      header: 'Base URL',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      title: (u: any) => u.base_url ?? '',
+      render: (u: any) => u.base_url || '—',
+    },
+    {
+      key: 'formats',
+      header: 'Formats',
+      render: (u: any) =>
+        formatChips(u.formats ?? u.cfg?.formats).length ? (
+          <span className="inline-flex flex-wrap gap-1">
+            {formatChips(u.formats ?? u.cfg?.formats).map((entry) => (
+              <span
+                key={entry.type}
+                title={`${entry.type}: ${entry.label}`}
+                className={`chip ${
+                  entry.probe === 'passed' ? 'chip-live' : entry.probe === 'failed' ? 'chip-danger' : 'chip-muted'
+                } font-mono-data`}
+              >
+                {entry.type}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <span className="text-[var(--muted)]">—</span>
+        ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      title: (u: any) => results[u.name]?.error ?? '',
+      render: (u: any) => {
+        const isEnabled = u.cfg?.enabled !== false;
+        return (
+          <span className="inline-flex items-center gap-2">
+            <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+              {isEnabled ? (
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
+              ) : (
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
+              )}
+            </span>
+            <StatusChip tone={isEnabled ? 'live' : 'muted'}>{isEnabled ? 'Enabled' : 'Disabled'}</StatusChip>
+            {results[u.name] ? (
+              <span className={results[u.name]?.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}>
+                {results[u.name]?.ok ? `${results[u.name]?.ms}ms` : 'unreachable'}
+              </span>
+            ) : null}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'policy',
+      header: 'Policy',
+      render: (u: any) => <PolicyChip type="providers" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />,
+    },
+    {
+      key: 'kind',
+      header: 'Kind',
+      cellClass: 'text-[var(--muted)]',
+      render: (u: any) => (u.builtin ? 'Built-in' : 'Custom'),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (u: any) => {
+        const isEnabled = u.cfg?.enabled !== false;
+        return (
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditTarget(u.name)}
+              title={`Edit ${u.name}`}
+              aria-label={`Edit ${u.name}`}
+              className={ICON_BTN}
+            >
+              <IconEdit />
+            </button>
+            <button
+              type="button"
+              disabled={testing === u.name}
+              aria-label={testing === u.name ? `Testing ${u.name}` : `Test ${u.name}`}
+              title={testing === u.name ? 'Testing…' : `Test ${u.name}`}
+              onClick={() => handleTest(u.name)}
+              className={testing === u.name ? ICON_BTN_GHOST : ICON_BTN}
+            >
+              <IconTest />
+            </button>
+            <RowMenu
+              label={`More actions for ${u.name}`}
+              items={[
+                {
+                  label: 'History',
+                  onSelect: () => {
+                    setHistory({ name: u.name, rows: null });
+                    void api
+                      .getAudit(u.name)
+                      .then((res) => setHistory({ name: u.name, rows: [...res.audit].reverse() }))
+                      .catch((err: any) => {
+                        setHistory(null);
+                        showToast(err.message || 'Failed to load history', 'error');
+                      });
+                  },
+                },
+                {
+                  label: isEnabled ? 'Disable' : 'Enable',
+                  onSelect: () => {
+                    void api
+                      .updateUpstream(u.name, { enabled: !isEnabled })
+                      .then(() => {
+                        showToast(`${u.name} ${isEnabled ? 'disabled' : 'enabled'}`, 'success');
+                        void loadUpstreams(true);
+                      })
+                      .catch((err: any) => showToast(err.message || 'Could not update provider', 'error'));
+                  },
+                },
+                ...(!u.builtin ? [{ label: 'Delete', danger: true, onSelect: () => setDeleteTarget(u.name) }] : []),
+              ]}
+            />
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -185,144 +337,22 @@ export function ProvidersView() {
           onAction={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                <th className="py-3 px-3 font-semibold">Name</th>
-                <th className="py-3 px-3 font-semibold">ID</th>
-                <th className="py-3 px-3 font-semibold">Type</th>
-                <th className="py-3 px-3 font-semibold">Base URL</th>
-                <th className="py-3 px-3 font-semibold">Formats</th>
-                <th className="py-3 px-3 font-semibold">Status</th>
-                <th className="py-3 px-3 font-semibold">Policy</th>
-                <th className="py-3 px-3 font-semibold">Kind</th>
-                <th className="py-3 px-3 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {upstreams.map((u: any) => {
-                const isEnabled = u.cfg?.enabled !== false;
-                return (
-                  <tr key={u.name} className="hover:bg-[var(--hover-fill)] transition-colors">
-                    <td className="py-3 px-3 font-semibold text-[var(--ink)] flex items-center gap-2">
-                      <span>{u.name}</span>
-                      {u.default && <StatusChip tone="accent">default</StatusChip>}
-                    </td>
-                    <td className="py-3 px-3 font-mono-data text-[var(--muted)]">
-                      {u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, '')}
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{u.cfg?.type}</td>
-                    <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={u.base_url ?? ''}>
-                      {u.base_url || '—'}
-                    </td>
-                    <td className="py-3 px-3">
-                      {formatChips(u.formats ?? u.cfg?.formats).length ? (
-                        <span className="inline-flex flex-wrap gap-1">
-                          {formatChips(u.formats ?? u.cfg?.formats).map((entry) => (
-                            <span
-                              key={entry.type}
-                              title={`${entry.type}: ${entry.label}`}
-                              className={`chip ${
-                                entry.probe === 'passed'
-                                  ? 'chip-live'
-                                  : entry.probe === 'failed'
-                                    ? 'chip-danger'
-                                    : 'chip-muted'
-                              } font-mono-data`}
-                            >
-                              {entry.type}
-                            </span>
-                          ))}
-                        </span>
-                      ) : (
-                        <span className="text-[var(--muted)]">—</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3" title={results[u.name]?.error ?? ''}>
-                      <span className="inline-flex items-center gap-2">
-                        <span className="relative flex h-2.5 w-2.5 items-center justify-center">
-                          {isEnabled ? (
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
-                          ) : (
-                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
-                          )}
-                        </span>
-                        <StatusChip tone={isEnabled ? 'live' : 'muted'}>
-                          {isEnabled ? 'Enabled' : 'Disabled'}
-                        </StatusChip>
-                        {results[u.name] ? (
-                          <span className={results[u.name]?.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}>
-                            {results[u.name]?.ok ? `${results[u.name]?.ms}ms` : 'unreachable'}
-                          </span>
-                        ) : null}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3">
-                      <PolicyChip type="providers" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">{u.builtin ? 'Built-in' : 'Custom'}</td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setEditTarget(u.name)}
-                          title={`Edit ${u.name}`}
-                          aria-label={`Edit ${u.name}`}
-                          className={ICON_BTN}
-                        >
-                          <IconEdit />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={testing === u.name}
-                          aria-label={testing === u.name ? `Testing ${u.name}` : `Test ${u.name}`}
-                          title={testing === u.name ? 'Testing…' : `Test ${u.name}`}
-                          onClick={() => handleTest(u.name)}
-                          className={testing === u.name ? ICON_BTN_GHOST : ICON_BTN}
-                        >
-                          <IconTest />
-                        </button>
-                        <RowMenu
-                          label={`More actions for ${u.name}`}
-                          items={[
-                            {
-                              label: 'History',
-                              onSelect: () => {
-                                setHistory({ name: u.name, rows: null });
-                                void api
-                                  .getAudit(u.name)
-                                  .then((res) => setHistory({ name: u.name, rows: [...res.audit].reverse() }))
-                                  .catch((err: any) => {
-                                    setHistory(null);
-                                    showToast(err.message || 'Failed to load history', 'error');
-                                  });
-                              },
-                            },
-                            {
-                              label: isEnabled ? 'Disable' : 'Enable',
-                              onSelect: () => {
-                                void api
-                                  .updateUpstream(u.name, { enabled: !isEnabled })
-                                  .then(() => {
-                                    showToast(`${u.name} ${isEnabled ? 'disabled' : 'enabled'}`, 'success');
-                                    void loadUpstreams(true);
-                                  })
-                                  .catch((err: any) => showToast(err.message || 'Could not update provider', 'error'));
-                              },
-                            },
-                            ...(!u.builtin
-                              ? [{ label: 'Delete', danger: true, onSelect: () => setDeleteTarget(u.name) }]
-                              : []),
-                          ]}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+          <DataTable
+            columns={providerColumns}
+            rows={pageSlice(upstreams, page, pageSize)}
+            rowKey={(u: any) => u.name}
+          />
+          <Pager
+            page={page}
+            pageSize={pageSize}
+            total={upstreams.length}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

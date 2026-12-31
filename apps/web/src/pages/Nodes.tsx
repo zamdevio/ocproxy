@@ -11,6 +11,7 @@ import {
   IconProbe,
   IconWake,
 } from '../components/ActionIcons';
+import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -56,6 +57,8 @@ export function NodesView() {
   useTimeZone();
   const [data, setData] = useState<{ nodes?: NodeRow[] } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
@@ -293,6 +296,232 @@ export function NodesView() {
   const nodes = data?.nodes || [];
   const now = Date.now();
 
+  const nodeColumns: Array<Column<any>> = [
+    {
+      key: 'node',
+      header: 'Node',
+      render: (n: any) => (
+        <>
+          <div className="font-semibold text-[var(--ink)]">{n.name}</div>
+          {n.label ? <div className="text-[11px] text-[var(--muted)] mt-0.5">{n.label}</div> : null}
+        </>
+      ),
+    },
+    {
+      key: 'host',
+      header: 'Host',
+      cellClass: 'text-[var(--muted)]',
+      render: (n: any) =>
+        n.fingerprint ? (
+          <div className="space-y-0.5">
+            <div className="text-[var(--ink)]">{n.fingerprint.hostname || '—'}</div>
+            <div className="text-[10px]">
+              {[n.fingerprint.os, n.fingerprint.arch].filter(Boolean).join('/') || '—'}
+              {n.fingerprint.user ? ` · ${n.fingerprint.user}` : ''}
+            </div>
+          </div>
+        ) : (
+          <span className="text-[var(--muted)]">—</span>
+        ),
+    },
+    {
+      key: 'url',
+      header: 'URL',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      title: (n: any) => n.url,
+      render: (n: any) => n.url,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (n: any) => {
+        const cooling = typeof n.cooldownUntil === 'number' && n.cooldownUntil > Date.now();
+        return (
+          <>
+            <span className="inline-flex items-center gap-2">
+              <span className="relative flex h-2.5 w-2.5 items-center justify-center">
+                {n.enabled && !cooling ? (
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
+                ) : (
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
+                )}
+              </span>
+              <StatusChip tone={!n.enabled ? 'muted' : cooling ? 'warn' : 'live'}>
+                {!n.enabled ? 'Disabled' : cooling ? 'Cooling' : 'Active'}
+              </StatusChip>
+            </span>
+            {n.lastProbe?.detail ? (
+              <div className="text-[10px] text-[var(--muted)] mt-1 truncate max-w-[10rem]" title={n.lastProbe.detail}>
+                {n.lastProbe.ok ? 'ok' : 'fail'}: {n.lastProbe.detail}
+              </div>
+            ) : null}
+          </>
+        );
+      },
+    },
+    {
+      key: 'token',
+      header: 'Token',
+      cellClass: 'text-[var(--muted)]',
+      render: (n: any) =>
+        n.token_count && n.token_count > 0
+          ? `${n.token_count} token${n.token_count === 1 ? '' : 's'}`
+          : n.has_token
+            ? 'set'
+            : '—',
+    },
+    {
+      key: 'meter',
+      header: 'Usage Meter (Today / Soft Cap)',
+      render: (n: any) => {
+        const softCap = Math.max(1, Number(n.softCap) || 150);
+        const used = Number(n.usedToday) || 0;
+        const pct = Math.min(100, Math.round((used / softCap) * 100));
+        return (
+          <div className="space-y-1.5 w-48">
+            <div className="flex justify-between text-[11px] tabular-nums">
+              <span>{used.toLocaleString()}</span>
+              <span className="text-[var(--muted)]">
+                / {softCap.toLocaleString()} ({pct}%)
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full ${pct > 85 ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]'}`}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <PolicyChip type="nodes" name={n.name} summary={`cap ${softCap}`} />
+          </div>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (n: any) => (
+        <div className="inline-flex flex-wrap justify-end gap-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => openEdit(n)}
+            title={`Edit ${n.name}`}
+            aria-label={`Edit ${n.name}`}
+            className={ICON_BTN}
+          >
+            <IconEdit />
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void mutate(
+                () => (n.enabled ? api.disableNode(n.name) : api.enableNode(n.name)),
+                n.enabled ? `Disabled ${n.name}` : `Enabled ${n.name}`,
+              )
+            }
+            title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+            aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+            className={ICON_BTN_GHOST}
+          >
+            <IconPower on={n.enabled} />
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void mutate(() => api.probeNode(n.name), `Probed ${n.name}`)}
+            title={`Probe ${n.name}`}
+            aria-label={`Probe ${n.name}`}
+            className={ICON_BTN_GHOST}
+          >
+            <IconProbe />
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void mutate(() => api.wakeNode(n.name), `Woke ${n.name}`)}
+            title={`Wake ${n.name}`}
+            aria-label={`Wake ${n.name}`}
+            className={ICON_BTN_GHOST}
+          >
+            <IconWake />
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setDeleteTarget(n.name)}
+            title={`Remove ${n.name}`}
+            aria-label={`Remove ${n.name}`}
+            className={ICON_BTN_DANGER}
+          >
+            <IconDelete />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  const mintedColumns: Array<Column<any>> = [
+    {
+      key: 'name',
+      header: 'Name',
+      cellClass: 'font-semibold',
+      render: (row: any) => row.name,
+    },
+    {
+      key: 'prefix',
+      header: 'Prefix',
+      cellClass: 'font-mono-data text-[var(--muted)]',
+      render: (row: any) => `${row.prefix}…`,
+    },
+    {
+      key: 'allowlist',
+      header: 'Allowlist',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      title: (row: any) => (row.upstreams.length ? row.upstreams.join(', ') : 'all'),
+      render: (row: any) => (row.upstreams.length ? row.upstreams.join(', ') : 'all'),
+    },
+    {
+      key: 'expires',
+      header: 'Expires',
+      cellClass: 'font-mono-data text-[var(--muted)]',
+      render: (row: any) =>
+        row.expires_at === 'never' || !row.expires_at ? row.expires_at || '—' : formatDate(row.expires_at),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (row: any) => (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            className={ICON_BTN}
+            title={`Mint new key for ${row.name}`}
+            aria-label={`Mint new key for ${row.name}`}
+            onClick={() => setRotateMintTarget(row.name)}
+          >
+            <IconMint />
+          </button>
+          <button
+            type="button"
+            className={ICON_BTN_DANGER}
+            title={`Revoke key ${row.name}`}
+            aria-label={`Revoke key ${row.name}`}
+            onClick={() => setRevokeMintTarget(row.name)}
+          >
+            <IconDelete />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -409,56 +638,8 @@ export function NodesView() {
           </button>
         </div>
         {mintedLinks.length > 0 ? (
-          <div className="overflow-x-auto border border-[var(--rule)] rounded-md">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                  <th className="py-2.5 px-3">Name</th>
-                  <th className="py-2.5 px-3">Prefix</th>
-                  <th className="py-2.5 px-3">Allowlist</th>
-                  <th className="py-2.5 px-3">Expires</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--rule)]">
-                {mintedLinks.map((row) => (
-                  <tr key={row.name}>
-                    <td className="py-2.5 px-3 font-semibold">{row.name}</td>
-                    <td className="py-2.5 px-3 font-mono-data text-[var(--muted)]">{row.prefix}…</td>
-                    <td className="py-2.5 px-3 text-[var(--muted)] truncate max-w-xs">
-                      {row.upstreams.length ? row.upstreams.join(', ') : 'all'}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono-data text-[var(--muted)]">
-                      {row.expires_at === 'never' || !row.expires_at
-                        ? row.expires_at || '—'
-                        : formatDate(row.expires_at)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          className={ICON_BTN}
-                          title={`Mint new key for ${row.name}`}
-                          aria-label={`Mint new key for ${row.name}`}
-                          onClick={() => setRotateMintTarget(row.name)}
-                        >
-                          <IconMint />
-                        </button>
-                        <button
-                          type="button"
-                          className={ICON_BTN_DANGER}
-                          title={`Revoke key ${row.name}`}
-                          aria-label={`Revoke key ${row.name}`}
-                          onClick={() => setRevokeMintTarget(row.name)}
-                        >
-                          <IconDelete />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="border border-[var(--rule)] rounded-md overflow-hidden">
+            <DataTable columns={mintedColumns} rows={mintedLinks} rowKey={(row: any) => row.name} />
           </div>
         ) : null}
       </div>
@@ -471,157 +652,18 @@ export function NodesView() {
           onAction={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                <th className="py-3 px-3 font-semibold">Node</th>
-                <th className="py-3 px-3 font-semibold">Host</th>
-                <th className="py-3 px-3 font-semibold">URL</th>
-                <th className="py-3 px-3 font-semibold">Status</th>
-                <th className="py-3 px-3 font-semibold">Token</th>
-                <th className="py-3 px-3 font-semibold">Usage Meter (Today / Soft Cap)</th>
-                <th className="py-3 px-3 font-semibold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-              {nodes.map((n) => {
-                const softCap = Math.max(1, Number(n.softCap) || 150);
-                const used = Number(n.usedToday) || 0;
-                const pct = Math.min(100, Math.round((used / softCap) * 100));
-                const cooling = typeof n.cooldownUntil === 'number' && n.cooldownUntil > now;
-                return (
-                  <tr key={n.name} className="hover:bg-[var(--surface-2)] transition-colors">
-                    <td className="py-3 px-3">
-                      <div className="font-semibold text-[var(--ink)]">{n.name}</div>
-                      {n.label ? <div className="text-[11px] text-[var(--muted)] mt-0.5">{n.label}</div> : null}
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">
-                      {n.fingerprint ? (
-                        <div className="space-y-0.5">
-                          <div className="text-[var(--ink)]">{n.fingerprint.hostname || '—'}</div>
-                          <div className="text-[10px]">
-                            {[n.fingerprint.os, n.fingerprint.arch].filter(Boolean).join('/') || '—'}
-                            {n.fingerprint.user ? ` · ${n.fingerprint.user}` : ''}
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-[var(--muted)]">—</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs" title={n.url}>
-                      {n.url}
-                    </td>
-                    <td className="py-3 px-3">
-                      <span className="inline-flex items-center gap-2">
-                        <span className="relative flex h-2.5 w-2.5 items-center justify-center">
-                          {n.enabled && !cooling ? (
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--live)]" />
-                          ) : (
-                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 border border-[var(--muted)]" />
-                          )}
-                        </span>
-                        <StatusChip tone={!n.enabled ? 'muted' : cooling ? 'warn' : 'live'}>
-                          {!n.enabled ? 'Disabled' : cooling ? 'Cooling' : 'Active'}
-                        </StatusChip>
-                      </span>
-                      {n.lastProbe?.detail ? (
-                        <div
-                          className="text-[10px] text-[var(--muted)] mt-1 truncate max-w-[10rem]"
-                          title={n.lastProbe.detail}
-                        >
-                          {n.lastProbe.ok ? 'ok' : 'fail'}: {n.lastProbe.detail}
-                        </div>
-                      ) : null}
-                    </td>
-                    <td className="py-3 px-3 text-[var(--muted)]">
-                      {n.token_count && n.token_count > 0
-                        ? `${n.token_count} token${n.token_count === 1 ? '' : 's'}`
-                        : n.has_token
-                          ? 'set'
-                          : '—'}
-                    </td>
-                    <td className="py-3 px-3">
-                      <div className="space-y-1.5 w-48">
-                        <div className="flex justify-between text-[11px] tabular-nums">
-                          <span>{used.toLocaleString()}</span>
-                          <span className="text-[var(--muted)]">
-                            / {softCap.toLocaleString()} ({pct}%)
-                          </span>
-                        </div>
-                        <div className="w-full h-1.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${pct > 85 ? 'bg-[var(--danger)]' : 'bg-[var(--accent)]'}`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <PolicyChip type="nodes" name={n.name} summary={`cap ${softCap}`} />
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => openEdit(n)}
-                          title={`Edit ${n.name}`}
-                          aria-label={`Edit ${n.name}`}
-                          className={ICON_BTN}
-                        >
-                          <IconEdit />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void mutate(
-                              () => (n.enabled ? api.disableNode(n.name) : api.enableNode(n.name)),
-                              n.enabled ? `Disabled ${n.name}` : `Enabled ${n.name}`,
-                            )
-                          }
-                          title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
-                          aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
-                          className={ICON_BTN_GHOST}
-                        >
-                          <IconPower on={n.enabled} />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void mutate(() => api.probeNode(n.name), `Probed ${n.name}`)}
-                          title={`Probe ${n.name}`}
-                          aria-label={`Probe ${n.name}`}
-                          className={ICON_BTN_GHOST}
-                        >
-                          <IconProbe />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void mutate(() => api.wakeNode(n.name), `Woke ${n.name}`)}
-                          title={`Wake ${n.name}`}
-                          aria-label={`Wake ${n.name}`}
-                          className={ICON_BTN_GHOST}
-                        >
-                          <IconWake />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setDeleteTarget(n.name)}
-                          title={`Remove ${n.name}`}
-                          aria-label={`Remove ${n.name}`}
-                          className={ICON_BTN_DANGER}
-                        >
-                          <IconDelete />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+          <DataTable columns={nodeColumns} rows={pageSlice(nodes, page, pageSize)} rowKey={(n) => n.name} />
+          <Pager
+            page={page}
+            pageSize={pageSize}
+            total={nodes.length}
+            onPage={setPage}
+            onPageSize={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

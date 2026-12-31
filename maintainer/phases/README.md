@@ -24,9 +24,9 @@ open, and do not fold two proposed phases into one slice.
    off) landed 2026-12-31.
 3. [`console-compact.md`](./console-compact.md) — **DONE.** Icon buttons for
    Refresh and row actions; receipt [`../shipped/console-compact.md`](../shipped/console-compact.md).
-4. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
-   sizes, and server-backed pagination. After compact controls. Includes the
-   Overview tables (see its Deferred list).
+4. [`console-tables.md`](./console-tables.md) — **DONE.** Shared table + pager,
+   server-backed tokens pagination, routing/list tables converted; receipt
+   [`../shipped/console-tables.md`](../shipped/console-tables.md).
 5. [`console-layout.md`](./console-layout.md) — **proposed.** Phone and tablet
    layout, one sidebar group per slice. Its Deferred list has the toast stack cap
    and Settings card reflow left from the console polish work

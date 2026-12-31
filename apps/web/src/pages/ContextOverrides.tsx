@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useId, useState } from 'react';
 import { type ContextBudget, type ContextOverride, api } from '../api';
+import { type Column, DataTable } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { useToast } from '../components/Toasts';
 
@@ -51,6 +52,43 @@ export function ContextOverrides({ global, onChanged }: { global: ContextBudget;
     }
   };
 
+  const overrideColumns: Array<Column<any>> = [
+    {
+      key: 'token',
+      header: 'Token',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: (item: any) => item.token,
+    },
+    {
+      key: 'override',
+      header: 'Overrides',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      title: (item: any) => describe(item.override),
+      render: (item: any) => describe(item.override),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (item: any) => (
+        <div className="inline-flex items-center gap-2">
+          <button type="button" onClick={() => setEditing(item)} className="btn-secondary text-[11px] py-1 px-2">
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={() => setRemoveTarget(item.token)}
+            className="btn-danger text-[11px] py-1 px-2"
+          >
+            Remove
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-6 space-y-4">
       <div className="flex items-start justify-between gap-4">
@@ -72,39 +110,9 @@ export function ContextOverrides({ global, onChanged }: { global: ContextBudget;
       {overrides.length === 0 ? (
         <p className="text-xs text-[var(--muted)]">No token has its own context settings.</p>
       ) : (
-        <table className="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-              <th className="py-2.5 px-2 font-semibold">Token</th>
-              <th className="py-2.5 px-2 font-semibold">Overrides</th>
-              <th className="py-2.5 px-2 font-semibold text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-            {overrides.map((item) => (
-              <tr key={item.token}>
-                <td className="py-2.5 px-2 font-semibold text-[var(--ink)]">{item.token}</td>
-                <td className="py-2.5 px-2 text-[var(--muted)]">{describe(item.override)}</td>
-                <td className="py-2.5 px-2 text-right space-x-2 whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => setEditing(item)}
-                    className="btn-secondary text-[11px] py-1 px-2"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRemoveTarget(item.token)}
-                    className="btn-danger text-[11px] py-1 px-2"
-                  >
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+          <DataTable columns={overrideColumns} rows={overrides} rowKey={(item) => item.token} />
+        </div>
       )}
       <OverrideDialog
         target={editing}

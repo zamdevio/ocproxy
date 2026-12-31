@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { type PolicyRule, api } from '../api';
 import { ICON_BTN, IconEdit } from '../components/ActionIcons';
+import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { EntityPicker, isPickedEntity } from '../components/EntityPicker';
@@ -123,6 +124,8 @@ export function PoliciesView() {
   const data = bundle?.policies;
   const models = bundle?.models ?? [];
   const [tab, setTab] = useState<PolicyTab>(initial.tab);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [focusName, setFocusName] = useState(initial.name);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -365,6 +368,193 @@ export function PoliciesView() {
           ? 'Edit Provider'
           : 'Edit Node';
 
+  const policyTokenColumns: Array<Column<any>> = [
+    {
+      key: 'name',
+      header: 'Token',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: (c: any) => c.name,
+    },
+    {
+      key: 'rpm',
+      header: 'RPM',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--muted)]',
+      render: (c: any) => (c.rpm != null ? c.rpm : '—'),
+    },
+    {
+      key: 'models',
+      header: 'Allow / Deny',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      render: (c: any) => (
+        <>
+          allow {(c.allowed_models ?? []).join(', ') || '∗'} · deny {(c.denied_models ?? []).join(', ') || '—'}
+        </>
+      ),
+    },
+    {
+      key: 'providers',
+      header: 'Providers',
+      truncate: true,
+      cellClass: 'text-[var(--muted)]',
+      render: (c: any) => (c.upstreams ?? []).join(', ') || 'default',
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (c: any) => (
+        <button
+          type="button"
+          className={ICON_BTN}
+          title={`Edit ${c.name}`}
+          aria-label={`Edit ${c.name}`}
+          onClick={() => {
+            fillClientForm(c);
+            setEditClient(c);
+            setCreateOpen(true);
+            writeDeepLink('tokens', c.name);
+            setFocusName(c.name);
+          }}
+        >
+          <IconEdit />
+        </button>
+      ),
+    },
+  ];
+
+  const policyProviderColumns: Array<Column<any>> = [
+    {
+      key: 'name',
+      header: 'Provider',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: (u: any) => (
+        <>
+          {u.name}
+          {u.type ? <span className="text-[var(--muted)] font-normal"> · {u.type}</span> : null}
+        </>
+      ),
+    },
+    {
+      key: 'rpm',
+      header: 'RPM',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--muted)]',
+      render: (u: any) => (u.rpm != null ? u.rpm : '—'),
+    },
+    {
+      key: 'concurrency',
+      header: 'Concurrency',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--muted)]',
+      render: (u: any) => (u.concurrency != null ? u.concurrency : '—'),
+    },
+    {
+      key: 'enabled',
+      header: 'Enabled',
+      render: (u: any) => (
+        <div className="inline-flex items-center gap-2 text-[var(--muted)]">
+          <Toggle
+            checked={u.enabled !== false}
+            onChange={(next) => void toggleUpstreamEnabled(u.name, next)}
+            label={`${u.name} enabled`}
+          />
+          <span className="text-[11px]">{u.enabled === false ? 'off' : 'on'}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (u: any) => (
+        <button
+          type="button"
+          className={ICON_BTN}
+          title={`Edit ${u.name}`}
+          aria-label={`Edit ${u.name}`}
+          onClick={() => {
+            fillUpstreamForm(u);
+            setEditUpstream(u);
+            setCreateOpen(true);
+            writeDeepLink('providers', u.name);
+            setFocusName(u.name);
+          }}
+        >
+          <IconEdit />
+        </button>
+      ),
+    },
+  ];
+
+  const policyNodeColumns: Array<Column<any>> = [
+    {
+      key: 'name',
+      header: 'Node',
+      cellClass: 'font-semibold text-[var(--ink)]',
+      render: (n: any) => (
+        <>
+          {n.name}
+          {n.label ? <span className="text-[var(--muted)] font-normal"> · {n.label}</span> : null}
+        </>
+      ),
+    },
+    {
+      key: 'cap',
+      header: 'Soft cap',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--muted)]',
+      render: (n: any) => n.cap ?? n.softCap ?? 150,
+    },
+    {
+      key: 'used',
+      header: 'Used today',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--muted)]',
+      render: (n: any) => n.usedToday ?? 0,
+    },
+    {
+      key: 'enabled',
+      header: 'Enabled',
+      render: (n: any) => (
+        <div className="inline-flex items-center gap-2 text-[var(--muted)]">
+          <Toggle
+            checked={n.enabled !== false}
+            onChange={(next) => void toggleNodeEnabled(n.name, next)}
+            label={`${n.name} enabled`}
+          />
+          <span className="text-[11px]">{n.enabled === false ? 'off' : 'on'}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cellClass: 'whitespace-nowrap',
+      render: (n: any) => (
+        <button
+          type="button"
+          className={ICON_BTN}
+          title={`Edit ${n.name}`}
+          aria-label={`Edit ${n.name}`}
+          onClick={() => {
+            fillNodeForm(n);
+            setEditNode(n);
+            setCreateOpen(true);
+            writeDeepLink('nodes', n.name);
+            setFocusName(n.name);
+          }}
+        >
+          <IconEdit />
+        </button>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -423,57 +613,23 @@ export function PoliciesView() {
               }}
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                    <th className="py-3 px-3 font-semibold">Token</th>
-                    <th className="py-3 px-3 font-semibold text-right">RPM</th>
-                    <th className="py-3 px-3 font-semibold">Allow / Deny</th>
-                    <th className="py-3 px-3 font-semibold">Providers</th>
-                    <th className="py-3 px-3 font-semibold text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-                  {clients.map((c: any) => (
-                    <tr
-                      key={c.name}
-                      className={`hover:bg-[var(--surface-2)] transition-colors ${
-                        focusName === c.name ? 'bg-[var(--accent)]/5' : ''
-                      }`}
-                    >
-                      <td className="py-3 px-3 font-semibold text-[var(--ink)]">{c.name}</td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
-                        {c.rpm != null ? c.rpm : '—'}
-                      </td>
-                      <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs">
-                        allow {(c.allowed_models ?? []).join(', ') || '∗'} · deny{' '}
-                        {(c.denied_models ?? []).join(', ') || '—'}
-                      </td>
-                      <td className="py-3 px-3 text-[var(--muted)] truncate max-w-xs">
-                        {(c.upstreams ?? []).join(', ') || 'default'}
-                      </td>
-                      <td className="py-3 px-3 text-right">
-                        <button
-                          type="button"
-                          className={ICON_BTN}
-                          title={`Edit ${c.name}`}
-                          aria-label={`Edit ${c.name}`}
-                          onClick={() => {
-                            fillClientForm(c);
-                            setEditClient(c);
-                            setCreateOpen(true);
-                            writeDeepLink('tokens', c.name);
-                            setFocusName(c.name);
-                          }}
-                        >
-                          <IconEdit />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+              <DataTable
+                columns={policyTokenColumns}
+                rows={pageSlice(clients, page, pageSize)}
+                rowKey={(c: any) => String(c.name)}
+                rowClass={(c: any) => (focusName === c.name ? 'bg-[var(--accent)]/5' : '')}
+              />
+              <Pager
+                page={page}
+                pageSize={pageSize}
+                total={clients.length}
+                onPage={setPage}
+                onPageSize={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
             </div>
           )}
         </>
@@ -494,66 +650,23 @@ export function PoliciesView() {
               }}
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                    <th className="py-3 px-3 font-semibold">Provider</th>
-                    <th className="py-3 px-3 font-semibold text-right">RPM</th>
-                    <th className="py-3 px-3 font-semibold text-right">Concurrency</th>
-                    <th className="py-3 px-3 font-semibold">Enabled</th>
-                    <th className="py-3 px-3 font-semibold text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-                  {upstreams.map((u: any) => (
-                    <tr
-                      key={u.name}
-                      className={`hover:bg-[var(--surface-2)] transition-colors ${
-                        focusName === u.name ? 'bg-[var(--accent)]/5' : ''
-                      }`}
-                    >
-                      <td className="py-3 px-3 font-semibold text-[var(--ink)]">
-                        {u.name}
-                        {u.type ? <span className="text-[var(--muted)] font-normal"> · {u.type}</span> : null}
-                      </td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
-                        {u.rpm != null ? u.rpm : '—'}
-                      </td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">
-                        {u.concurrency != null ? u.concurrency : '—'}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="inline-flex items-center gap-2 text-[var(--muted)]">
-                          <Toggle
-                            checked={u.enabled !== false}
-                            onChange={(next) => void toggleUpstreamEnabled(u.name, next)}
-                            label={`${u.name} enabled`}
-                          />
-                          <span className="text-[11px]">{u.enabled === false ? 'off' : 'on'}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-right">
-                        <button
-                          type="button"
-                          className={ICON_BTN}
-                          title={`Edit ${u.name}`}
-                          aria-label={`Edit ${u.name}`}
-                          onClick={() => {
-                            fillUpstreamForm(u);
-                            setEditUpstream(u);
-                            setCreateOpen(true);
-                            writeDeepLink('providers', u.name);
-                            setFocusName(u.name);
-                          }}
-                        >
-                          <IconEdit />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+              <DataTable
+                columns={policyProviderColumns}
+                rows={pageSlice(upstreams, page, pageSize)}
+                rowKey={(u: any) => String(u.name)}
+                rowClass={(u: any) => (focusName === u.name ? 'bg-[var(--accent)]/5' : '')}
+              />
+              <Pager
+                page={page}
+                pageSize={pageSize}
+                total={upstreams.length}
+                onPage={setPage}
+                onPageSize={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
             </div>
           )}
         </>
@@ -574,62 +687,23 @@ export function PoliciesView() {
               }}
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
-                    <th className="py-3 px-3 font-semibold">Node</th>
-                    <th className="py-3 px-3 font-semibold text-right">Soft cap</th>
-                    <th className="py-3 px-3 font-semibold text-right">Used today</th>
-                    <th className="py-3 px-3 font-semibold">Enabled</th>
-                    <th className="py-3 px-3 font-semibold text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--rule)] font-mono-data">
-                  {nodes.map((n: any) => (
-                    <tr
-                      key={n.name}
-                      className={`hover:bg-[var(--surface-2)] transition-colors ${
-                        focusName === n.name ? 'bg-[var(--accent)]/5' : ''
-                      }`}
-                    >
-                      <td className="py-3 px-3 font-semibold text-[var(--ink)]">
-                        {n.name}
-                        {n.label ? <span className="text-[var(--muted)] font-normal"> · {n.label}</span> : null}
-                      </td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">{n.softCap ?? 150}</td>
-                      <td className="py-3 px-3 text-right tabular-nums text-[var(--muted)]">{n.usedToday ?? 0}</td>
-                      <td className="py-3 px-3">
-                        <div className="inline-flex items-center gap-2 text-[var(--muted)]">
-                          <Toggle
-                            checked={n.enabled !== false}
-                            onChange={(next) => void toggleNodeEnabled(n.name, next)}
-                            label={`${n.name} enabled`}
-                          />
-                          <span className="text-[11px]">{n.enabled === false ? 'off' : 'on'}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-right">
-                        <button
-                          type="button"
-                          className={ICON_BTN}
-                          title={`Edit ${n.name}`}
-                          aria-label={`Edit ${n.name}`}
-                          onClick={() => {
-                            fillNodeForm(n);
-                            setEditNode(n);
-                            setCreateOpen(true);
-                            writeDeepLink('nodes', n.name);
-                            setFocusName(n.name);
-                          }}
-                        >
-                          <IconEdit />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
+              <DataTable
+                columns={policyNodeColumns}
+                rows={pageSlice(nodes, page, pageSize)}
+                rowKey={(n: any) => String(n.name)}
+                rowClass={(n: any) => (focusName === n.name ? 'bg-[var(--accent)]/5' : '')}
+              />
+              <Pager
+                page={page}
+                pageSize={pageSize}
+                total={nodes.length}
+                onPage={setPage}
+                onPageSize={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
             </div>
           )}
         </>
