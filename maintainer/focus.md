@@ -4,7 +4,7 @@
 
 ## What is left
 
-1. **Open phases:** locked order in [`phases/README.md`](./phases/README.md). Storage slices 0–6 landed in [`phases/storage.md`](./phases/storage.md). Lows 041, 044, 054 are still open. Next proposed phase: [`phases/usage-read.md`](./phases/usage-read.md), [`phases/dashboard-cache.md`](./phases/dashboard-cache.md), [`phases/console-compact.md`](./phases/console-compact.md), [`phases/console-tables.md`](./phases/console-tables.md), [`phases/console-layout.md`](./phases/console-layout.md), [`phases/sweep.md`](./phases/sweep.md), then pass-through, presets, session affinity, polish. Lows 041, 044, 054 ride with storage / Overview / inspector work.
+1. **Open phases:** locked order in [`phases/README.md`](./phases/README.md). Lows 041, 044, 054 are still open. Next up: [`phases/sweep.md`](./phases/sweep.md), then pass-through, presets, session affinity, polish, access tiers, onboarding. Lows 041, 044, 054 ride with Overview / inspector work.
    Decisions and small changes: [`phases/checklist.md`](./phases/checklist.md).
 2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.

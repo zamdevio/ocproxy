@@ -15,38 +15,26 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-1. [`usage-read.md`](./usage-read.md) — **DONE.** `GET /v1/usage` with a
-   `usage` scope, own-rows filtering, scope boundaries both ways; receipt
-   [`../shipped/usage-read.md`](../shipped/usage-read.md).
-2. [`console-tweaks.md`](./console-tweaks.md) — **DONE.** Blocked-surface error
-   card, expose-toggle lock-out safety, Save Settings scoped to Network & Session,
-   autosaving Free lane section; follow-ups (toast-hold fix, harness-prompt default
-   off) landed 2026-12-31.
-3. [`console-compact.md`](./console-compact.md) — **DONE.** Icon buttons for
-   Refresh and row actions; receipt [`../shipped/console-compact.md`](../shipped/console-compact.md).
-4. [`console-tables.md`](./console-tables.md) — **DONE.** Shared table + pager,
-   server-backed tokens pagination, routing/list tables converted; receipt
-   [`../shipped/console-tables.md`](../shipped/console-tables.md).
-5. [`console-layout.md`](./console-layout.md) — **DONE.** Shell padding, toast
-   stack placement and cap, Settings card reflow and responsive grids; receipt
-   [`../shipped/console-layout.md`](../shipped/console-layout.md).
-6. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
-   navigation reuses the last payload; Refresh still refetches.
-7. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
-8. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-9. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
+Landed, receipts in [`../shipped/README.md`](../shipped/README.md): storage,
+usage-read, console-tweaks, console-compact, console-tables, console-layout,
+dashboard-cache (phase docs removed 2026-12-31 — plans live in their receipts).
+
+1. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep. Owns API
+   handler contracts + typed client; runs next.
+2. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+3. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
    `apps/web/src/assets/providers/`, next to `assets/os/`.
-10. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-11. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
-    closed.
-11. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
-    surface: local full access, public surfaces read-only by default with per-
-    capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
-    dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
-12. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
-    (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
-    posting through the normal settings API. Sits after `access-tiers` — its
-    Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
+4. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+5. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+   closed.
+6. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
+   surface: local full access, public surfaces read-only by default with per-
+   capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
+   dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
+7. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
+   (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
+   posting through the normal settings API. Sits after `access-tiers` — its
+   Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
 
 Exposure & pairing tweaks (decided 2026-12-31, tracked in the checklist):
 

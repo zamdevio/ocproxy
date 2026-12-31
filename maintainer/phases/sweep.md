@@ -1,9 +1,9 @@
 # Phase — Console route & page sweep
 
-**Status: PROPOSED.** A systematic pass over every dashboard route and
+**Status: ACTIVE 2026-12-31.** Landed predecessors' receipts: dashboard-cache, console-compact, console-tables, console-layout (all in `../shipped/`). Owns `apps/web/**` and `apps/cli/src/api/*.ts`, `commands/ui.ts`. A systematic pass over every dashboard route and
 every `apps/web` console page: verify intended behavior against the actual frontend↔CLI
 contract, fix the mismatches, and improve what the sweep surfaces. Run it after
-[`dashboard-cache.md`](./dashboard-cache.md) and [`console-compact.md`](./console-compact.md)
+`dashboard-cache` and `console-compact` (both shipped),
 so those passes are not redone here. See [Parallel safety](#parallel-safety).
 
 ## Goal
@@ -135,10 +135,8 @@ failure above is BUG-014.
 ## Parallel safety
 
 This phase is safe to run alongside data-plane phases that do not touch `apps/web`.
-[`console-tables.md`](./console-tables.md), [`console-layout.md`](./console-layout.md),
-[`dashboard-cache.md`](./dashboard-cache.md), and
-[`console-compact.md`](./console-compact.md) edit the same pages, so run the sweep
-after those, in the order locked in [`README.md`](./README.md).
+`console-tables`, `console-layout`, `dashboard-cache`, and `console-compact` (all shipped) edited the same pages, so the sweep runs
+after them.
 
 - **File ownership.** The sweep owns `apps/web/**` and the dashboard API handler files
   (`apps/cli/src/api/*.ts`, `commands/ui.ts`). The other phases own `packages/proxy/**`

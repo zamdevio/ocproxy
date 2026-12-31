@@ -284,9 +284,18 @@ Core restyle merged `b7544e9`, then the final pass:
 4. Favicon / apple-touch-icon / head tags — done (section 7).
 5. The separate inline-CSS login page — done (section 7).
 
+
+## Tweaks (2026-12-31)
+
+- **Blocked-surface card.** Server marks the 403 body with `code: 'dashboard_not_exposed'`; the client maps it to `ocp:blocked` + a typed `DashboardBlockedError`, and `ConnectionBanner` renders a full-screen, surface-aware guide (exact Settings toggle + `ocproxy config set` command, `/v1/*` still answers, polls every 4 s and clears when exposure returns).
+- **Expose-toggle lock-out safety.** Turning `ui.expose*` off from a remote session opens a confirm dialog spelling out the lock-out risk; local saves go straight through. "Start ocproxy on login" stays local-only.
+- **Settings layout + autosave.** Save Settings scoped to the Network & Session card; tools mode + free-lane harness prompt autosave via `saveSwitch`; every other control refreshes from the server `SettingsView` (found during verification: `POST /api/settings` returns `{ok, settings}` — the client unwraps it).
+- Follow-ups landed the same day: toast hover/focus holds the countdown (TOAST_HOLD_MS) instead of dismissing; `free_lane.harness_prompt` default flipped to `false` with `tools_mode: 'client'` kept.
+- Gate: biome clean, tsc x4, 458 CLI / 50 web tests, build + smoke-artifact; sandbox verified blocked card, data-plane pass-through while blocked, autosave round trip.
+
 ## Not doing
 
 - Renaming config keys or the config schema for naming alone.
 - Remote access to host-level actions.
 - Dashboard features that write config directly instead of through a control module.
-- Icon-only Refresh and row-action icons — [`../phases/console-compact.md`](../phases/console-compact.md).
+- Icon-only Refresh and row-action icons — [`./console-compact.md`](./console-compact.md).
