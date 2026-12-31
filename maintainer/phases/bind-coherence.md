@@ -1,6 +1,6 @@
 # Phase — Bind coherence: config `host` is the single source of truth
 
-**Status: ACTIVE 2026-12-31** (slices 0–1 = `7f773a6`, slices 2+4 = `550a1c2`; slice 3 web dialog + slice 5 coherence panel remain). Opening phase of v0.6.0. Motivated by two live
+**Status: DONE 2026-12-31** (commits `7f773a6`, `550a1c2`, `1a288a3`; receipt below). Opening phase of v0.6.0. Motivated by two live
 incidents on 2026-12-31: `upgrade --apply` 0.4.0→0.5.0 failed mid-start (orphan
 listener on 0.0.0.0:7410 + hard-fail with no retry/rollback) and `pair rotate`
 silently widening the bind to `0.0.0.0` (IDE-connected proxy restarting under
@@ -152,3 +152,34 @@ New shared helper `maybeWidenHost(ctx, { reason })` in a control module:
   reachability facts; no two places contradict each other.
 - Full gate green; sandbox verified end-to-end (orphan reap forced, pair
   rotate with loopback leaves service untouched, widen flow round trips).
+
+## Receipt — DONE 2026-12-31 (`7f773a6`, `550a1c2`, `1a288a3`)
+
+- **Slice 0 — upgrade hardening.** `orphanOwnerPids` + `reapOrphanRunners`
+  (reaps ocproxy-looking runners that are neither the tracked pid nor this
+  process, before stopping the managed service), start retry (800 ms, once),
+  and `restoreBinaryBackup`/`rollbackFailedUpgrade` rolling back to the
+  previous binary when the new one will not boot (POSIX path). Unit tests for
+  orphan classification and backup restore.
+- **Slice 1 — pair deference.** `pair start/rotate` binds config host or an
+  explicit `--host` only; the silent `0.0.0.0` widen and its restart branch are
+  gone. `tailscale-direct` remains a legacy BindReason for pre-v0.6.0 records.
+- **Slice 2 — widen control.** `control/widen.ts`: `widenHost` (TTY confirm,
+  `--yes`/`--no` escapes, non-interactive decline, `restart: false` variant)
+  and `narrowHost`, persisting `host` and restarting with `bindReason: 'flag'`.
+  `configHostOf`/`widenNeeded` decision helpers, unit-tested.
+- **Slice 4 — rebind endpoint + card.** `POST /api/service` gained
+  `action: 'rebind'` (restart on config host). The Overview card explains the
+  legacy-pairing origin and offers one-click **Rebind to <host>**.
+- **Slice 3+5 — web coherence.** `POST /api/tailscale` gained `widen`/`narrow`
+  (writes config.host, schedules restart when the record differs); the
+  Tailscale page gets Bind 0.0.0.0 / Bind 127.0.0.1 buttons with trade-off
+  titles; the Settings host field shows a reachability hint for both states.
+- Also fixed: latent `tsc` error in `Overview.tsx` upstreams coercion
+  (introduced by the page-cache commit; my earlier sweep only type-checked
+  `apps/cli` — the workspace-wide check caught it).
+- Docs: `docs/cli.md` (bind follows config; widen paths), `docs/cli.md` pair
+  section, `docs/guides/exposure.md`, `docs/dashboard.md` Tailscale row.
+- Gate: biome clean, tsc x4, 489 CLI tests green, web build clean.
+- Deferred to a live check: forcing a real orphan + failed boot to exercise
+  rollback against a running instance (the unit layer covers the logic).
