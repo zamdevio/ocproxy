@@ -101,6 +101,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `catalog_url` is that provider's model list; `formats` keeps a stored probe verdict for formats that stay declared; `enabled` toggles. Built-ins refuse DELETE |
 | POST/DELETE | `/api/providers/:name/default` | Set the default provider / clear it (DELETE refuses when `:name` is not the default) |
 | POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, custom headers, and configured egress, like `provider test`: `{ ok, status, ms, error? }` |
+| GET/PUT/DELETE | `/api/providers/:name/icon` | Custom provider avatar. PUT stores ≤256 KiB of PNG/JPEG/WebP/SVG (magic-byte sniffed) under `data/provider-icons/`; GET serves it (SVG scriptless; 404s cache 60s); DELETE removes it. Custom providers only |
 | GET/POST | `/api/nodes` | List / create nodes. Soft-cap default **150**. Responses use `has_token`; the token secret is never returned |
 | PATCH | `/api/nodes/:name` | Change URL, label, soft cap, enabled, or replace/clear token |
 | POST | `/api/nodes/:name/enable`, `/disable`, `/probe`, `/wake`, `/reset` | Enable/disable, health probe/wake, reset **usage** counters + cooldown (not enrollment) |
@@ -117,7 +118,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
 | GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. `/api/clients` is the older path and still works |
 | POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
-| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
+| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log from `state/ocproxy.db`, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
@@ -148,6 +149,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/models?mesh=1[&refresh=1]` | Merged catalog: `(providerType, modelId)` → local + node backends; probes workers with stored tokens (TTL ~10m; stale keeps last-known) |
 | GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`). Empty allowlist = direct. `POST { reset: true }` clears to direct; `POST { replace: { from, to } }` edits one URL |
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
+| GET | `/api/tokens` | Paged token list (`limit`/`offset`, `total`); node-link tokens are excluded and counted separately. Each view carries inherited `formats` and `last_used` |
 | GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
 | GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) and `enabled` for capture. `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (local-only) |
 | POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response. JSON request bodies up to 256 KB are stored whole; larger captures cannot be replayed and the error says so |
