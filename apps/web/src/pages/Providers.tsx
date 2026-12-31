@@ -451,7 +451,7 @@ export function ProvidersView() {
               </button>
             </div>
             {headers.map((header, index) => (
-              <div key={header.id} className="grid grid-cols-2 gap-2">
+              <div key={header.id} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input
                   value={header.name}
                   placeholder="Header name"

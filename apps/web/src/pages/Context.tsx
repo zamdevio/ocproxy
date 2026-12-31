@@ -147,7 +147,7 @@ export function ContextView() {
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <div className="flex items-center justify-between mb-1">
               <label htmlFor="Context-field-1" className="block text-[12px] font-medium text-[var(--muted)]">
@@ -184,7 +184,7 @@ export function ContextView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label htmlFor="Context-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Safety Margin (tokens)

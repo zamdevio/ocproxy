@@ -240,7 +240,7 @@ function OverrideDialog({
         <p className="text-xs text-[var(--muted)]">
           Leave a field blank (or on "global") to follow the global settings.
         </p>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor={`${ids}-enabled`} className={label}>
               Trimming

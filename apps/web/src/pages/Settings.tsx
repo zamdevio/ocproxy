@@ -287,9 +287,9 @@ export function SettingsView() {
       <form
         onSubmit={handleSave}
         onInput={() => setDirty(true)}
-        className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs"
+        className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs"
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <h2 id="network-session" className="text-sm font-semibold text-[var(--ink)]">
             Network & Session
           </h2>
@@ -297,7 +297,7 @@ export function SettingsView() {
             Save Settings
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="Settings-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Daemon Port
@@ -344,7 +344,7 @@ export function SettingsView() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="Settings-remote-ttl" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Remote session idle timeout (hours)
@@ -378,7 +378,7 @@ export function SettingsView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="Settings-timezone" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Time zone
@@ -421,7 +421,7 @@ export function SettingsView() {
 
       <form
         onInput={() => setDirty(true)}
-        className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs"
+        className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs"
       >
         <h2 className="text-sm font-semibold text-[var(--ink)]">Free lane</h2>
         <p className="text-xs text-[var(--muted)] -mt-2">
@@ -491,7 +491,7 @@ export function SettingsView() {
         </div>
       </form>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs">
         <h2 id="general" className="text-sm font-semibold text-[var(--ink)]">
           General
         </h2>
@@ -579,15 +579,15 @@ export function SettingsView() {
         </p>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
-        <div className="flex items-center justify-between">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-[var(--ink)]">CORS origins</h2>
             <p className="text-xs text-[var(--muted)]">
               {corsPolicy === 'any' ? 'Allow any origin' : `${corsOrigins.length} allowed origins`}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className="btn-secondary text-xs"
@@ -658,8 +658,8 @@ export function SettingsView() {
 
       {storage && (
         <>
-          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between">
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h2 id="inspector-capture" className="text-sm font-semibold text-[var(--ink)]">
                   Inspector capture
@@ -717,8 +717,8 @@ export function SettingsView() {
             </p>
           </div>
 
-          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between gap-3">
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-3 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <h2 id="disk-usage" className="text-sm font-semibold text-[var(--ink)]">
                 Disk usage
               </h2>
@@ -761,8 +761,8 @@ export function SettingsView() {
             ))}
           </div>
 
-          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between gap-3">
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-3 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h2 id="retention" className="text-sm font-semibold text-[var(--ink)]">
                   Retention
@@ -816,7 +816,7 @@ export function SettingsView() {
       )}
 
       {status?.paths && (
-        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 font-mono-data text-xs shadow-xs">
+        <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-3 font-mono-data text-xs shadow-xs">
           <div className="font-semibold text-[var(--muted)] uppercase tracking-wider text-[10px]">Runtime Paths</div>
           {Object.entries(status.paths).map(([k, v]) => (
             <div key={k} className="flex justify-between py-1 border-b border-[var(--rule)]/50">
@@ -829,7 +829,7 @@ export function SettingsView() {
 
       <Dialog isOpen={clearOpen} onClose={() => setClearOpen(false)} title="Clear stored data" wide>
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="clear-store" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
                 What to clear

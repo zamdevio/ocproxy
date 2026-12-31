@@ -285,7 +285,7 @@ function RuleDialog({
   return (
     <Dialog isOpen={isOpen} onClose={onClose} title={rule ? `Edit rule ${rule.id}` : 'Add policy rule'}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor={`${ids}-id`} className={label}>
               ID
@@ -355,7 +355,7 @@ function RuleDialog({
           </datalist>
         </div>
         {action === 'limit' && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor={`${ids}-rpm`} className={label}>
                 Requests per minute

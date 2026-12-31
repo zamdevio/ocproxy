@@ -469,7 +469,7 @@ export function InspectorView() {
                 <div className="flex-1 overflow-y-auto p-4 space-y-4">
                   {tab === 'timeline' && (
                     <div className="space-y-4">
-                      <div className="grid grid-cols-3 gap-4 text-sm tabular-nums">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm tabular-nums">
                         <div>
                           <div className="text-[10px] text-[var(--muted)]">Request received</div>
                           <div>{formatTime(selected.timestamp)}</div>
@@ -511,7 +511,7 @@ export function InspectorView() {
                           );
                         })()}
                       </div>
-                      <div className="grid grid-cols-2 gap-4 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                         <div>
                           <div className="text-[10px] text-[var(--muted)]">Request body</div>
                           <div className="tabular-nums">{fmtBytes(selected.bytes ?? 0)}</div>
