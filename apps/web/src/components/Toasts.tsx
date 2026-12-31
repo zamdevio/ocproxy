@@ -67,9 +67,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+        className="fixed z-50 flex flex-col gap-2 pointer-events-none
+          bottom-20 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6
+          max-w-sm sm:w-full w-auto"
       >
-        {toasts.map((t) => {
+        {toasts.slice(-3).map((t) => {
           const borderColor =
             t.type === 'error' ? 'var(--danger)' : t.type === 'success' ? 'var(--live)' : 'var(--accent)';
           return (

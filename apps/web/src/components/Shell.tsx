@@ -594,7 +594,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
           </div>
         </header>
 
-        <main className="flex-1 px-6 md:px-8 py-8 max-w-[1280px] w-full mx-auto space-y-8">
+        <main className="flex-1 px-4 sm:px-6 md:px-8 py-6 md:py-8 max-w-[1280px] w-full mx-auto space-y-6 md:space-y-8">
           <div key={currentView} className="page-enter">
             {children}
           </div>
