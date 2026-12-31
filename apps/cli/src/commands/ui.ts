@@ -468,10 +468,13 @@ export function createDashboardHandler(
         url.searchParams.has('pair') ||
         url.searchParams.has('token');
       if (dashboardPath) {
-        return new Response(JSON.stringify({ error: 'dashboard is not exposed on this surface' }), {
-          status: 403,
-          headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-        });
+        return new Response(
+          JSON.stringify({ error: 'dashboard is not exposed on this surface', code: 'dashboard_not_exposed' }),
+          {
+            status: 403,
+            headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+          },
+        );
       }
     }
 

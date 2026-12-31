@@ -23,6 +23,30 @@ const STORE_LABELS: Record<ClearStore, string> = {
 
 const CLEAR_WINDOWS = ['7d', '14d', '30d', '90d', '6mo'] as const;
 
+/**
+ * Dashboard-exposure toggles. Turning one off from a public surface can lock the
+ * user out of the dashboard on that surface, so a remote session must confirm it.
+ */
+const EXPOSE_TOGGLES = {
+  expose: {
+    label: 'Dashboard on public tunnels',
+    hint: 'When off, public tunnel hosts serve the data plane only (`ui.expose`)',
+    key: 'expose' as const,
+  },
+  expose_tailscale: {
+    label: 'Dashboard on tailscale',
+    hint: 'Allow the dashboard and its API on the tailnet',
+    key: 'expose_tailscale' as const,
+  },
+  expose_cloudflared: {
+    label: 'Dashboard on cloudflared',
+    hint: 'Allow the dashboard and its API through the tunnel',
+    key: 'expose_cloudflared' as const,
+  },
+} as const;
+
+type ExposeToggleKey = keyof typeof EXPOSE_TOGGLES;
+
 export function SettingsView() {
   const [settings, setSettings] = useState<any>(null);
   const [status, setStatus] = useState<any>(null);
@@ -61,6 +85,7 @@ export function SettingsView() {
   } | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
+  const [exposeConfirm, setExposeConfirm] = useState<keyof typeof EXPOSE_TOGGLES | null>(null);
   const [sweeping, setSweeping] = useState(false);
   const [savingRetention, setSavingRetention] = useState<string | null>(null);
   const [clearing, setClearing] = useState<string | null>(null);
@@ -91,19 +116,7 @@ export function SettingsView() {
       setStatus(st);
       setHarnessPrompt(harness?.value !== false);
       if (s && !(soft && dirty)) {
-        setPort(s.port || 7410);
-        setHost(s.host || '127.0.0.1');
-        setMetrics(s.metrics ?? true);
-        setExpose(s.expose !== false);
-        setExposeTailscale(s.expose_tailscale !== false);
-        setExposeCloudflared(s.expose_cloudflared !== false);
-        setSessionTtlHours(s.session_ttl_ms ? String(s.session_ttl_ms / 3_600_000) : '');
-        setSessionRemoteHours(s.session_ttl_remote_ms ? String(s.session_ttl_remote_ms / 3_600_000) : '');
-        setSessionMaxAgeHours(s.session_max_age_ms ? String(s.session_max_age_ms / 3_600_000) : '');
-        setRevokeOnUnexpose(s.revoke_on_unexpose === true);
-        setToolsMode(s.tools_mode ?? 'client');
-        setTimezone(s.timezone ?? '');
-        setConfiguredTimeZone(s.timezone ?? null);
+        applySettings(s);
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to load settings', 'error');
@@ -121,7 +134,7 @@ export function SettingsView() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api.saveSettings({
+      const updated = await api.saveSettings({
         port: Number(port),
         host,
         session_ttl_ms: sessionTtlHours.trim() === '' ? null : Math.round(Number(sessionTtlHours) * 3_600_000),
@@ -129,14 +142,32 @@ export function SettingsView() {
           sessionRemoteHours.trim() === '' ? null : Math.round(Number(sessionRemoteHours) * 3_600_000),
         session_max_age_ms:
           sessionMaxAgeHours.trim() === '' ? null : Math.round(Number(sessionMaxAgeHours) * 3_600_000),
-        tools_mode: toolsMode,
       });
+      applySettings(updated);
       showToast('Settings saved successfully (port/host apply on restart)', 'success');
       setDirty(false);
-      loadSettings();
     } catch (err: any) {
       showToast(err.message || 'Failed to save settings', 'error');
     }
+  };
+
+  /** Refresh form state from a settings object (the server returns the full view after each write). */
+  const applySettings = (s: any) => {
+    if (s && typeof s === 'object' && 'settings' in s && typeof s.settings === 'object') s = s.settings;
+    if (!s) return;
+    setPort(s.port || 7410);
+    setHost(s.host || '127.0.0.1');
+    setMetrics(s.metrics ?? true);
+    setExpose(s.expose !== false);
+    setExposeTailscale(s.expose_tailscale !== false);
+    setExposeCloudflared(s.expose_cloudflared !== false);
+    setSessionTtlHours(s.session_ttl_ms ? String(s.session_ttl_ms / 3_600_000) : '');
+    setSessionRemoteHours(s.session_ttl_remote_ms ? String(s.session_ttl_remote_ms / 3_600_000) : '');
+    setSessionMaxAgeHours(s.session_max_age_ms ? String(s.session_max_age_ms / 3_600_000) : '');
+    setRevokeOnUnexpose(s.revoke_on_unexpose === true);
+    setToolsMode(s.tools_mode ?? 'client');
+    setTimezone(s.timezone ?? '');
+    setConfiguredTimeZone(s.timezone ?? null);
   };
 
   const saveSwitch = (key: string, next: boolean, apply: (value: boolean) => void, write: () => Promise<unknown>) => {
@@ -150,6 +181,19 @@ export function SettingsView() {
         showToast(err.message || 'Could not save setting', 'error');
       })
       .finally(() => setPendingSwitch(null));
+  };
+
+  /**
+   * Expose toggles from a remote surface: turning the dashboard off where you
+   * sit can lock you out, so the change needs an explicit confirmation. From a
+   * local surface it saves directly.
+   */
+  const saveExpose = (key: ExposeToggleKey, next: boolean, apply: (value: boolean) => void) => {
+    if (!next && !local) {
+      setExposeConfirm(key);
+      return;
+    }
+    saveSwitch(key, next, apply, () => api.saveSettings({ [EXPOSE_TOGGLES[key].key]: next }));
   };
 
   const runClear = (store: ClearStore, olderThan: string | null, all: boolean) => {
@@ -178,7 +222,12 @@ export function SettingsView() {
         onInput={() => setDirty(true)}
         className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs"
       >
-        <h2 className="text-sm font-semibold text-[var(--ink)]">Network & Session</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-[var(--ink)]">Network & Session</h2>
+          <button type="submit" className="btn-primary text-xs" disabled={pendingSwitch !== null}>
+            Save Settings
+          </button>
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label htmlFor="Settings-field-0" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -298,33 +347,60 @@ export function SettingsView() {
               Local follows this browser. UTC is the first listed zone.
             </p>
           </div>
-          <div>
-            <label htmlFor="Settings-tools-mode" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Global tools mode{' '}
-              <span className="ml-1 align-middle inline-flex items-center rounded-full border border-[var(--accent)] px-2 py-px text-[10px] font-medium text-[var(--accent)]">
-                OpenCode free lane
-              </span>
-            </label>
-            <select
-              id="Settings-tools-mode"
-              value={toolsMode}
-              onChange={(e) => setToolsMode(e.target.value)}
-              className="w-full font-mono-data cursor-pointer"
-            >
-              <option value="client">client (recommended)</option>
-              <option value="merge">merge</option>
-              <option value="template">template</option>
-            </select>
-            <p className="text-xs text-[var(--muted)] mt-1">
-              How free-lane providers (OpenCode free) shape the tool roster. client sends only the caller&apos;s tools —
-              the safest default because the free-lane roster tools usually do not exist on the caller. merge adds the
-              caller&apos;s tools to the OpenCode roster; template sends the OpenCode roster only. A token&apos;s own
-              tools mode overrides this.
-            </p>
-          </div>
+        </div>
+      </form>
+
+      <form
+        onInput={() => setDirty(true)}
+        className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs"
+      >
+        <h2 className="text-sm font-semibold text-[var(--ink)]">Free lane</h2>
+        <p className="text-xs text-[var(--muted)] -mt-2">
+          How the OpenCode free providers shape requests. Changes save as you make them.
+        </p>
+        <div>
+          <label htmlFor="Settings-tools-mode" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+            Global tools mode{' '}
+            <span className="ml-1 align-middle inline-flex items-center rounded-full border border-[var(--accent)] px-2 py-px text-[10px] font-medium text-[var(--accent)]">
+              OpenCode free lane
+            </span>
+          </label>
+          <select
+            id="Settings-tools-mode"
+            value={toolsMode}
+            disabled={pendingSwitch !== null}
+            onChange={(e) => {
+              const next = e.target.value;
+              const previous = toolsMode;
+              setToolsMode(next);
+              setPendingSwitch('tools_mode');
+              void api
+                .saveSettings({ tools_mode: next as any })
+                .then((updated) => {
+                  showToast('Setting saved', 'success');
+                  if (updated) applySettings(updated);
+                })
+                .catch((err: any) => {
+                  setToolsMode(previous);
+                  showToast(err.message || 'Could not save setting', 'error');
+                })
+                .finally(() => setPendingSwitch(null));
+            }}
+            className="w-full font-mono-data cursor-pointer"
+          >
+            <option value="client">client (recommended)</option>
+            <option value="merge">merge</option>
+            <option value="template">template</option>
+          </select>
+          <p className="text-xs text-[var(--muted)] mt-1">
+            How free-lane providers (OpenCode free) shape the tool roster. client sends only the caller&apos;s tools —
+            the safest default because the free-lane roster tools usually do not exist on the caller. merge adds the
+            caller&apos;s tools to the OpenCode roster; template sends the OpenCode roster only. A token&apos;s own
+            tools mode overrides this.
+          </p>
         </div>
 
-        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+        <div className="flex items-center justify-between py-2 border-t border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Free-lane harness prompt</span>
             <p className="text-xs text-[var(--muted)]">
@@ -344,8 +420,11 @@ export function SettingsView() {
             }
           />
         </div>
+      </form>
 
-        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
+        <h2 className="text-sm font-semibold text-[var(--ink)]">General</h2>
+        <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Start ocproxy on login</span>
             <p className="text-xs text-[var(--muted)]">Local machine only (autostart entry)</p>
@@ -359,7 +438,7 @@ export function SettingsView() {
           />
         </div>
 
-        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+        <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Revoke sessions on unexpose</span>
             <p className="text-xs text-[var(--muted)]">
@@ -378,7 +457,7 @@ export function SettingsView() {
           />
         </div>
 
-        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
+        <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Collect Prometheus Metrics</span>
             <p className="text-xs text-[var(--muted)]">Expose `/metrics` endpoint on daemon port</p>
@@ -391,61 +470,35 @@ export function SettingsView() {
           />
         </div>
 
-        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
-          <div>
-            <span className="font-semibold text-xs">Dashboard on tailscale</span>
-            <p className="text-xs text-[var(--muted)]">Allow the dashboard and its API on the tailnet</p>
-          </div>
-          <Toggle
-            checked={exposeTailscale}
-            disabled={pendingSwitch !== null}
-            label="Dashboard on tailscale"
-            onChange={(next) =>
-              saveSwitch('expose_tailscale', next, setExposeTailscale, () =>
-                api.saveSettings({ expose_tailscale: next }),
-              )
-            }
-          />
-        </div>
-
-        <div className="flex items-center justify-between py-2 border-y border-[var(--rule)]">
-          <div>
-            <span className="font-semibold text-xs">Dashboard on cloudflared</span>
-            <p className="text-xs text-[var(--muted)]">Allow the dashboard and its API through the tunnel</p>
-          </div>
-          <Toggle
-            checked={exposeCloudflared}
-            disabled={pendingSwitch !== null}
-            label="Dashboard on cloudflared"
-            onChange={(next) =>
-              saveSwitch('expose_cloudflared', next, setExposeCloudflared, () =>
-                api.saveSettings({ expose_cloudflared: next }),
-              )
-            }
-          />
-        </div>
-
-        <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
-          <div>
-            <span className="font-semibold text-xs">Dashboard on public tunnels</span>
-            <p className="text-xs text-[var(--muted)]">
-              When off, public tunnel hosts serve the data plane only (`ui.expose`)
-            </p>
-          </div>
-          <Toggle
-            checked={expose}
-            disabled={pendingSwitch !== null}
-            label="Dashboard on public tunnels"
-            onChange={(next) => saveSwitch('expose', next, setExpose, () => api.saveSettings({ expose: next }))}
-          />
-        </div>
-
-        <div className="flex justify-end pt-2">
-          <button type="submit" className="btn-primary">
-            Save Settings
-          </button>
-        </div>
-      </form>
+        {(Object.keys(EXPOSE_TOGGLES) as ExposeToggleKey[]).map((key) => {
+          const entry = EXPOSE_TOGGLES[key];
+          const checked = key === 'expose' ? expose : key === 'expose_tailscale' ? exposeTailscale : exposeCloudflared;
+          const apply = (v: boolean) =>
+            key === 'expose'
+              ? setExpose(v)
+              : key === 'expose_tailscale'
+                ? setExposeTailscale(v)
+                : setExposeCloudflared(v);
+          return (
+            <div key={key} className="flex items-center justify-between py-2 last:border-0">
+              <div>
+                <span className="font-semibold text-xs">{entry.label}</span>
+                <p className="text-xs text-[var(--muted)]">{entry.hint}</p>
+              </div>
+              <Toggle
+                checked={checked}
+                disabled={pendingSwitch !== null}
+                label={entry.label}
+                onChange={(next) => saveExpose(key, next, apply)}
+              />
+            </div>
+          );
+        })}
+        <p className="text-xs text-[var(--muted)]">
+          Turning a dashboard surface off from that surface can lock you out; from a public surface you will be asked to
+          confirm. Data-plane endpoints (<span className="font-mono-data">/v1/*</span>) stay reachable either way.
+        </p>
+      </div>
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-4 shadow-xs">
         <div className="flex items-center justify-between">
@@ -757,6 +810,28 @@ export function SettingsView() {
         </div>
       </Dialog>
 
+      <ConfirmDialog
+        isOpen={exposeConfirm !== null}
+        onClose={() => setExposeConfirm(null)}
+        onConfirm={() => {
+          const key = exposeConfirm;
+          setExposeConfirm(null);
+          if (!key) return;
+          const entry = EXPOSE_TOGGLES[key];
+          const checked = key === 'expose' ? expose : key === 'expose_tailscale' ? exposeTailscale : exposeCloudflared;
+          const apply = (v: boolean) =>
+            key === 'expose'
+              ? setExpose(v)
+              : key === 'expose_tailscale'
+                ? setExposeTailscale(v)
+                : setExposeCloudflared(v);
+          saveSwitch(key, !checked, apply, () => api.saveSettings({ [entry.key]: !checked }));
+        }}
+        title="Turn the dashboard off on this surface?"
+        message="This browser is on the surface being turned off. The dashboard on it stops answering, so you can no longer turn it back on from here — re-enable it from the machine running ocproxy, or with ocproxy config set. The data plane (/v1/*) stays reachable."
+        confirmText="Turn it off"
+        isDanger
+      />
       <ConfirmDialog
         isOpen={Boolean(corsRemove)}
         onClose={() => setCorsRemove(null)}

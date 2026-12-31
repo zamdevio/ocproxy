@@ -21,6 +21,19 @@ import type {
 
 let csrf = 'ocp_csrf_token_mock_99a8f';
 
+/**
+ * Thrown when the server says the dashboard is not exposed on this surface
+ * (403 + `code: 'dashboard_not_exposed'`). `ConnectionBanner` also listens for
+ * the `ocp:blocked` window event this triggers, so the full-screen recovery card
+ * shows regardless of which page ran the request.
+ */
+export class DashboardBlockedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DashboardBlockedError';
+  }
+}
+
 /** Authenticated request with CSRF and error handling; the caller reads the body. */
 async function apiRequest(path: string, options?: RequestInit): Promise<Response> {
   const headers: Record<string, string> = {
@@ -62,6 +75,10 @@ async function apiRequest(path: string, options?: RequestInit): Promise<Response
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({ error: res.statusText }));
     const message = typeof errBody.error === 'string' ? errBody.error : JSON.stringify(errBody.error || res.statusText);
+    if (res.status === 403 && errBody.code === 'dashboard_not_exposed') {
+      window.dispatchEvent(new Event('ocp:blocked'));
+      throw new DashboardBlockedError(message);
+    }
     if (res.status === 404 && (message === 'not found' || message === 'Not Found' || message === res.statusText)) {
       notifyNotImplemented(path);
     }
