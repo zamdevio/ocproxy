@@ -20,9 +20,10 @@ export interface ServiceRecord {
   logFile: string;
   mode?: 'quick' | 'named';
   /**
-   * Why the bind differs from `config.host`: `tailscale-direct` (pair opened
-   * all interfaces for the tailnet IP) or `flag` (explicit --host). Absent on
-   * a config-host bind and on records written by older builds.
+   * Why the bind differs from `config.host`: `flag` (explicit --host or a
+   * confirmed widen) or `tailscale-direct` — legacy, written by pre-v0.6.0
+   * pair runs that widened for the tailnet IP. Absent on a config-host bind
+   * and on records written by older builds.
    */
   bindReason?: BindReason;
 }
@@ -116,7 +117,7 @@ function yesFlag(ctx: CliContext): boolean {
   return ctx.flags.yes === true || ctx.flags.y === true || ctx.flags.yes === 'true';
 }
 
-async function stopOwner(ctx: CliContext, pid: number): Promise<void> {
+export async function stopOwner(ctx: CliContext, pid: number): Promise<void> {
   ctx.runtime.process.kill(pid, 'SIGTERM');
   for (let i = 0; i < 20; i++) {
     if (!ctx.runtime.process.isAlive(pid)) return;

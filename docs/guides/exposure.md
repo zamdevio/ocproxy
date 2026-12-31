@@ -3,7 +3,7 @@
 The service listens on loopback by default.
 
 - `pair --remote local` keeps it local.
-- `pair --remote tailscale` binds all interfaces so the tailnet address works.
+- `pair --remote tailscale` keeps the configured bind; the tailnet reaches the proxy over `tailscale serve` (HTTPS, targeting loopback). Widening the bind to `0.0.0.0` is a separate, confirmed choice.
 - `pair --remote cloudflared` uses the configured tunnel: the named tunnel when one is
   set up, otherwise a quick tunnel. It prints the public URL.
 - `pair --remote auto` prefers Tailscale when it is available, otherwise a quick tunnel.
@@ -64,9 +64,10 @@ disconnecting alone would re-publish the HTTPS URL later. If the tailnet is
 already down but a handler is still configured, `off` reconnects for a second
 or two to remove it. `--keep-tailnet` removes serve and stays connected.
 
-When `pair --remote tailscale` moved the proxy to all interfaces, `off` restarts
-it on the configured `host`. `--keep-bind` skips that. A bind chosen with an
-explicit `--host` is left alone.
+On versions before 0.6.0, `pair --remote tailscale` could move the proxy to all
+interfaces; `off` restarts it on the configured `host` when a record like that
+is still around. `--keep-bind` skips that. A bind chosen with an explicit
+`--host` (or a confirmed widen) is left alone.
 
 `tailscale on` connects the tailnet only. It does not publish serve; run
 `tailscale serve` for that. `tailscale serve-stop` removes only ocproxy's

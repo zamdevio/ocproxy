@@ -2,7 +2,7 @@ import { loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../control/tailscale';
-import { fail, print, warn } from '../output';
+import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { localControlHeaders } from '../service/local-control';
 import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../service/services';
@@ -218,10 +218,10 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   const existing = readService(ctx, 'proxy');
   const running = isRunning(ctx, existing) ? existing : null;
   const configHost = cfg.host ?? '127.0.0.1';
-  const desiredHost =
-    remote === 'tailscale' && ctx.flags.host === undefined ? '0.0.0.0' : String(ctx.flags.host ?? configHost);
-  const bindReason: BindReason | undefined =
-    desiredHost === configHost ? undefined : ctx.flags.host === undefined ? 'tailscale-direct' : 'flag';
+  // Bind follows config/explicit flag only. Tailscale reachability comes from
+  // serve (targets 127.0.0.1), so pairing never widens the bind silently.
+  const desiredHost = String(ctx.flags.host ?? configHost);
+  const bindReason: BindReason | undefined = desiredHost === configHost ? undefined : 'flag';
   const preferredPort = pairPreferredPort(ctx.flags.port, running?.port, Number(cfg.port ?? 7410));
   const start = () =>
     startService(ctx, 'proxy', {
@@ -234,11 +234,8 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     });
   if (!running) {
     await start();
-  } else if (running.host !== desiredHost && running.host !== '0.0.0.0' && desiredHost === '0.0.0.0') {
-    warn(
-      `pair is widening the listen address to 0.0.0.0 on port ${preferredPort}; existing links stop working`,
-      ctx.opts,
-    );
+  } else if (running.host !== desiredHost && ctx.flags.host !== undefined) {
+    // Explicit --host differing from the running bind: honor the flag.
     await stopService(ctx, 'proxy');
     await start();
   }

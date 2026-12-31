@@ -11,10 +11,12 @@ import {
   formatUpgradeDownloadProgress,
   formatUpgradeServiceStep,
   installKindFromArgv,
+  orphanOwnerPids,
   packageApplyAttempts,
   packageInstallSpec,
   packageManagerInstallCommand,
   recommendedUpgradeMethod,
+  restoreBinaryBackup,
   windowsHiddenDetachedSpawnOptions,
   windowsUpgradeFinishLaunch,
 } from './upgrade';
@@ -206,5 +208,40 @@ describe('windows upgrade apply (hidden consoles)', () => {
     });
     expect(script).not.toContain('service start');
     expect(script).toContain('del /F /Q "%~f0"');
+  });
+});
+
+describe('orphanOwnerPids', () => {
+  const owners = [
+    { pid: 100, command: 'ocproxy __serve', ocproxy: true },
+    { pid: 200, command: 'nginx', ocproxy: false },
+    { pid: 300, command: 'bun apps/cli/dist/cli.js __serve', ocproxy: true },
+    { pid: 400, command: 'ocproxy __serve (tracked)', ocproxy: true },
+  ];
+
+  test('flags ocproxy owners that are neither tracked nor self', () => {
+    expect(orphanOwnerPids(owners, 400, 999)).toEqual([100, 300]);
+  });
+
+  test('skips non-ocproxy holders entirely', () => {
+    expect(orphanOwnerPids([{ pid: 200, command: 'nginx', ocproxy: false }], null, 999)).toEqual([]);
+  });
+
+  test('never flags the tracked pid or the running process itself', () => {
+    // tracked 400 + self 300 → only the unmanaged 100 is an orphan
+    expect(orphanOwnerPids(owners, 400, 300)).toEqual([100]);
+  });
+
+  test('handles a missing tracked record (self only)', () => {
+    expect(orphanOwnerPids(owners, null, 100)).toEqual([300, 400]);
+  });
+});
+
+describe('restoreBinaryBackup', () => {
+  test('reports no backup when the .old file is absent', () => {
+    const missing = `/tmp/ocproxy-no-backup-${Date.now()}`;
+    const result = restoreBinaryBackup(missing);
+    expect(result.restored).toBe(false);
+    expect(result.backupPath).toBeNull();
   });
 });

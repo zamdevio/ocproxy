@@ -83,8 +83,10 @@ Tailscale serve at the current port. The serve hostname stays the same.
 
 The service listens on one port. The default is `7410`, unless `port` is set
 in the config or `--port` is passed. `--host` and `host` choose the bind
-address. The default is `127.0.0.1`. Tailscale pairing binds `0.0.0.0` so
-the tailnet address can reach the same port, unless `--host` is set.
+address. The default is `127.0.0.1`, and the service follows the config:
+pairing never widens it silently. Tailscale reachability comes from
+`tailscale serve`, which targets loopback; widening to `0.0.0.0` (for the
+direct tailnet-IP link) is an explicit, confirmed choice that sets `host`.
 cloudflared connects to the loopback address of that port.
 `service start` and `service status` always print the local URL
 `http://{host}:{port}`.

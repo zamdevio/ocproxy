@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { VERSION } from '@ocproxy/core';
-import { fail, ok, print } from '../output';
+import { fail, ok, print, warn } from '../output';
 import { refreshAutostart } from '../service/autostart';
-import { isRunning, readService, startService, stopServiceQuiet } from '../service/services';
+import { findPortOwners, looksLikeOcproxy } from '../service/port';
+import { isRunning, readService, startService, stopOwner, stopServiceQuiet } from '../service/services';
 import { style } from '../style';
 import type { CliContext } from '../types';
 
@@ -299,6 +300,37 @@ export function formatUpgradeServiceStep(phase: 'stopping' | 'starting', succeed
   return succeeded ? `${phase} service: ok` : `${phase} service: failed`;
 }
 
+/**
+ * Orphaned-runner classification for the upgrade restart.
+ * An owner is an orphan when it looks like ocproxy and is neither the tracked
+ * proxy pid nor this process. Non-ocproxy holders are never touched.
+ */
+export function orphanOwnerPids(
+  owners: Array<{ pid: number; command: string; ocproxy: boolean }>,
+  trackedPid: number | null,
+  selfPid: number,
+): number[] {
+  const known = new Set<number>();
+  if (trackedPid) known.add(trackedPid);
+  known.add(selfPid);
+  return owners.filter((o) => o.ocproxy && !known.has(o.pid)).map((o) => o.pid);
+}
+
+/** Warn + terminate orphaned ocproxy runners holding the upgrade port. */
+export async function reapOrphanRunners(ctx: CliContext, plan: UpgradeServicePlan): Promise<void> {
+  const owners = await findPortOwners(ctx, plan.port);
+  const tracked = readService(ctx, 'proxy');
+  const orphans = orphanOwnerPids(owners, tracked?.pid ?? null, ctx.runtime.system.pid);
+  for (const pid of orphans) {
+    warn(`reaping orphaned ocproxy runner pid ${pid} holding port ${plan.port}`, ctx.opts);
+    try {
+      await stopOwner(ctx, pid);
+    } catch {
+      warn(`could not stop orphaned pid ${pid}; continuing`, ctx.opts);
+    }
+  }
+}
+
 function snapshotServicePlan(ctx: CliContext): UpgradeServicePlan {
   const record = readService(ctx, 'proxy');
   const tunnel = readService(ctx, 'cloudflared');
@@ -338,19 +370,41 @@ export async function stopServicesForUpgrade(ctx: CliContext, plan: UpgradeServi
   }
 }
 
+/** Target binary path for rollback decisions (this running executable). */
+function runningBinaryPath(): string {
+  return process.execPath;
+}
+
 /** Start supervised services without leaking `service start` tables. */
-export async function startServicesForUpgrade(ctx: CliContext, plan: UpgradeServicePlan): Promise<void> {
+export async function startServicesForUpgrade(
+  ctx: CliContext,
+  plan: UpgradeServicePlan,
+  onFatal?: () => void,
+): Promise<void> {
   if (!plan.proxy && !plan.tunnel) return;
   try {
     await withSilentCli(ctx, async () => {
       if (plan.proxy) {
-        await startService(ctx, 'proxy', {
-          entryArgs: ['__serve'],
-          preferredPort: plan.port,
-          host: plan.host,
-          configFile: ctx.configFile,
-          exactPort: true,
-        });
+        // Transient bind races (a just-killed socket lingering, an orphan dying
+        // slowly) retry once before the upgrade is treated as failed.
+        try {
+          await startService(ctx, 'proxy', {
+            entryArgs: ['__serve'],
+            preferredPort: plan.port,
+            host: plan.host,
+            configFile: ctx.configFile,
+            exactPort: true,
+          });
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          await startService(ctx, 'proxy', {
+            entryArgs: ['__serve'],
+            preferredPort: plan.port,
+            host: plan.host,
+            configFile: ctx.configFile,
+            exactPort: true,
+          });
+        }
       }
       if (plan.tunnel) {
         await startService(ctx, 'cloudflared', {
@@ -365,12 +419,14 @@ export async function startServicesForUpgrade(ctx: CliContext, plan: UpgradeServ
     ok(formatUpgradeServiceStep('starting', true), ctx.opts);
   } catch (e) {
     ok(formatUpgradeServiceStep('starting', false), ctx.opts);
+    if (onFatal) onFatal();
     fail(`could not start the service: ${String((e as Error).message)}`, ctx.opts);
   }
 }
 
 async function restartIfRunning(ctx: CliContext): Promise<void> {
   const plan = snapshotServicePlan(ctx);
+  if (plan.proxy || plan.tunnel) await reapOrphanRunners(ctx, plan);
   await stopServicesForUpgrade(ctx, plan);
   await startServicesForUpgrade(ctx, plan);
 }
@@ -596,14 +652,13 @@ async function applyBinary(
     await ctx.runtime.process.run(launch.command, launch.args, WINDOWS_UPGRADE_TRAMPOLINE_RUN);
     return 'win32-deferred';
   }
+  const backup = `${target}.old`;
   try {
     fs.renameSync(staged, target);
   } catch {
-    const backup = `${target}.old`;
     try {
       fs.renameSync(target, backup);
       fs.renameSync(staged, target);
-      fs.rmSync(backup, { force: true });
     } catch (e) {
       fail(`could not replace the installed binary: ${String((e as Error).message)}`, ctx.opts);
     }
@@ -611,6 +666,59 @@ async function applyBinary(
   installWeb(ctx, path.join(dir, 'web'), destDir);
   fs.rmSync(dir, { recursive: true, force: true });
   return 'done';
+}
+
+/**
+ * Rollback result of a binary swap for reporting.
+ */
+export interface BinaryRollback {
+  restored: boolean;
+  backupPath: string | null;
+}
+
+/**
+ * Restore the previous binary from `<target>.old` after a failed start.
+ * `restored: false` means there was no backup (nothing to undo) or the restore
+ * itself failed — the caller reports accordingly.
+ */
+export function restoreBinaryBackup(targetPath: string): BinaryRollback {
+  const backup = `${targetPath}.old`;
+  if (!fs.existsSync(backup)) return { restored: false, backupPath: null };
+  try {
+    fs.rmSync(targetPath, { force: true });
+    fs.renameSync(backup, targetPath);
+    return { restored: true, backupPath: backup };
+  } catch {
+    return { restored: false, backupPath: backup };
+  }
+}
+
+/**
+ * Roll a failed post-swap service start back onto the previous binary.
+ * Keeps the new binary in place when no backup exists (report-only path).
+ */
+export function rollbackFailedUpgrade(ctx: CliContext, targetPath: string, newVersion: string): never {
+  const restore = restoreBinaryBackup(targetPath);
+  if (restore.restored) {
+    // Best-effort restart of the service on the restored binary.
+    const record = readService(ctx, 'proxy');
+    const port = record?.port ?? 7410;
+    const host = record?.host ?? '127.0.0.1';
+    void withSilentCli(ctx, async () => {
+      await startService(ctx, 'proxy', {
+        entryArgs: ['__serve'],
+        preferredPort: port,
+        host,
+        configFile: ctx.configFile,
+        exactPort: true,
+      }).catch(() => {});
+    });
+    fail(`updated to ${newVersion} failed to start; rolled back to the previous binary`, ctx.opts);
+  }
+  fail(
+    `updated to ${newVersion} failed to start; no previous binary found to roll back (${targetPath}.old missing)`,
+    ctx.opts,
+  );
 }
 
 export async function upgradeCommand(ctx: CliContext): Promise<void> {
@@ -691,6 +799,7 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
   }
   // Stop first so Win32 can unlock the binary; start after swap (or via hidden finish helper).
   const plan = snapshotServicePlan(ctx);
+  if (plan.proxy || plan.tunnel) await reapOrphanRunners(ctx, plan);
   await stopServicesForUpgrade(ctx, plan);
   const applyResult = await applyBinary(ctx, release.assets ?? [], plan);
   if (applyResult === 'win32-deferred') {
@@ -702,6 +811,9 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
     // Exit ASAP so the helper can unlock and replace the running image.
     process.exit(0);
   }
-  await startServicesForUpgrade(ctx, plan);
+  await startServicesForUpgrade(ctx, plan, () => {
+    // The new binary is in place but will not boot — roll back (binary installs only).
+    if (kind === 'binary' && plan.proxy) rollbackFailedUpgrade(ctx, runningBinaryPath(), tag);
+  });
   ok(`updated to ${tag}`, ctx.opts);
 }
