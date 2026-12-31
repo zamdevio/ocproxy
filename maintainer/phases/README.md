@@ -18,23 +18,27 @@ open, and do not fold two proposed phases into one slice.
 1. [`usage-read.md`](./usage-read.md) — **proposed.** `GET /v1/usage` for API tokens
    with a `usage` scope. Storage is done (all seven slices + BUG-056 verification
    landed; receipt [`../shipped/storage.md`](../shipped/storage.md)).
-2. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
+2. [`console-tweaks.md`](./console-tweaks.md) — **proposed.** Blocked-surface error
+   page instead of a toast, expose-toggle lock-out safety on public surfaces, Save
+   Settings scoped to Network & Session at the top of the card, tools/harness moved
+   to an autosaving Free lane section (from `temp/tweaks.md`).
+3. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
    Refresh and table row actions.
-3. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
+4. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
    sizes, and server-backed pagination. After compact controls. Includes the
    Overview tables (see its Deferred list).
-4. [`console-layout.md`](./console-layout.md) — **proposed.** Phone and tablet
+5. [`console-layout.md`](./console-layout.md) — **proposed.** Phone and tablet
    layout, one sidebar group per slice. Its Deferred list has the toast stack cap
    and Settings card reflow left from the console polish work
    ([`../shipped/console.md`](../shipped/console.md)).
-5. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
+6. [`dashboard-cache.md`](./dashboard-cache.md) — **proposed.** Shared page cache so
    navigation reuses the last payload; Refresh still refetches.
-6. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
-7. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
-8. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
+7. [`sweep.md`](./sweep.md) — **proposed.** Route and page contract sweep.
+8. [`non-chat-passthrough.md`](./non-chat-passthrough.md) — **proposed.**
+9. [`provider-presets.md`](./provider-presets.md) — **proposed.** Preset icons go in
    `apps/web/src/assets/providers/`, next to `assets/os/`.
-9. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
-10. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+10. [`session-affinity.md`](./session-affinity.md) — **proposed.** Follow-up to presets.
+11. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
     closed.
 
 Exposure & pairing tweaks (decided 2026-12-31, tracked in the checklist):
