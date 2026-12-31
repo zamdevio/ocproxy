@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type AuditRow, TOKEN_PROTOCOLS, type TokenPatch, type TokenView, api } from '../api';
+import { ICON_BTN, IconEdit, IconRotate } from '../components/ActionIcons';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -341,16 +342,20 @@ export function TokensView() {
                       <button
                         type="button"
                         onClick={() => openEdit(view)}
-                        className="btn-secondary text-[11px] py-1 px-2"
+                        title={`Edit ${view.name}`}
+                        aria-label={`Edit ${view.name}`}
+                        className={ICON_BTN}
                       >
-                        Edit
+                        <IconEdit />
                       </button>
                       <button
                         type="button"
                         onClick={() => setRotateTarget(view.name)}
-                        className="btn-secondary text-[11px] py-1 px-2"
+                        title={`Rotate ${view.name}`}
+                        aria-label={`Rotate ${view.name}`}
+                        className={ICON_BTN}
                       >
-                        Rotate
+                        <IconRotate />
                       </button>
                       <RowMenu
                         label={`More actions for ${view.name}`}

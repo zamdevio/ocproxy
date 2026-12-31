@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type FormatEntry, type UpstreamHealth, api } from '../api';
+import { ICON_BTN, ICON_BTN_GHOST, IconEdit, IconTest } from '../components/ActionIcons';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { FormatEditor, formatChips } from '../components/FormatEditor';
@@ -266,19 +267,21 @@ export function ProvidersView() {
                         <button
                           type="button"
                           onClick={() => setEditTarget(u.name)}
-                          className="btn-secondary text-[11px] py-1 px-2"
+                          title={`Edit ${u.name}`}
+                          aria-label={`Edit ${u.name}`}
+                          className={ICON_BTN}
                         >
-                          Edit
+                          <IconEdit />
                         </button>
                         <button
                           type="button"
                           disabled={testing === u.name}
                           aria-label={testing === u.name ? `Testing ${u.name}` : `Test ${u.name}`}
-                          title={testing === u.name ? 'Testing…' : 'Test'}
+                          title={testing === u.name ? 'Testing…' : `Test ${u.name}`}
                           onClick={() => handleTest(u.name)}
-                          className="btn-secondary text-[11px] py-1 px-2"
+                          className={testing === u.name ? ICON_BTN_GHOST : ICON_BTN}
                         >
-                          {testing === u.name ? '…' : '↗'}
+                          <IconTest />
                         </button>
                         <RowMenu
                           label={`More actions for ${u.name}`}

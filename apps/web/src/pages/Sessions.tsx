@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { ICON_BTN, ICON_BTN_DANGER, IconDelete, IconMint } from '../components/ActionIcons';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -495,21 +496,27 @@ export function SessionsView() {
                         </td>
                         <td className="py-3 px-3 font-mono-data">{row.last_used_at ? when(row.last_used_at) : '—'}</td>
                         <td className="py-3 px-3 font-mono-data">{formatExpiry(row.expires_at)}</td>
-                        <td className="py-3 px-3 text-right space-x-2">
-                          <button
-                            type="button"
-                            className="btn-secondary text-[11px] py-1 px-2"
-                            onClick={() => setRotateTarget(row.name)}
-                          >
-                            Mint new
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-danger text-[11px] py-1 px-2"
-                            onClick={() => setRevokeTarget(row.name)}
-                          >
-                            Revoke
-                          </button>
+                        <td className="py-3 px-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              className={ICON_BTN}
+                              title={`Mint new token for ${row.name}`}
+                              aria-label={`Mint new token for ${row.name}`}
+                              onClick={() => setRotateTarget(row.name)}
+                            >
+                              <IconMint />
+                            </button>
+                            <button
+                              type="button"
+                              className={ICON_BTN_DANGER}
+                              title={`Revoke ${row.name}`}
+                              aria-label={`Revoke ${row.name}`}
+                              onClick={() => setRevokeTarget(row.name)}
+                            >
+                              <IconDelete />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

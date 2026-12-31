@@ -22,8 +22,8 @@ open, and do not fold two proposed phases into one slice.
    card, expose-toggle lock-out safety, Save Settings scoped to Network & Session,
    autosaving Free lane section; follow-ups (toast-hold fix, harness-prompt default
    off) landed 2026-12-31.
-3. [`console-compact.md`](./console-compact.md) — **proposed.** Icon buttons for
-   Refresh and table row actions.
+3. [`console-compact.md`](./console-compact.md) — **DONE.** Icon buttons for
+   Refresh and row actions; receipt [`../shipped/console-compact.md`](../shipped/console-compact.md).
 4. [`console-tables.md`](./console-tables.md) — **proposed.** Shared table, page
    sizes, and server-backed pagination. After compact controls. Includes the
    Overview tables (see its Deferred list).

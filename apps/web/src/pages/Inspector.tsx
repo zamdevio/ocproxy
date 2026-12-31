@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, subscribeEvents } from '../api';
+import { ICON_BTN, IconCopy } from '../components/ActionIcons';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
@@ -553,10 +554,12 @@ export function InspectorView() {
                           </h3>
                           <button
                             type="button"
-                            className="btn-secondary text-[11px] py-1 px-2"
+                            className={ICON_BTN}
+                            title="Copy request headers"
+                            aria-label="Copy request headers"
                             onClick={() => copyText(headersText(selected.request_headers), 'Request headers')}
                           >
-                            Copy headers
+                            <IconCopy />
                           </button>
                         </div>
                         <HeadersTable headers={selected.request_headers ?? {}} />
@@ -568,10 +571,12 @@ export function InspectorView() {
                           </h3>
                           <button
                             type="button"
-                            className="btn-secondary text-[11px] py-1 px-2"
+                            className={ICON_BTN}
+                            title="Copy request JSON"
+                            aria-label="Copy request JSON"
                             onClick={() => copyText(prettyJson(selected.request_body), 'Request JSON')}
                           >
-                            Copy JSON
+                            <IconCopy />
                           </button>
                         </div>
                         <pre className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md text-[11px] font-mono-data whitespace-pre-wrap break-all max-h-72 overflow-y-auto">
@@ -590,10 +595,12 @@ export function InspectorView() {
                           </h3>
                           <button
                             type="button"
-                            className="btn-secondary text-[11px] py-1 px-2"
+                            className={ICON_BTN}
+                            title="Copy response headers"
+                            aria-label="Copy response headers"
                             onClick={() => copyText(headersText(selected.response_headers), 'Response headers')}
                           >
-                            Copy headers
+                            <IconCopy />
                           </button>
                         </div>
                         <HeadersTable headers={selected.response_headers ?? {}} />

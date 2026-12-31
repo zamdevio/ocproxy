@@ -478,7 +478,7 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
               <span>Search</span>
               <span className="font-mono-data text-[10px] text-[var(--muted)]">⌘K</span>
             </button>
-            {/* Mobile: icons only. Desktop: text labels. */}
+            {/* Icon on every breakpoint: title + aria-label carry the name. */}
             <button
               type="button"
               onClick={() => void handleRefresh()}
@@ -486,18 +486,9 @@ export function Shell({ currentView, onNavigate, onRefresh, children }: ShellPro
               title={refreshing ? 'Refreshing…' : 'Refresh'}
               aria-label={refreshing ? 'Refreshing' : 'Refresh'}
               aria-busy={refreshing}
-              className={`${headerBtn} p-2 md:hidden disabled:opacity-40 disabled:pointer-events-none`}
+              className={`${headerBtn} p-2 disabled:opacity-40 disabled:pointer-events-none`}
             >
               <IconRefresh className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleRefresh()}
-              disabled={refreshing}
-              aria-busy={refreshing}
-              className="btn-secondary text-xs hidden md:inline-flex disabled:opacity-40 disabled:pointer-events-none"
-            >
-              {refreshing ? 'Refreshing…' : 'Refresh'}
             </button>
 
             <div ref={profileRef} className="relative">

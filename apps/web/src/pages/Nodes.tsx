@@ -1,5 +1,16 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api } from '../api';
+import {
+  ICON_BTN,
+  ICON_BTN_DANGER,
+  ICON_BTN_GHOST,
+  IconDelete,
+  IconEdit,
+  IconMint,
+  IconPower,
+  IconProbe,
+  IconWake,
+} from '../components/ActionIcons';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -422,21 +433,27 @@ export function NodesView() {
                         ? row.expires_at || '—'
                         : formatDate(row.expires_at)}
                     </td>
-                    <td className="py-2.5 px-3 text-right space-x-2">
-                      <button
-                        type="button"
-                        className="btn-secondary text-[11px] py-1 px-2"
-                        onClick={() => setRotateMintTarget(row.name)}
-                      >
-                        Mint new
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-danger text-[11px] py-1 px-2"
-                        onClick={() => setRevokeMintTarget(row.name)}
-                      >
-                        Revoke
-                      </button>
+                    <td className="py-2.5 px-3 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          className={ICON_BTN}
+                          title={`Mint new key for ${row.name}`}
+                          aria-label={`Mint new key for ${row.name}`}
+                          onClick={() => setRotateMintTarget(row.name)}
+                        >
+                          <IconMint />
+                        </button>
+                        <button
+                          type="button"
+                          className={ICON_BTN_DANGER}
+                          title={`Revoke key ${row.name}`}
+                          aria-label={`Revoke key ${row.name}`}
+                          onClick={() => setRevokeMintTarget(row.name)}
+                        >
+                          <IconDelete />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -547,9 +564,11 @@ export function NodesView() {
                           type="button"
                           disabled={busy}
                           onClick={() => openEdit(n)}
-                          className="btn-secondary text-[11px] py-1 px-2"
+                          title={`Edit ${n.name}`}
+                          aria-label={`Edit ${n.name}`}
+                          className={ICON_BTN}
                         >
-                          Edit
+                          <IconEdit />
                         </button>
                         <button
                           type="button"
@@ -560,33 +579,41 @@ export function NodesView() {
                               n.enabled ? `Disabled ${n.name}` : `Enabled ${n.name}`,
                             )
                           }
-                          className="btn-ghost text-[11px] py-1 px-2"
+                          title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+                          aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+                          className={ICON_BTN_GHOST}
                         >
-                          {n.enabled ? 'Disable' : 'Enable'}
+                          <IconPower on={n.enabled} />
                         </button>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void mutate(() => api.probeNode(n.name), `Probed ${n.name}`)}
-                          className="btn-ghost text-[11px] py-1 px-2"
+                          title={`Probe ${n.name}`}
+                          aria-label={`Probe ${n.name}`}
+                          className={ICON_BTN_GHOST}
                         >
-                          Probe
+                          <IconProbe />
                         </button>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => void mutate(() => api.wakeNode(n.name), `Woke ${n.name}`)}
-                          className="btn-ghost text-[11px] py-1 px-2"
+                          title={`Wake ${n.name}`}
+                          aria-label={`Wake ${n.name}`}
+                          className={ICON_BTN_GHOST}
                         >
-                          Wake
+                          <IconWake />
                         </button>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => setDeleteTarget(n.name)}
-                          className="btn-danger text-[11px] py-1 px-2"
+                          title={`Remove ${n.name}`}
+                          aria-label={`Remove ${n.name}`}
+                          className={ICON_BTN_DANGER}
                         >
-                          Remove
+                          <IconDelete />
                         </button>
                       </div>
                     </td>

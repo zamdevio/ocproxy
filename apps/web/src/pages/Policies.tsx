@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { type PolicyRule, api } from '../api';
+import { ICON_BTN, IconEdit } from '../components/ActionIcons';
 import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { EntityPicker, isPickedEntity } from '../components/EntityPicker';
@@ -455,7 +456,9 @@ export function PoliciesView() {
                       <td className="py-3 px-3 text-right">
                         <button
                           type="button"
-                          className="btn-secondary text-[11px] py-1 px-2"
+                          className={ICON_BTN}
+                          title={`Edit ${c.name}`}
+                          aria-label={`Edit ${c.name}`}
                           onClick={() => {
                             fillClientForm(c);
                             setEditClient(c);
@@ -464,7 +467,7 @@ export function PoliciesView() {
                             setFocusName(c.name);
                           }}
                         >
-                          Edit
+                          <IconEdit />
                         </button>
                       </td>
                     </tr>
@@ -533,7 +536,9 @@ export function PoliciesView() {
                       <td className="py-3 px-3 text-right">
                         <button
                           type="button"
-                          className="btn-secondary text-[11px] py-1 px-2"
+                          className={ICON_BTN}
+                          title={`Edit ${u.name}`}
+                          aria-label={`Edit ${u.name}`}
                           onClick={() => {
                             fillUpstreamForm(u);
                             setEditUpstream(u);
@@ -542,7 +547,7 @@ export function PoliciesView() {
                             setFocusName(u.name);
                           }}
                         >
-                          Edit
+                          <IconEdit />
                         </button>
                       </td>
                     </tr>
@@ -607,7 +612,9 @@ export function PoliciesView() {
                       <td className="py-3 px-3 text-right">
                         <button
                           type="button"
-                          className="btn-secondary text-[11px] py-1 px-2"
+                          className={ICON_BTN}
+                          title={`Edit ${n.name}`}
+                          aria-label={`Edit ${n.name}`}
                           onClick={() => {
                             fillNodeForm(n);
                             setEditNode(n);
@@ -616,7 +623,7 @@ export function PoliciesView() {
                             setFocusName(n.name);
                           }}
                         >
-                          Edit
+                          <IconEdit />
                         </button>
                       </td>
                     </tr>
