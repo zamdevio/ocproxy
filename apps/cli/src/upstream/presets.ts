@@ -36,7 +36,7 @@ export function resolvePreset(
   let format = first;
   if (raw !== undefined) {
     if (raw !== 'openai' && raw !== 'anthropic' && raw !== 'gemini') {
-      throw new ControlError(`format must be one of: openai, anthropic, gemini`);
+      throw new ControlError('format must be one of: openai, anthropic, gemini');
     }
     if (!preset.formats.includes(raw)) {
       throw new ControlError(`preset '${preset.id}' supports formats: ${preset.formats.join(', ')}`);

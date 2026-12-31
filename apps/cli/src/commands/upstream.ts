@@ -190,7 +190,7 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
           ['preset', resolved.preset.id],
           ['format', resolved.format],
           ['base', info.base_url ?? '(adapter default)'],
-          ['probe', 'pending — run ocproxy provider probe ' + name],
+          ['probe', `pending — run ocproxy provider probe ${name}`],
         ],
         ctx.opts,
         { name, preset: resolved.preset.id, format: resolved.format, base_url: info.base_url },
