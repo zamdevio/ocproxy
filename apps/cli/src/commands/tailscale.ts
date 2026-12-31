@@ -13,6 +13,7 @@ import {
   tailscaleServeUrl,
   tailscaleState,
 } from '../control/tailscale';
+import { narrowHost } from '../control/widen';
 import { fail, print, show } from '../output';
 import { readService, stopService } from '../service/services';
 import type { CliContext } from '../types';
@@ -69,8 +70,9 @@ async function rebindProxy(ctx: CliContext) {
   const silent = ctx.opts.silent;
   ctx.opts.silent = true;
   try {
-    await stopService(ctx, 'proxy');
-    await serviceStart(ctx);
+    // narrowHost persists 127.0.0.1 only when config says something else; the
+    // restart applies whatever config.host is — matching the old stop+start.
+    await narrowHost(ctx, { restart: true });
   } finally {
     ctx.opts.silent = silent;
   }

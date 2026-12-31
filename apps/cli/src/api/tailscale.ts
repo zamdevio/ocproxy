@@ -74,23 +74,20 @@ export async function handleTailscaleApi(
           case 'widen':
           case 'narrow': {
             // Persist an explicit bind choice in config, then let the service
-            // pick it up on restart. `widen` → 0.0.0.0, `narrow` → 127.0.0.1.
+            // pick it up on restart (widen → 0.0.0.0, narrow → 127.0.0.1).
             const target: string = action === 'widen' ? '0.0.0.0' : '127.0.0.1';
             const store = createConfigStore(ctx.configFile, ctx.runtime);
             const previous = store.get('host');
-            store.set('host', target);
             const record = readService(ctx, 'proxy');
-            let restarted = false;
-            if (isRunning(ctx, record) && record?.host !== target) {
-              scheduleServiceRestart(ctx);
-              restarted = true;
-            }
+            store.set('host', target);
+            const needsRestart = isRunning(ctx, record) && record?.host !== target;
+            if (needsRestart) scheduleServiceRestart(ctx);
             return json(200, {
               ok: true,
               action,
               host: target,
               previous: typeof previous === 'string' ? previous : null,
-              restarted,
+              restarted: needsRestart,
             });
           }
           default:

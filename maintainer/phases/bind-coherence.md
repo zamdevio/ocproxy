@@ -167,6 +167,9 @@ New shared helper `maybeWidenHost(ctx, { reason })` in a control module:
 - **Slice 2 — widen control.** `control/widen.ts`: `widenHost` (TTY confirm,
   `--yes`/`--no` escapes, non-interactive decline, `restart: false` variant)
   and `narrowHost`, persisting `host` and restarting with `bindReason: 'flag'`.
+  Consumers wired immediately so knip stays clean: `pair start --widen`
+  (opt-in, calls `widenHost` with `restart: false` so the subsequent pair start
+  binds the widened config) and `tailscale off` rebind (`narrowHost`).
   `configHostOf`/`widenNeeded` decision helpers, unit-tested.
 - **Slice 4 — rebind endpoint + card.** `POST /api/service` gained
   `action: 'rebind'` (restart on config host). The Overview card explains the
