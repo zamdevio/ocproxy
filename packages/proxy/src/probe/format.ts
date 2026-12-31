@@ -35,7 +35,8 @@ export function formatProbeRequest(
   config: Config = EMPTY_CONFIG,
 ): FormatProbeRequest {
   const adapter = getUpstreamAdapter(cfg.type ?? 'openai-compatible', format);
-  const root = (cfg.base_url ?? adapter.defaultBaseUrl ?? '').replace(/\/+$/, '');
+  const perFormat = cfg.formats?.find((entry) => entry.type === format)?.base_url;
+  const root = (perFormat ?? cfg.base_url ?? adapter.defaultBaseUrl ?? '').replace(/\/+$/, '');
   if (!root) throw new Error('provider has no base URL');
   const hasVersion = /\/(v\d+(?:beta)?)$/.test(root);
   const url = `${root}${FORMAT_PATHS[format](model, hasVersion, false)}`;

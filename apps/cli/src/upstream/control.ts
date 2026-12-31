@@ -83,7 +83,11 @@ function infoOf(view: UpstreamView, defaultUpstream: string | null): UpstreamInf
     headers: masked.upstreams.x.headers,
     rpm: cfg.rate_limit?.requests_per_minute ?? null,
     concurrency: cfg.concurrency ?? null,
-    formats: (cfg.formats ?? []).map((f) => ({ type: f.type, probe: f.probe })),
+    formats: (cfg.formats ?? []).map((f) => ({
+      type: f.type,
+      probe: f.probe,
+      ...(f.base_url ? { base_url: f.base_url } : {}),
+    })),
     default_model: cfg.default_model ?? null,
     catalog_url: cfg.catalog_url ?? null,
   };
@@ -109,6 +113,9 @@ export function upstreamType(raw: string): UpstreamType {
   const alias = TYPE_ALIASES[raw] ?? (raw as UpstreamType);
   if (!(UPSTREAM_TYPES as readonly string[]).includes(alias)) {
     throw new ControlError(`type must be one of: ${UPSTREAM_TYPES.join(', ')} (format 'gemini' maps to type 'google')`);
+  }
+  if (alias === 'opencode-free') {
+    throw new ControlError("'opencode-free' is built in: it cannot be created, only enabled or disabled");
   }
   return alias;
 }

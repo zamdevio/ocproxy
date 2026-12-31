@@ -1,8 +1,18 @@
 import type { AdapterContext } from './types';
 
 export function baseUrl(ctx: AdapterContext, fallback?: string): string | null {
-  const base = ctx.cfg.base_url ?? fallback;
+  // A format-specific base URL (set when a provider serves each wire on a
+  // different endpoint) wins over the provider-wide base URL.
+  const base = formatBaseUrl(ctx) ?? ctx.cfg.base_url ?? fallback;
   return base ? base.replace(/\/+$/, '') : null;
+}
+
+/** Per-wire override from `formats[].base_url`, matched on the context protocol. */
+function formatBaseUrl(ctx: AdapterContext): string | null {
+  const formats = ctx.cfg.formats;
+  if (!formats || !ctx.protocol) return null;
+  const entry = formats.find((f) => f.type === ctx.protocol);
+  return entry?.base_url ?? null;
 }
 
 export function joinUrl(root: string, pathPart: string): URL {

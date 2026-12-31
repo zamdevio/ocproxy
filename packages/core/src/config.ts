@@ -42,6 +42,11 @@ export const PROBE_STATES = ['untested', 'passed', 'failed'] as const;
 export const FormatSchema = z.object({
   type: z.enum(FORMAT_TYPES),
   probe: z.enum(PROBE_STATES).default('untested'),
+  /**
+   * Per-wire endpoint override: set when a provider serves this format on a
+   * different host/path than `base_url` (falls back to `base_url` when unset).
+   */
+  base_url: z.string().optional(),
 });
 
 export const UpstreamSchema = z.object({

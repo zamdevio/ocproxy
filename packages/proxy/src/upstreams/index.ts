@@ -5,8 +5,16 @@ import { opencodeFreeAdapter } from './free';
 import { opencodeGoAdapter } from './go';
 import { googleAdapter } from './google';
 import { openaiAdapter } from './openai';
-import { bearer, genericUrl } from './shared';
+import { baseUrl, bearer, genericUrl } from './shared';
 import { type AdapterContext, FORMAT_PATHS, type UpstreamAdapter, type Wire } from './types';
+
+/**
+ * Effective base URL for the ctx wire: `formats[].base_url` (matched on the
+ * protocol) else the provider-wide `base_url`, else the adapter default.
+ */
+function wireBaseUrl(ctx: AdapterContext, fallback?: string): string | null {
+  return baseUrl(ctx, fallback);
+}
 
 /** Auth and protocol headers follow the target wire, not the adapter's native type. */
 export function applyWireAuth(wire: Wire, ctx: AdapterContext, headers: Headers): void {
@@ -50,7 +58,7 @@ export function getUpstreamAdapter(type: string, nativeFormat?: Wire, stream = f
     return {
       ...base,
       buildUrl(ctx) {
-        const root = (ctx.cfg.base_url ?? base.defaultBaseUrl ?? '') as string;
+        const root = (wireBaseUrl(ctx, base.defaultBaseUrl) ?? '') as string;
         const trimmed = root.replace(/\/+$/, '');
         const hasVersion = /\/(v\d+(?:beta)?)$/.test(trimmed);
         const model = (ctx.incomingPath.match(/\/models\/([^/:]+)/)?.[1] ??
@@ -66,7 +74,7 @@ export function getUpstreamAdapter(type: string, nativeFormat?: Wire, stream = f
     wire: nativeFormat,
     buildUrl(ctx) {
       if (ctx.incomingPath) return genericUrl(ctx, base.defaultBaseUrl);
-      const root = (ctx.cfg.base_url ?? base.defaultBaseUrl ?? '') as string;
+      const root = (wireBaseUrl(ctx, base.defaultBaseUrl) ?? '') as string;
       const trimmed = root.replace(/\/+$/, '');
       const hasVersion = /\/(v\d+(?:beta)?)$/.test(trimmed);
       const path = FORMAT_PATHS[nativeFormat](

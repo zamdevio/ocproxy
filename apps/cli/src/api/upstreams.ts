@@ -137,7 +137,11 @@ export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL
 
   if (path === '/api/upstreams') {
     if (req.method === 'GET')
-      return json(200, { types: UPSTREAM_TYPES, presets: presetSummaries(), upstreams: listUpstreams(ctx).map(withCfg) });
+      return json(200, {
+        types: UPSTREAM_TYPES,
+        presets: presetSummaries(),
+        upstreams: listUpstreams(ctx).map(withCfg),
+      });
     if (req.method === 'POST') {
       const raw = await readBody(req);
       return control(() => {

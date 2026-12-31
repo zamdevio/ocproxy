@@ -53,7 +53,12 @@ export interface UpstreamFlags {
   requestsPerMinute?: number | null;
   concurrency?: number | null;
   headers?: Record<string, string> | null;
-  formats?: Array<{ type: 'openai' | 'anthropic' | 'gemini'; probe: 'untested' | 'passed' | 'failed' }> | null;
+  formats?: Array<{
+    type: 'openai' | 'anthropic' | 'gemini';
+    probe: 'untested' | 'passed' | 'failed';
+    /** Per-format endpoint override; absent = keep stored, '' = clear. */
+    base_url?: string | null;
+  }> | null;
   defaultModel?: string | null;
   catalogUrl?: string | null;
 }
@@ -242,7 +247,7 @@ export function createUpstreamAccessor(
       if (flags.formats === null) {
         target.formats = undefined;
       } else {
-        const previous = new Map((target.formats ?? []).map((entry) => [entry.type, entry.probe]));
+        const previous = new Map((target.formats ?? []).map((entry) => [entry.type, entry]));
         const seen = new Set<string>();
         const next: NonNullable<UpstreamConfig['formats']> = [];
         for (const entry of flags.formats) {
@@ -251,7 +256,13 @@ export function createUpstreamAccessor(
           }
           seen.add(entry.type);
           // Keep a real probe verdict for formats that stay declared. New ones start untested.
-          next.push({ type: entry.type, probe: previous.get(entry.type) ?? 'untested' });
+          const prior = previous.get(entry.type);
+          next.push({
+            type: entry.type,
+            probe: prior?.probe ?? 'untested',
+            // An explicit null drops a stored per-format endpoint; absence keeps it.
+            base_url: 'base_url' in entry ? entry.base_url?.trim() || undefined : prior?.base_url,
+          });
         }
         target.formats = next.length ? next : undefined;
       }
@@ -261,6 +272,17 @@ export function createUpstreamAccessor(
       if (target.formats?.length) {
         target.formats = target.formats.map((entry) => ({ ...entry, probe: 'untested' }));
       }
+    }
+    // Changing a per-format endpoint invalidates that format's probe only.
+    const changedFormatUrls = new Set(
+      (flags.formats ?? [])
+        .filter((entry) => 'base_url' in entry && entry.base_url !== undefined)
+        .map((entry) => entry.type),
+    );
+    if (changedFormatUrls.size > 0 && target.formats?.length) {
+      target.formats = target.formats.map((entry) =>
+        changedFormatUrls.has(entry.type) ? { ...entry, probe: 'untested' as const } : entry,
+      );
     }
     if (flags.baseUrl === null && (target.type === 'openai' || target.type === 'openai-compatible')) {
       throw new UpstreamError('providers without an adapter default need a base URL');
@@ -350,7 +372,11 @@ export function createUpstreamAccessor(
         // CLI `upstream add --formats` passes `type:probe` through verbatim;
         // dashboard POST and every later update require a real probe for `passed`.
         if (actor === 'cli' && flags.formats?.length && flags.formats.some((f) => f.probe === 'passed')) {
-          draft.upstreams[name].formats = flags.formats.map((f) => ({ ...f }));
+          draft.upstreams[name].formats = flags.formats.map((f) => ({
+            type: f.type,
+            probe: f.probe,
+            ...(f.base_url ? { base_url: f.base_url } : {}),
+          }));
         }
         created = draft.upstreams[name];
       });
