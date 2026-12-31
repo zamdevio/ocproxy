@@ -551,6 +551,76 @@ describe('integration: fake upstream', () => {
       expect(Buffer.from(upstream.calls[0]?.body ?? '', 'latin1').equals(Buffer.from(bytes, 'latin1'))).toBe(true);
     });
 
+    test('multiple upstreams and no model: the first configured upstream serves the route', async () => {
+      const upstream = fakeUpstream(() => new Response('{"id":"job"}'));
+      const { configPath, token } = setup(MULTIPLE_UPSTREAMS(upstream.base));
+      const res = await new Promise<Response>((resolve) =>
+        resolve(
+          createProxyHandler({ configPath, runtime })(
+            new Request('http://127.0.0.1:7410/openai/v1/audio/transcriptions', {
+              method: 'POST',
+              headers: { authorization: `Bearer ${token}`, 'content-type': 'audio/mpeg' },
+              body: 'AUDIOBYTES',
+            }),
+          ),
+        ),
+      );
+      expect(res.status).toBe(200);
+      expect(upstream.calls.length).toBe(1);
+      expect(upstream.calls[0]?.headers.authorization).toBe('Bearer sk-local');
+    });
+
+    test('client with no upstreams and no model: 400 names the provider selection mechanics', async () => {
+      const upstream = fakeUpstream(() => new Response('{}'));
+      const { configPath, token } = setup({
+        clients: {
+          test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), scopes: ['proxy'] },
+        },
+        upstreams: {
+          'opencode-free': {
+            type: 'openai-compatible',
+            base_url: `${upstream.base}/v1`,
+            api_key: 'sk-local',
+            enabled: true,
+          },
+        },
+      });
+      const res = await new Promise<Response>((resolve) =>
+        resolve(
+          createProxyHandler({ configPath, runtime })(
+            new Request('http://127.0.0.1:7410/openai/v1/audio/transcriptions', {
+              method: 'POST',
+              headers: { authorization: `Bearer ${token}`, 'content-type': 'audio/mpeg' },
+              body: 'AUDIOBYTES',
+            }),
+          ),
+        ),
+      );
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as { error?: string; hint?: string };
+      expect(body.error).toBe('This route needs a provider selection');
+      expect(upstream.calls.length).toBe(0);
+    });
+
+    test('?model=<provider>:<model> selects the upstream on a binary route', async () => {
+      const upstream = fakeUpstream(() => new Response('{"id":"job"}'));
+      const { configPath, token } = setup(MULTIPLE_UPSTREAMS(upstream.base));
+      const res = await new Promise<Response>((resolve) =>
+        resolve(
+          createProxyHandler({ configPath, runtime })(
+            new Request('http://127.0.0.1:7410/openai/v1/audio/transcriptions?model=opencode-free-b:whisper-1', {
+              method: 'POST',
+              headers: { authorization: `Bearer ${token}`, 'content-type': 'audio/mpeg' },
+              body: 'AUDIOBYTES',
+            }),
+          ),
+        ),
+      );
+      expect(res.status).toBe(200);
+      expect(upstream.calls.length).toBe(1);
+      expect(upstream.calls[0]?.headers.authorization).toBe('Bearer sk-local-b');
+    });
+
     test('unknown JSON path without a model: upstream from a single configured upstream still resolves', async () => {
       const upstream = fakeUpstream(() => new Response('{"ok":true}'));
       const { configPath, token } = setup({ upstreams: PASSTHROUGH_UPSTREAM(upstream.base) });

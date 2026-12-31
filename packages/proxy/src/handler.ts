@@ -754,6 +754,12 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const urlModel = geminiUrlModel(url.pathname);
         if (urlModel) requestedModel = urlModel;
       }
+      // Multipart / binary media routes have no JSON body to carry a model;
+      // a `?model=<provider>:<model>` query keeps provider selection possible.
+      if (!requestedModel && !chatRoute) {
+        const qm = url.searchParams.get('model');
+        if (qm) requestedModel = qm;
+      }
 
       const scopedNames = client.upstreams
         ? Array.isArray(client.upstreams)
@@ -827,10 +833,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const disabledNames = (forcedUpstream ? [forcedUpstream] : (resolved?.names ?? [])).filter(
           (name) => config.upstreams[name]?.enabled === false,
         );
+        const candidates = forcedUpstream ? [forcedUpstream] : (resolved?.names ?? []);
+        if (!requestedModel && !chatRoute) {
+          // Media/multipart route with no model anywhere: name the selection
+          // mechanics instead of pretending a model lookup failed.
+          return sendJson(400, {
+            error: 'This route needs a provider selection',
+            upstreams: candidates,
+            ...(candidates.length === 1
+              ? {}
+              : { hint: 'Append ?model=<provider>:<model> to the URL, or use /<provider>/v1/... to force one' }),
+          });
+        }
         return sendJson(400, {
           error: 'Model not found in any configured provider',
           model: requestedModel,
-          upstreams: forcedUpstream ? [forcedUpstream] : (resolved?.names ?? []),
+          upstreams: candidates,
           ...(disabledNames.length > 0 ? { disabled_upstreams: disabledNames } : {}),
           ...(disabledNames.length > 0
             ? { hint: `Enable: ${disabledNames.map((n) => `ocproxy provider enable ${n}`).join(' ; ')}` }
