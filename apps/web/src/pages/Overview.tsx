@@ -63,6 +63,21 @@ export function OverviewView() {
     void handleServiceControl(name, action);
   };
 
+  /** Move the proxy back onto the configured host (drops legacy wide binds). */
+  const handleRebind = async () => {
+    if (pendingService) return;
+    setPendingService('proxy');
+    try {
+      await api.controlService('proxy', 'rebind');
+      showToast('Rebinding to the configured host — the service restarts in a moment', 'success');
+      setTimeout(() => invalidate(), 2500);
+    } catch (err: any) {
+      showToast(err.message || 'Rebind failed', 'error');
+    } finally {
+      setPendingService(null);
+    }
+  };
+
   const handleServiceControl = async (name: string, action: 'start' | 'stop' | 'restart') => {
     if (pendingService) return;
     setPendingService(name);
@@ -100,7 +115,7 @@ export function OverviewView() {
   }
 
   const clients = config?.clients || {};
-  const upstreams = config?.upstreams || [];
+  const upstreams: any[] = Array.isArray(config?.upstreams) ? config.upstreams : (config?.upstreams?.upstreams ?? []);
   const reloadError = config?._reload_error;
   const totals = usage?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0 };
   const series = padSeries(usage?.series || []);
@@ -463,8 +478,19 @@ export function OverviewView() {
                       <span>{isCloudflared ? '' : `PID ${srv.pid || '—'}`}</span>
                     </div>
                     {srv.rebind_suggested ? (
-                      <div className="text-[11px] text-[var(--warn)]">
-                        Bound to {srv.host}, config says {srv.configured_host}. Restart the proxy to move it back.
+                      <div className="text-[11px] text-[var(--warn)] space-y-2">
+                        <div>
+                          Bound to {srv.host}, config says {srv.configured_host} — usually a leftover from an older
+                          pairing run.
+                        </div>
+                        <button
+                          type="button"
+                          disabled={pendingService === 'proxy'}
+                          onClick={() => void handleRebind()}
+                          className="btn-primary text-[10px] py-1 px-2 font-mono-data disabled:opacity-50"
+                        >
+                          {pendingService === 'proxy' ? 'Rebinding…' : `Rebind to ${srv.configured_host}`}
+                        </button>
                       </div>
                     ) : null}
                     <div className="flex flex-wrap gap-2">

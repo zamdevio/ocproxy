@@ -32,8 +32,8 @@ export async function handleDataApi(
   if (path === '/api/service' && req.method === 'POST') {
     const body = await readBody(req);
     if (body.name !== 'proxy') return json(400, { error: 'name must be proxy' });
-    if (body.action !== 'stop' && body.action !== 'restart') {
-      return json(400, { error: 'action must be stop or restart' });
+    if (body.action !== 'stop' && body.action !== 'restart' && body.action !== 'rebind') {
+      return json(400, { error: 'action must be stop, restart, or rebind' });
     }
     return json(200, await hooks.runService(body.action));
   }

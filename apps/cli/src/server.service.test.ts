@@ -98,7 +98,7 @@ describe('dashboard service control', () => {
     const auth = await signedIn(handle);
     const res = await postService(handle, auth, 'start');
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: string }).error).toBe('action must be stop or restart');
+    expect(((await res.json()) as { error: string }).error).toBe('action must be stop, restart, or rebind');
   });
 
   test('POST stop replies with JSON before the process is asked to exit', async () => {

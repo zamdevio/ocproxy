@@ -56,7 +56,13 @@ export async function handleApi(
           scheduleServiceRestart(ctx);
           return { ok: true, action: 'restart' };
         }
-        return { ok: false, error: 'action must be stop or restart' };
+        if (action === 'rebind') {
+          // `service restart` re-reads config and binds config.host — exactly
+          // what moving off a legacy wide bind needs.
+          scheduleServiceRestart(ctx);
+          return { ok: true, action: 'rebind' };
+        }
+        return { ok: false, error: 'action must be stop, restart, or rebind' };
       },
     });
     if (data) return data;
