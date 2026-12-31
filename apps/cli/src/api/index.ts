@@ -12,6 +12,7 @@ import { handleEgressApi } from './egress';
 import { type ApiHooks, controlErrorResponse, scheduleServiceRestart } from './hooks';
 import { handleNodeLinksApi } from './node-links';
 import { handleNodesApi } from './nodes';
+import { handleProviderIconApi } from './provider-icons';
 import { handleRulesApi } from './rules';
 import { handleStorageApi } from './storage';
 import { handleTailscaleApi } from './tailscale';
@@ -69,6 +70,9 @@ export async function handleApi(
 
     const config = await handleConfigApi(ctx, req, url, hooks);
     if (config) return config;
+
+    const providerIcon = await handleProviderIconApi(ctx, req, url);
+    if (providerIcon) return providerIcon;
 
     if (path.startsWith('/api/backup')) {
       const handled = await handleBackupApi(ctx, req, url, (hooks.surface ?? 'unknown') as SessionSurface);
