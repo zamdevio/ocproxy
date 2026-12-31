@@ -4,6 +4,7 @@ Usage:
 Add a provider
 
 Options:
+  --preset <id>                    Curated provider preset; run provider presets for the list
   --id <id>                        Model-prefix id (lowercase letters/digits; derived from name by default)
   --base-url <url|none>            Base URL; none uses the adapter default
   --api-key <key|none>             API key (stored in secrets.json); none clears it

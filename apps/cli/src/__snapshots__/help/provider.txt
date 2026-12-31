@@ -7,6 +7,7 @@ Commands:
   add      Add a provider
   probe    Prove one wire format with a real 1-token completion
   list     List providers
+  presets  List curated provider presets
   get      Show one provider (credentials masked)
   set      Update a provider; none clears a value
   remove   Remove a provider (built-ins refuse)
