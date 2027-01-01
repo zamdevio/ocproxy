@@ -540,6 +540,17 @@ export function SettingsView() {
         <h2 id="general" className="text-sm font-semibold text-[var(--ink)]">
           General
         </h2>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => {
+              window.location.hash = '#/onboard';
+            }}
+          >
+            Rerun setup
+          </button>
+        </div>
         <div className="flex items-center justify-between py-2 border-b border-[var(--rule)]">
           <div>
             <span className="font-semibold text-xs">Start ocproxy on login</span>
@@ -636,13 +647,20 @@ export function SettingsView() {
             <thead>
               <tr>
                 <th className="text-left py-2 pr-3 text-[var(--muted)]">Surface</th>
-                {(['view', 'manage-data', 'manage-upstreams', 'manage-tokens', 'manage-exposure', 'manage-settings'] as const).map(
-                  (capability) => (
-                    <th key={capability} className="py-2 px-1 text-center text-[var(--muted)] font-medium">
-                      {capability}
-                    </th>
-                  ),
-                )}
+                {(
+                  [
+                    'view',
+                    'manage-data',
+                    'manage-upstreams',
+                    'manage-tokens',
+                    'manage-exposure',
+                    'manage-settings',
+                  ] as const
+                ).map((capability) => (
+                  <th key={capability} className="py-2 px-1 text-center text-[var(--muted)] font-medium">
+                    {capability}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -655,30 +673,40 @@ export function SettingsView() {
               {(['tailscale', 'cloudflared', 'outside'] as const).map((surface) => (
                 <tr key={surface} className="border-t border-[var(--rule)]">
                   <td className="py-2 pr-3 font-semibold text-[var(--ink)]">{surface}</td>
-                  {(['view', 'manage-data', 'manage-upstreams', 'manage-tokens', 'manage-exposure', 'manage-settings'] as const).map(
-                    (capability) => {
-                      const checked = accessSettings?.[surface]?.[capability] === true;
-                      const key = `${surface}:${capability}`;
-                      return (
-                        <td key={capability} className="py-2 px-1 text-center">
-                          <Toggle
-                            checked={checked}
-                            disabled={pendingSwitch === key}
-                            label={`${surface} ${capability}`}
-                            onChange={(next) => {
-                              const nextAccess = {
-                                ...accessSettings,
-                                [surface]: { ...(accessSettings?.[surface] ?? {}), [capability]: next },
-                              };
-                              saveSwitch(key, next, (value) => setAccessSettings(value ? nextAccess : accessSettings), () =>
-                                api.saveSettings({ access: nextAccess }),
-                              );
-                            }}
-                          />
-                        </td>
-                      );
-                    },
-                  )}
+                  {(
+                    [
+                      'view',
+                      'manage-data',
+                      'manage-upstreams',
+                      'manage-tokens',
+                      'manage-exposure',
+                      'manage-settings',
+                    ] as const
+                  ).map((capability) => {
+                    const checked = accessSettings?.[surface]?.[capability] === true;
+                    const key = `${surface}:${capability}`;
+                    return (
+                      <td key={capability} className="py-2 px-1 text-center">
+                        <Toggle
+                          checked={checked}
+                          disabled={pendingSwitch === key}
+                          label={`${surface} ${capability}`}
+                          onChange={(next) => {
+                            const nextAccess = {
+                              ...accessSettings,
+                              [surface]: { ...(accessSettings?.[surface] ?? {}), [capability]: next },
+                            };
+                            saveSwitch(
+                              key,
+                              next,
+                              (value) => setAccessSettings(value ? nextAccess : accessSettings),
+                              () => api.saveSettings({ access: nextAccess }),
+                            );
+                          }}
+                        />
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>

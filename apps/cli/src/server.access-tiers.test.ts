@@ -203,10 +203,12 @@ describe('access-tiers-0 server boundary', () => {
     cfg.ui.access = { tailscale: { 'manage-data': true } };
     fs.writeFileSync(configFile, JSON.stringify(cfg), { mode: 0o600 });
     const auth = await signedIn(handle);
-    const res = await handle(remoteRequest(auth, 'https://host.ts.net/api/storage/clear', 'POST', {
-      store: 'usage',
-      older_than: '7d',
-    }));
+    const res = await handle(
+      remoteRequest(auth, 'https://host.ts.net/api/storage/clear', 'POST', {
+        store: 'usage',
+        older_than: '7d',
+      }),
+    );
     expect(res.status).toBe(200);
   });
 });

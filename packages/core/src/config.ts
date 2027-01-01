@@ -202,6 +202,8 @@ export const ConfigSchema = z.object({
       expose: z.boolean().optional(),
       expose_tailscale: z.boolean().optional(),
       expose_cloudflared: z.boolean().optional(),
+      /** First-pair setup wizard state. Missing means already onboarded. */
+      onboarded: z.boolean().optional(),
       /** Per-surface write capabilities for non-local dashboard sessions. Default: view allow, writes deny. */
       access: AccessSurfaceSchema.optional(),
       session_ttl_ms: z.number().optional(),

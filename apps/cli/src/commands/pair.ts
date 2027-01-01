@@ -1,4 +1,4 @@
-import { loadConfig } from '@ocproxy/core';
+import { createConfigStore, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../control/tailscale';
@@ -275,6 +275,16 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     return;
   }
   const pair = encodeURIComponent(minted.nonce);
+
+  if (!flagOn(ctx, 'no-onboarding')) {
+    try {
+      createConfigStore(ctx.configFile, ctx.runtime).update((draft) => {
+        draft.ui = { ...(draft.ui ?? {}), onboarded: false };
+      });
+    } catch {
+      /* onboarding flag is best effort */
+    }
+  }
 
   const local = `http://127.0.0.1:${port}/?pair=${pair}`;
   const tailnet = remote === 'tailscale' && tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null;

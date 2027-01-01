@@ -31,6 +31,7 @@ function lazyNamed<M extends Record<string, React.ComponentType>, Name extends k
  */
 const VIEWS: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
   overview: lazyNamed(() => import('./pages/Overview'), 'OverviewView'),
+  onboard: lazyNamed(() => import('./pages/Onboarding'), 'OnboardingView'),
   inspector: lazyNamed(() => import('./pages/Inspector'), 'InspectorView'),
   failover: lazyNamed(() => import('./pages/Failover'), 'FailoverView'),
   tokens: lazyNamed(() => import('./pages/Tokens'), 'TokensView'),
@@ -126,6 +127,17 @@ export default function App() {
       .getSettings()
       .then((settings) => setConfiguredTimeZone(settings?.timezone ?? null))
       .catch(() => setConfiguredTimeZone(null));
+  }, []);
+
+  useEffect(() => {
+    void api
+      .getSettings()
+      .then((settings) => {
+        if (settings?.onboarded === false && viewFromHash() === 'overview') {
+          window.location.hash = '#/onboard';
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
