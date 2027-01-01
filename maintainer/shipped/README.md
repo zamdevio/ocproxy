@@ -126,6 +126,7 @@ pairing links/QR surface.
 | BUG-039 | When several formats passed, a client format that did not pass converts to the adapter native wire, else the first passed format in openai, anthropic, gemini order. |
 | BUG-040 | Data-plane CORS allows `x-goog-api-key`, `anthropic-version`, and `anthropic-beta`, and exposes `x-ocproxy-reason`. The unified server and the proxy share one helper. |
 | BUG-041 | Mesh failover and first-hop hops forward `route.protocol` headers and normalized client bodies instead of hardcoding `openai` and raw bytes. |
+| BUG-044 | Inspector now records Gemini prompts, request media, and stream state; reply parser reads Gemini candidate parts. |
 | BUG-054 | Overview and Usage label the averaged first-response duration "Avg TTFB" with an explanation that it is time to first provider response. |
 | BUG-042 | Token views report the formats inherited from the token's providers. The CLI list/get output and the Tokens page show them. |
 | BUG-043 | Inspector replay uses the captured route and format, strips the client path prefix, converts a translated body to the provider format, and walks configured egress. |

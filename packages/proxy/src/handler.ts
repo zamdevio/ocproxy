@@ -351,20 +351,32 @@ export function replayRequestBody(bytes: Uint8Array, contentType: string): strin
 
 /** Short preview of the last user turn for the inspector (never the tools). */
 function lastUserPrompt(json: Record<string, unknown> | null): string | undefined {
-  const messages = json?.messages;
-  if (!Array.isArray(messages)) return undefined;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i] as { role?: unknown; content?: unknown };
-    if (message?.role !== 'user') continue;
-    if (typeof message.content === 'string') return message.content.slice(0, 2000);
-    if (Array.isArray(message.content)) {
-      const text = (message.content as Array<{ type?: string; text?: unknown }>)
-        .filter((part) => part?.type === 'text')
-        .map((part) => String(part.text ?? ''))
-        .join('\n');
-      return text.slice(0, 2000) || undefined;
+  if (json?.messages && Array.isArray(json.messages)) {
+    const messages = json.messages as Array<{ role?: unknown; content?: unknown }>;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i];
+      if (message?.role !== 'user') continue;
+      if (typeof message.content === 'string') return message.content.slice(0, 2000);
+      if (Array.isArray(message.content)) {
+        const text = (message.content as Array<{ type?: string; text?: unknown }>)
+          .filter((part) => part?.type === 'text')
+          .map((part) => String(part.text ?? ''))
+          .join('\n');
+        return text.slice(0, 2000) || undefined;
+      }
+      return undefined;
     }
-    return undefined;
+  }
+  const contents = Array.isArray(json?.contents) ? (json.contents as Array<Record<string, unknown>>) : [];
+  for (let i = contents.length - 1; i >= 0; i--) {
+    const content = contents[i];
+    if (content?.role === 'model' || content?.role === 'system') continue;
+    const parts = Array.isArray(content?.parts) ? (content.parts as Array<Record<string, unknown>>) : [];
+    const text = parts
+      .filter((part) => part && part.thought !== true && typeof part.text === 'string')
+      .map((part) => String(part.text))
+      .join('\n');
+    if (text) return text.slice(0, 2000);
   }
   return undefined;
 }
@@ -1608,7 +1620,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         request_headers: sanitizeHeaders(req.headers),
         request_body: replayRequestBody(bodyBytes, contentType),
         prompt: lastUserPrompt(json),
-        streaming: json?.stream === true,
+        streaming: clientWantsStream,
         protocol: route.protocol,
         media: inspect ? captureRequestMedia(runtime, id, json) : [],
         reason,

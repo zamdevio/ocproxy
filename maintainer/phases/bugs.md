@@ -61,12 +61,4 @@ Next free ID: **BUG-058**
 
 ## Inspector
 
-### BUG-044 — Inspector misses Gemini details and leaks empty media folders
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1310`, `packages/proxy/src/inspector.ts`
-- **Severity:** low
-- **Repro:** Gemini traces have no prompt, no media, and `streaming: false`; the reply
-  parser in `Inspector.tsx` does not read Gemini parts.
-- **Notes:** Gemini traces still miss prompt, media, and stream details. Empty media
-  folders are gone: `captureRequestMedia` creates a folder only on first write.
-
 

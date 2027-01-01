@@ -688,12 +688,10 @@ export function captureRequestMedia(
   json: Record<string, unknown> | null,
 ): TraceMedia[] {
   const media: TraceMedia[] = [];
-  if (!json || !Array.isArray(json.messages)) return media;
+  if (!json) return media;
   let index = 0;
-  for (const raw of json.messages as Array<{ content?: unknown }>) {
-    const content = raw?.content;
-    if (!Array.isArray(content)) continue;
-    for (const part of content as ContentPart[]) {
+  const captureParts = (parts: unknown[]) => {
+    for (const part of parts as ContentPart[]) {
       if (!part || typeof part !== 'object') continue;
       let dataUrl: string | undefined;
       let mime = 'application/octet-stream';
@@ -702,6 +700,17 @@ export function captureRequestMedia(
       else if (typeof part.input_image === 'string') dataUrl = part.input_image;
       else if (part.input_image && typeof part.input_image === 'object') dataUrl = part.input_image.image_url;
       else if (part.file?.file_data) dataUrl = part.file.file_data;
+      else if (part.inlineData && typeof part.inlineData === 'object') {
+        const d = part.inlineData as { mimeType?: string; data?: string };
+        if (typeof d.data === 'string') dataUrl = `data:${d.mimeType ?? 'image/png'};base64,${d.data}`;
+        mime = d.mimeType ?? mime;
+      } else if (part.fileData && typeof part.fileData === 'object') {
+        const d = part.fileData as { mimeType?: string; fileUrl?: string };
+        if (typeof d.fileUrl === 'string' && d.fileUrl.startsWith('data:')) {
+          dataUrl = d.fileUrl;
+          mime = d.mimeType ?? mime;
+        }
+      }
       if (!dataUrl?.startsWith('data:')) continue;
       const match = DATA_URL.exec(dataUrl);
       if (!match) continue;
@@ -713,17 +722,22 @@ export function captureRequestMedia(
         const name = `request-${index}.${extensionOf(mime)}`;
         index += 1;
         runtime.fs.mkdirp(mediaDir(runtime, traceId));
-        runtime.fs.writeBinary(runtime.path.join(mediaDir(runtime, traceId), name), bytes);
-        media.push({
-          kind,
-          direction: 'request',
-          name,
-          mime,
-          bytes: bytes.length,
-        });
+        const file = runtime.path.join(mediaDir(runtime, traceId), name);
+        runtime.fs.writeBinary(file, bytes);
+        media.push({ kind, direction: 'request', name, mime, bytes: bytes.length });
       } catch {
         /* skip malformed attachment */
       }
+    }
+  };
+  if (Array.isArray(json.messages)) {
+    for (const raw of json.messages as Array<{ content?: unknown }>) {
+      if (Array.isArray(raw?.content)) captureParts(raw.content as unknown[]);
+    }
+  }
+  if (Array.isArray(json.contents)) {
+    for (const raw of json.contents as Array<{ parts?: unknown }>) {
+      if (Array.isArray(raw?.parts)) captureParts(raw.parts as unknown[]);
     }
   }
   return media;

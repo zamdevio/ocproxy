@@ -87,6 +87,13 @@ function parseStream(raw?: string): { events: unknown[]; reply: string } | null 
         if (typeof part?.text === 'string') reply += part.text;
       }
     }
+    const candidate = Array.isArray(value?.candidates) ? value.candidates[0] : null;
+    const parts = candidate?.content?.parts;
+    if (Array.isArray(parts)) {
+      for (const part of parts) {
+        if (typeof part?.text === 'string' && part.thought !== true) reply += part.text;
+      }
+    }
   };
   const trimmed = raw.trim();
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
