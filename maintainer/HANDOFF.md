@@ -5,7 +5,7 @@ You are continuing work on **ocproxy** at `/home/amf/Tools/ocproxy` (Bun monorep
 over `/api/*` routes; user-facing docs in `docs/`, internal plans in `maintainer/`).
 
 **Freshness anchor:** this file was last synced at commit
-**`fe185d3` (2026-12-31 UTC)**. Check `git log --oneline -1` before trusting
+**`327dd36` (2027-01-01 UTC)**. Check `git log --oneline -1` before trusting
 the "Where the work stands" section — if HEAD has moved well past the anchor
 without this file updating, treat the later commits as newer-than-handoff work
 and re-read them first. (The sync commit itself naturally trails HEAD by one
@@ -33,40 +33,27 @@ session ends by re-syncing this file to the new HEAD.**
 GitHub artifacts published, notes extended in `scripts/release/note.txt` before
 tagging). Everything up to and including the presets work is in it.
 
-Since `v0.5.0` there are **31 local commits on `main` (ahead of `origin/main`,
-not pushed yet)** landing in this order:
+Since `v0.5.0` there are **46 local commits on `main` (ahead of `origin/main`,
+not pushed yet)**. The first 31 landed the bind coherence, non-chat passthrough,
+provider identity + presets / console rework, usage timezone bucketing
+(BUG-058), and session affinity. The latest 15:
 
-1. **Bind coherence** — config `host` is the single bind authority; confirmed
-   widen-to-`0.0.0.0` with a UI warning + one-click rebind; tailscale page
-   coherent with the bind; upgrade hardening (orphan reap, retry, rollback).
-   Receipt `maintainer/shipped/bind-coherence.md`.
-2. **Non-chat passthrough** — chat-only translation gate; media/embedding routes
-   pass bytes raw; `?model=` provider selection on media routes; translation
-   drops audited. Receipt `maintainer/shipped/non-chat-passthrough.md`.
-3. **Provider identity + presets, console face-lift** — the big UI batch:
-   - Provider preset registry (`packages/core/src/provider-presets.ts`),
-     schema 7 (`openai-compatible` → `openai`), `provider add --preset`,
-     dashboard Add-Provider gallery with brand icons
-     (`apps/web/src/assets/providers/`).
-   - Per-format base URLs (`formats[].base_url`) end to end — config, proxy wire
-     resolution, format probes, editor UI.
-   - Custom provider icon API `GET/PUT/DELETE /api/providers/:name/icon`
-     (≤256 KiB, magic-sniffed, SVG sandboxed by CSP).
-   - Deterministic monogram fallback (`monoAvatar.ts`), shared
-     `ProviderIcon.tsx` used everywhere providers appear.
-   - API tokens table: name+prefix+format glyphs merged, `status` dropped from
-     storage/API/UI, throttled `last_used` tracking
-     (`packages/core/src/tokens/node-seen.ts`, 60s flush debounce), provider
-     icon stack (3 + `+N` dialog → `#/providers?item=`), 3-dots `RowMenu`,
-     "No expiry" wording.
-   - Policies tables got the same treatment; Nodes page is now a device-card
-     grid (status chip, fingerprint, usage meter, action row); Egress page is a
-     card grid with a direct/allowlist banner and scheme badges.
-   - Docs refreshed: `docs/dashboard.md`, `docs/endpoints.md`.
-   - Verified: biome clean, tsc clean, 103 core / 159 proxy / 492 CLI / 60 web
-     tests green, `pnpm build` clean. Tests updated to the new UI contract in
-     `dataTable.test.ts` / `compactControls.test.ts` (Nodes + Egress are
-     card-grid pages; the Nodes minted-list intentionally stays a DataTable).
+- **Trace cap + inspector/usage tweaks** — `storage.inspector.trace_cap`,
+  `session-affinity` guide + demo seed docs, and the T1–T5 console tweaks:
+  `?section=` deep links (T1), consolidated Inspector capture block with
+  confirmed clear and `trace_cap` exposure (T2, preserving another agent's
+  uncommitted draft), Config `?section=` redirects (T4), Usage settings block
+  and Manage link (T3), exposure-aware bottom-left Pairing mint surface chooser
+  with cached QRs (T5), Settings section quick-nav. Receipt
+  `maintainer/shipped/ui-tweaks.md`; `BUG-054` closed (Avg TTFB labels).
+- **Chat payload normalization** — wire-aware request normalization for OpenAI,
+  Anthropic, Gemini; tool-turn translation fixes; target-wire
+  `formats[].base_url`; mesh failover headers/body (BUG-041); session gate
+  honors static/custom/derived sessions including Gemini hints; inspector replay
+  normalization. Receipt `maintainer/shipped/request-normalization.md`.
+
+Full gate green on `327dd36`: biome, knip, madge, expgov, typecheck, 859 tests
+(364 core/proxy/web isolated + 495 CLI), `pnpm build`, `bun scripts/smoke-artifact.ts`.
 
 CI on `origin/main` is green (ci / architecture / Exports). The unpushed batch
 should go out at the next natural boundary after a local gate pass.
@@ -76,23 +63,20 @@ should go out at the next natural boundary after a local gate pass.
 Canonical order lives in [`phases/README.md`](phases/README.md) ("Now") — always
 re-check it. Summary:
 
-1. **Push the batch** (31 commits, gate-green) and watch the workflows.
-2. [`phases/session-affinity.md`](phases/session-affinity.md) — **next active
-   phase (PROPOSED, not started)**: derive a stable `x-opencode-session` for
-   clients that cannot send headers (OpenCode Go/Console, Cursor BYOK). Tier-3
-   handler work; design rationale is in the phase doc.
-3. [`phases/polish.md`](phases/polish.md) — proposed, after the console closes.
-4. [`phases/access-tiers.md`](phases/access-tiers.md) — agreed 2026-12-31, no
-   code: per-surface permission matrix, server-side 403 boundaries.
-5. [`phases/onboarding.md`](phases/onboarding.md) — agreed 2026-12-31, no code:
-   first-pair setup page; sits after access-tiers.
-6. Open low bugs (BUG-041, BUG-044, BUG-054) ride along with Overview /
-   inspector work; check [`phases/bugs.md`](phases/bugs.md) for the live list
-   (next free ID BUG-057).
-7. Exposure & pairing tweaks decided 2026-12-31 (CLI pairing honors `ui.expose*`,
-   pairing-page mint-surface chooser, `#/settings#<section>` anchors) — tracked
-   in [`phases/checklist.md`](phases/checklist.md), slot into a console slice or
-   a standalone tweak.
+1. **Push the batch** (46 commits, gate-green) and watch the workflows.
+2. [`phases/access-tiers.md`](phases/access-tiers.md) — **next canonical phase**:
+   per-surface permission matrix (`ui.access.<surface>.<capability>`), default-deny
+   writes on public surfaces, server-side 403 boundary, disabled-with-reason UI.
+   Slices 0–4 are laid out in the doc.
+3. [`phases/onboarding.md`](phases/onboarding.md) — first-pair setup page;
+   depends on `access-tiers` presets.
+4. [`phases/polish.md`](phases/polish.md) — public surface, demo recording, README
+   and docs-site refresh; do last after the console and permissions settle.
+5. Remaining low bug: BUG-044 (Gemini inspector details) in
+   [`phases/bugs.md`](phases/bugs.md) (next free ID BUG-058).
+6. Remaining exposure tweak: CLI `pair url/start/rotate` and `printTokenLinks`
+   must honor `ui.expose*` (the Pairing page chooser and `?section=` anchors are
+   shipped).
 
 Also queued in [`phases/tailscale.md`](phases/tailscale.md): bind to the tailnet
 IP only (deprioritized; revisit if asked).
