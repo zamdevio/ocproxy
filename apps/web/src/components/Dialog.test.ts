@@ -10,4 +10,6 @@ test('dialogs fit the screen and scroll their body', () => {
   expect(source).toContain('md:m-auto');
   expect(source).toContain('overflow-y-auto');
   expect(source).toContain('flex flex-col');
+  expect(source).toContain("align?: 'center' | 'bottom-left'");
+  expect(source).toContain("align === 'bottom-left'");
 });

@@ -81,6 +81,23 @@ describe('dashboard token prefix and session revoke', () => {
     expect(((await status.json()) as { prefix: string | null }).prefix).toBeNull();
   });
 
+  test('pair status reports dashboard exposure flags for the surface chooser', async () => {
+    const { handle, configFile } = setup();
+    const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8')) as Record<string, any>;
+    cfg.ui = { ...cfg.ui, expose: false, expose_tailscale: true, expose_cloudflared: false };
+    fs.writeFileSync(configFile, JSON.stringify(cfg), { mode: 0o600 });
+    const auth = await signedIn(handle);
+    const status = await handle(
+      new Request('http://127.0.0.1:7410/api/pair/status', { headers: { cookie: auth.cookie } }),
+    );
+    expect(status.status).toBe(200);
+    expect(await status.json()).toMatchObject({
+      expose: false,
+      expose_tailscale: true,
+      expose_cloudflared: false,
+    });
+  });
+
   test('replacing the token can end existing sessions', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);

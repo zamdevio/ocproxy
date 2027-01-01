@@ -101,6 +101,9 @@ export async function handleSettingsApi(
       url: `http://127.0.0.1:${port}`,
       tailscale: await tailscaleServeUrl(ctx.runtime.process),
       tunnel: tunnel.running ? tunnel.url : quickTunnelUrl(ctx),
+      expose: cfg.ui?.expose !== false,
+      expose_tailscale: cfg.ui?.expose_tailscale !== false,
+      expose_cloudflared: cfg.ui?.expose_cloudflared !== false,
       pairing_available: true,
     });
   }

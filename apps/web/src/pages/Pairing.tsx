@@ -9,6 +9,8 @@ import { Toggle } from '../components/Toggle';
 import { sectionHref } from '../lib/sectionLink';
 import { usePageRefresh } from '../usePageRefresh';
 
+type Surface = 'local' | 'tailnet' | 'tunnel';
+
 interface PairingStatus {
   configured: boolean;
   prefix: string | null;
@@ -16,7 +18,18 @@ interface PairingStatus {
   url: string | null;
   tailscale: string | null;
   tunnel: string | null;
+  expose?: boolean;
+  expose_tailscale?: boolean;
+  expose_cloudflared?: boolean;
   pairing_available: boolean;
+}
+
+interface SurfaceOption {
+  id: Surface;
+  label: string;
+  base: string | null;
+  enabled: boolean;
+  reason: string;
 }
 
 function originOf(url: string | null): string {
@@ -28,11 +41,47 @@ function originOf(url: string | null): string {
   }
 }
 
+function pairLink(base: string, nonce: string): string {
+  const origin = originOf(base) || window.location.origin;
+  return `${origin}/?pair=${encodeURIComponent(nonce)}`;
+}
+
+function surfaceOptions(data: PairingStatus | null, fallback: string): SurfaceOption[] {
+  const expose = data?.expose !== false;
+  const exposeTailscale = data?.expose_tailscale !== false;
+  const exposeCloudflared = data?.expose_cloudflared !== false;
+  return [
+    {
+      id: 'local',
+      label: 'Local',
+      base: data?.url ?? fallback,
+      enabled: true,
+      reason: '',
+    },
+    {
+      id: 'tailnet',
+      label: 'Tailnet',
+      base: data?.tailscale ?? null,
+      enabled: exposeTailscale,
+      reason: 'Dashboard on tailscale is off in Settings → General.',
+    },
+    {
+      id: 'tunnel',
+      label: 'Tunnel',
+      base: data?.tunnel ?? null,
+      enabled: expose && exposeCloudflared,
+      reason: 'Dashboard on public tunnels / cloudflared is off in Settings → General.',
+    },
+  ];
+}
+
 /** Pairing links can only be minted from this machine (loopback control route). */
 export function PairingView() {
   const [data, setData] = useState<PairingStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [minted, setMinted] = useState<{ nonce: string; expires_at: string; url: string } | null>(null);
+  const [minted, setMinted] = useState<{ nonce: string; expires_at: string } | null>(null);
+  const [surface, setSurface] = useState<Surface>('local');
+  const [shownToken, setShownToken] = useState<string | null>(null);
   const [confirmToken, setConfirmToken] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [tokenText, setTokenText] = useState('');
@@ -62,8 +111,13 @@ export function PairingView() {
     try {
       setBusy(true);
       const res = await api.mintPairing();
-      const origin = originOf(data?.url ?? null) || window.location.origin;
-      setMinted({ ...res, url: `${origin}/?pair=${encodeURIComponent(res.nonce)}` });
+      setMinted({ nonce: res.nonce, expires_at: res.expires_at });
+      const options = surfaceOptions(data, window.location.origin).filter((option) => option.enabled && option.base);
+      const preferred =
+        options.find((option) => option.id === 'tailnet') ??
+        options.find((option) => option.id === 'tunnel') ??
+        options[0];
+      setSurface(preferred?.id ?? 'local');
       showToast('Pairing link minted (single use)', 'success');
       await load(true);
     } catch (err: any) {
@@ -95,8 +149,8 @@ export function PairingView() {
       setTokenText('');
       setRevokeSessions(false);
       setConfirmToken(false);
+      setShownToken(res?.shown_once ? res.token : null);
       showToast(res?.shown_once ? 'Dashboard token minted — shown once' : 'Dashboard token saved', 'success');
-      if (res?.token) setMinted({ nonce: res.token, expires_at: '', url: res.url ?? '' });
       if (!revokeSessions) await load(true);
     } catch (err: any) {
       showToast(err.message || 'Could not set the dashboard token', 'error');
@@ -108,6 +162,16 @@ export function PairingView() {
   if (loading && !data) return <LoadingBlock label="Loading pairing status" />;
 
   const base = data?.url ?? window.location.origin;
+  const options = surfaceOptions(data, base);
+  // All enabled surface links are built from one nonce; switching surfaces
+  // reuses the same pairing token instead of minting again.
+  const links: Partial<Record<Surface, string>> = {};
+  if (minted) {
+    for (const option of options) {
+      if (option.enabled && option.base) links[option.id] = pairLink(option.base, minted.nonce);
+    }
+  }
+  const selectedLink = links[surface] ?? links.local ?? '';
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -201,33 +265,73 @@ export function PairingView() {
         </div>
       </div>
 
-      <Dialog isOpen={Boolean(minted)} onClose={() => setMinted(null)} title="Pairing link (single use)">
+      <Dialog
+        isOpen={Boolean(minted)}
+        onClose={() => setMinted(null)}
+        title="Pairing link (single use)"
+        align="bottom-left"
+      >
         {minted ? (
           <div className="space-y-4">
             <p className="text-xs text-[var(--muted)]">
               Open this link on the other device, or scan the QR code. It works once and then expires.
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 items-start">
-              <QrSvg text={minted.url} title="Pairing QR" />
-              <div className="space-y-2 text-xs flex-1 min-w-0">
-                <div>
-                  <div className="text-[var(--muted)] mb-1">Link</div>
-                  <div className="font-mono-data break-all select-all">{minted.url}</div>
+            <div className="flex flex-wrap gap-2">
+              {options.map((option) => {
+                const available = option.enabled && Boolean(links[option.id]);
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={surface === option.id}
+                    disabled={!available}
+                    title={
+                      !option.enabled
+                        ? option.reason
+                        : !option.base
+                          ? `${option.label} URL is not available`
+                          : undefined
+                    }
+                    onClick={() => setSurface(option.id)}
+                    className={
+                      surface === option.id ? 'btn-primary text-xs' : 'btn-secondary text-xs disabled:opacity-50'
+                    }
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+            {/* Mount every available QR once while the mint dialog is open so
+                switching surfaces reuses the generated codes. */}
+            {options.map((option) => {
+              const link = links[option.id];
+              if (!link || !option.enabled) return null;
+              return (
+                <div key={option.id} hidden={surface !== option.id}>
+                  <QrSvg text={link} title={`${option.label} pairing QR`} />
                 </div>
-                {minted.expires_at ? (
-                  <div>
-                    <div className="text-[var(--muted)] mb-1">Expires</div>
-                    <div className="font-mono-data">{minted.expires_at}</div>
-                  </div>
-                ) : null}
+              );
+            })}
+            <div className="space-y-2 text-xs flex-1 min-w-0">
+              <div>
+                <div className="text-[var(--muted)] mb-1">Link ({options.find((o) => o.id === surface)?.label})</div>
+                <div className="font-mono-data break-all select-all">{selectedLink}</div>
               </div>
+              {minted.expires_at ? (
+                <div>
+                  <div className="text-[var(--muted)] mb-1">Expires</div>
+                  <div className="font-mono-data">{minted.expires_at}</div>
+                </div>
+              ) : null}
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 className="btn-secondary text-xs"
+                disabled={!selectedLink}
                 onClick={() => {
-                  void navigator.clipboard.writeText(minted.url);
+                  void navigator.clipboard.writeText(selectedLink);
                   showToast('Pairing link copied', 'success');
                 }}
               >
@@ -239,6 +343,30 @@ export function PairingView() {
             </div>
           </div>
         ) : null}
+      </Dialog>
+
+      <Dialog isOpen={Boolean(shownToken)} onClose={() => setShownToken(null)} title="Dashboard token (shown once)">
+        <div className="space-y-4">
+          <p className="text-xs text-[var(--muted)]">
+            Copy this token now. Only its SHA-256 hash is stored; it cannot be shown again.
+          </p>
+          <div className="font-mono-data text-xs break-all select-all rounded bg-[var(--surface-2)] p-3">
+            {shownToken}
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              className="btn-primary text-xs"
+              onClick={() => {
+                if (shownToken) void navigator.clipboard.writeText(shownToken);
+                showToast('Dashboard token copied', 'success');
+                setShownToken(null);
+              }}
+            >
+              Copy &amp; done
+            </button>
+          </div>
+        </div>
       </Dialog>
 
       <Dialog

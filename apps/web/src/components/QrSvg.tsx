@@ -1,8 +1,17 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, memo } from 'react';
 import { qrMatrix } from '../../../../packages/core/src/qr';
 
-/** Compact SVG QR from the shared core encoder (no extra deps). */
-export function QrSvg({ text, size = 180, title }: { text: string; size?: number; title?: string }) {
+/** Compact SVG QR from the shared core encoder (no extra deps). Memoized so
+ *  Pairing's surface chooser can keep every surface's QR mounted and reuse it. */
+export const QrSvg = memo(function QrSvg({
+  text,
+  size = 180,
+  title,
+}: {
+  text: string;
+  size?: number;
+  title?: string;
+}) {
   let matrix: boolean[][];
   try {
     matrix = qrMatrix(text);
@@ -32,4 +41,4 @@ export function QrSvg({ text, size = 180, title }: { text: string; size?: number
       <g fill="#000">{cells}</g>
     </svg>
   );
-}
+});

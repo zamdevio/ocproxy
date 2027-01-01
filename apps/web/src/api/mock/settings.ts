@@ -17,6 +17,9 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
       url: 'http://127.0.0.1:7410',
       tailscale: null,
       tunnel: null,
+      expose: (mockDb.config as any).expose !== false,
+      expose_tailscale: mockDb.config.expose_tailscale !== false,
+      expose_cloudflared: mockDb.config.expose_cloudflared !== false,
       pairing_available: true,
     } as unknown as T;
   }
