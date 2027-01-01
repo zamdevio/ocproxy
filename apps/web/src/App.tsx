@@ -8,6 +8,7 @@ import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toasts';
 import { ViewBoundary } from './components/ViewBoundary';
 import { queryClient } from './lib/cache';
+import { currentSection } from './lib/sectionLink';
 import { setConfiguredTimeZone } from './lib/time';
 
 /**
@@ -75,25 +76,43 @@ export default function App() {
   const [currentView, setCurrentView] = useState<string>(viewFromHash);
   const [seen, setSeen] = useState<string[]>(() => [viewFromHash()]);
   const lastRefresh = useRef<Record<string, number>>({ [viewFromHash()]: Date.now() });
+  const scrollTimer = useRef<number | null>(null);
 
   useEffect(() => {
+    const clearPendingScroll = () => {
+      if (scrollTimer.current !== null) {
+        window.clearTimeout(scrollTimer.current);
+        scrollTimer.current = null;
+      }
+    };
+    const scrollToSection = (section: string, attempts = 0) => {
+      const aliases: Record<string, string> = { inspector: 'inspector-capture', usage: 'usage-settings' };
+      const el = document.getElementById(section) ?? document.getElementById(aliases[section] ?? '');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (attempts < 30) {
+        scrollTimer.current = window.setTimeout(() => scrollToSection(section, attempts + 1), 60);
+      }
+    };
     const handleHashChange = () => {
       const hash = viewFromHash();
       setCurrentView(hash);
-      // `#/settings#retention` — deep link to a section on the target page.
       const raw = window.location.hash.replace(/^#\/?/, '');
       const second = raw.split('#')[1] ?? '';
-      const anchor = second.split('?')[0] ?? '';
-      if (anchor) {
-        window.setTimeout(() => {
-          document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 60);
-      }
+      const legacyAnchor = second.split('?')[0] ?? '';
+      const section = currentSection(window.location.hash) ?? legacyAnchor;
+      clearPendingScroll();
+      if (section) scrollToSection(section);
     };
     window.addEventListener('hashchange', handleHashChange);
     // Handle a deep-linked section on first load as well.
     handleHashChange();
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    return () => {
+      clearPendingScroll();
+      window.removeEventListener('hashchange', handleHashChange);
+    };
   }, []);
 
   useEffect(() => {

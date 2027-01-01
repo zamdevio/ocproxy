@@ -6,6 +6,7 @@ import { PageHeader } from '../components/PageHeader';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
+import { sectionHref } from '../lib/sectionLink';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface PairingStatus {
@@ -113,6 +114,17 @@ export function PairingView() {
       <PageHeader
         title="Pairing"
         description="Sign in on another device or set a dashboard token. Minting a link or a token is local-only — it cannot be done through a tunnel or tailnet session."
+        actions={
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => {
+              window.location.hash = sectionHref('settings', 'general');
+            }}
+          >
+            Manage exposure
+          </button>
+        }
       />
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-4 shadow-xs">

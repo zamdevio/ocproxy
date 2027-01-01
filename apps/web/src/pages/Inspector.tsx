@@ -7,6 +7,7 @@ import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
+import { sectionHref } from '../lib/sectionLink';
 import { formatTime, useTimeZone } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageQuery } from '../usePageQuery';
@@ -316,7 +317,7 @@ export function InspectorView() {
               type="button"
               className="btn-secondary text-xs"
               onClick={() => {
-                window.location.hash = '#/settings#retention';
+                window.location.hash = sectionHref('settings', 'inspector');
               }}
             >
               Manage
