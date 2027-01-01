@@ -5,7 +5,7 @@ import path from 'node:path';
 const ROOT = path.join(import.meta.dir, '../../web/src');
 
 /** Traffic-direction labels and older route/query names may still say upstream. */
-const ALLOWED_EXACT = new Set(['upstreams', 'upstream']);
+const ALLOWED_EXACT = new Set(['upstreams', 'upstream', 'manage-upstreams']);
 const TRAFFIC = /goes upstream|upstream requests|upstream stream|upstream → ocproxy/;
 
 const SCAN_DIRS = ['pages', 'components'];

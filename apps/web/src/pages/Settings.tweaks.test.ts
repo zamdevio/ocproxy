@@ -28,7 +28,7 @@ test('disabled local-only actions open detailed reason dialogs', () => {
   expect(source).toContain('DisabledReason');
   expect(source).toContain('Why is ${label} disabled?');
   expect(source).toContain('useAccess()');
-  expect(source).toContain("access.can('manage-data')");
+  expect(source).toContain("accessState.can('manage-data')");
   expect(source).toContain('dataCopy.reason');
 });
 

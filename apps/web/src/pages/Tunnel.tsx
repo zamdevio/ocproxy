@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
+import { DisabledReason } from '../components/DisabledReason';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { recallPage, rememberPage } from '../lib/cache';
-import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
+import { useAccess } from '../useAccess';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface RoutePreview {
@@ -34,8 +35,10 @@ export function TunnelView() {
   const [preview, setPreview] = useState<RoutePreview | null>(null);
   const [pending, setPending] = useState<{ action: string; extra: Record<string, string | boolean> } | null>(null);
   const { showToast } = useToast();
-  const local = useLocalControl();
-  const hostDisabled = busy !== null || !local;
+  const access = useAccess();
+  const canExposure = access.can('manage-exposure');
+  const exposureCopy = access.reason('manage-exposure');
+  const hostDisabled = busy !== null || !canExposure;
 
   const load = async () => {
     try {
@@ -171,7 +174,7 @@ export function TunnelView() {
                 type="button"
                 className="btn-primary"
                 disabled={hostDisabled}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                title={canExposure ? undefined : exposureCopy.reason}
                 onClick={() => void requestRun('start')}
               >
                 {busy === 'start' ? 'Starting…' : data?.configured_mode === 'named' ? 'Start named' : 'Start'}
@@ -181,7 +184,7 @@ export function TunnelView() {
                 type="button"
                 className="btn-secondary"
                 disabled={hostDisabled}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                title={canExposure ? undefined : exposureCopy.reason}
                 onClick={() => void requestRun('stop', revokeOnStop ? { revoke_sessions: true } : {})}
               >
                 {busy === 'stop' ? 'Stopping…' : 'Stop'}
@@ -198,7 +201,7 @@ export function TunnelView() {
                 type="button"
                 className="btn-secondary"
                 disabled={hostDisabled}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                title={canExposure ? undefined : exposureCopy.reason}
                 onClick={() => void requestRun('start', { quick: true })}
               >
                 {busy === 'start-quick' ? 'Starting…' : 'Start quick instead'}
@@ -209,7 +212,7 @@ export function TunnelView() {
                 type="button"
                 className="btn-secondary"
                 disabled={hostDisabled}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                title={canExposure ? undefined : exposureCopy.reason}
                 onClick={() => void requestRun('rotate', data?.configured_mode === 'named' ? { quick: true } : {})}
               >
                 {busy === 'rotate' ? 'Rotating…' : 'Rotate URL'}
@@ -220,11 +223,19 @@ export function TunnelView() {
                 type="button"
                 className="btn-secondary"
                 disabled={hostDisabled}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                title={canExposure ? undefined : exposureCopy.reason}
                 onClick={() => void requestRun('start')}
               >
                 Switch to named
               </button>
+            ) : null}
+            {!canExposure ? (
+              <DisabledReason
+                label="Tunnel controls"
+                reason={exposureCopy.reason}
+                remedy={exposureCopy.remedy}
+                command={exposureCopy.command}
+              />
             ) : null}
           </div>
         </div>
@@ -261,7 +272,7 @@ export function TunnelView() {
               type="button"
               className="btn-secondary"
               disabled={hostDisabled}
-              title={local ? undefined : LOCAL_ONLY_REASON}
+              title={canExposure ? undefined : exposureCopy.reason}
               onClick={() => {
                 setBusy('login');
                 void api
@@ -285,7 +296,7 @@ export function TunnelView() {
               type="button"
               className="btn-secondary"
               disabled={hostDisabled}
-              title={local ? undefined : LOCAL_ONLY_REASON}
+              title={canExposure ? undefined : exposureCopy.reason}
               onClick={() => {
                 setBusy('install');
                 void api
@@ -340,7 +351,7 @@ export function TunnelView() {
             type="button"
             className="btn-secondary"
             disabled={hostDisabled || !name.trim()}
-            title={local ? undefined : LOCAL_ONLY_REASON}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => void requestRun('create', { name: name.trim() })}
           >
             Create
@@ -349,7 +360,7 @@ export function TunnelView() {
             type="button"
             className="btn-secondary"
             disabled={hostDisabled || !name.trim()}
-            title={local ? undefined : LOCAL_ONLY_REASON}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() =>
               void requestRun('create', {
                 name: name.trim(),
@@ -364,7 +375,7 @@ export function TunnelView() {
             type="button"
             className="btn-secondary"
             disabled={hostDisabled || !name.trim()}
-            title={local ? undefined : LOCAL_ONLY_REASON}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => void requestRun('use', { name: name.trim(), hostname: hostname.trim() })}
           >
             Use
@@ -373,7 +384,7 @@ export function TunnelView() {
             type="button"
             className="btn-secondary"
             disabled={hostDisabled || !name.trim()}
-            title={local ? undefined : LOCAL_ONLY_REASON}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => void requestRun('set', { name: name.trim(), hostname: hostname.trim() })}
           >
             Set hostname
@@ -390,7 +401,7 @@ export function TunnelView() {
             type="button"
             className="btn-secondary"
             disabled={hostDisabled || !data?.tunnel || preview?.action === 'blocked' || preview?.action === 'unchanged'}
-            title={local ? undefined : LOCAL_ONLY_REASON}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => void requestRun('dns', overwriteDns ? { force: true } : {})}
           >
             {busy === 'dns' ? 'Routing…' : 'Route DNS'}
@@ -403,7 +414,7 @@ export function TunnelView() {
             type="button"
             className="btn-secondary"
             disabled={hostDisabled || !data?.tunnel}
-            title={local ? undefined : LOCAL_ONLY_REASON}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => void requestRun('clear')}
           >
             Clear selection

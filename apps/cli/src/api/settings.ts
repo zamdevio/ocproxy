@@ -15,7 +15,7 @@ import { autostartEnabled, disableAutostart, enableAutostart } from '../service/
 import { quickTunnelUrl, readService } from '../service/services';
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
-import { requireCapability } from './access';
+import { capabilityDeniedResponse, requireCapability, surfaceCapability } from './access';
 import { isLocalControl } from './local';
 import { control, json, readBody } from './util';
 
@@ -79,22 +79,40 @@ export async function handleSettingsApi(
     (configKey === 'storage.retention' || configKey.startsWith('storage.retention.'));
 
   if (req.method !== 'GET') {
+    const cfg = loadConfig(ctx.configFile, ctx.runtime);
+    const exposureOk = isLocalControl(req) || surfaceCapability(req, cfg, 'manage-exposure');
+    const tunnelOrTailscale =
+      (path.startsWith('/api/tunnel') && path !== '/api/tunnel/login') ||
+      (path.startsWith('/api/tailscale') && path !== '/api/tailscale/login');
+    const serveAction = ['serve', 'serve-start', 'serve-stop', 'reset'].includes(String(action.action ?? ''));
+    if (tunnelOrTailscale && !serveAction && !exposureOk) {
+      return capabilityDeniedResponse('manage-exposure', req);
+    }
     const hostLevel =
       path === '/api/service' ||
       path === '/api/service/autostart' ||
       path === '/api/tunnel/login' ||
       path === '/api/tailscale/login' ||
-      (path === '/api/config/key' && !retentionWrite) ||
-      (path.startsWith('/api/tunnel') &&
-        !['serve', 'serve-start', 'serve-stop'].includes(String(action.action ?? ''))) ||
-      (path.startsWith('/api/tailscale') &&
-        !['serve', 'serve-start', 'serve-stop', 'reset'].includes(String(action.action ?? '')));
+      (path === '/api/config/key' && !retentionWrite);
     if (hostLevel && !isLocalControl(req)) {
       return json(403, { error: 'this control can only be run from this machine (127.0.0.1)' });
     }
   }
 
   if (!owned) return null;
+
+  if (req.method !== 'GET') {
+    const capability =
+      path === '/api/settings' || path === '/api/cors'
+        ? 'manage-settings'
+        : path === '/api/pair/token'
+          ? 'manage-tokens'
+          : null;
+    if (capability && !isLocalControl(req)) {
+      const denied = requireCapability(req, loadConfig(ctx.configFile, ctx.runtime), capability);
+      if (denied) return denied;
+    }
+  }
 
   if (path === '/api/pair/status' && req.method === 'GET') {
     const proxy = readService(ctx, 'proxy');
@@ -120,7 +138,6 @@ export async function handleSettingsApi(
   }
 
   if (path === '/api/pair/token' && (req.method === 'POST' || req.method === 'DELETE')) {
-    if (!isLocalControl(req)) return json(403, { error: 'dashboard tokens can only be changed from this machine' });
     const revokeAfter = (sessionsRevoked: boolean): number =>
       sessionsRevoked ? (hooks.revokeAllSessions?.() ?? 0) : 0;
     if (req.method === 'DELETE' || action.clear === true) {

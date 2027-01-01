@@ -84,6 +84,7 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
       expose: (mockDb.config as any).expose !== false,
       expose_tailscale: (mockDb.config as any).expose_tailscale !== false,
       expose_cloudflared: (mockDb.config as any).expose_cloudflared !== false,
+      access: (mockDb.config as any).ui?.access ?? {},
     } as unknown as T;
   }
   if (path === '/api/settings' && method === 'POST') {

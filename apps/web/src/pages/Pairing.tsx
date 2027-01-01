@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Dialog } from '../components/Dialog';
+import { DisabledReason } from '../components/DisabledReason';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { sectionHref } from '../lib/sectionLink';
+import { useAccess } from '../useAccess';
 import { usePageRefresh } from '../usePageRefresh';
 
 type Surface = 'local' | 'tailnet' | 'tunnel';
@@ -77,6 +79,9 @@ function surfaceOptions(data: PairingStatus | null, fallback: string): SurfaceOp
 
 /** Pairing links can only be minted from this machine (loopback control route). */
 export function PairingView() {
+  const access = useAccess();
+  const canTokens = access.can('manage-tokens');
+  const tokenCopy = access.reason('manage-tokens');
   const [data, setData] = useState<PairingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [minted, setMinted] = useState<{ nonce: string; expires_at: string } | null>(null);
@@ -248,7 +253,8 @@ export function PairingView() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={busy || !data?.local}
+            disabled={busy || !canTokens}
+            title={canTokens ? undefined : tokenCopy.reason}
             className="btn-secondary text-xs"
             onClick={() => setConfirmToken(true)}
           >
@@ -256,12 +262,21 @@ export function PairingView() {
           </button>
           <button
             type="button"
-            disabled={busy || !data?.local || !data?.configured}
+            disabled={busy || !data?.configured || !canTokens}
+            title={canTokens ? undefined : tokenCopy.reason}
             className="btn-secondary text-xs"
             onClick={() => setConfirmClear(true)}
           >
             Clear token
           </button>
+          {!canTokens ? (
+            <DisabledReason
+              label="Dashboard token controls"
+              reason={tokenCopy.reason}
+              remedy={tokenCopy.remedy}
+              command={tokenCopy.command}
+            />
+          ) : null}
         </div>
       </div>
 

@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { type AuditRow, TOKEN_PROTOCOLS, type TokenPatch, type TokenView, api } from '../api';
 import { type Column, DataTable, Pager } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { DisabledReason } from '../components/DisabledReason';
 import { EmptyState } from '../components/EmptyState';
 import { FormatGlyph } from '../components/FormatGlyph';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -14,6 +15,7 @@ import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { formatDate, formatDateTime, useTimeZone } from '../lib/time';
 import { useHashItem } from '../lib/useHashItem';
+import { useAccess } from '../useAccess';
 import { usePageRefresh } from '../usePageRefresh';
 
 function providerChoices(payload: any): ProviderChoice[] {
@@ -99,6 +101,9 @@ function patchFor(view: TokenView, form: EditForm): TokenPatch {
 const FIELD_LABEL = 'block text-[12px] font-medium text-[var(--muted)] mb-1';
 
 export function TokensView() {
+  const access = useAccess();
+  const canTokens = access.can('manage-tokens');
+  const tokenCopy = access.reason('manage-tokens');
   const [tokens, setTokens] = useState<TokenView[] | null>(null);
   const [total, setTotal] = useState(0);
   const [nodeTokenCount, setNodeTokenCount] = useState(0);
@@ -373,9 +378,23 @@ export function TokensView() {
             <button type="button" onClick={() => void openHistory(null)} className="btn-secondary">
               Audit log
             </button>
-            <button type="button" onClick={() => setCreateOpen(true)} className="btn-primary">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              disabled={!canTokens}
+              title={canTokens ? undefined : tokenCopy.reason}
+              className="btn-primary"
+            >
               Create Token
             </button>
+            {!canTokens ? (
+              <DisabledReason
+                label="Create Token"
+                reason={tokenCopy.reason}
+                remedy={tokenCopy.remedy}
+                command={tokenCopy.command}
+              />
+            ) : null}
           </>
         }
       />
@@ -385,7 +404,9 @@ export function TokensView() {
           title="No API tokens"
           description="Create a token to start routing API requests through ocproxy."
           actionText="Create Token"
-          onAction={() => setCreateOpen(true)}
+          onAction={() => {
+            if (canTokens) setCreateOpen(true);
+          }}
         />
       ) : (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">

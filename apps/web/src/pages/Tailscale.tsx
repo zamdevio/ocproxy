@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
+import { DisabledReason } from '../components/DisabledReason';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { recallPage, rememberPage } from '../lib/cache';
+import { useAccess } from '../useAccess';
 import { usePageRefresh } from '../usePageRefresh';
 
 type Action = 'serve-start' | 'serve-stop' | 'reset' | 'on' | 'off' | 'rebind' | 'widen' | 'narrow';
@@ -57,6 +59,9 @@ export function TailscaleView() {
   usePageRefresh(() => load(), 'tailscale');
 
   const running = data?.state === 'Running';
+  const access = useAccess();
+  const canExposure = access.can('manage-exposure');
+  const exposureCopy = access.reason('manage-exposure');
   const proxy = data?.proxy ?? {};
   const rebindSuggested = Boolean(proxy.rebind_suggested);
   const hostname = window.location.hostname;
@@ -211,7 +216,8 @@ export function TailscaleView() {
           <button
             type="button"
             className="btn-primary"
-            disabled={busy !== null || !running}
+            disabled={busy !== null || !running || !canExposure}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => requestRun('serve-start')}
           >
             {busy === 'serve-start' ? 'Starting…' : 'Start serve'}
@@ -220,7 +226,8 @@ export function TailscaleView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || !running}
+            disabled={busy !== null || !running || !canExposure}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => requestRun('serve-stop')}
           >
             {busy === 'serve-stop' ? 'Stopping…' : 'Stop serve'}
@@ -230,16 +237,31 @@ export function TailscaleView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || data?.installed === false}
+            disabled={busy !== null || data?.installed === false || !canExposure}
+            title={canExposure ? undefined : exposureCopy.reason}
             onClick={() => requestRun('on')}
           >
             {busy === 'on' ? 'Connecting…' : 'Turn on'}
           </button>
         ) : null}
         {running || data?.serve || data?.stale_serve?.length > 0 ? (
-          <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => requestRun('off')}>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy !== null || !canExposure}
+            title={canExposure ? undefined : exposureCopy.reason}
+            onClick={() => requestRun('off')}
+          >
             {busy === 'off' ? 'Turning off…' : running ? 'Turn off' : 'Remove dormant serve'}
           </button>
+        ) : null}
+        {!canExposure ? (
+          <DisabledReason
+            label="Tailscale controls"
+            reason={exposureCopy.reason}
+            remedy={exposureCopy.remedy}
+            command={exposureCopy.command}
+          />
         ) : null}
         {rebindSuggested && (
           <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => requestRun('rebind')}>

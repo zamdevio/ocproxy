@@ -3,6 +3,7 @@ import { type FormatEntry, type UpstreamHealth, api } from '../api';
 import type { PresetSummary } from '../api/types';
 import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
+import { DisabledReason } from '../components/DisabledReason';
 import { EmptyState } from '../components/EmptyState';
 import { FormatEditor, formatChips } from '../components/FormatEditor';
 import { LoadingBlock } from '../components/LoadingBlock';
@@ -13,6 +14,7 @@ import { RowMenu } from '../components/RowMenu';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { useHashItem } from '../lib/useHashItem';
+import { useAccess } from '../useAccess';
 import { usePageRefresh } from '../usePageRefresh';
 import { ProviderEditDialog } from './ProviderEdit';
 
@@ -25,6 +27,9 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export function ProvidersView() {
+  const access = useAccess();
+  const canUpstreams = access.can('manage-upstreams');
+  const upstreamCopy = access.reason('manage-upstreams');
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -82,6 +87,7 @@ export function ProvidersView() {
   const presets: PresetSummary[] = Array.isArray(data?.presets) ? data.presets : [];
 
   const openGallery = () => {
+    if (!canUpstreams) return;
     setPickedPreset(null);
     setCreateOpen(true);
   };
@@ -339,9 +345,23 @@ export function ProvidersView() {
             >
               Default
             </button>
-            <button type="button" onClick={openGallery} className="btn-primary">
+            <button
+              type="button"
+              onClick={openGallery}
+              disabled={!canUpstreams}
+              title={canUpstreams ? undefined : upstreamCopy.reason}
+              className="btn-primary"
+            >
               Add Provider
             </button>
+            {!canUpstreams ? (
+              <DisabledReason
+                label="Add Provider"
+                reason={upstreamCopy.reason}
+                remedy={upstreamCopy.remedy}
+                command={upstreamCopy.command}
+              />
+            ) : null}
           </>
         }
       />

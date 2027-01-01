@@ -326,62 +326,71 @@ export function ModelsView() {
             const caps = model.capabilities ?? [];
             return (
               <div
+                // biome-ignore lint/a11y/useSemanticElements: card contains a nested copy button, so it cannot be a <button>
                 key={`${upstream}:${model.id}:${via ?? ''}`}
-                className="text-left bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 hover:border-[var(--rule-strong)] hover:shadow-sm transition-all flex gap-3"
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelected({ model, upstream })}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setSelected({ model, upstream });
+                  }
+                }}
+                className="cursor-pointer text-left bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 hover:border-[var(--rule-strong)] hover:shadow-sm transition-all flex gap-3"
               >
-                <button type="button" onClick={() => setSelected({ model, upstream })} className="contents text-left">
-                  <div className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center text-sm font-bold ${colors}`}>
-                    {label.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-sm truncate">{label}</span>
-                      {model.context_length ? (
-                        <span className="shrink-0 text-[10px] font-mono-data text-[var(--muted)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded">
-                          {countSuffix(model.context_length)}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <div className="font-mono-data text-[11px] text-[var(--muted)] truncate">{model.id}</div>
-                    </div>
-                    {via ? (
-                      <div className="font-mono-data text-[10px] text-[var(--muted)] mt-0.5 truncate" title={via}>
-                        {via}
-                      </div>
-                    ) : null}
-                    <p className="text-xs text-[var(--muted)] mt-1.5 line-clamp-2">
-                      {model.description ?? <span className="italic opacity-60">No description provided</span>}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--muted)] border border-[var(--rule)]">
-                        {upstream}
+                <div className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center text-sm font-bold ${colors}`}>
+                  {label.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm truncate">{label}</span>
+                    {model.context_length ? (
+                      <span className="shrink-0 text-[10px] font-mono-data text-[var(--muted)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded">
+                        {countSuffix(model.context_length)}
                       </span>
-                      {caps.slice(0, 2).map((c) => (
-                        <span
-                          key={c}
-                          className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)]"
-                        >
-                          {CAP_LABELS[c] ?? c}
-                        </span>
-                      ))}
-                      {model.pricing_out !== undefined ? (
-                        <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--live)]/10 text-[var(--live)]">
-                          {price(model.pricing_in) ?? '?'} → {price(model.pricing_out)}
-                        </span>
-                      ) : null}
-                    </div>
+                    ) : null}
                   </div>
-                </button>
+                  <div className="font-mono-data text-[11px] text-[var(--muted)] break-words mt-0.5">
+                    <span className="font-semibold">{upstream}:</span> {model.id}
+                  </div>
+                  <p className="text-xs text-[var(--muted)] mt-1.5 line-clamp-2">
+                    {model.description ?? <span className="italic opacity-60">No description provided</span>}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {caps.slice(0, 2).map((c) => (
+                      <span
+                        key={c}
+                        className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--accent)]/10 text-[var(--accent)]"
+                      >
+                        {CAP_LABELS[c] ?? c}
+                      </span>
+                    ))}
+                    {model.pricing_out !== undefined ? (
+                      <span className="text-[10px] font-mono-data px-1.5 py-0.5 rounded bg-[var(--live)]/10 text-[var(--live)]">
+                        {price(model.pricing_in) ?? '?'} → {price(model.pricing_out)}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
                 <button
                   type="button"
-                  className="self-start text-[10px] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded border border-[var(--rule)]"
+                  aria-label="Copy model ID"
+                  title="Copy model ID"
+                  className="self-start text-[var(--muted)] hover:text-[var(--ink)] p-1.5 rounded border border-[var(--rule)]"
                   onClick={(event) => {
                     event.stopPropagation();
                     copy(model.id);
                   }}
                 >
-                  copy id
+                  <svg aria-hidden="true" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.75}
+                      d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                    />
+                  </svg>
                 </button>
               </div>
             );

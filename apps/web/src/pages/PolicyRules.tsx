@@ -3,6 +3,7 @@ import { type PolicyRule, RULE_ACTIONS, type RulePatch, api } from '../api';
 import { type Column, DataTable } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
+import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 
 const ACTION_LABELS: Record<PolicyRule['action'], string> = {
@@ -116,14 +117,13 @@ export function RulesPanel({
       align: 'right',
       cellClass: 'whitespace-nowrap',
       render: (rule: any) => (
-        <div className="inline-flex items-center gap-2">
-          <button type="button" onClick={() => setEditing(rule)} className="btn-secondary text-[11px] py-1 px-2">
-            Edit
-          </button>
-          <button type="button" onClick={() => setRemoveTarget(rule.id)} className="btn-danger text-[11px] py-1 px-2">
-            Remove
-          </button>
-        </div>
+        <RowMenu
+          label={`Actions for ${rule.id}`}
+          items={[
+            { label: 'Edit', onSelect: () => setEditing(rule) },
+            { label: 'Remove', onSelect: () => setRemoveTarget(rule.id), danger: true },
+          ]}
+        />
       ),
     },
   ];

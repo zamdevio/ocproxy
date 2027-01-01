@@ -94,6 +94,7 @@ export function configSection(key: string): string | null {
   if (key === 'storage.retention.inspector') return 'inspector';
   if (key === 'storage.retention.usage') return 'usage';
   if (key.startsWith('storage.retention') || key.startsWith('storage.')) return 'retention';
+  if (key.startsWith('ui.access')) return 'public-access';
   if (key.startsWith('ui.expose')) return 'general';
   if (key.startsWith('ui.token')) return 'dashboard-token';
   if (key.startsWith('free_lane.') || key === 'tools_mode') return 'free-lane';

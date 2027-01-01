@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { PathSet } from '@ocproxy/core';
+import type { AccessCapability, PathSet } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import { createUnifiedHandler } from './server';
 import type { CliContext } from './types';
@@ -136,6 +136,40 @@ describe('access-tiers-0 server boundary', () => {
     expect(deniedInspector.status).toBe(403);
     const local = await handle(new Request('http://127.0.0.1:7410/api/storage', { headers: { cookie: auth.cookie } }));
     expect(local.status).toBe(200);
+  });
+
+  test('write capabilities gate tokens, providers, settings, tunnel, and pair/token', async () => {
+    const { handle, configFile } = setup();
+    const auth = await signedIn(handle);
+    const cases: Array<[string, AccessCapability]> = [
+      ['https://demo.trycloudflare.com/api/tokens', 'manage-tokens'],
+      ['https://demo.trycloudflare.com/api/providers', 'manage-upstreams'],
+      ['https://demo.trycloudflare.com/api/settings', 'manage-settings'],
+      ['https://demo.trycloudflare.com/api/tunnel', 'manage-exposure'],
+      ['https://demo.trycloudflare.com/api/pair/token', 'manage-tokens'],
+    ];
+    for (const [url, capability] of cases) {
+      const res = await handle(remoteRequest(auth, url, 'POST', {}));
+      expect(res.status, url).toBe(403);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.code, url).toBe('capability_denied');
+      expect(body.capability, url).toBe(capability);
+    }
+
+    const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    cfg.ui.access = {
+      cloudflared: {
+        'manage-tokens': true,
+        'manage-upstreams': true,
+        'manage-settings': true,
+        'manage-exposure': true,
+      },
+    };
+    fs.writeFileSync(configFile, JSON.stringify(cfg), { mode: 0o600 });
+    for (const [url] of cases) {
+      const res = await handle(remoteRequest(auth, url, 'POST', {}));
+      expect(res.status, url).not.toBe(403);
+    }
   });
 
   test('session reports surface and capability map for the client', async () => {

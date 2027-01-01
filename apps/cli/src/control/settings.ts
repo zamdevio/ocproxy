@@ -30,6 +30,7 @@ export interface SettingsView {
   expose: boolean;
   expose_tailscale: boolean;
   expose_cloudflared: boolean;
+  access?: Record<string, Record<string, boolean | undefined>>;
   cors_origins: string[];
   tools_mode: Config['tools_mode'];
   catalog_url: string | null;
@@ -48,6 +49,7 @@ export interface SettingsPatch {
   expose?: boolean;
   expose_tailscale?: boolean;
   expose_cloudflared?: boolean;
+  access?: Record<string, Record<string, boolean | undefined>>;
   cors_origins?: string[];
   tools_mode?: Config['tools_mode'];
   catalog_url?: string | null;
@@ -69,6 +71,7 @@ export function getSettings(ctx: CliContext): SettingsView {
     expose: cfg.ui?.expose !== false,
     expose_tailscale: cfg.ui?.expose_tailscale !== false,
     expose_cloudflared: cfg.ui?.expose_cloudflared !== false,
+    access: cfg.ui?.access ?? {},
     cors_origins: cfg.cors_origins ?? [],
     tools_mode: cfg.tools_mode ?? 'merge',
     catalog_url: cfg.catalog_url ?? null,
@@ -148,6 +151,9 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
     }
     if (typeof body.expose_cloudflared === 'boolean') {
       draft.ui = { ...(draft.ui ?? {}), expose_cloudflared: body.expose_cloudflared };
+    }
+    if (body.access !== undefined) {
+      draft.ui = { ...(draft.ui ?? {}), access: body.access as any };
     }
     if (typeof body.revoke_on_unexpose === 'boolean') {
       draft.ui = { ...(draft.ui ?? {}), revoke_on_unexpose: body.revoke_on_unexpose };

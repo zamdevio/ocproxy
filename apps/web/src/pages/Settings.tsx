@@ -163,6 +163,7 @@ export function SettingsView() {
   const [savingCapture, setSavingCapture] = useState(false);
   const [savingTraceCap, setSavingTraceCap] = useState(false);
   const [clearTracesOpen, setClearTracesOpen] = useState(false);
+  const [sweepConfirmOpen, setSweepConfirmOpen] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
   const [exposeConfirm, setExposeConfirm] = useState<keyof typeof EXPOSE_TOGGLES | null>(null);
   const [sweeping, setSweeping] = useState(false);
@@ -174,11 +175,11 @@ export function SettingsView() {
 
   const { showToast } = useToast();
   const local = useLocalControl();
-  const access = useAccess();
-  const canData = access.can('manage-data');
-  const dataCopy = access.reason('manage-data');
+  const accessState = useAccess();
+  const canData = accessState.can('manage-data');
+  const dataCopy = accessState.reason('manage-data');
+  const [accessSettings, setAccessSettings] = useState<Record<string, Record<string, boolean>>>({});
   const [dirty, setDirty] = useState(false);
-
   const loadSettings = async (soft = false) => {
     try {
       if (!soft) setLoading(true);
@@ -251,7 +252,7 @@ export function SettingsView() {
     setRevokeOnUnexpose(s.revoke_on_unexpose === true);
     setToolsMode(s.tools_mode ?? 'client');
     setTimezone(s.timezone ?? '');
-    setConfiguredTimeZone(s.timezone ?? null);
+    setAccessSettings(s.access ?? {});
   };
 
   const saveSwitch = (key: string, next: boolean, apply: (value: boolean) => void, write: () => Promise<unknown>) => {
@@ -624,6 +625,68 @@ export function SettingsView() {
       </div>
 
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs">
+        <h2 id="public-access" className="text-sm font-semibold text-[var(--ink)]">
+          Public surface access
+        </h2>
+        <p className="text-xs text-[var(--muted)]">
+          Local keeps full access. Public surfaces start read-only; allow a capability per surface here.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr>
+                <th className="text-left py-2 pr-3 text-[var(--muted)]">Surface</th>
+                {(['view', 'manage-data', 'manage-upstreams', 'manage-tokens', 'manage-exposure', 'manage-settings'] as const).map(
+                  (capability) => (
+                    <th key={capability} className="py-2 px-1 text-center text-[var(--muted)] font-medium">
+                      {capability}
+                    </th>
+                  ),
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-t border-[var(--rule)]">
+                <td className="py-2 pr-3 font-semibold text-[var(--ink)]">local</td>
+                <td colSpan={6} className="py-2 text-center text-[var(--muted)]">
+                  full access (fixed)
+                </td>
+              </tr>
+              {(['tailscale', 'cloudflared', 'outside'] as const).map((surface) => (
+                <tr key={surface} className="border-t border-[var(--rule)]">
+                  <td className="py-2 pr-3 font-semibold text-[var(--ink)]">{surface}</td>
+                  {(['view', 'manage-data', 'manage-upstreams', 'manage-tokens', 'manage-exposure', 'manage-settings'] as const).map(
+                    (capability) => {
+                      const checked = accessSettings?.[surface]?.[capability] === true;
+                      const key = `${surface}:${capability}`;
+                      return (
+                        <td key={capability} className="py-2 px-1 text-center">
+                          <Toggle
+                            checked={checked}
+                            disabled={pendingSwitch === key}
+                            label={`${surface} ${capability}`}
+                            onChange={(next) => {
+                              const nextAccess = {
+                                ...accessSettings,
+                                [surface]: { ...(accessSettings?.[surface] ?? {}), [capability]: next },
+                              };
+                              saveSwitch(key, next, (value) => setAccessSettings(value ? nextAccess : accessSettings), () =>
+                                api.saveSettings({ access: nextAccess }),
+                              );
+                            }}
+                          />
+                        </td>
+                      );
+                    },
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
             <h2 id="cors" className="text-sm font-semibold text-[var(--ink)]">
@@ -914,18 +977,7 @@ export function SettingsView() {
                 command={dataCopy.command}
                 busy={sweeping}
                 detail="Sweeping deletes inspector media folders whose traces are already gone. It reads and removes files on the host."
-                onClick={() => {
-                  setSweeping(true);
-                  void api
-                    .sweepStorage()
-                    .then((res) => {
-                      showToast(`Removed ${res.removed?.length ?? 0} orphan media folders`, 'success');
-                      return api.getStorage();
-                    })
-                    .then((disk) => setStorage(disk ?? null))
-                    .catch((err: Error) => showToast(err.message || 'Could not sweep orphan media', 'error'))
-                    .finally(() => setSweeping(false));
-                }}
+                onClick={() => setSweepConfirmOpen(true)}
               />
             </div>
             {(
@@ -1022,6 +1074,28 @@ export function SettingsView() {
         </div>
       )}
 
+      <ConfirmDialog
+        isOpen={sweepConfirmOpen}
+        onClose={() => setSweepConfirmOpen(false)}
+        onConfirm={() => {
+          setSweeping(true);
+          void api
+            .sweepStorage()
+            .then((res) => {
+              showToast(`Removed ${res.removed?.length ?? 0} orphan media folders`, 'success');
+              return api.getStorage();
+            })
+            .then((disk) => setStorage(disk ?? null))
+            .catch((err: Error) => showToast(err.message || 'Could not sweep orphan media', 'error'))
+            .finally(() => setSweeping(false));
+        }}
+        title="Sweep orphan media folders?"
+        message={`Removes inspector media folders whose traces are already gone. Inspector media currently uses ${formatBytes(
+          storage?.media ?? 0,
+        )}; this cannot be undone.`}
+        confirmText="Sweep orphans"
+        isDanger
+      />
       <ConfirmDialog
         isOpen={clearTracesOpen}
         onClose={() => setClearTracesOpen(false)}

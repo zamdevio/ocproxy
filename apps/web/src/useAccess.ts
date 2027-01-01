@@ -16,11 +16,20 @@ export interface AccessState {
   reason: (capability: AccessCapability) => { reason: string; remedy: string; command?: string };
 }
 
+const CAPABILITY_LABELS: Record<AccessCapability, string> = {
+  view: 'view',
+  'manage-data': 'manage data',
+  'manage-upstreams': 'manage providers',
+  'manage-tokens': 'manage tokens',
+  'manage-exposure': 'manage exposure',
+  'manage-settings': 'manage settings',
+};
+
 export function accessCopy(capability: AccessCapability, surface = 'this surface') {
-  const capabilityLabel = capability.replace(/^manage-/, '').replace('-', ' ');
+  const label = CAPABILITY_LABELS[capability];
   return {
-    reason: `This ${surface} surface does not have the "${capability}" capability.`,
-    remedy: `Public surfaces start read-only. Allow "${capabilityLabel}" for ${surface} in Settings → General → Public surface access, or from the host machine.`,
+    reason: `This ${surface} surface does not have the "${label}" capability.`,
+    remedy: `Public surfaces start read-only. Allow "${label}" for ${surface} in Settings → General → Public surface access, or from the host machine.`,
     command: `ocproxy config set ui.access.${surface}.${capability} true`,
   };
 }

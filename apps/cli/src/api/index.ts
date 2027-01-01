@@ -1,8 +1,9 @@
-import { createConfigStore, createUpstreamAccessor } from '@ocproxy/core';
+import { type AccessCapability, createConfigStore, createUpstreamAccessor, loadConfig } from '@ocproxy/core';
 import type { SessionSurface } from '../auth/sessions';
 import { readNodes, updateNode } from '../control/nodes';
 import { stopServiceQuiet } from '../service/services';
 import type { CliContext } from '../types';
+import { requireCapability } from './access';
 import { canonicalApiUrl } from './aliases';
 import { handleBackupApi } from './backup';
 import { handleConfigApi } from './config';
@@ -19,6 +20,35 @@ import { handleTailscaleApi } from './tailscale';
 import { handleTokensApi } from './tokens';
 import { handleTunnelApi } from './tunnel';
 import { handleUpstreamsApi } from './upstreams';
+
+/** Capability required for a mutating dashboard API path, if any. */
+function capabilityForPath(path: string): AccessCapability | null {
+  if (path.startsWith('/api/tokens') || path.startsWith('/api/policies/tokens/') || path === '/api/playground/token') {
+    return 'manage-tokens';
+  }
+  if (
+    path.startsWith('/api/providers') ||
+    path.startsWith('/api/upstreams') ||
+    path.startsWith('/api/policies/providers/') ||
+    path.startsWith('/api/policies/upstreams/')
+  ) {
+    return 'manage-upstreams';
+  }
+  if (path.startsWith('/api/tunnel') || path.startsWith('/api/tailscale') || path === '/api/service') {
+    return 'manage-exposure';
+  }
+  if (
+    path === '/api/rules' ||
+    path.startsWith('/api/policies') ||
+    path === '/api/context' ||
+    path.startsWith('/api/nodes') ||
+    path.startsWith('/api/node-links') ||
+    path.startsWith('/api/egress')
+  ) {
+    return 'manage-settings';
+  }
+  return null;
+}
 
 async function run(work: () => Response | Promise<Response>): Promise<Response> {
   try {
@@ -42,6 +72,13 @@ export async function handleApi(
 ): Promise<Response> {
   const url = canonicalApiUrl(requestUrl);
   const path = url.pathname;
+  if (req.method !== 'GET') {
+    const capability = capabilityForPath(path);
+    if (capability) {
+      const denied = requireCapability(req, loadConfig(ctx.configFile, ctx.runtime), capability);
+      if (denied) return denied;
+    }
+  }
   const dispatch = async (): Promise<Response> => {
     const data = await handleDataApi(ctx, req, url, {
       reloadError: hooks.reloadError,

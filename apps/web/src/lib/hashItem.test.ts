@@ -19,6 +19,7 @@ test('hash item reads and clears the item query on a hash route', () => {
 test('config keys map to their section anchor for ?section= redirects', () => {
   expect(configSection('storage.inspector.trace_cap')).toBe('inspector');
   expect(configSection('storage.retention.usage')).toBe('usage');
+  expect(configSection('ui.access.cloudflared.view')).toBe('public-access');
   expect(configSection('ui.expose_tailscale')).toBe('general');
   expect(configSection('ui.token_hash')).toBe('dashboard-token');
   expect(configSection('tools_mode')).toBe('free-lane');
