@@ -137,4 +137,29 @@ describe('access-tiers-0 server boundary', () => {
     const local = await handle(new Request('http://127.0.0.1:7410/api/storage', { headers: { cookie: auth.cookie } }));
     expect(local.status).toBe(200);
   });
+
+  test('session reports surface and capability map for the client', async () => {
+    const { handle, configFile } = setup();
+    const auth = await signedIn(handle);
+    const local = await handle(new Request('http://127.0.0.1:7410/api/session', { headers: { cookie: auth.cookie } }));
+    const localBody = (await local.json()) as { surface: string; access: Record<string, boolean> };
+    expect(localBody.surface).toBe('local');
+    expect(localBody.access['manage-data']).toBe(true);
+
+    const remote = await handle(
+      new Request('https://demo.trycloudflare.com/api/session', { headers: { cookie: auth.cookie } }),
+    );
+    const remoteBody = (await remote.json()) as { surface: string; access: Record<string, boolean> };
+    expect(remoteBody.surface).toBe('cloudflared');
+    expect(remoteBody.access.view).toBe(true);
+    expect(remoteBody.access['manage-data']).toBe(false);
+
+    const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    cfg.ui.access = { cloudflared: { 'manage-data': true } };
+    fs.writeFileSync(configFile, JSON.stringify(cfg), { mode: 0o600 });
+    const granted = await handle(
+      new Request('https://demo.trycloudflare.com/api/session', { headers: { cookie: auth.cookie } }),
+    );
+    expect(((await granted.json()) as { access: Record<string, boolean> }).access['manage-data']).toBe(true);
+  });
 });

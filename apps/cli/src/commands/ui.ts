@@ -1,4 +1,5 @@
 import {
+  ACCESS_CAPABILITIES,
   type Config,
   type ConfigLoader,
   createConfigLoader,
@@ -19,6 +20,7 @@ import {
   verifyPairingHash,
 } from '@ocproxy/core';
 import { handleApi } from '../api';
+import { surfaceCapability } from '../api/access';
 import { controlErrorResponse } from '../api/hooks';
 import { isLocalControl } from '../api/local';
 import { handleSessionApi } from '../api/session';
@@ -698,7 +700,11 @@ export function createDashboardHandler(
           headers: { 'content-type': 'application/json' },
         });
       }
-      return new Response(JSON.stringify({ csrf: active.session.csrf, local: isLocalControl(req) }), {
+      const surface = remoteSurface(req) ?? 'local';
+      const access = Object.fromEntries(
+        ACCESS_CAPABILITIES.map((capability) => [capability, surfaceCapability(req, config, capability)]),
+      );
+      return new Response(JSON.stringify({ csrf: active.session.csrf, local: isLocalControl(req), surface, access }), {
         headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
       });
     }

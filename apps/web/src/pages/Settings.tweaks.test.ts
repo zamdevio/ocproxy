@@ -27,6 +27,9 @@ test('disabled local-only actions open detailed reason dialogs', () => {
   expect(source).toContain('LocalOnlyAction');
   expect(source).toContain('DisabledReason');
   expect(source).toContain('Why is ${label} disabled?');
+  expect(source).toContain('useAccess()');
+  expect(source).toContain("access.can('manage-data')");
+  expect(source).toContain('dataCopy.reason');
 });
 
 test('T2 inspector capture block consolidates trace cap, retention, and confirmed clear', () => {

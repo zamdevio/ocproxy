@@ -12,6 +12,12 @@ describe('apiRequest blocked-surface handling', () => {
     expect(source).toContain('throw new DashboardBlockedError(message)');
   });
 
+  test('capability denials open the disabled-reason dialog', () => {
+    expect(source).toContain("code === 'capability_denied'");
+    expect(source).toContain("new CustomEvent('ocp:capability-denied'");
+    expect(source).toContain('throw new CapabilityDeniedError(message, capability, surface)');
+  });
+
   test('other failures keep the generic Error path', () => {
     expect(source).toContain('throw new Error(message)');
     expect(source).toContain("new Event('ocp:offline')");

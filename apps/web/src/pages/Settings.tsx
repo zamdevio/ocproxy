@@ -9,6 +9,7 @@ import { Toggle } from '../components/Toggle';
 import { formatBytes } from '../lib/bytes';
 import { navigateToSection } from '../lib/sectionLink';
 import { setConfiguredTimeZone, timezoneChoices } from '../lib/time';
+import { useAccess } from '../useAccess';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 
 const LOCAL_DIALOG = {
@@ -43,6 +44,8 @@ function LocalOnlyAction({
   busy,
   local,
   className = 'btn-secondary text-xs',
+  reason = LOCAL_ONLY_REASON,
+  command,
   onClick,
 }: {
   label: string;
@@ -50,6 +53,8 @@ function LocalOnlyAction({
   busy?: boolean;
   local: boolean;
   className?: string;
+  reason?: string;
+  command?: string;
   onClick: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -59,7 +64,7 @@ function LocalOnlyAction({
         type="button"
         className={className}
         aria-disabled={!local || busy}
-        title={local ? undefined : LOCAL_ONLY_REASON}
+        title={local ? undefined : reason}
         onClick={() => {
           if (!local) {
             setOpen(true);
@@ -71,12 +76,17 @@ function LocalOnlyAction({
       >
         {label}
       </button>
-      {!local ? <DisabledReason label={label} reason={LOCAL_DIALOG.reason} remedy={detail} /> : null}
+      {!local ? <DisabledReason label={label} reason={reason} remedy={detail} command={command} /> : null}
       {open && (
         <Dialog isOpen={open} onClose={() => setOpen(false)} title={`Why is ${label} disabled?`}>
           <div className="space-y-3 text-[13px] leading-relaxed">
-            <p className="text-[var(--ink)]">{LOCAL_DIALOG.reason}</p>
+            <p className="text-[var(--ink)]">{reason}</p>
             <p className="text-[var(--muted)]">{detail}</p>
+            {command ? (
+              <p>
+                <code className="font-mono-data text-xs bg-[var(--surface-2)] px-1.5 py-0.5 rounded">{command}</code>
+              </p>
+            ) : null}
             <div className="flex justify-end pt-2">
               <button type="button" className="btn-secondary text-xs" onClick={() => setOpen(false)}>
                 Got it
@@ -164,6 +174,9 @@ export function SettingsView() {
 
   const { showToast } = useToast();
   const local = useLocalControl();
+  const access = useAccess();
+  const canData = access.can('manage-data');
+  const dataCopy = access.reason('manage-data');
   const [dirty, setDirty] = useState(false);
 
   const loadSettings = async (soft = false) => {
@@ -703,17 +716,19 @@ export function SettingsView() {
               </div>
               <LocalOnlyAction
                 label="Clear traces"
-                local={local}
+                local={canData}
+                reason={dataCopy.reason}
+                command={dataCopy.command}
                 busy={clearing === 'inspector'}
-                detail="Clearing inspector traces deletes captured request/response bodies and media from this machine's disk. That action is only available from the local dashboard (http://127.0.0.1:7410); open it there to clear traces."
+                detail="Clearing inspector traces deletes captured request/response bodies and media from this machine's disk."
                 onClick={() => setClearTracesOpen(true)}
               />
             </div>
             <div className="flex items-center gap-2 text-xs text-[var(--ink)]">
               <Toggle
                 checked={storage.inspector_enabled === true}
-                disabled={!local || savingCapture}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                disabled={!canData || savingCapture}
+                title={canData ? undefined : dataCopy.reason}
                 label="Record inspector traces"
                 onChange={(enabled) => {
                   setSavingCapture(true);
@@ -725,12 +740,14 @@ export function SettingsView() {
                     .finally(() => setSavingCapture(false));
                 }}
               />
-              <DisabledReason
-                label="Record inspector traces"
-                reason={LOCAL_DIALOG.reason}
-                remedy="Capturing traces writes request and response bodies to this machine's disk, so the switch is local-only. Use the host dashboard (http://127.0.0.1:7410) or `ocproxy config set storage.inspector.enabled true`."
-                command="ocproxy config set storage.inspector.enabled true"
-              />
+              {!canData ? (
+                <DisabledReason
+                  label="Record inspector traces"
+                  reason={dataCopy.reason}
+                  remedy={dataCopy.remedy}
+                  command={dataCopy.command}
+                />
+              ) : null}
               Record inspector traces
             </div>
             <p className="text-xs text-[var(--muted)]">
@@ -749,8 +766,8 @@ export function SettingsView() {
                   min={1}
                   placeholder="200"
                   value={storage.inspector_trace_cap == null ? '' : storage.inspector_trace_cap}
-                  disabled={!local || savingTraceCap}
-                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  disabled={!canData || savingTraceCap}
+                  title={canData ? undefined : dataCopy.reason}
                   onChange={(e) => {
                     const raw = e.target.value.trim();
                     const next = raw === '' ? null : Number(raw);
@@ -765,6 +782,14 @@ export function SettingsView() {
                   }}
                   className="w-full font-mono-data"
                 />
+                {!canData ? (
+                  <DisabledReason
+                    label="Trace cap"
+                    reason={dataCopy.reason}
+                    remedy={dataCopy.remedy}
+                    command={dataCopy.command}
+                  />
+                ) : null}
                 <p className="text-[11px] text-[var(--muted)] mt-1">
                   Blank disables the count cap; the retention window still applies.
                 </p>
@@ -776,8 +801,8 @@ export function SettingsView() {
                 <select
                   id="inspector-retention"
                   value={storage.retention?.inspector ?? '7d'}
-                  disabled={!local || savingRetention === 'inspector'}
-                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  disabled={!canData || savingRetention === 'inspector'}
+                  title={canData ? undefined : dataCopy.reason}
                   onChange={(event) => {
                     const value = event.target.value;
                     setSavingRetention('inspector');
@@ -796,6 +821,14 @@ export function SettingsView() {
                     </option>
                   ))}
                 </select>
+                {!canData ? (
+                  <DisabledReason
+                    label="Inspector retention"
+                    reason={dataCopy.reason}
+                    remedy={dataCopy.remedy}
+                    command={dataCopy.command}
+                  />
+                ) : null}
                 <p className="text-[11px] text-[var(--muted)] mt-1">
                   Traces older than this are dropped on the next sweep.
                 </p>
@@ -815,9 +848,11 @@ export function SettingsView() {
               </div>
               <LocalOnlyAction
                 label="Clear usage"
-                local={local}
+                local={canData}
+                reason={dataCopy.reason}
+                command={dataCopy.command}
                 busy={clearing === 'usage'}
-                detail="Clearing usage records permanently deletes the request history behind Overview and Usage charts from this machine. That action is only available from the local dashboard (http://127.0.0.1:7410)."
+                detail="Clearing usage records permanently deletes the request history behind Overview and Usage charts from this machine."
                 onClick={() => {
                   setClearStoreSel('usage');
                   setClearWindow('30d');
@@ -832,8 +867,8 @@ export function SettingsView() {
               <select
                 id="usage-retention"
                 value={storage.retention?.usage ?? '30d'}
-                disabled={!local || savingRetention === 'usage'}
-                title={local ? undefined : LOCAL_ONLY_REASON}
+                disabled={!canData || savingRetention === 'usage'}
+                title={canData ? undefined : dataCopy.reason}
                 onChange={(event) => {
                   const value = event.target.value;
                   setSavingRetention('usage');
@@ -852,6 +887,14 @@ export function SettingsView() {
                   </option>
                 ))}
               </select>
+              {!canData ? (
+                <DisabledReason
+                  label="Usage retention"
+                  reason={dataCopy.reason}
+                  remedy={dataCopy.remedy}
+                  command={dataCopy.command}
+                />
+              ) : null}
             </div>
             <p className="text-[11px] text-[var(--muted)]">
               Usage records older than this are dropped on the next sweep. Never keeps every file.
@@ -866,9 +909,11 @@ export function SettingsView() {
               <LocalOnlyAction
                 label="Sweep orphans"
                 className="btn-secondary"
-                local={local}
+                local={canData}
+                reason={dataCopy.reason}
+                command={dataCopy.command}
                 busy={sweeping}
-                detail="Sweeping deletes inspector media folders whose traces are already gone. It reads and removes files on the host, so it is only available on the local dashboard (http://127.0.0.1:7410)."
+                detail="Sweeping deletes inspector media folders whose traces are already gone. It reads and removes files on the host."
                 onClick={() => {
                   setSweeping(true);
                   void api
@@ -915,9 +960,11 @@ export function SettingsView() {
               </div>
               <LocalOnlyAction
                 label="Clear data"
-                local={local}
+                local={canData}
+                reason={dataCopy.reason}
+                command={dataCopy.command}
                 busy={clearing !== null}
-                detail="Clearing data permanently deletes usage records, logs, audit entries, and inspector traces from this machine. Because it is destructive, it is only available from the local dashboard (http://127.0.0.1:7410)."
+                detail="Clearing data permanently deletes usage records, logs, audit entries, and inspector traces from this machine."
                 onClick={() => {
                   setClearStoreSel('usage');
                   setClearWindow('30d');
@@ -930,8 +977,8 @@ export function SettingsView() {
                 <span className="text-[var(--muted)]">{store}</span>
                 <select
                   value={storage.retention?.[store] ?? (store === 'logs' ? '14d' : '30d')}
-                  disabled={!local || savingRetention === store}
-                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  disabled={!canData || savingRetention === store}
+                  title={canData ? undefined : dataCopy.reason}
                   onChange={(event) => {
                     const value = event.target.value;
                     setSavingRetention(store);
@@ -949,6 +996,14 @@ export function SettingsView() {
                     </option>
                   ))}
                 </select>
+                {!canData ? (
+                  <DisabledReason
+                    label={`${store} retention`}
+                    reason={dataCopy.reason}
+                    remedy={dataCopy.remedy}
+                    command={dataCopy.command}
+                  />
+                ) : null}
               </div>
             ))}
           </div>

@@ -10,6 +10,7 @@ import { ViewBoundary } from './components/ViewBoundary';
 import { queryClient } from './lib/cache';
 import { currentSection } from './lib/sectionLink';
 import { setConfiguredTimeZone } from './lib/time';
+import { type AccessCapability, accessCopy } from './useAccess';
 
 /**
  * `React.lazy` for a named page export. The pages export named view
@@ -73,6 +74,11 @@ function viewFromHash(): string {
 
 export default function App() {
   const [notImpl, setNotImpl] = useState<string | null>(null);
+  const [capabilityDenied, setCapabilityDenied] = useState<{
+    capability: AccessCapability;
+    surface: string;
+    message: string;
+  } | null>(null);
   const [currentView, setCurrentView] = useState<string>(viewFromHash);
   const [seen, setSeen] = useState<string[]>(() => [viewFromHash()]);
   const lastRefresh = useRef<Record<string, number>>({ [viewFromHash()]: Date.now() });
@@ -136,6 +142,22 @@ export default function App() {
     return () => window.removeEventListener('ocp:not-implemented', handler);
   }, []);
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as
+        | { capability?: string; surface?: string; message?: string }
+        | undefined;
+      const capability = (detail?.capability ?? 'manage-data') as AccessCapability;
+      setCapabilityDenied({
+        capability,
+        surface: detail?.surface ?? 'this',
+        message: detail?.message ?? 'This action is not allowed on this surface.',
+      });
+    };
+    window.addEventListener('ocp:capability-denied', handler);
+    return () => window.removeEventListener('ocp:capability-denied', handler);
+  }, []);
+
   const refreshCurrent = async () => {
     lastRefresh.current[currentView] = Date.now();
     window.dispatchEvent(new CustomEvent('ocp:refresh', { detail: { view: currentView } }));
@@ -182,6 +204,38 @@ export default function App() {
             server build yet. This part of the dashboard is wired to the UI but the backend route still needs to be
             implemented.
           </p>
+        </Dialog>
+        <Dialog
+          isOpen={!!capabilityDenied}
+          onClose={() => setCapabilityDenied(null)}
+          title="Not allowed on this surface"
+        >
+          {capabilityDenied ? (
+            <div className="space-y-3 text-xs text-[var(--muted)] leading-relaxed">
+              <p className="text-[var(--ink)]">{capabilityDenied.message}</p>
+              <p>{accessCopy(capabilityDenied.capability, capabilityDenied.surface).remedy}</p>
+              <p>
+                <code className="font-mono-data text-[var(--ink)]">
+                  {accessCopy(capabilityDenied.capability, capabilityDenied.surface).command}
+                </code>
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  onClick={() => {
+                    setCapabilityDenied(null);
+                    window.location.hash = '#/settings?section=general';
+                  }}
+                >
+                  Open Settings
+                </button>
+                <button type="button" className="btn-primary text-xs" onClick={() => setCapabilityDenied(null)}>
+                  Got it
+                </button>
+              </div>
+            </div>
+          ) : null}
         </Dialog>
       </ToastProvider>
     </QueryClientProvider>

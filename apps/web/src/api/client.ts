@@ -44,6 +44,17 @@ export class DashboardBlockedError extends Error {
   }
 }
 
+export class CapabilityDeniedError extends Error {
+  constructor(
+    message: string,
+    readonly capability: string,
+    readonly surface?: string,
+  ) {
+    super(message);
+    this.name = 'CapabilityDeniedError';
+  }
+}
+
 /** Authenticated request with CSRF and error handling; the caller reads the body. */
 async function apiRequest(path: string, options?: RequestInit): Promise<Response> {
   const headers: Record<string, string> = {
@@ -84,6 +95,16 @@ async function apiRequest(path: string, options?: RequestInit): Promise<Response
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({ error: res.statusText }));
     const message = typeof errBody.error === 'string' ? errBody.error : JSON.stringify(errBody.error || res.statusText);
+    if (res.status === 403 && errBody.code === 'capability_denied') {
+      const capability = typeof errBody.capability === 'string' ? errBody.capability : 'manage-data';
+      const surface = typeof errBody.surface === 'string' ? errBody.surface : undefined;
+      window.dispatchEvent(
+        new CustomEvent('ocp:capability-denied', {
+          detail: { capability, surface, message },
+        }),
+      );
+      throw new CapabilityDeniedError(message, capability, surface);
+    }
     if (res.status === 403 && errBody.code === 'dashboard_not_exposed') {
       window.dispatchEvent(new Event('ocp:blocked'));
       throw new DashboardBlockedError(message);
@@ -107,7 +128,8 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getSession: () => apiFetch<{ csrf: string; local?: boolean }>('/api/session'),
+  getSession: () =>
+    apiFetch<{ csrf: string; local?: boolean; surface?: string; access?: Record<string, boolean> }>('/api/session'),
   /** Ends this browser's session on the server (POST /logout), not just the page. */
   logout: async (): Promise<void> => {
     if (USE_MOCK) return;
