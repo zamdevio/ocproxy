@@ -23,7 +23,6 @@ node_modules/
 .env.local
 
 # Maintainer scratch (disposable snapshots, plans)
-maintainer/temp/
 
 # OS
 .DS_Store
@@ -36,3 +35,5 @@ apps/cli/LICENSE
 apps/cli/README.md
 .release-artifacts/
 release-artifacts/
+maintainer/temp/
+maintainer/temp/
