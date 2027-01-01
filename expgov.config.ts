@@ -41,6 +41,10 @@ export default defineConfig({
       exact: [
         'appendAudit',
         'applySecrets',
+        'ACCESS_CAPABILITIES',
+        'AccessCapability',
+        'AccessSurface',
+        'AccessSurfaceSchema',
         'assertPrivateFile',
         'AUDIT_RETENTION',
         'AuditEntry',

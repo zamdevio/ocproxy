@@ -5,6 +5,7 @@ import { getFailover, setFailover } from '../control/failover';
 import { clearLogs } from '../control/logs';
 import { clearTraces, replayTrace } from '../inspector/replay';
 import type { CliContext } from '../types';
+import { requireCapability } from './access';
 import { isLocalControl } from './local';
 import { control, json, readBody } from './util';
 
@@ -66,14 +67,18 @@ export async function handleDataApi(
   }
 
   if (path === '/api/inspector') {
+    const cfg = loadConfig(ctx.configFile, ctx.runtime);
     if (req.method === 'GET') {
+      const denied = requireCapability(req, cfg, 'view');
+      if (denied) return denied;
       const limitParam = url.searchParams.get('limit');
       const limit = limitParam ? Number(limitParam) || 200 : undefined;
-      const enabled = loadConfig(ctx.configFile, ctx.runtime).storage?.inspector?.enabled === true;
+      const enabled = cfg.storage?.inspector?.enabled === true;
       return json(200, { traces: readTraces(ctx.runtime, limit, ctx.paths).reverse(), enabled });
     }
     if (req.method === 'DELETE' || (req.method === 'POST' && (await readBody(req)).action === 'clear')) {
-      if (!isLocalControl(req)) return json(403, { error: 'inspector clear is local-only' });
+      const denied = requireCapability(req, cfg, 'manage-data');
+      if (denied) return denied;
       return control(() => json(200, { ok: true, removed: clearTraces(ctx), media: 'cleared' }));
     }
     return json(405, { error: 'method not allowed' });

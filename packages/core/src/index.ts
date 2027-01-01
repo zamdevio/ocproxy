@@ -22,6 +22,8 @@ export type { PathSet } from './paths';
 // --- ./config ---
 export * as config from './config';
 export {
+  ACCESS_CAPABILITIES,
+  AccessSurfaceSchema,
   BUILTIN_NAMES,
   BUILTIN_UPSTREAMS,
   ClientSchema,
@@ -42,6 +44,8 @@ export {
   stripDefaultedBuiltins,
 } from './config';
 export type {
+  AccessCapability,
+  AccessSurface,
   BuiltinUpstream,
   ClientConfig,
   Config,

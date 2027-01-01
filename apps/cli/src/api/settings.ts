@@ -15,6 +15,7 @@ import { autostartEnabled, disableAutostart, enableAutostart } from '../service/
 import { quickTunnelUrl, readService } from '../service/services';
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
+import { requireCapability } from './access';
 import { isLocalControl } from './local';
 import { control, json, readBody } from './util';
 
@@ -71,17 +72,23 @@ export async function handleSettingsApi(
   if (mutating && owned) action = await readBody(req);
   else if (req.method !== 'GET' && needsActionPeek(path)) action = await peekBody(req);
 
+  const configKey = String(action.key ?? url.searchParams.get('key') ?? '');
+  const retentionWrite =
+    path === '/api/config/key' &&
+    req.method !== 'GET' &&
+    (configKey === 'storage.retention' || configKey.startsWith('storage.retention.'));
+
   if (req.method !== 'GET') {
     const hostLevel =
       path === '/api/service' ||
       path === '/api/service/autostart' ||
       path === '/api/tunnel/login' ||
       path === '/api/tailscale/login' ||
+      (path === '/api/config/key' && !retentionWrite) ||
       (path.startsWith('/api/tunnel') &&
         !['serve', 'serve-start', 'serve-stop'].includes(String(action.action ?? ''))) ||
       (path.startsWith('/api/tailscale') &&
-        !['serve', 'serve-start', 'serve-stop', 'reset'].includes(String(action.action ?? ''))) ||
-      path === '/api/config/key';
+        !['serve', 'serve-start', 'serve-stop', 'reset'].includes(String(action.action ?? '')));
     if (hostLevel && !isLocalControl(req)) {
       return json(403, { error: 'this control can only be run from this machine (127.0.0.1)' });
     }
@@ -147,9 +154,15 @@ export async function handleSettingsApi(
   }
 
   if (path === '/api/config/key') {
-    if (!isLocalControl(req)) return json(403, { error: 'raw config keys are local-only' });
-    const key = String(action.key ?? url.searchParams.get('key') ?? '');
+    const key = configKey;
     if (!key) return json(400, { error: 'key is required' });
+    if (!isLocalControl(req) && !retentionWrite) {
+      return json(403, { error: 'raw config keys are local-only' });
+    }
+    if (!isLocalControl(req)) {
+      const denied = requireCapability(req, loadConfig(ctx.configFile, ctx.runtime), 'manage-data');
+      if (denied) return denied;
+    }
     if (req.method === 'GET') {
       return control(() => json(200, getConfigKey(ctx, key, { redact: url.searchParams.get('reveal') !== '1' })));
     }

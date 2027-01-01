@@ -23,6 +23,7 @@ import { controlErrorResponse } from '../api/hooks';
 import { isLocalControl } from '../api/local';
 import { handleSessionApi } from '../api/session';
 import { handleSettingsApi } from '../api/settings';
+import { isLoopbackPeer, isPublicSurface, remoteSurface, requestHost } from '../api/surface';
 import {
   type DashboardSession,
   type RevokeScope,
@@ -64,57 +65,6 @@ type Session = DashboardSession;
 
 interface StoredSession extends Session {
   hash: string;
-}
-
-function requestHost(req: Request): string {
-  const raw = req.headers.get('host') ?? '';
-  try {
-    return new URL(req.url).hostname.toLowerCase() || raw.split(':')[0]?.toLowerCase() || '';
-  } catch {
-    return raw.split(':')[0]?.toLowerCase() ?? '';
-  }
-}
-
-function peerAddress(req: Request): string {
-  return req.headers.get('x-ocproxy-peer') ?? 'local';
-}
-
-function isLoopbackPeer(req: Request): boolean {
-  const peer = peerAddress(req);
-  return peer === 'local' || peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
-}
-
-function isLocalHost(host: string): boolean {
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
-}
-
-/** Public tunnel or tailscale HTTPS surface. The local hop is plain HTTP. */
-function isPublicSurface(req: Request): boolean {
-  const host = requestHost(req);
-  if (host.endsWith('.trycloudflare.com') || host.endsWith('.ts.net')) return true;
-  return isLoopbackPeer(req) && !isLocalHost(host) && host.length > 0;
-}
-
-function isTailscaleAddress(value: string): boolean {
-  const ip = value
-    .replace(/^\[|\]$/g, '')
-    .replace(/^::ffff:/, '')
-    .toLowerCase();
-  if (ip.startsWith('fd7a:115c:a1e0:')) return true;
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) return false;
-  return parts[0] === 100 && (parts[1] ?? 0) >= 64 && (parts[1] ?? 0) <= 127;
-}
-
-/** Which remote surface a request arrived on, if it is not the local dashboard. */
-function remoteSurface(req: Request): 'tailscale' | 'cloudflared' | 'outside' | null {
-  const host = requestHost(req);
-  const peer = peerAddress(req);
-  if (host.endsWith('.ts.net') || isTailscaleAddress(host) || isTailscaleAddress(peer)) return 'tailscale';
-  if (host.endsWith('.trycloudflare.com')) return 'cloudflared';
-  if (isPublicSurface(req)) return 'cloudflared';
-  if (!isLoopbackPeer(req)) return isTailscaleAddress(peer) ? 'tailscale' : 'outside';
-  return null;
 }
 
 function dashboardBlocked(req: Request, config: Config): boolean {

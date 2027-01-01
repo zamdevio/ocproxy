@@ -34,6 +34,34 @@ export const ContextSchema = z.object({
   keep_tail: z.number().default(8),
 });
 
+export const ACCESS_CAPABILITIES = [
+  'view',
+  'manage-data',
+  'manage-upstreams',
+  'manage-tokens',
+  'manage-exposure',
+  'manage-settings',
+] as const;
+
+export type AccessCapability = (typeof ACCESS_CAPABILITIES)[number];
+
+const AccessCapabilitySchema = z.object({
+  view: z.boolean().optional(),
+  'manage-data': z.boolean().optional(),
+  'manage-upstreams': z.boolean().optional(),
+  'manage-tokens': z.boolean().optional(),
+  'manage-exposure': z.boolean().optional(),
+  'manage-settings': z.boolean().optional(),
+});
+
+export const AccessSurfaceSchema = z.object({
+  tailscale: AccessCapabilitySchema.optional(),
+  cloudflared: AccessCapabilitySchema.optional(),
+  outside: AccessCapabilitySchema.optional(),
+});
+
+export type AccessSurface = keyof z.infer<typeof AccessSurfaceSchema>;
+
 export const UPSTREAM_ID_RE = /^[a-z0-9]+$/;
 
 /** Wire formats an upstream can speak and their probe verdict. */
@@ -174,6 +202,8 @@ export const ConfigSchema = z.object({
       expose: z.boolean().optional(),
       expose_tailscale: z.boolean().optional(),
       expose_cloudflared: z.boolean().optional(),
+      /** Per-surface write capabilities for non-local dashboard sessions. Default: view allow, writes deny. */
+      access: AccessSurfaceSchema.optional(),
       session_ttl_ms: z.number().optional(),
       /** Sliding TTL for sessions created on tailscale/cloudflared/outside; unset = session_ttl_ms. */
       session_ttl_remote_ms: z.number().positive().optional(),
