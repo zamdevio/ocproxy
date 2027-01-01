@@ -62,7 +62,7 @@ pnpm add -g @zamdevio/ocproxy
 ```
 
 ```bash
-ocproxy doctor
+ocproxy doctor check
 ```
 
 From source:
@@ -73,7 +73,7 @@ cd ~/Tools/ocproxy
 pnpm install
 pnpm cli:build
 cd apps/cli && pnpm add -g .
-ocproxy doctor
+ocproxy doctor check
 ```
 
 Release binaries. The installer checks the tools it needs, reports optional

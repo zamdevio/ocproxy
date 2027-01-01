@@ -6,7 +6,7 @@ Requires Bun 1.1 or newer. The same CLI runs on Linux, macOS, and Windows.
 
 ```bash
 pnpm add -g @zamdevio/ocproxy
-ocproxy doctor
+ocproxy doctor check
 ```
 
 ## From source
@@ -17,7 +17,7 @@ cd ~/Tools/ocproxy
 pnpm install
 pnpm cli:build
 cd apps/cli && pnpm add -g .
-ocproxy doctor
+ocproxy doctor check
 ```
 
 ## Release binary
@@ -91,7 +91,7 @@ ocproxy provider add go --type opencode-go --api-key oc_sk_...
 ocproxy token add cursor my-cursor-secret --provider go --protocol openai
 ocproxy service start
 ocproxy completions auto
-ocproxy doctor
+ocproxy doctor check
 ```
 
 Point your app at `http://127.0.0.1:7410/v1` and use the API token as the

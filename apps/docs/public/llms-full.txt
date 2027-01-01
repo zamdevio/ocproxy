@@ -19,7 +19,7 @@ npm:
 
 ```bash
 pnpm add -g @zamdevio/ocproxy
-ocproxy doctor
+ocproxy doctor check
 ```
 
 Source:
@@ -28,7 +28,7 @@ Source:
 git clone https://github.com/zamdevio/ocproxy.git
 cd ocproxy && pnpm install && pnpm cli:build
 cd apps/cli && pnpm add -g .
-ocproxy doctor
+ocproxy doctor check
 ```
 
 Release (Linux/macOS):
