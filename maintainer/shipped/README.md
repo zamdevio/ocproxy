@@ -79,6 +79,7 @@ pairing links/QR surface.
 | [request-normalization](./request-normalization.md) | Wire-aware chat payload normalization, tool-turn translation fixes, target-wire `formats[].base_url`, mesh failover headers (BUG-041), session affinity gate |
 | [ui-tweaks](./ui-tweaks.md) | T1–T5: `?section=` deep links, consolidated Inspector capture block, Usage settings block, Config section redirects, exposure-aware Pairing mint surface chooser |
 | [access-tiers](./access-tiers.md) | Per-surface capability matrix (`ui.access.<surface>.<capability>`), server 403 boundary, disabled-with-reason UI, Settings matrix, tailnet/cloudflared opt-in |
+| [onboarding](./onboarding.md) | First-pair setup wizard (`ui.onboarded`, presets, custom exposure/access/retention, rerun entry) |
 
 ## Bugs fixed (closed defects)
 
