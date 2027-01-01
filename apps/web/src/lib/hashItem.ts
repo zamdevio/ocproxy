@@ -88,6 +88,20 @@ const PAGE_KEYS: Record<string, { view: string; label: string }> = {
 };
 
 /** Dedicated dashboard page that owns a config key, if one exists. */
+/** Section anchor on the page that owns a config key, for `?section=` deep links. */
+export function configSection(key: string): string | null {
+  if (key.startsWith('storage.inspector')) return 'inspector';
+  if (key === 'storage.retention.inspector') return 'inspector';
+  if (key === 'storage.retention.usage') return 'usage';
+  if (key.startsWith('storage.retention') || key.startsWith('storage.')) return 'retention';
+  if (key.startsWith('ui.expose')) return 'general';
+  if (key.startsWith('ui.token')) return 'dashboard-token';
+  if (key.startsWith('free_lane.') || key === 'tools_mode') return 'free-lane';
+  if (key.startsWith('cors_origins')) return 'cors';
+  if (key === 'port' || key === 'host' || key === 'timezone' || key.startsWith('ui.session')) return 'network-session';
+  return null;
+}
+
 export function configPage(key: string): { view: string; label: string } | null {
   if (PAGE_KEYS[key]) return PAGE_KEYS[key];
   const match = PAGE_PREFIXES.find((row) =>

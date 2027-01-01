@@ -25,6 +25,7 @@ test('import dry-run preview renders a git-style diff in a dialog', () => {
 test('managed keys stay read-only with an edit redirect inside the dialog', () => {
   expect(source).toContain('isManagedConfigKey');
   expect(source).toContain('Edit on');
+  expect(source).toContain('sectionHref(selectedPage.view, section)');
 });
 
 test('import dry-run warns about unknown keys and marks them ignored', () => {

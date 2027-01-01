@@ -431,7 +431,9 @@ export function SettingsView() {
         onInput={() => setDirty(true)}
         className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs"
       >
-        <h2 className="text-sm font-semibold text-[var(--ink)]">Free lane</h2>
+        <h2 id="free-lane" className="text-sm font-semibold text-[var(--ink)]">
+          Free lane
+        </h2>
         <p className="text-xs text-[var(--muted)] -mt-2">
           How the OpenCode free providers shape requests. Changes save as you make them.
         </p>
@@ -590,7 +592,9 @@ export function SettingsView() {
       <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-4 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--ink)]">CORS origins</h2>
+            <h2 id="cors" className="text-sm font-semibold text-[var(--ink)]">
+              CORS origins
+            </h2>
             <p className="text-xs text-[var(--muted)]">
               {corsPolicy === 'any' ? 'Allow any origin' : `${corsOrigins.length} allowed origins`}
             </p>

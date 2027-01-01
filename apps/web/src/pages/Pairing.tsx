@@ -172,7 +172,10 @@ export function PairingView() {
         </div>
       </div>
 
-      <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-3 shadow-xs">
+      <div
+        id="dashboard-token"
+        className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 space-y-3 shadow-xs"
+      >
         <h2 className="text-sm font-semibold">Dashboard token</h2>
         <p className="text-xs text-[var(--muted)]">
           Equivalent to <span className="font-mono-data">ocproxy pair token --new</span>. Only its SHA-256 hash is

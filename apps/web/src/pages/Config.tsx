@@ -7,7 +7,8 @@ import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { type DiffRow, diffRows, flattenConfig } from '../lib/diff';
-import { configNames, configOwner, configPage, isManagedConfigKey, itemHref } from '../lib/hashItem';
+import { configNames, configOwner, configPage, configSection, isManagedConfigKey, itemHref } from '../lib/hashItem';
+import { sectionHref } from '../lib/sectionLink';
 import { usePageRefresh } from '../usePageRefresh';
 
 function stringify(value: unknown): string {
@@ -312,7 +313,10 @@ export function ConfigView() {
                     className="btn-secondary text-xs w-full"
                     onClick={() => {
                       closeEditor();
-                      window.location.hash = `#/${selectedPage.view}`;
+                      const section = currentKey ? configSection(currentKey) : null;
+                      window.location.hash = section
+                        ? sectionHref(selectedPage.view, section)
+                        : `#/${selectedPage.view}`;
                     }}
                   >
                     Edit on {selectedPage.label}

@@ -1,11 +1,29 @@
 import { expect, test } from 'bun:test';
-import { clearHashItem, configOwner, configPage, hashItem, isManagedConfigKey, itemHref } from './hashItem';
+import {
+  clearHashItem,
+  configOwner,
+  configPage,
+  configSection,
+  hashItem,
+  isManagedConfigKey,
+  itemHref,
+} from './hashItem';
 
 test('hash item reads and clears the item query on a hash route', () => {
   expect(hashItem('#/tokens?item=Grok%20Bot', 'tokens')).toBe('Grok Bot');
   expect(hashItem('#/providers?item=Venice', 'tokens')).toBeNull();
   expect(clearHashItem('#/tokens?item=Grok%20Bot', 'tokens')).toBe('#/tokens');
   expect(itemHref('tokens', 'Domora (Edge)')).toBe('#/tokens?item=Domora%20(Edge)');
+});
+
+test('config keys map to their section anchor for ?section= redirects', () => {
+  expect(configSection('storage.inspector.trace_cap')).toBe('inspector');
+  expect(configSection('storage.retention.usage')).toBe('usage');
+  expect(configSection('ui.expose_tailscale')).toBe('general');
+  expect(configSection('ui.token_hash')).toBe('dashboard-token');
+  expect(configSection('tools_mode')).toBe('free-lane');
+  expect(configSection('port')).toBe('network-session');
+  expect(configSection('clients.default.token_hash')).toBeNull();
 });
 
 test('config keys name the token or provider that owns them', () => {
