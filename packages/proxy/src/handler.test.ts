@@ -151,6 +151,30 @@ describe('requires_session', () => {
     );
     expect(headed.status).not.toBe(403);
   });
+
+  test('opencode-go derives a session from the conversation and honors a static header', async () => {
+    const derived = sessionSetup({ type: 'opencode-go', requires_session: true, base_url: 'http://127.0.0.1:1/v1' });
+    const derivedRes = await createProxyHandler({ configPath: derived.configPath, runtime })(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', derived.token, {
+        model: 'gated:test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    expect(derivedRes.status).not.toBe(403);
+
+    const staticHeader = sessionSetup({
+      requires_session: true,
+      base_url: 'http://127.0.0.1:1/v1',
+      headers: { 'X-Opencode-Session': 'ses_static' },
+    });
+    const headerRes = await createProxyHandler({ configPath: staticHeader.configPath, runtime })(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', staticHeader.token, {
+        model: 'gated:test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    expect(headerRes.status).not.toBe(403);
+  });
 });
 
 describe('rule client match', () => {

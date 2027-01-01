@@ -94,6 +94,85 @@ describe('anthropicToOpenai', () => {
   });
 });
 
+describe('request normalization across translation', () => {
+  test('Anthropic tool_result-only turn does not create an empty OpenAI user message', () => {
+    const out = anthropicToOpenai({
+      model: 'm',
+      max_tokens: 16,
+      messages: [
+        { role: 'user', content: 'weather?' },
+        {
+          role: 'assistant',
+          content: [{ type: 'tool_use', id: 'toolu_1', name: 'get_weather', input: { city: 'NYC' } }],
+        },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '{"temp":20}' }] },
+      ],
+    });
+    const messages = out.body.messages as Array<Record<string, unknown>>;
+    expect(messages).toEqual([
+      { role: 'user', content: 'weather?' },
+      {
+        role: 'assistant',
+        content: null,
+        tool_calls: [
+          { id: 'toolu_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"NYC"}' } },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'toolu_1', content: '{"temp":20}' },
+    ]);
+    expect(out.dropped.some((item) => item.includes('tool_use') || item.includes('tool_result'))).toBe(false);
+  });
+
+  test('Gemini functionCall-only turn becomes a null-content OpenAI assistant message', () => {
+    const ir = decodeRequest('gemini', {
+      contents: [
+        { role: 'user', parts: [{ text: 'weather?' }] },
+        { role: 'model', parts: [{ functionCall: { name: 'get_weather', args: { city: 'NYC' } } }] },
+      ],
+    });
+    const body = encodeRequest('openai', ir).body as { messages: Array<Record<string, unknown>> };
+    expect(body.messages[1]?.role).toBe('assistant');
+    expect(body.messages[1]?.content).toBeNull();
+    expect(body.messages[1]?.tool_calls).toHaveLength(1);
+  });
+
+  test('OpenAI parallel tool results merge into one alternating Anthropic user turn', () => {
+    const ir = decodeRequest('openai', {
+      model: 'm',
+      messages: [
+        { role: 'user', content: 'two lookups' },
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'call_a', type: 'function', function: { name: 'lookup', arguments: '{"key":"a"}' } },
+            { id: 'call_b', type: 'function', function: { name: 'lookup', arguments: '{"key":"b"}' } },
+          ],
+        },
+        { role: 'tool', tool_call_id: 'call_a', content: '{"value":1}' },
+        { role: 'tool', tool_call_id: 'call_b', content: '{"value":2}' },
+      ],
+    });
+    const body = encodeRequest('anthropic', ir).body as { messages: Array<Record<string, unknown>> };
+    expect(body.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user']);
+    const toolResults = body.messages[2]?.content as Array<Record<string, unknown>>;
+    expect(toolResults).toHaveLength(2);
+    expect(toolResults.every((block) => block.type === 'tool_result')).toBe(true);
+    const toolUses = body.messages[1]?.content as Array<Record<string, unknown>>;
+    expect(toolUses.filter((block) => block.type === 'tool_use')).toHaveLength(2);
+    expect(toolUses.some((block) => block.type === 'text' && block.text === '')).toBe(false);
+  });
+
+  test('errorBodyFor and translateError use the Gemini error shape for google', () => {
+    expect(errorBodyFor('google', 429, 'slow down')).toEqual({
+      error: { code: 429, message: 'slow down', status: 'RATE_LIMIT_ERROR' },
+    });
+    expect(translateError('gemini', 429, 'slow down')).toEqual({
+      error: { code: 429, message: 'slow down', status: 'RATE_LIMIT_ERROR' },
+    });
+  });
+});
+
 describe('openai-wire', () => {
   test('decodes SSE text, reasoning, parallel tool calls, usage, and finish', () => {
     const sse = [

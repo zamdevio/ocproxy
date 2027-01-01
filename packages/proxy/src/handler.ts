@@ -52,8 +52,10 @@ import {
   recordTrace,
   sanitizeHeaders,
 } from './inspector';
+import { normalizeChatRequest } from './normalize';
 import { forwardHeaders } from './probe/forward-headers';
 import { isChatEndpoint } from './routing';
+import { resolveSession } from './session-affinity';
 import {
   type FormatSelection,
   decodeRequest,
@@ -66,7 +68,6 @@ import {
 } from './translate';
 import { translateSseStream } from './translate/stream';
 import { getUpstreamAdapter } from './upstreams';
-import { resolveSession } from './session-affinity';
 
 /** Pull system prompt + first user message out of a chat body for session affinity. */
 function extractConversationHints(json: Record<string, unknown> | null): {
@@ -76,31 +77,75 @@ function extractConversationHints(json: Record<string, unknown> | null): {
   if (!json) return { systemPrompt: undefined, firstUserMsg: undefined };
   let systemPrompt: string | undefined;
   const messages = Array.isArray(json.messages) ? (json.messages as Record<string, unknown>[]) : [];
+  const contents = Array.isArray(json.contents) ? (json.contents as Record<string, unknown>[]) : [];
   // OpenAI/Anthropic shape: a top-level system or a leading system message.
   if (typeof json.system === 'string') systemPrompt = json.system;
+  else if (Array.isArray(json.system)) {
+    const text = json.system
+      .map((part) => {
+        const p = part as Record<string, unknown> | null;
+        return p && typeof p.text === 'string' ? p.text : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+    if (text) systemPrompt = text;
+  }
   for (const m of messages) {
-    if (m.role === 'system' && typeof m.content === 'string' && systemPrompt === undefined) {
+    if (m?.role === 'system' && typeof m.content === 'string' && systemPrompt === undefined) {
       systemPrompt = m.content;
       break;
     }
   }
+  // Gemini shape: systemInstruction + contents[].parts[].text.
+  if (systemPrompt === undefined && json.systemInstruction && typeof json.systemInstruction === 'object') {
+    const parts = (json.systemInstruction as { parts?: unknown }).parts;
+    if (Array.isArray(parts)) {
+      const text = parts
+        .map((part) => {
+          const p = part as Record<string, unknown> | null;
+          return p && typeof p.text === 'string' ? p.text : '';
+        })
+        .filter(Boolean)
+        .join('\n');
+      if (text) systemPrompt = text;
+    }
+  }
   let firstUserMsg: string | undefined;
   for (const m of messages) {
-    if (m.role !== 'user') continue;
+    if (!m || m.role !== 'user') continue;
     if (typeof m.content === 'string') firstUserMsg = m.content;
     else if (Array.isArray(m.content)) {
-      const text = (m.content as Record<string, unknown>[]).find((part) => part.type === 'text' && typeof part.text === 'string');
+      const text = (m.content as Record<string, unknown>[]).find(
+        (part) => part.type === 'text' && typeof part.text === 'string',
+      );
       if (text && typeof text.text === 'string') firstUserMsg = text.text;
     }
     if (firstUserMsg !== undefined) break;
   }
+  if (firstUserMsg === undefined) {
+    for (const content of contents) {
+      if (!content || content.role === 'model' || content.role === 'system') continue;
+      const parts = Array.isArray(content.parts) ? (content.parts as Record<string, unknown>[]) : [];
+      const text = parts.find((part) => part && typeof part.text === 'string' && part.thought !== true);
+      if (text && typeof text.text === 'string') {
+        firstUserMsg = text.text;
+        break;
+      }
+    }
+  }
   return { systemPrompt, firstUserMsg };
 }
 
-function missingRequiredSession(cfg: UpstreamConfig, req: Request): boolean {
+function missingRequiredSession(cfg: UpstreamConfig, req: Request, json?: Record<string, unknown> | null): boolean {
   if (cfg.requires_session !== true) return false;
   if (cfg.session) return false;
-  return !req.headers.get('x-opencode-session');
+  if (req.headers.get('x-opencode-session')) return false;
+  if (Object.keys(cfg.headers ?? {}).some((key) => key.toLowerCase() === 'x-opencode-session')) return false;
+  if (cfg.type === 'opencode-go' || cfg.type === 'opencode-console') {
+    const hints = extractConversationHints(json ?? null);
+    if (hints.systemPrompt !== undefined || hints.firstUserMsg !== undefined) return false;
+  }
+  return true;
 }
 
 function errorTextOf(raw: string): string {
@@ -169,43 +214,6 @@ function sendJson(status: number, obj: unknown): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
-}
-
-function normalizeMessages(messages: unknown[]): { messages: unknown[]; changes: string[] } {
-  const changes: string[] = [];
-  if (!Array.isArray(messages)) return { messages, changes };
-  const out = messages.map((raw, i) => {
-    if (!raw || typeof raw !== 'object') return raw;
-    const m = raw as { role?: string; content?: unknown };
-    const role = m.role;
-    let content = m.content;
-    let changed = false;
-    if (content === '' || (content == null && role !== 'assistant')) {
-      content = role === 'assistant' ? null : ' ';
-      changed = true;
-      changes.push(`messages[${i}] (${role}): normalized empty content`);
-    } else if (Array.isArray(content)) {
-      const parts = content.filter((p) => {
-        if (p == null) return false;
-        if (typeof p === 'object' && (p as { type?: string; text?: string }).type === 'text') {
-          const text = (p as { text?: string }).text;
-          if (text === '' || text == null) return false;
-        }
-        return true;
-      });
-      if (parts.length === 0) {
-        content = role === 'assistant' ? null : ' ';
-        changed = true;
-        changes.push(`messages[${i}] (${role}): empty content array normalized`);
-      } else if (parts.length !== content.length) {
-        content = parts;
-        changed = true;
-        changes.push(`messages[${i}] (${role}): removed empty text parts`);
-      }
-    }
-    return changed ? { ...m, content } : raw;
-  });
-  return { messages: out, changes };
 }
 
 function findClient(config: Config, token: string, runtime: RuntimeAdapters): (ClientConfig & { name: string }) | null {
@@ -791,6 +799,14 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const qm = url.searchParams.get('model');
         if (qm) requestedModel = qm;
       }
+      let body = bodyBytes;
+      if (chatRoute && json) {
+        const normalized = normalizeChatRequest(route.protocol, json);
+        if (normalized.changes.length > 0) {
+          json = normalized.body;
+          body = new TextEncoder().encode(JSON.stringify(json));
+        }
+      }
 
       const scopedNames = client.upstreams
         ? Array.isArray(client.upstreams)
@@ -831,7 +847,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             const hop = await network.fetch(target, {
               method: req.method,
               headers,
-              body: bodyBytes.length ? bodyBytes : undefined,
+              body: body.length ? body : undefined,
               signal: AbortSignal.timeout(60_000),
             });
             const key = meshBackendKey('node', nb.node, nb.upstreamLabel);
@@ -893,7 +909,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           hint: `Enable it with: ocproxy provider enable ${resolved.name}`,
         });
       }
-      if (missingRequiredSession(resolved.cfg, req)) {
+      if (missingRequiredSession(resolved.cfg, req, json)) {
         return sendJson(403, {
           error: `Provider '${resolved.name}' requires a session`,
           upstream: resolved.name,
@@ -904,7 +920,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       let upstreamName = resolved.name as string;
       let upstreamCfg = resolved.cfg as UpstreamConfig;
       const resolvedModel = resolved.model || requestedModel;
-      let body = bodyBytes;
       if (json && requestedModel && requestedModel !== resolvedModel) {
         json.model = resolvedModel;
         body = new TextEncoder().encode(JSON.stringify(json));
@@ -1025,6 +1040,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       let inputTokens = 0;
       let usedPath: string = route.rest;
       const clientStream = clientWantsStream;
+      const clientWireBody = body;
       if (formatSelection.kind === 'convert' && json && typeof json === 'object') {
         const localStream = clientStream;
         const model = json.model === undefined ? undefined : String(json.model);
@@ -1059,8 +1075,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           });
         }
         const rewritten = converted.body as Record<string, unknown>;
-        json = rewritten;
-        body = new TextEncoder().encode(JSON.stringify(rewritten));
+        const normalizedTarget = normalizeChatRequest(targetFormat, rewritten);
+        json = normalizedTarget.changes.length > 0 ? normalizedTarget.body : rewritten;
+        body = new TextEncoder().encode(JSON.stringify(json));
         // Convert routes speak the target format's path; client query strings
         // such as `?alt=sse` must not leak onto OpenAI or Anthropic.
         usedPath =
@@ -1163,7 +1180,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const candCtx = {
           cfg: candCfg,
           config,
-          protocol,
+          protocol: targetFormat,
           incomingPath: usedPath,
           now: system.now(),
         };
@@ -1291,7 +1308,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       for (const candName of candidates.slice(0, maxAttempts)) {
         const candCfg = config.upstreams[candName];
         if (!candCfg || candCfg.enabled === false) continue;
-        if (missingRequiredSession(candCfg, req)) continue;
+        if (missingRequiredSession(candCfg, req, json)) continue;
         const candKey =
           candCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
         if (!candKey && upstreamType !== 'opencode-free') continue;
@@ -1348,7 +1365,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           const target = new URL(`${url.pathname}${outboundSearch(url.search)}`, nb.url);
           const check = checkUpstreamUrl(target.href, url.origin);
           if (!check.ok) continue;
-          const headers = forwardHeaders(req, 'openai');
+          const headers = forwardHeaders(req, route.protocol);
           headers.set('authorization', `Bearer ${nb.token}`);
           headers.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
           headers.set('x-ocproxy-peer', 'mesh');
@@ -1356,7 +1373,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             const hop = await network.fetch(target, {
               method: req.method,
               headers,
-              body: bodyBytes.length ? bodyBytes : undefined,
+              body: clientWireBody.length ? clientWireBody : undefined,
               signal: AbortSignal.timeout(60_000),
             });
             const key = meshBackendKey('node', nb.node, nb.upstreamLabel);
@@ -1417,7 +1434,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const retryCtx = {
         cfg: upstreamCfg,
         config,
-        protocol,
+        protocol: targetFormat,
         incomingPath: usedPath,
         now: system.now(),
       };

@@ -1,3 +1,5 @@
+import { normalizeOpenaiMessages } from '../normalize';
+
 export interface RequestTranslation<T = Record<string, unknown>> {
   body: T;
   dropped: string[];
@@ -87,6 +89,8 @@ function convertBlocks(content: unknown, role: string, dropped: string[], where:
     else if (type === 'image') {
       const converted = imagePart(part, dropped, where);
       if (converted) parts.push(converted);
+    } else if (type === 'tool_use' || type === 'tool_result') {
+      // Handled as OpenAI tool_calls / role:'tool' turns in convertMessages.
     } else if (type === 'thinking' || type === 'redacted_thinking') {
       dropped.push(`${where}: ${String(type)}`);
     } else if (type === 'document') {
@@ -133,7 +137,7 @@ function convertMessages(messages: unknown, dropped: string[]): unknown[] {
     const turn: Record<string, unknown> = { role, content: textContent };
 
     if (toolUses.length > 0) {
-      turn.content = textOf(textContent);
+      turn.content = textOf(textContent) || null;
       turn.tool_calls = toolUses.map((b) => ({
         id: String(b.id ?? ''),
         type: 'function',
@@ -143,11 +147,14 @@ function convertMessages(messages: unknown, dropped: string[]): unknown[] {
         },
       }));
     }
-    // Drop empty assistant turns with no tool calls; a user turn always keeps content.
+    // Drop empty assistant turns with no tool calls; a tool_result-only user
+    // turn was already expressed as role:'tool' messages, so skip its empty
+    // wrapper instead of emitting `content: []`.
     if (role === 'assistant' && !turn.tool_calls && !turn.content) continue;
+    if (role === 'user' && Array.isArray(turn.content) && turn.content.length === 0) continue;
     out.push(turn);
   }
-  return out;
+  return normalizeOpenaiMessages(out).messages;
 }
 
 /** Convert an Anthropic Messages request body to OpenAI Chat Completions shape. */

@@ -1,6 +1,6 @@
 import type { FormatType, UpstreamConfig } from '@ocproxy/core';
 import { estimateTokens } from '../context';
-import { anthropicErrorBody } from './errors';
+import { anthropicErrorBody, geminiErrorBody } from './errors';
 import type { StreamEvent } from './events';
 import { type RequestTranslation, decodeRequest, encodeRequest } from './ir';
 import { decode, encode } from './registry';
@@ -110,7 +110,7 @@ export function translateResponse(
 export function translateError(to: ClientProtocol, status: number, message: string): unknown {
   if (to === 'anthropic') return anthropicErrorBody(status, message);
   if (to === 'gemini') {
-    return { error: { code: status, message, status: 'ERROR' } };
+    return geminiErrorBody(status, message);
   }
   return { error: { message, type: 'invalid_request_error', code: 'invalid_request_error' } };
 }

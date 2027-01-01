@@ -1,4 +1,5 @@
 import type { FormatType } from '@ocproxy/core';
+import { normalizeOpenaiMessages } from '../normalize';
 import { anthropicToOpenai } from './request';
 
 export interface RequestTranslation<T = Record<string, unknown>> {
@@ -185,7 +186,7 @@ export function decodeGeminiRequest(body: Record<string, unknown>, opts?: Reques
       });
     messages.push(...toolResults);
     if (toolCalls.length > 0) {
-      messages.push({ role: 'assistant', content: text, tool_calls: toolCalls });
+      messages.push({ role: 'assistant', content: text || null, tool_calls: toolCalls });
       continue;
     }
     if (role === 'system') {
@@ -332,14 +333,13 @@ function encodeOpenaiRequest(ir: CanonicalRequest): Record<string, unknown> {
   if (ir.model !== undefined) out.model = ir.model;
   if (ir.system !== undefined) {
     const system = Array.isArray(ir.system) ? ir.system : [ir.system];
-    out.messages = [
-      ...system.map((content) => ({
-        role: 'system',
-        content: typeof content === 'string' ? content : textOf(content),
-      })),
-      ...ir.messages,
-    ];
+    const entries = system
+      .map((content) => (typeof content === 'string' ? content : textOf(content)))
+      .filter((content) => content !== '')
+      .map((content) => ({ role: 'system', content }));
+    out.messages = [...entries, ...ir.messages];
   }
+  out.messages = normalizeOpenaiMessages(out.messages as unknown[]).messages;
   if (ir.maxTokens !== undefined) out.max_tokens = ir.maxTokens;
   if (ir.temperature !== undefined) out.temperature = ir.temperature;
   if (ir.topP !== undefined) out.top_p = ir.topP;
@@ -361,10 +361,13 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
   if (ir.model !== undefined) out.model = ir.model;
   if (ir.system !== undefined) {
     const system = Array.isArray(ir.system) ? ir.system : [ir.system];
-    out.system = system.map((content) => ({
-      type: 'text',
-      text: typeof content === 'string' ? content : textOf(content),
-    }));
+    const blocks = system
+      .map((content) => ({
+        type: 'text',
+        text: typeof content === 'string' ? content : textOf(content),
+      }))
+      .filter((block) => block.text !== '');
+    if (blocks.length) out.system = blocks;
   }
   if (ir.temperature !== undefined) out.temperature = ir.temperature;
   if (ir.topP !== undefined) out.top_p = ir.topP;
@@ -376,22 +379,29 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
     const msg = asRecord(raw);
     if (msg.role === 'tool') {
       const content = msg.content;
+      const toolText =
+        typeof content === 'string'
+          ? content
+          : Array.isArray(content)
+            ? textOf(content) || JSON.stringify(content)
+            : JSON.stringify(content ?? '');
       messages.push({
         role: 'user',
         content: [
           {
             type: 'tool_result',
             tool_use_id: String(msg.tool_call_id ?? ''),
-            content: typeof content === 'string' ? content : JSON.stringify(content ?? ''),
+            content: toolText,
           },
         ],
       });
       continue;
     }
     if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
-      const blockIdx = messages.length;
       const content: unknown[] = [];
-      if (typeof msg.content === 'string' && msg.content) content.push({ type: 'text', text: msg.content });
+      const text =
+        typeof msg.content === 'string' ? msg.content : Array.isArray(msg.content) ? textOf(msg.content) : '';
+      if (text) content.push({ type: 'text', text });
       const toolUses = msg.tool_calls.map((rawCall, idx) => {
         const call = asRecord(rawCall);
         const fn = asRecord(call.function);
@@ -417,7 +427,8 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
         const b = asRecord(block);
         const type = b.type;
         if (type === 'text' || typeof b.text === 'string') {
-          converted.push({ type: 'text', text: String(b.text ?? '') });
+          const text = String(b.text ?? '');
+          if (text !== '') converted.push({ type: 'text', text });
         } else if (type === 'image_url' || b.image_url !== undefined) {
           const url = String(asRecord(b.image_url).url ?? '');
           const match = /^data:([^;,]+);base64,(.*)$/s.exec(url);
@@ -432,12 +443,38 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
           dropped.push(`anthropic:content block ${String(type ?? 'unknown')}`);
         }
       }
+      if (converted.length === 0) continue;
       messages.push({ role: msg.role === 'assistant' ? 'assistant' : 'user', content: converted });
       continue;
     }
-    messages.push(msg);
+    if (msg.role === 'assistant') {
+      if (typeof msg.content === 'string' && msg.content !== '') {
+        messages.push({ role: 'assistant', content: msg.content });
+      }
+      continue;
+    }
+    messages.push({
+      role: 'user',
+      content: typeof msg.content === 'string' ? msg.content : msg.content == null ? ' ' : msg.content,
+    });
   }
-  out.messages = messages;
+  // Anthropic requires alternating user/assistant turns; parallel tool
+  // results arrive as consecutive tool messages and must share one user turn.
+  const merged: Array<Record<string, unknown>> = [];
+  const blocksOf = (content: unknown): unknown[] => {
+    if (typeof content === 'string') return content ? [{ type: 'text', text: content }] : [];
+    if (Array.isArray(content)) return content;
+    return [];
+  };
+  for (const message of messages as Array<Record<string, unknown>>) {
+    const last = merged[merged.length - 1];
+    if (last && last.role === message.role) {
+      last.content = [...blocksOf(last.content), ...blocksOf(message.content)];
+    } else {
+      merged.push({ ...message });
+    }
+  }
+  out.messages = merged;
   if (ir.tools !== undefined) {
     const tools: unknown[] = [];
     for (const raw of ir.tools) {
@@ -447,7 +484,12 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
         dropped.push(`tool:${String(fn.name ?? tool.type)} (server tool)`);
         continue;
       }
-      tools.push({ name: fn.name, description: fn.description, input_schema: fn.parameters ?? { type: 'object' } });
+      const name = typeof fn.name === 'string' ? fn.name : '';
+      if (!name) {
+        dropped.push('tool:function without name');
+        continue;
+      }
+      tools.push({ name, description: fn.description, input_schema: fn.parameters ?? { type: 'object' } });
     }
     out.tools = tools;
   }
@@ -501,13 +543,21 @@ function geminiContents(ir: CanonicalRequest, dropped: string[]): unknown[] {
       const callId = String(row.tool_call_id ?? '');
       const name = pendingResults.get(callId) ?? callNames.get(callId);
       const content = row.content;
-      let response: unknown = content;
+      let response: Record<string, unknown>;
       if (typeof content === 'string') {
         try {
-          response = JSON.parse(content);
+          const parsed: unknown = JSON.parse(content);
+          response =
+            parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+              ? (parsed as Record<string, unknown>)
+              : { result: parsed };
         } catch {
           response = { result: content };
         }
+      } else if (content && typeof content === 'object' && !Array.isArray(content)) {
+        response = content as Record<string, unknown>;
+      } else {
+        response = { result: content ?? '' };
       }
       push('user', [{ functionResponse: { ...(name ? { name } : {}), response } }]);
       continue;
@@ -520,7 +570,8 @@ function geminiContents(ir: CanonicalRequest, dropped: string[]): unknown[] {
         const b = asRecord(block);
         const type = b.type;
         if (type === 'text' || typeof b.text === 'string') {
-          parts.push({ text: String(b.text ?? '') });
+          const text = String(b.text ?? '');
+          if (text) parts.push({ text });
         } else if (type === 'image_url' || b.image_url !== undefined) {
           const url = String(asRecord(b.image_url).url ?? '');
           const match = /^data:([^;,]+);base64,(.*)$/s.exec(url);
@@ -541,6 +592,10 @@ function geminiContents(ir: CanonicalRequest, dropped: string[]): unknown[] {
       const call = asRecord(rawCall);
       const fn = asRecord(call.function);
       const name = String(fn.name ?? '');
+      if (!name) {
+        dropped.push('gemini:functionCall without name');
+        continue;
+      }
       const callId = typeof call.id === 'string' ? call.id : '';
       if (callId && name) {
         pendingResults.set(callId, name);

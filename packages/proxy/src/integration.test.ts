@@ -150,6 +150,59 @@ describe('integration: fake upstream', () => {
     expect(Array.isArray(forwarded.messages)).toBe(true);
   });
 
+  test('empty message content is normalized before native forwarding', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    const { configPath, token } = setup({
+      upstreams: {
+        'opencode-free': {
+          type: 'openai',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-test',
+          enabled: true,
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      {
+        model: 'test-model',
+        max_completion_tokens: 16,
+        messages: [
+          { role: 'user', content: 'hi' },
+          {
+            role: 'assistant',
+            content: [],
+            tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'Read', arguments: '{}' } }],
+          },
+          { role: 'tool', tool_call_id: 'call_1', content: 'ok' },
+          { role: 'user', content: '' },
+          {
+            role: 'assistant',
+            content: [
+              { type: 'text', text: '' },
+              { type: 'text', text: 'visible' },
+            ],
+          },
+        ],
+      },
+    );
+    expect(res.status).toBe(200);
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}') as {
+      messages?: Array<{ role?: string; content?: unknown; tool_calls?: unknown[] }>;
+    };
+    expect(forwarded.messages?.[1]?.content).toBeNull();
+    expect(forwarded.messages?.[1]?.tool_calls).toHaveLength(1);
+    expect(forwarded.messages?.[3]?.content).toBe(' ');
+    expect(forwarded.messages?.[4]?.content).toEqual([{ type: 'text', text: 'visible' }]);
+  });
+
   test('429: an upstream rate limit reaches the client as 429', async () => {
     const upstream = fakeUpstream(
       () =>
@@ -723,6 +776,99 @@ describe('integration: fake upstream', () => {
     expect(upstream.calls.length).toBe(1);
     expect(upstream.calls[0]?.path).toBe('/v1/messages');
     expect(JSON.parse(upstream.calls[0]?.body ?? '{}').max_tokens).toBe(8);
+  });
+
+  test('per-format base_url follows the conversion target wire', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'x',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'pong' }, finish_reason: 'stop' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['compat'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        compat: {
+          type: 'openai',
+          base_url: 'http://127.0.0.1:1/v1',
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed', base_url: `${upstream.base}/v1` }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/anthropic/v1/messages',
+      token,
+      { model: 'compat:m', max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(upstream.calls).toHaveLength(1);
+    expect(upstream.calls[0]?.path).toBe('/v1/chat/completions');
+  });
+
+  test('Anthropic tool_result-only turn translates to valid OpenAI history', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'x',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['compat'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        compat: {
+          type: 'openai',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-upstream',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/anthropic/v1/messages',
+      token,
+      {
+        model: 'compat:m',
+        max_tokens: 16,
+        messages: [
+          { role: 'user', content: 'weather?' },
+          { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'get_weather', input: {} }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'sunny' }] },
+        ],
+      },
+    );
+    expect(res.status).toBe(200);
+    const forwarded = JSON.parse(upstream.calls[0]?.body ?? '{}') as {
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    expect(forwarded.messages.some((message) => message.content === '')).toBe(false);
+    expect(forwarded.messages.some((message) => Array.isArray(message.content) && message.content.length === 0)).toBe(
+      false,
+    );
+    expect(forwarded.messages.find((message) => message.role === 'assistant')?.content).toBeNull();
+    expect(forwarded.messages.filter((message) => message.role === 'user')).toHaveLength(1);
   });
 
   test('no passed formats: translation is refused with an actionable probe hint', async () => {

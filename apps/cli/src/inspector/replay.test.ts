@@ -148,6 +148,70 @@ describe('inspector replay', () => {
     }
   });
 
+  test('a native trace with empty assistant content is normalized on replay', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          JSON.stringify({
+            id: 'x',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'pong' }, finish_reason: 'stop' }],
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const ctx = home(
+      {
+        upstreams: {
+          mock: {
+            type: 'openai',
+            base_url: `${upstream.base}/v1`,
+            api_key: 'sk-upstream',
+            enabled: true,
+            formats: [{ type: 'openai', probe: 'passed' }],
+          },
+        },
+      },
+      {
+        id: 'trace-empty-content',
+        timestamp: '2026-12-30T00:00:00.000Z',
+        client: 'local',
+        model: 'm',
+        upstream: 'mock',
+        protocol: 'openai',
+        method: 'POST',
+        path: '/openai/v1/chat/completions',
+        status: 400,
+        latency_ms: 12,
+        request_body: JSON.stringify({
+          model: 'm',
+          messages: [
+            { role: 'user', content: 'hi' },
+            {
+              role: 'assistant',
+              content: [],
+              tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'read', arguments: '{}' } }],
+            },
+            { role: 'tool', tool_call_id: 'call_1', content: 'ok' },
+          ],
+        }),
+      },
+    );
+    try {
+      const result = await replayTrace(ctx, 'trace-empty-content');
+      expect(result.status).toBe(200);
+      const body = JSON.parse(upstream.calls[0]?.body ?? '{}') as {
+        messages: Array<{ role: string; content: unknown }>;
+      };
+      expect(body.messages[1]?.content).toBeNull();
+      expect(body.messages[1]?.role).toBe('assistant');
+    } finally {
+      cleanup(ctx, upstream);
+    }
+  });
+
   test('POST /api/inspector/replay through the unified handler uses the provider path', async () => {
     const upstream = fakeUpstream(
       () =>

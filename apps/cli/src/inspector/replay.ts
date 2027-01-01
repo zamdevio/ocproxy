@@ -5,6 +5,7 @@ import {
   decodeRequest,
   encodeRequest,
   getUpstreamAdapter,
+  normalizeChatRequest,
   readTraces,
   routeProtocol,
   routeUpstreamPath,
@@ -61,6 +62,9 @@ export async function replayTrace(
     throw new ControlError('captured body is truncated or not valid JSON');
   }
 
+  const normalizedPayload = normalizeChatRequest(protocol, payload);
+  if (normalizedPayload.changes.length > 0) payload = normalizedPayload.body;
+
   const formatSelection = selectFormat(protocol, cfg);
   if (formatSelection.kind === 'none') throw new ControlError(formatSelection.reason);
   const targetFormat: FormatType = formatSelection.kind === 'native' ? protocol : formatSelection.to;
@@ -77,7 +81,8 @@ export async function replayTrace(
     const rewritten = converted.body as Record<string, unknown>;
     if (targetFormat !== 'gemini' && targetModel) rewritten.model = targetModel;
     else Reflect.deleteProperty(rewritten, 'model');
-    body = rewritten;
+    const normalizedTarget = normalizeChatRequest(targetFormat, rewritten);
+    body = normalizedTarget.changes.length > 0 ? normalizedTarget.body : rewritten;
     usedPath = convertedPath(targetFormat, targetModel || trace.model, stream);
   }
 
