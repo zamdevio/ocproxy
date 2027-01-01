@@ -156,6 +156,14 @@ Repeat `--header` for more than one.
 `ocproxy models --refresh` asks each provider for its catalog again. A failed
 refresh keeps the last successful list.
 
+### Connecting OpenCode Go and Console
+
+OpenCode Go and the web Console cannot send custom headers, so ocproxy derives
+a stable `x-opencode-session` for them automatically (client hint → static
+override → content fingerprint). One ID per conversation, prompt-cache friendly,
+no client changes. See
+[`docs/guides/session-affinity.md`](./docs/guides/session-affinity.md).
+
 ### Mesh (primary + worker)
 
 On the **worker** (service already running on 7410):

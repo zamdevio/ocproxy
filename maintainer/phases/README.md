@@ -7,7 +7,6 @@ Open work only. Shipped phase designs and receipts live in [`../shipped/README.m
 - [`bugs.md`](./bugs.md) — open defects. Blocker and high entries gate the next release.
 - [`checklist.md`](./checklist.md) — decisions, small features, tweaks, and cleanup,
   including the provider rename.
-
 ## Open
 
 Work one track at a time. Do not start a proposed phase while the current track is
@@ -27,17 +26,19 @@ pass-through for media/embeddings routes).
 Landed with provider-presets: curated registry (`packages/core/src/provider-presets.ts`),
 schema 7 (`openai-compatible` → `openai`), CLI `provider add --preset`, dashboard
 gallery (receipt `../shipped/provider-presets.md`; phase doc removed 2026-12-31).
+Landed session affinity: x-opencode-session derivation wired into candidate adapter
+and retry path for opencode-go/console (receipt `../shipped/session-affinity.md`;
+phase doc removed 2026-12-31).
 Deferred cosmetic bit: preset icons in `apps/web/src/assets/providers/` next to
 `assets/os/` — the gallery renders fine with text cards today.
 
-1. [`session-affinity.md`](./session-affinity.md) — **active 2026-12-31.** Follow-up to presets.
-2. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
+1. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
    closed.
-4. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
+2. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
    surface: local full access, public surfaces read-only by default with per-
    capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
    dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
-5. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
+3. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
    (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
    posting through the normal settings API. Sits after `access-tiers` — its
    Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
@@ -64,8 +65,7 @@ Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
 Each slice ends with the full local CI clean: lint, knip, `madge:circular`, expgov,
 typecheck, test, build, `bun scripts/smoke-artifact.ts`. The next slice does not start
 while it is red. Slices are committed locally as they land and are not pushed one by one;
-the work runs through the remaining console slices without waiting on GitHub
-runners in between.
+the work runs through the remaining console slices without waiting on GitHub runners in between.
 
 A push happens once per batch, at a natural stopping point (several slices done and
 locally green, or the end of a phase). The batch is pushed only when the local CI is clean

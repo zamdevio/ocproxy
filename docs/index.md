@@ -17,6 +17,7 @@ lists only the free models.
 - [Dashboard](./dashboard.md)
 - [Pairing](./guides/pairing.md)
 - [Tokens and policies](./guides/tokens.md)
+- [Session affinity](./guides/session-affinity.md)
 - [Nodes and mesh](./guides/nodes.md)
 - [Playground and auto mesh](./guides/playground.md)
 - [Exposure](./guides/exposure.md)

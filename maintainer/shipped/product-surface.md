@@ -1,27 +1,17 @@
-# Current CLI, dashboard, and core
+# Shipped: product surface (CLI, dashboard, core)
 
-- One service on one port. Default `127.0.0.1:7410`. A busy port fails.
-  `--yes` stops only an ocproxy holder.
-- Client tokens, upstreams, policies, models, CORS, nodes, gateway, egress,
-  context, usage, inspector, and pairing are on the CLI.
-- `upstream add|set --header` stores custom headers. `models --refresh`
-  recalls upstream catalogs and keeps the last list on failure.
-- `cors list|get|set|add|remove|reset` edits browser origins.
-- Pair start, rotate, restart, and url accept `--tunnel` and `--serve`.
-  Tunnel waits print progress. DNS and health checks stop after 15 seconds.
-- Tailscale `serve-start` and `serve-stop` alias serve and reset.
-- Completions cover bash, zsh, fish, and PowerShell. Fish describes commands
-  and accepts a completion with the right arrow. `completions auto` installs
-  them, and `install` is an alias.
-- The dashboard has Overview, Inspector, Models, Playground, Clients,
-  Upstreams, Cloudflared, Tailscale, Sessions, Settings, and the policy pages.
-  Destructive actions ask for confirmation. Offline surfaces show recovery
-  steps and keep the session.
-- Dashboard sessions are stored by cookie hash, limited by `ui.session_max`,
-  and listed with last seen time and request counts.
-- Theme cookies are applied before first paint.
-- `packages/core` owns the CLI JSON envelope, CORS origin checks, upstream
-  headers, and usage series.
-- Export checks run with [expgov](https://github.com/zamdevio/expgov).
-- CI runs lint, knip, madge, typecheck, tests, build, and a smoke artifact
-  check on Ubuntu, macOS, and Windows.
+Landed with provider-presets: curated registry (`packages/core/src/provider-presets.ts`),
+schema 7 (`openai-compatible` → `openai`), CLI `provider add --preset`, dashboard gallery
+(receipt `../shipped/provider-presets.md`; phase doc removed 2026-12-31).
+Landed session affinity: x-opencode-session derivation wired into candidate adapter and
+retry path for opencode-go/console (receipt `../shipped/session-affinity.md`; phase doc
+removed 2026-12-31).
+Landed trace cap: `storage.inspector.trace_cap` setting wired through config → inspector →
+API (receipt `../shipped/trace-cap.md`; no phase doc — additive optional key, no schema bump).
+README rewritten around new-user path: demo section (seed + server + request), removed
+pipe-to-shell install, reorganized features surface cheatsheet, quick start from source + install,
+client connect notes (Tailscale, Cloudflare, opencode-go/console session affinity).
+package.json: richer description + keywords.
+CLI typecheck and build clean.
+168/169 proxy tests pass (1 pre-existing integration flake).
+Docs site builds and passes link checks.

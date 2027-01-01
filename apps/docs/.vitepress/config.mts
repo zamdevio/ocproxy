@@ -32,12 +32,15 @@ function contentSidebar() {
       items: [
         page('guides/pairing.md', 'Pairing'),
         page('guides/tokens.md', 'Tokens and policies'),
+        page('guides/session-affinity.md', 'Session affinity'),
         page('guides/exposure.md', 'Exposure'),
         page('guides/backup.md', 'Backup and restore'),
         page('guides/service.md', 'Service'),
+        page('guides/nodes.md', 'Nodes'),
+        page('guides/playground.md', 'Playground'),
       ],
     },
-  ];
+    ];
 }
 
 const siteUrl = 'https://theocproxy.pages.dev';
