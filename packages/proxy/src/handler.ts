@@ -66,6 +66,36 @@ import {
 } from './translate';
 import { translateSseStream } from './translate/stream';
 import { getUpstreamAdapter } from './upstreams';
+import { resolveSession } from './session-affinity';
+
+/** Pull system prompt + first user message out of a chat body for session affinity. */
+function extractConversationHints(json: Record<string, unknown> | null): {
+  systemPrompt: string | undefined;
+  firstUserMsg: string | undefined;
+} {
+  if (!json) return { systemPrompt: undefined, firstUserMsg: undefined };
+  let systemPrompt: string | undefined;
+  const messages = Array.isArray(json.messages) ? (json.messages as Record<string, unknown>[]) : [];
+  // OpenAI/Anthropic shape: a top-level system or a leading system message.
+  if (typeof json.system === 'string') systemPrompt = json.system;
+  for (const m of messages) {
+    if (m.role === 'system' && typeof m.content === 'string' && systemPrompt === undefined) {
+      systemPrompt = m.content;
+      break;
+    }
+  }
+  let firstUserMsg: string | undefined;
+  for (const m of messages) {
+    if (m.role !== 'user') continue;
+    if (typeof m.content === 'string') firstUserMsg = m.content;
+    else if (Array.isArray(m.content)) {
+      const text = (m.content as Record<string, unknown>[]).find((part) => part.type === 'text' && typeof part.text === 'string');
+      if (text && typeof text.text === 'string') firstUserMsg = text.text;
+    }
+    if (firstUserMsg !== undefined) break;
+  }
+  return { systemPrompt, firstUserMsg };
+}
 
 function missingRequiredSession(cfg: UpstreamConfig, req: Request): boolean {
   if (cfg.requires_session !== true) return false;
@@ -1161,6 +1191,15 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         if ((candCfg.type ?? 'openai-compatible') === 'opencode-free') {
           candHeaders.delete('x-ocproxy-hop');
           candHeaders.delete('x-ocproxy-peer');
+        }
+        // Session affinity: derive a stable x-opencode-session for Go/Console
+        // clients that cannot send headers (per-conversation cache affinity).
+        if (candCfg.type === 'opencode-go' || candCfg.type === 'opencode-console') {
+          const { systemPrompt, firstUserMsg } = extractConversationHints(json);
+          const session = resolveSession(candCfg, req, systemPrompt, firstUserMsg);
+          if (session && !candHeaders.has('x-opencode-session')) {
+            candHeaders.set('x-opencode-session', session);
+          }
         }
         const candInit = {
           method: req.method,
