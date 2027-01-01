@@ -92,7 +92,7 @@ export function mediaRoot(runtime: RuntimeAdapters, paths?: PathSet): string {
 export function sweepOrphanMedia(runtime: RuntimeAdapters): string[] {
   const root = mediaRoot(runtime);
   if (runtime.fs.statKind(root) !== 'directory') return [];
-  const live = new Set(readTraces(runtime, 200).map((row) => row.id));
+  const live = new Set(readTraces(runtime, traceCap(runtime) ?? 0).map((row) => row.id));
   const removed: string[] = [];
   for (const entry of runtime.fs.listDir(root)) {
     if (entry.kind !== 'directory') continue;
@@ -150,7 +150,23 @@ function redactPreview(text: string | undefined): string | undefined {
 }
 
 const INSPECTOR_IMPORT = 'inspector_jsonl_imported';
-const TRACE_CAP = 200;
+/** Default newest-trace count cap; `storage.inspector.trace_cap` overrides it. */
+export const DEFAULT_TRACE_CAP = 200;
+
+/**
+ * The configured newest-trace cap: `storage.inspector.trace_cap` as a positive
+ * integer, or `null` for no count cap (the time window still applies).
+ */
+export function traceCap(runtime: RuntimeAdapters, paths?: PathSet): number | null {
+  try {
+    const cap = loadConfig(configFile(runtime, homePaths(runtime, paths)), runtime).storage?.inspector?.trace_cap;
+    if (cap === null) return null;
+    if (typeof cap === 'number' && Number.isInteger(cap) && cap > 0) return cap;
+  } catch {
+    /* fall through to the default */
+  }
+  return DEFAULT_TRACE_CAP;
+}
 
 function withStateDb<T>(runtime: RuntimeAdapters, paths: PathSet, fn: (db: Database) => T): T {
   runtime.fs.mkdirp(paths.state);
@@ -309,13 +325,14 @@ function dropTraceRow(runtime: RuntimeAdapters, paths: PathSet, db: Database, id
   if (runtime.fs.statKind(dir) === 'directory') runtime.fs.removeDir(dir);
 }
 
-/** Keep the newest TRACE_CAP rows and drop media for anything older than retention. */
+/** Keep the newest configured trace-cap rows and drop media for anything older than retention. */
 function trimInspectorRows(runtime: RuntimeAdapters, paths: PathSet, db: Database): void {
   const rows = db.query('SELECT id, timestamp FROM inspector_traces ORDER BY timestamp ASC, id ASC').all() as {
     id: string;
     timestamp: string;
   }[];
-  const overflow = rows.slice(0, Math.max(rows.length - TRACE_CAP, 0));
+  const cap = traceCap(runtime, paths);
+  const overflow = cap === null ? [] : rows.slice(0, Math.max(rows.length - cap, 0));
   for (const row of overflow) dropTraceRow(runtime, paths, db, row.id);
   const maxAge = inspectorAgeMs(runtime);
   if (maxAge === null) return;
@@ -426,8 +443,9 @@ export function pruneInspectorOlderThan(runtime: RuntimeAdapters, maxAgeMs: numb
   return removed || fileRemoved;
 }
 
-/** Read the newest traces, oldest first. */
-export function readTraces(runtime: RuntimeAdapters, limit = 200, paths?: PathSet): TraceRecord[] {
+/** Read the newest traces, oldest first. `limit` defaults to the configured trace cap. */
+export function readTraces(runtime: RuntimeAdapters, limitArg?: number, paths?: PathSet): TraceRecord[] {
+  const limit = limitArg ?? traceCap(runtime, paths) ?? DEFAULT_TRACE_CAP;
   const home = homePaths(runtime, paths);
   try {
     return readTraceRows(runtime, home, limit);

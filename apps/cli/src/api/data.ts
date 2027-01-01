@@ -67,7 +67,8 @@ export async function handleDataApi(
 
   if (path === '/api/inspector') {
     if (req.method === 'GET') {
-      const limit = Number(url.searchParams.get('limit') ?? 200) || 200;
+      const limitParam = url.searchParams.get('limit');
+      const limit = limitParam ? Number(limitParam) || 200 : undefined;
       const enabled = loadConfig(ctx.configFile, ctx.runtime).storage?.inspector?.enabled === true;
       return json(200, { traces: readTraces(ctx.runtime, limit, ctx.paths).reverse(), enabled });
     }

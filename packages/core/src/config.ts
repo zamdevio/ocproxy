@@ -195,6 +195,11 @@ export const ConfigSchema = z.object({
       inspector: z
         .object({
           enabled: z.boolean().default(false),
+          /**
+           * Newest-trace count cap. Default 200; `null` disables the count cap
+           * (the retention window still applies).
+           */
+          trace_cap: z.number().int().positive().nullable().optional(),
         })
         .default({ enabled: false }),
       retention: z
