@@ -1,7 +1,8 @@
 import type { Database } from 'bun:sqlite';
 import { loadConfig } from './config';
+import { dayInZone, zoneDayStartMs } from './day';
 import { openStateDb, stateDbFile } from './db';
-import { type PathSet, configFile } from './paths';
+import { type PathSet, configFile, resolvePathSet } from './paths';
 import { DEFAULT_RETENTION, pruneUsageOlderThan, resolveRetention, retentionMs } from './retention';
 import type { RuntimeAdapters } from './runtime/contracts';
 
@@ -48,8 +49,24 @@ export function usageDir(runtime: RuntimeAdapters, paths: PathSet): string {
   return runtime.path.join(paths.state, 'usage');
 }
 
-function dayOf(ts: number): string {
-  return new Date(ts).toISOString().slice(0, 10);
+/** IANA zone the dashboard buckets days in: `ui.timezone`, else the host zone. */
+function configuredZone(runtime: RuntimeAdapters, paths: PathSet): string {
+  try {
+    const ui = loadConfig(configFile(runtime, paths), runtime).ui;
+    const zone = ui?.timezone;
+    if (zone && zone.length > 0) return zone;
+  } catch {
+    /* fall through to the host zone */
+  }
+  return resolvedHostZone();
+}
+
+function resolvedHostZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
 }
 
 const IMPORT_KEY = 'usage_jsonl_imported';
@@ -157,9 +174,11 @@ export interface UsageSummary {
   byUpstream: Record<string, UsageTotals>;
   days: string[];
   series: UsageDay[];
+  /** IANA zone the `day` buckets were computed in ('' = server-local). */
+  bucket_zone?: string;
 }
 
-function summarize(events: { day: string; event: UsageEvent }[]): UsageSummary {
+function summarize(events: { day: string; event: UsageEvent }[], bucketZone?: string): UsageSummary {
   const summary: UsageSummary = { totals: emptyTotals(), byClient: {}, byUpstream: {}, days: [], series: [] };
   const byDay = new Map<string, UsageDay>();
   const usedDays = new Set<string>();
@@ -187,12 +206,14 @@ function summarize(events: { day: string; event: UsageEvent }[]): UsageSummary {
     const latest = summary.series[summary.series.length - 1]?.requests ?? 0;
     if (previous > 0) summary.totals.deltaRequests = Math.round(((latest - previous) / previous) * 1000) / 10;
   }
+  if (bucketZone) summary.bucket_zone = bucketZone;
   return summary;
 }
 
 function readUsageFiles(runtime: RuntimeAdapters, paths: PathSet, cutoff: number, client?: string): UsageSummary {
+  const zone = configuredZone(runtime, paths);
   const dir = usageDir(runtime, paths);
-  if (runtime.fs.statKind(dir) !== 'directory') return summarize([]);
+  if (runtime.fs.statKind(dir) !== 'directory') return summarize([], zone);
   const events: { day: string; event: UsageEvent }[] = [];
   for (const entry of runtime.fs.listDir(dir)) {
     if (entry.kind !== 'file' || !entry.name.endsWith('.jsonl')) continue;
@@ -208,13 +229,16 @@ function readUsageFiles(runtime: RuntimeAdapters, paths: PathSet, cutoff: number
       }
       if (event.ts < cutoff) continue;
       if (client && event.client !== client) continue;
-      events.push({ day, event });
+      // File names are legacy UTC days; re-derive each event's bucket in the
+      // configured zone so the fallback path matches the DB path.
+      events.push({ day: dayInZone(event.ts, zone), event });
     }
   }
-  return summarize(events);
+  return summarize(events, zone);
 }
 
 function readUsageRows(runtime: RuntimeAdapters, paths: PathSet, cutoff: number, client?: string): UsageSummary {
+  const zone = configuredZone(runtime, paths);
   return withStateDb(runtime, paths, (db) => {
     importUsageJsonl(runtime, paths, db);
     const rows = (
@@ -232,7 +256,10 @@ function readUsageRows(runtime: RuntimeAdapters, paths: PathSet, cutoff: number,
             )
             .all(cutoff)
     ) as Parameters<typeof rowToEvent>[0][];
-    return summarize(rows.map((row) => ({ day: dayOf(row.ts), event: rowToEvent(row) })));
+    return summarize(
+      rows.map((row) => ({ day: dayInZone(row.ts, zone), event: rowToEvent(row) })),
+      zone,
+    );
   });
 }
 
@@ -246,7 +273,11 @@ function usageRetentionMs(runtime: RuntimeAdapters, paths: PathSet): number | nu
   return retentionMs(preset);
 }
 
-/** Drop request rows whose UTC day is older than the window. `never` keeps every row. */
+/**
+ * Drop request rows whose local-configured-zone day is older than the window.
+ * `never` keeps every row. Day boundaries are evaluated in the same zone the
+ * summary buckets use, so pruning and charting agree near midnight.
+ */
 export function pruneUsageRows(
   runtime: RuntimeAdapters,
   paths: PathSet,
@@ -254,10 +285,14 @@ export function pruneUsageRows(
   now = runtime.system.now(),
 ): number {
   if (maxAgeMs === null) return 0;
-  const cutoff = dayOf(now - maxAgeMs);
+  const zone = configuredZone(runtime, paths);
+  const cutoff = dayInZone(now - maxAgeMs, zone);
+  const cutoffStart = zoneDayStartMs(cutoff, zone);
   return withStateDb(runtime, paths, (db) => {
     importUsageJsonl(runtime, paths, db);
-    const result = db.query("DELETE FROM requests WHERE strftime('%Y-%m-%d', ts / 1000, 'unixepoch') < ?").run(cutoff);
+    // Zone-day floors are monotone in ts, so "zone day strictly before the
+    // cutoff day" is exactly `ts < zoneDayStartMs(cutoffDay)`.
+    const result = db.query('DELETE FROM requests WHERE ts < ?').run(cutoffStart);
     return result.changes;
   });
 }

@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { PageHeader } from '../components/PageHeader';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
+import { padSeries } from '../lib/dayBucket';
 import { activeTimeZone, useTimeZone } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageQuery } from '../usePageQuery';
@@ -120,7 +121,9 @@ export function OverviewView() {
     : ((config?.upstreams as any)?.upstreams ?? []);
   const reloadError = config?._reload_error;
   const totals = usage?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0 };
-  const series = padSeries(usage?.series || []);
+  // The server buckets in ui.timezone (or the host zone) and names it in
+  // bucket_zone; pad and label with that same zone (BUG-058).
+  const series = padSeries(usage?.series || [], usage?.bucket_zone || timeZone);
   const byClient = usage?.byClient || {};
   const byUpstream = usage?.byUpstream || {};
   const avgLatency = totals.requests > 0 ? Math.round(totals.ms / totals.requests) : 0;
@@ -315,7 +318,7 @@ export function OverviewView() {
               <p className="text-xs text-[var(--muted)]">Daily requests and errors for the last 7 days</p>
             </div>
             <span className="text-xs font-mono-data text-[var(--muted)] bg-[var(--surface-2)] px-2 py-1 rounded">
-              {timeZone || activeTimeZone()}
+              {usage?.bucket_zone || timeZone || activeTimeZone()}
             </span>
           </div>
 
@@ -599,18 +602,6 @@ export function OverviewView() {
       />
     </div>
   );
-}
-
-function padSeries(series: Array<{ day: string; requests: number; errors: number; ms: number }>) {
-  const byDay = new Map(series.map((item) => [item.day, item]));
-  const days: Array<{ day: string; requests: number; errors: number; ms: number }> = [];
-  const now = new Date();
-  for (let offset = 6; offset >= 0; offset--) {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - offset));
-    const day = date.toISOString().slice(0, 10);
-    days.push(byDay.get(day) ?? { day, requests: 0, errors: 0, ms: 0 });
-  }
-  return days;
 }
 
 function TrafficChart({ series }: { series: Array<{ day: string; requests: number; errors: number }> }) {

@@ -100,6 +100,38 @@ test('readUsage keeps recorded events after the JSONL day file is removed', () =
   expect(summary.byUpstream.venice?.bytesIn).toBe(3);
 });
 
+test('readUsage buckets days in ui.timezone and reports bucket_zone (BUG-058)', () => {
+  const paths = tempPaths();
+  const zone = 'Asia/Shanghai';
+  fs.writeFileSync(
+    path.join(paths.config, 'config.json'),
+    JSON.stringify({ schema_version: 6, ui: { timezone: zone } }),
+    { mode: 0o600 },
+  );
+  // 20:00 UTC on 12-30 → already 12-31 in Shanghai.
+  const ts = Date.parse('2026-12-30T20:00:00Z');
+  recordUsage(runtime, paths, { ts, client: 'local', upstream: 'venice', status: 200 });
+  const summary = readUsage(runtime, paths, 7 * 86_400_000);
+  expect(summary.bucket_zone).toBe(zone);
+  expect(summary.series.at(-1)?.day).toBe('2026-12-31');
+  expect(summary.days).toEqual(['2026-12-31']);
+});
+
+test('usage reads fall back to the host zone when ui.timezone is unset', () => {
+  const paths = tempPaths();
+  const summary = readUsage(runtime, paths, 7 * 86_400_000);
+  // Whatever the host zone is, it must be named in bucket_zone and match
+  // dayInZone applied with the same zone.
+  const hostZone = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  })();
+  expect(summary.bucket_zone).toBe(hostZone);
+});
+
 test('pruneUsageRows drops request rows older than the window', () => {
   const paths = tempPaths();
   const now = Date.parse('2026-12-30T12:00:00Z');
