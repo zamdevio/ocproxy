@@ -27,3 +27,16 @@ test('disabled local-only actions open detailed reason dialogs', () => {
   expect(source).toContain('DisabledReason');
   expect(source).toContain('Why is ${label} disabled?');
 });
+
+test('T2 inspector capture block consolidates trace cap, retention, and confirmed clear', () => {
+  const block = source.slice(source.indexOf('id="inspector-capture"'), source.indexOf('id="disk-usage"'));
+  expect(block).toContain('inspector-trace-cap');
+  expect(block).toContain('inspector-retention');
+  expect(block).toContain('setClearTracesOpen(true)');
+  expect(source).toContain('title="Clear inspector traces?"');
+  expect(source).toContain('This cannot be undone');
+  expect(source).toContain('.clearInspector()');
+  const retention = source.slice(source.indexOf('id="retention"'), source.indexOf('id="clear-store"'));
+  expect(retention).toContain("(['usage', 'logs', 'audit'] as const).map");
+  expect(retention).not.toContain('storage.retention.inspector');
+});

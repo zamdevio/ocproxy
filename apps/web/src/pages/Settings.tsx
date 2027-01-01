@@ -146,9 +146,12 @@ export function SettingsView() {
     database: number;
     total: number;
     inspector_enabled?: boolean;
+    inspector_trace_cap?: number | null;
     retention?: { usage: string; logs: string; audit: string; inspector: string };
   } | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
+  const [savingTraceCap, setSavingTraceCap] = useState(false);
+  const [clearTracesOpen, setClearTracesOpen] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<string | null>(null);
   const [exposeConfirm, setExposeConfirm] = useState<keyof typeof EXPOSE_TOGGLES | null>(null);
   const [sweeping, setSweeping] = useState(false);
@@ -670,7 +673,7 @@ export function SettingsView() {
                   Inspector capture
                 </h2>
                 <p className="text-xs text-[var(--muted)]">
-                  Keeps at most 200 traces. Retention and clearing live under Retention below.
+                  Record request/response bodies and media on this machine. All inspector settings live here.
                 </p>
               </div>
               <LocalOnlyAction
@@ -678,18 +681,7 @@ export function SettingsView() {
                 local={local}
                 busy={clearing === 'inspector'}
                 detail="Clearing inspector traces deletes captured request/response bodies and media from this machine's disk. That action is only available from the local dashboard (http://127.0.0.1:7410); open it there to clear traces."
-                onClick={() => {
-                  setClearing('inspector');
-                  void api
-                    .clearInspector()
-                    .then((res) => {
-                      showToast(`Cleared ${res.removed ?? 0} inspector traces`, 'success');
-                      return api.getStorage();
-                    })
-                    .then((disk) => setStorage(disk ?? null))
-                    .catch((err: Error) => showToast(err.message || 'Could not clear inspector', 'error'))
-                    .finally(() => setClearing(null));
-                }}
+                onClick={() => setClearTracesOpen(true)}
               />
             </div>
             <div className="flex items-center gap-2 text-xs text-[var(--ink)]">
@@ -720,6 +712,70 @@ export function SettingsView() {
               Off by default. Usage and service logs stay on. Same switch as{' '}
               <span className="font-mono-data">ocproxy config set storage.inspector.enabled</span>.
             </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--rule)]">
+              <div>
+                <label htmlFor="inspector-trace-cap" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                  Trace cap (newest traces)
+                </label>
+                <input
+                  id="inspector-trace-cap"
+                  type="number"
+                  min={1}
+                  placeholder="200"
+                  value={storage.inspector_trace_cap == null ? '' : storage.inspector_trace_cap}
+                  disabled={!local || savingTraceCap}
+                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    const next = raw === '' ? null : Number(raw);
+                    if (raw !== '' && (!Number.isFinite(next) || (next as number) < 1)) return;
+                    setSavingTraceCap(true);
+                    void api
+                      .setConfigKey('storage.inspector.trace_cap', next)
+                      .then(() => api.getStorage())
+                      .then((disk) => setStorage(disk ?? null))
+                      .catch((err: Error) => showToast(err.message || 'Could not change trace cap', 'error'))
+                      .finally(() => setSavingTraceCap(false));
+                  }}
+                  className="w-full font-mono-data"
+                />
+                <p className="text-[11px] text-[var(--muted)] mt-1">
+                  Blank disables the count cap; the retention window still applies.
+                </p>
+              </div>
+              <div>
+                <label htmlFor="inspector-retention" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                  Retention
+                </label>
+                <select
+                  id="inspector-retention"
+                  value={storage.retention?.inspector ?? '7d'}
+                  disabled={!local || savingRetention === 'inspector'}
+                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setSavingRetention('inspector');
+                    void api
+                      .setConfigKey('storage.retention.inspector', value)
+                      .then(() => api.getStorage())
+                      .then((disk) => setStorage(disk ?? null))
+                      .catch((err: Error) => showToast(err.message || 'Could not change retention', 'error'))
+                      .finally(() => setSavingRetention(null));
+                  }}
+                  className="w-full font-mono-data cursor-pointer"
+                >
+                  {['never', '7d', '14d', '30d', '90d', '6mo'].map((preset) => (
+                    <option key={preset} value={preset}>
+                      {preset}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-[var(--muted)] mt-1">
+                  Traces older than this are dropped on the next sweep.
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-3 shadow-xs">
@@ -773,7 +829,8 @@ export function SettingsView() {
                   Retention
                 </h2>
                 <p className="text-xs text-[var(--muted)]">
-                  Never keeps every file. The inspector still keeps at most 200 traces.
+                  Never keeps every file. Retention for usage, logs, and audit lives here; inspector settings live in
+                  the Inspector capture block above.
                 </p>
               </div>
               <LocalOnlyAction
@@ -788,13 +845,11 @@ export function SettingsView() {
                 }}
               />
             </div>
-            {(['usage', 'logs', 'audit', 'inspector'] as const).map((store) => (
+            {(['usage', 'logs', 'audit'] as const).map((store) => (
               <div key={store} className="flex items-center justify-between gap-3 text-xs">
                 <span className="text-[var(--muted)]">{store}</span>
                 <select
-                  value={
-                    storage.retention?.[store] ?? (store === 'logs' ? '14d' : store === 'inspector' ? '7d' : '30d')
-                  }
+                  value={storage.retention?.[store] ?? (store === 'logs' ? '14d' : '30d')}
                   disabled={!local || savingRetention === store}
                   title={local ? undefined : LOCAL_ONLY_REASON}
                   onChange={(event) => {
@@ -832,6 +887,26 @@ export function SettingsView() {
         </div>
       )}
 
+      <ConfirmDialog
+        isOpen={clearTracesOpen}
+        onClose={() => setClearTracesOpen(false)}
+        onConfirm={() => {
+          setClearing('inspector');
+          void api
+            .clearInspector()
+            .then((res) => {
+              showToast(`Cleared ${res.removed ?? 0} inspector traces`, 'success');
+              return api.getStorage();
+            })
+            .then((disk) => setStorage(disk ?? null))
+            .catch((err: Error) => showToast(err.message || 'Could not clear inspector', 'error'))
+            .finally(() => setClearing(null));
+        }}
+        title="Clear inspector traces?"
+        message="This permanently deletes all captured request/response bodies and media from this machine's disk. This cannot be undone."
+        confirmText="Clear traces"
+        isDanger
+      />
       <Dialog isOpen={clearOpen} onClose={() => setClearOpen(false)} title="Clear stored data" wide>
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

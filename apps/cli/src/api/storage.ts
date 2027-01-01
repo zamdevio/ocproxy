@@ -14,10 +14,13 @@ export async function handleStorageApi(ctx: CliContext, req: Request, url: URL):
     return null;
   }
   if (url.pathname === '/api/storage' && req.method === 'GET') {
+    const cfg = loadConfig(ctx.configFile, ctx.runtime);
+    const traceCap = cfg.storage?.inspector?.trace_cap;
     return control(() =>
       json(200, {
         ...storageStatus(ctx),
-        inspector_enabled: loadConfig(ctx.configFile, ctx.runtime).storage?.inspector?.enabled === true,
+        inspector_enabled: cfg.storage?.inspector?.enabled === true,
+        inspector_trace_cap: traceCap === null ? null : (traceCap ?? 200),
         retention: storageRetention(ctx),
       }),
     );

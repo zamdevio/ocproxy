@@ -325,9 +325,10 @@ describe('dashboard bug regressions', () => {
     const auth = await signedIn(handle);
     const res = await api(handle, auth, '/api/storage');
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { total: number; media: number };
+    const body = (await res.json()) as { total: number; media: number; inspector_trace_cap?: number | null };
     expect(body.total).toBeGreaterThanOrEqual(0);
     expect(body.media).toBeGreaterThanOrEqual(0);
+    expect(body.inspector_trace_cap).toBe(200);
     const sweep = await api(handle, auth, '/api/storage/sweep', 'POST');
     expect(sweep.status).toBe(200);
     const remote = await handle(

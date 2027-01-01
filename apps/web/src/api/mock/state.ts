@@ -94,7 +94,7 @@ export interface MockDb {
     contextBudget: any;
     failover: { enabled: boolean; max_retries: number };
     storage?: {
-      inspector?: { enabled?: boolean };
+      inspector?: { enabled?: boolean; trace_cap?: number | null };
       retention?: { usage?: string; logs?: string; audit?: string; inspector?: string };
     };
     inspector: Array<{

@@ -97,6 +97,10 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
       audit: 148,
       total: 4478,
       inspector_enabled: mockDb.config.storage?.inspector?.enabled === true,
+      inspector_trace_cap:
+        mockDb.config.storage?.inspector?.trace_cap === null
+          ? null
+          : (mockDb.config.storage?.inspector?.trace_cap ?? 200),
       retention: {
         usage: mockDb.config.storage?.retention?.usage ?? '30d',
         logs: mockDb.config.storage?.retention?.logs ?? '14d',
