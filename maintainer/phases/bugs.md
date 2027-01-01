@@ -59,22 +59,7 @@ Next free ID: **BUG-058**
   Observed 2026-12-31 on `opencode-go` → `glm-5.3-flash` through the named
   tunnel (fast `200`s, turns ended mid-batch).
 
-### BUG-041 — Mesh failover hop drops Anthropic headers
-- **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1085`
-- **Severity:** low
-- **Repro:** the failover hop calls `forwardHeaders(req, 'openai')` for every route.
-- **Notes:** pass `route.protocol` like the first hop.
-
 ## Inspector
-
-### BUG-054 — Avg latency is unlabeled TTFB
-- **Found:** 2026-12-30 · `packages/proxy/src/handler.ts:1423`, Overview and Usage pages
-- **Severity:** low
-- **Repro:** a streamed completion can run for many seconds after the first event;
-  Overview still averages the time until the provider response started.
-- **Notes:** that measurement is the right one ([D5](./checklist.md)). The cards say
-  "Avg Latency" / "average", so it reads like full request time. Label it time to
-  first response.
 
 ### BUG-044 — Inspector misses Gemini details and leaks empty media folders
 - **Found:** 2026-12-29 · `packages/proxy/src/handler.ts:1310`, `packages/proxy/src/inspector.ts`

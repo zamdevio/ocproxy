@@ -40,7 +40,7 @@ function contentSidebar() {
         page('guides/playground.md', 'Playground'),
       ],
     },
-    ];
+  ];
 }
 
 const siteUrl = 'https://theocproxy.pages.dev';

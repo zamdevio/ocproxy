@@ -14,7 +14,19 @@
     "pack:check": "pnpm pack --dry-run"
   },
   "description": "Local proxy gateway for coding agents: many model providers, per-token policies, OpenCode free lane, tunnels, and a unified dashboard.",
-  "keywords": ["llm", "proxy", "coding-agents", "openai", "anthropic", "gemini", "tailscale", "cloudflare", "tokens", "rate-limits", "provider-mesh"],
+  "keywords": [
+    "llm",
+    "proxy",
+    "coding-agents",
+    "openai",
+    "anthropic",
+    "gemini",
+    "tailscale",
+    "cloudflare",
+    "tokens",
+    "rate-limits",
+    "provider-mesh"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",

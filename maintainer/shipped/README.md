@@ -76,6 +76,8 @@ pairing links/QR surface.
 |---------|--------|
 | [bind-coherence](./bind-coherence.md) | Config `host` is the single bind authority; upgrade hardening (orphan reap, retry, rollback); confirm-to-widen; one-click rebind |
 | [non-chat-passthrough](./non-chat-passthrough.md) | Chat-only translation gate; raw byte pass-through for media/embeddings routes; `?model=` selection; audited translation drops |
+| [request-normalization](./request-normalization.md) | Wire-aware chat payload normalization, tool-turn translation fixes, target-wire `formats[].base_url`, mesh failover headers (BUG-041), session affinity gate |
+| [ui-tweaks](./ui-tweaks.md) | T1–T5: `?section=` deep links, consolidated Inspector capture block, Usage settings block, Config section redirects, exposure-aware Pairing mint surface chooser |
 
 ## Bugs fixed (closed defects)
 
@@ -121,6 +123,8 @@ pairing links/QR surface.
 | BUG-038 | A `max_output_tokens` rule writes Anthropic `max_tokens` and Gemini `generationConfig.maxOutputTokens`. Context trimming also reads Gemini `contents`. |
 | BUG-039 | When several formats passed, a client format that did not pass converts to the adapter native wire, else the first passed format in openai, anthropic, gemini order. |
 | BUG-040 | Data-plane CORS allows `x-goog-api-key`, `anthropic-version`, and `anthropic-beta`, and exposes `x-ocproxy-reason`. The unified server and the proxy share one helper. |
+| BUG-041 | Mesh failover and first-hop hops forward `route.protocol` headers and normalized client bodies instead of hardcoding `openai` and raw bytes. |
+| BUG-054 | Overview and Usage label the averaged first-response duration "Avg TTFB" with an explanation that it is time to first provider response. |
 | BUG-042 | Token views report the formats inherited from the token's providers. The CLI list/get output and the Tokens page show them. |
 | BUG-043 | Inspector replay uses the captured route and format, strips the client path prefix, converts a translated body to the provider format, and walks configured egress. |
 | BUG-045 | `service start` and dashboard restart pass `--config` through to the background process. |

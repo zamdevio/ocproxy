@@ -164,7 +164,7 @@ export function OverviewView() {
     },
     {
       key: 'latency',
-      header: 'Latency',
+      header: 'Avg TTFB',
       align: 'right',
       cellClass: 'tabular-nums text-[var(--muted)]',
       render: (row) => {
@@ -264,10 +264,10 @@ export function OverviewView() {
           </div>
         </div>
 
-        {/* Card 3: Avg Latency */}
+        {/* Card 3: Avg TTFB (time to first provider response) */}
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-xl p-5 flex flex-col justify-between hover:border-[var(--rule-strong)] transition-colors shadow-xs">
           <div className="flex items-center justify-between text-xs text-[var(--muted)]">
-            <span>Avg Latency</span>
+            <span>Avg TTFB</span>
             <span className="text-[var(--muted)]">average</span>
           </div>
           <div className="my-3">

@@ -1,19 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { configFile, loadConfig } from '@ocproxy/core';
 /**
  * Demo seed script for the polish phase recording.
- * 
+ *
  * Run with: OCPROXY_HOME=/tmp/ocproxy-demo-$$ bun scripts/demo/seed.ts
- * 
+ *
  * This sets up a minimal ocproxy instance with a fake provider and token
  * so a recording can capture a user flow: add provider → send request → inspect.
- * 
+ *
  * After running this, start the server and send requests to generate traffic,
  * then use the recording script to capture the video.
  */
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
-import { configFile, loadConfig } from '@ocproxy/core';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,9 +47,18 @@ const config = {
 
 // Write initial config
 fs.writeFileSync(
-  configFile(runtime, { homePaths: { home, data: path.join(home, 'data'), state: path.join(home, 'state'), cache: path.join(home, 'cache'), logs: path.join(home, 'logs'), runtime: path.join(home, 'runtime') } }),
+  configFile(runtime, {
+    homePaths: {
+      home,
+      data: path.join(home, 'data'),
+      state: path.join(home, 'state'),
+      cache: path.join(home, 'cache'),
+      logs: path.join(home, 'logs'),
+      runtime: path.join(home, 'runtime'),
+    },
+  }),
   JSON.stringify(config),
-  { mode: 0o600 }
+  { mode: 0o600 },
 );
 
 // Define a fake OpenAI-compatible provider (no real API keys needed for demo)

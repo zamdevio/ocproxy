@@ -60,7 +60,7 @@ export function resolveSession(
 ): string | null {
   // Step 1: explicit client hint from the incoming request.
   const clientHint = req.headers.get('x-opencode-session');
-  if (clientHint && clientHint.startsWith(SESSION_PREFIX)) return clientHint;
+  if (clientHint?.startsWith(SESSION_PREFIX)) return clientHint;
 
   // Step 2: static override wins over derivation.
   if (upstreamCfg.session) return upstreamCfg.session;

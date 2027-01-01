@@ -29,33 +29,34 @@ gallery (receipt `../shipped/provider-presets.md`; phase doc removed 2026-12-31)
 Landed session affinity: x-opencode-session derivation wired into candidate adapter
 and retry path for opencode-go/console (receipt `../shipped/session-affinity.md`;
 phase doc removed 2026-12-31).
+Landed UI/UX tweaks T1–T5 (`../shipped/ui-tweaks.md`) and request payload normalization
+(`../shipped/request-normalization.md`, BUG-041, BUG-054): `?section=` deep links,
+consolidated Inspector capture and Usage settings, Config section redirects, exposure-aware
+Pairing mint surface chooser.
 Deferred cosmetic bit: preset icons in `apps/web/src/assets/providers/` next to
 `assets/os/` — the gallery renders fine with text cards today.
 
-1. [`polish.md`](./polish.md) — **proposed.** Public surface, after the console is
-   closed.
-2. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
+Canonical order for the remaining proposed phases below: **access-tiers** → **onboarding**
+→ **polish** (demo and public-surface docs last, after the console and permissions settle).
+
+1. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
    surface: local full access, public surfaces read-only by default with per-
    capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
    dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
-3. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
+2. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
    (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
    posting through the normal settings API. Sits after `access-tiers` — its
    Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
 
-Exposure & pairing tweaks (decided 2026-12-31, tracked in the checklist):
+Remaining exposure & pairing tweak (decided 2026-12-31, tracked in the checklist):
 
 - CLI pairing/token links (`pair url`, `pair start`, `pair rotate`,
   `printTokenLinks`) must honor `ui.expose`, `ui.expose_tailscale`, and
   `ui.expose_cloudflared` — disabled surfaces are omitted or marked blocked;
   data-plane `/v1/*` stays reachable.
-- Pairing page gets a mint-surface chooser (local / tailnet / tunnel); picking a
-  disabled public surface opens a guidance dialog linking to Settings.
-- Section anchors: Settings sections get `id`s and a `#/settings#<section>`
-  deep link (Inspector "Manage" → retention, pairing → network/exposure), then
-  the pattern is documented for other pages. Slot into the console phases above
-  (`console-compact` / `console-layout`) or do it as a standalone small tweak
-  before `usage-read`.
+
+Done with T1–T5 (`../shipped/ui-tweaks.md`): the Pairing page mint-surface chooser
+disables exposed-off surfaces, and Settings sections use `?section=` deep links.
 
 [`tailscale.md`](./tailscale.md) stays an open follow-up: bind to the tailnet IP only.
 Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
