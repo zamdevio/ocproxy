@@ -784,6 +784,61 @@ export function SettingsView() {
 
           <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-3 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h2 id="usage-settings" className="text-sm font-semibold text-[var(--ink)]">
+                  Usage
+                </h2>
+                <p className="text-xs text-[var(--muted)]">
+                  Usage rollups power Overview and Usage charts. Retention and clearing live here.
+                </p>
+              </div>
+              <LocalOnlyAction
+                label="Clear usage"
+                local={local}
+                busy={clearing === 'usage'}
+                detail="Clearing usage records permanently deletes the request history behind Overview and Usage charts from this machine. That action is only available from the local dashboard (http://127.0.0.1:7410)."
+                onClick={() => {
+                  setClearStoreSel('usage');
+                  setClearWindow('30d');
+                  setClearOpen(true);
+                }}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <label htmlFor="usage-retention" className="text-[var(--muted)]">
+                Usage retention
+              </label>
+              <select
+                id="usage-retention"
+                value={storage.retention?.usage ?? '30d'}
+                disabled={!local || savingRetention === 'usage'}
+                title={local ? undefined : LOCAL_ONLY_REASON}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setSavingRetention('usage');
+                  void api
+                    .setConfigKey('storage.retention.usage', value)
+                    .then(() => api.getStorage())
+                    .then((disk) => setStorage(disk ?? null))
+                    .catch((err: Error) => showToast(err.message || 'Could not change retention', 'error'))
+                    .finally(() => setSavingRetention(null));
+                }}
+                className="w-40 font-mono-data cursor-pointer"
+              >
+                {['never', '7d', '14d', '30d', '90d', '6mo'].map((preset) => (
+                  <option key={preset} value={preset}>
+                    {preset}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-[11px] text-[var(--muted)]">
+              Usage records older than this are dropped on the next sweep. Never keeps every file.
+            </p>
+          </div>
+
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-4 sm:p-6 space-y-3 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <h2 id="disk-usage" className="text-sm font-semibold text-[var(--ink)]">
                 Disk usage
               </h2>
@@ -833,8 +888,8 @@ export function SettingsView() {
                   Retention
                 </h2>
                 <p className="text-xs text-[var(--muted)]">
-                  Never keeps every file. Retention for usage, logs, and audit lives here; inspector settings live in
-                  the Inspector capture block above.
+                  Never keeps every file. Retention for logs and audit lives here; usage settings live in the Usage
+                  block above and inspector settings in Inspector capture above.
                 </p>
               </div>
               <LocalOnlyAction
@@ -849,7 +904,7 @@ export function SettingsView() {
                 }}
               />
             </div>
-            {(['usage', 'logs', 'audit'] as const).map((store) => (
+            {(['logs', 'audit'] as const).map((store) => (
               <div key={store} className="flex items-center justify-between gap-3 text-xs">
                 <span className="text-[var(--muted)]">{store}</span>
                 <select

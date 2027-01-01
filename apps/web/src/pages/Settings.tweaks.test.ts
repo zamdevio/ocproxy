@@ -37,6 +37,15 @@ test('T2 inspector capture block consolidates trace cap, retention, and confirme
   expect(source).toContain('This cannot be undone');
   expect(source).toContain('.clearInspector()');
   const retention = source.slice(source.indexOf('id="retention"'), source.indexOf('id="clear-store"'));
-  expect(retention).toContain("(['usage', 'logs', 'audit'] as const).map");
+  expect(retention).toContain("(['logs', 'audit'] as const).map");
   expect(retention).not.toContain('storage.retention.inspector');
+  expect(retention).not.toContain('storage.retention.usage');
+});
+
+test('T3 usage settings block holds usage retention and confirmable clear', () => {
+  const block = source.slice(source.indexOf('id="usage-settings"'), source.indexOf('id="disk-usage"'));
+  expect(block).toContain('usage-retention');
+  expect(block).toContain('storage.retention.usage');
+  expect(block).toContain('Clear usage');
+  expect(block).toContain("setClearStoreSel('usage')");
 });

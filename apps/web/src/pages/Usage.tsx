@@ -4,6 +4,7 @@ import { type Column, DataTable } from '../components/DataTable';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { ProviderIcon } from '../components/ProviderIcon';
+import { sectionHref } from '../lib/sectionLink';
 import { usePageQuery } from '../usePageQuery';
 import { rankUsage } from './overviewRank';
 
@@ -38,7 +39,7 @@ export function UsageView() {
     },
     {
       key: 'latency',
-      header: 'Avg latency',
+      header: 'Avg TTFB',
       align: 'right',
       cellClass: 'tabular-nums',
       render: ({ stats }) => `${stats.requests ? Math.round(stats.ms / stats.requests) : 0}ms`,
@@ -79,10 +80,21 @@ export function UsageView() {
   ];
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <PageHeader
         title="Usage & Quotas"
         description="7-day rolling window traffic analytics broken down by token and provider."
+        actions={
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => {
+              window.location.hash = sectionHref('settings', 'usage');
+            }}
+          >
+            Manage
+          </button>
+        }
       />
 
       {/* Totals Strip */}
@@ -100,7 +112,7 @@ export function UsageView() {
           </div>
         </div>
         <div className="p-4">
-          <div className="text-[12px] text-[var(--muted)] mb-1">Avg latency</div>
+          <div className="text-[12px] text-[var(--muted)] mb-1">Avg TTFB</div>
           <div className="text-[28px] font-semibold tabular-nums text-[var(--ink)] leading-none">
             {totals.requests ? Math.round(totals.ms / totals.requests) : 0}ms
           </div>
@@ -118,10 +130,27 @@ export function UsageView() {
           </div>
         </div>
       </div>
+      <p className="text-[11px] text-[var(--muted)]">
+        Avg TTFB is the average time to the first provider response; streamed completions are not averaged by full
+        duration. Usage retention and clearing live in{' '}
+        <button
+          type="button"
+          className="text-[var(--accent)] hover:underline"
+          onClick={() => {
+            window.location.hash = sectionHref('settings', 'usage');
+          }}
+        >
+          Settings → Usage
+        </button>
+        .
+      </p>
 
       {/* By Token Table */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by token</h2>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by token</h2>
+          <span className="text-[11px] text-[var(--muted)]">Ranked by request count</span>
+        </div>
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
           <DataTable columns={clientColumns} rows={rankedClients} rowKey={({ name }) => name} />
         </div>
@@ -129,7 +158,10 @@ export function UsageView() {
 
       {/* By provider table */}
       <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by provider</h2>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-sm font-semibold text-[var(--muted)]">Usage by provider</h2>
+          <span className="text-[11px] text-[var(--muted)]">Ranked by request count</span>
+        </div>
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
           <DataTable columns={upstreamColumns} rows={rankedUpstreams} rowKey={({ name }) => name} />
         </div>
