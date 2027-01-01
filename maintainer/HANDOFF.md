@@ -5,7 +5,7 @@ You are continuing work on **ocproxy** at `/home/amf/Tools/ocproxy` (Bun monorep
 over `/api/*` routes; user-facing docs in `docs/`, internal plans in `maintainer/`).
 
 **Freshness anchor:** this file was last synced at commit
-**`c23834a` (2027-01-01 UTC)**. Check `git log --oneline -1` before trusting
+**`8a5ae25` (2027-01-01 UTC)**. Check `git log --oneline -1` before trusting
 the "Where the work stands" section — if HEAD has moved well past the anchor
 without this file updating, treat the later commits as newer-than-handoff work
 and re-read them first. (The sync commit itself naturally trails HEAD by one
@@ -64,16 +64,12 @@ Canonical order lives in [`phases/README.md`](phases/README.md) ("Now") — alwa
 re-check it. Summary:
 
 1. **Push the batch** (46 commits, gate-green) and watch the workflows.
-2. [`phases/onboarding.md`](phases/onboarding.md) — **next canonical phase**:
-   first-pair setup page (`ui.onboarded` flag, presets: local only / tailnet /
-   public tunnel / custom), posting through the normal settings API. Depends on
-   access-tiers presets. Slices 0–2 mapped in the doc.
-3. [`phases/polish.md`](phases/polish.md) — proposed: public surface, demo
-   recording, README and docs-site refresh; do last after the console and
+2. [`phases/polish.md`](phases/polish.md) — **next canonical phase**: public surface,
+   demo recording, README and docs-site refresh; do last after the console and
    permissions settle.
-4. Remaining low bug: BUG-044 (Gemini inspector details) in
+3. Remaining low bug: BUG-044 (Gemini inspector details) in
    [`phases/bugs.md`](phases/bugs.md) (next free ID BUG-058).
-5. Remaining exposure tweak: CLI `pair url/start/rotate` and `printTokenLinks`
+4. Remaining exposure tweak: CLI `pair url/start/rotate` and `printTokenLinks`
    must honor `ui.expose*` (the Pairing page chooser and `?section=` anchors are
    shipped).
 
