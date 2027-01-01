@@ -679,6 +679,8 @@ interface ContentPart {
   image_url?: { url?: string } | string;
   input_image?: { image_url?: string } | string;
   file?: { file_data?: string; filename?: string };
+  inlineData?: { mimeType?: string; data?: string };
+  fileData?: { mimeType?: string; fileUrl?: string };
 }
 
 /** Persist request-side media attachments (base64 data URLs) to disk. */
