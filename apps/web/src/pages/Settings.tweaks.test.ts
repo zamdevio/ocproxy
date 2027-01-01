@@ -17,9 +17,10 @@ test('expose lockout confirmation shows the blocked recovery card immediately', 
 });
 
 test('Settings sections have anchor ids for deep links', () => {
-  for (const id of ['network-session', 'general', 'inspector-capture', 'disk-usage', 'retention']) {
+  for (const id of ['network-session', 'general', 'inspector-capture', 'usage-settings', 'disk-usage', 'retention']) {
     expect(source).toContain(`id="${id}"`);
   }
+  expect(source).toContain('navigateToSection(section)');
 });
 
 test('disabled local-only actions open detailed reason dialogs', () => {

@@ -7,6 +7,7 @@ import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { formatBytes } from '../lib/bytes';
+import { navigateToSection } from '../lib/sectionLink';
 import { setConfiguredTimeZone, timezoneChoices } from '../lib/time';
 import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 
@@ -286,6 +287,26 @@ export function SettingsView() {
   return (
     <div className="space-y-8 max-w-2xl">
       <PageHeader title="Settings" description="Networking, sessions, tools, CORS, and disk usage with retention." />
+
+      <nav aria-label="Settings sections" className="flex flex-wrap gap-2 text-xs">
+        {(
+          [
+            ['network-session', 'Network & Session'],
+            ['inspector', 'Inspector capture'],
+            ['usage', 'Usage'],
+            ['retention', 'Retention'],
+          ] as const
+        ).map(([section, label]) => (
+          <button
+            key={section}
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => navigateToSection(section)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
 
       <form
         onSubmit={handleSave}
