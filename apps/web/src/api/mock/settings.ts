@@ -137,6 +137,7 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
         audit: mockDb.config.storage?.retention?.audit ?? '30d',
         inspector: mockDb.config.storage?.retention?.inspector ?? '7d',
       },
+      orphan_media: { count: 0, bytes: 0 },
     } as unknown as T;
   }
   if (path === '/api/storage/sweep' && method === 'POST') {

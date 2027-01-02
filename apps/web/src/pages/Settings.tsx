@@ -158,6 +158,7 @@ export function SettingsView() {
     total: number;
     inspector_enabled?: boolean;
     inspector_trace_cap?: number | null;
+    orphan_media?: { count: number; bytes: number };
     retention?: { usage: string; logs: string; audit: string; inspector: string };
   } | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
@@ -1128,7 +1129,9 @@ export function SettingsView() {
             .finally(() => setSweeping(false));
         }}
         title="Sweep orphan media folders?"
-        message={`Removes inspector media folders whose traces are already gone. Inspector media currently uses ${formatBytes(
+        message={`Removes ${storage?.orphan_media?.count ?? 0} orphan media folder${
+          storage?.orphan_media?.count === 1 ? '' : 's'
+        } (${formatBytes(storage?.orphan_media?.bytes ?? 0)}) whose traces are already gone. Inspector media currently uses ${formatBytes(
           storage?.media ?? 0,
         )}; this cannot be undone.`}
         confirmText="Sweep orphans"

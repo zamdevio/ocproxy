@@ -262,17 +262,25 @@ html {
 input[type="text"],
 input[type="password"],
 input[type="number"],
+input[type="search"],
+input[type="email"],
+input[type="url"],
 select,
 textarea {
   height: 36px;
-  background-color: var(--surface);
+  background-color: var(--bg);
   color: var(--ink);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--rule-strong);
   border-radius: 6px;
   padding: 0 12px;
   font-size: 13px;
   outline: none;
   transition: border-color 120ms ease-out;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.72;
 }
 textarea {
   height: auto;

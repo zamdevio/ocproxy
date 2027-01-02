@@ -75,6 +75,73 @@ describe('node-links API', () => {
     expect(((await dup?.json()) as { error: string }).error).toContain('already exists');
   });
 
+  test('POST applies provider and model allowlists; PATCH edits an existing node token', async () => {
+    const { ctx, configFile } = setup();
+    const parsed = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    parsed.upstreams.paid = { type: 'openai' };
+    fs.writeFileSync(configFile, JSON.stringify(parsed), { mode: 0o600 });
+    const url = new URL('http://127.0.0.1/api/node-links');
+    const minted = await handleNodeLinksApi(
+      ctx,
+      req('/api/node-links', 'POST', {
+        name: 'node-model',
+        upstreams: ['opencode-free', 'paid'],
+        allowed_models: ['gpt-4o-mini', 'demo-*'],
+      }),
+      url,
+    );
+    expect(minted?.status).toBe(200);
+    const listed = await handleNodeLinksApi(ctx, req('/api/node-links'), url);
+    const row = ((await listed?.json()) as { links: Array<Record<string, unknown>> }).links.find(
+      (item) => item.name === 'node-model',
+    );
+    expect(row?.upstreams).toEqual(['opencode-free', 'paid']);
+    expect(row?.allowed_models).toEqual(['gpt-4o-mini', 'demo-*']);
+
+    const patched = await handleNodeLinksApi(
+      ctx,
+      req('/api/node-links/node-model', 'PATCH', {
+        upstreams: ['paid'],
+        allowed_models: ['only-this'],
+        expires: '7d',
+      }),
+      new URL('http://127.0.0.1/api/node-links/node-model'),
+    );
+    expect(patched?.status).toBe(200);
+    const body = (await patched?.json()) as {
+      ok: boolean;
+      link: { upstreams: string[]; allowed_models?: string[]; expires_at: string | null };
+    };
+    expect(body.ok).toBe(true);
+    expect(body.link.upstreams).toEqual(['paid']);
+    expect(body.link.allowed_models).toEqual(['only-this']);
+    expect(body.link.expires_at).not.toBeNull();
+
+    const clearModels = await handleNodeLinksApi(
+      ctx,
+      req('/api/node-links/node-model', 'PATCH', { allowed_models: [] }),
+      new URL('http://127.0.0.1/api/node-links/node-model'),
+    );
+    expect(
+      ((await clearModels?.json()) as { link: { allowed_models?: string[] } }).link.allowed_models,
+    ).toBeUndefined();
+
+    const emptyProviders = await handleNodeLinksApi(
+      ctx,
+      req('/api/node-links/node-model', 'PATCH', { upstreams: [] }),
+      new URL('http://127.0.0.1/api/node-links/node-model'),
+    );
+    expect(emptyProviders?.status).toBe(400);
+    expect(((await emptyProviders?.json()) as { error: string }).error).toContain('pick at least one provider');
+
+    const unknown = await handleNodeLinksApi(
+      ctx,
+      req('/api/node-links/node-model', 'PATCH', { upstreams: ['missing'] }),
+      new URL('http://127.0.0.1/api/node-links/node-model'),
+    );
+    expect(unknown?.status).toBe(400);
+  });
+
   test('DELETE removes a node client and unrelated paths return null', async () => {
     const { ctx } = setup();
     const url = new URL('http://127.0.0.1/api/node-links');

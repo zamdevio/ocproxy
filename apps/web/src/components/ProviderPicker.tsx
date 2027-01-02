@@ -39,6 +39,7 @@ export function ProviderPicker({
 }) {
   const [query, setQuery] = useState('');
   const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const selectedEnabled = options.filter((item) => selectedSet.has(item.name) && item.enabled).length;
   const visible = options.filter((item) => {
     const q = query.trim().toLowerCase();
     if (!q) return true;
@@ -120,18 +121,14 @@ export function ProviderPicker({
         )}
       </div>
       {selected.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {selected.map((name) => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => toggle(name)}
-              className="font-mono-data text-[11px] px-2 py-0.5 rounded border border-[var(--rule)] bg-[var(--surface-2)] text-[var(--ink)]"
-              title={`Remove ${name}`}
-            >
-              {name} ×
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="chip chip-muted font-mono-data">
+            {selected.length} provider{selected.length === 1 ? '' : 's'} selected
+          </span>
+          <span className="text-[var(--muted)]">
+            {selectedEnabled} enabled
+            {selected.length > selectedEnabled ? ` · ${selected.length - selectedEnabled} disabled` : ''}
+          </span>
         </div>
       ) : (
         <p className="text-[11px] text-[var(--muted)]">{emptyNote}</p>

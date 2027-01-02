@@ -45,7 +45,7 @@ node-session client. Soft-cap counters are separate (`nodes reset`).
 |---------|----------------|
 | Soft daily **cap** (policy) | `nodes set --cap` / Policies / Nodes edit |
 | Clear **today’s usage** + cooldown | `nodes reset [NAME]` / Nodes → **Reset** |
-| Node-session lifecycle | `nodes rotate` / Sessions → Node tokens · Mint new · Revoke |
+| Node-session lifecycle | `nodes rotate` / Sessions → Node tokens · Mint new · Edit allowlist · Revoke |
 
 Soft cap is a policy knob. Credential mint never clears `usedToday`.
 
@@ -53,7 +53,7 @@ Soft cap is a policy knob. Credential mint never clears `usedToday`.
 
 | Role | Page | Purpose |
 |------|------|---------|
-| **Worker** | **Sessions → Node tokens** | List every node-session token: allowlist, last used, expiry, mint new / revoke |
+| **Worker** | **Sessions → Node tokens** | List every node-session token: provider/model allowlist, last used, expiry, mint new / edit allowlist / revoke |
 | **Primary** | **Nodes → Enroll** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
 | **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage |
 | **Primary** | **Models** | Merged catalog with `via local:…` / `via node:…` |
@@ -62,7 +62,9 @@ The primary never sees the worker’s full token list—only the secrets it enro
 into `nodes.json` (possibly several per host).
 
 Free-only is a mint-time choice (`--providers opencode-free`). Omit or widen
-providers when the node should use more of them.
+providers when the node should use more of them. The dashboard mint/edit dialogs
+also pick allowed models from the selected providers and let you edit a minted
+token's provider/model allowlist or expiry without rotating its secret.
 
 ## Routing on `/v1`
 

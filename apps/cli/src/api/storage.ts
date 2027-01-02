@@ -1,5 +1,11 @@
 import { loadConfig } from '@ocproxy/core';
-import { clearStorage, storageRetention, storageStatus, sweepStorageOrphans } from '../control/storage';
+import {
+  clearStorage,
+  storageRetention,
+  storageStatus,
+  sweepStorageOrphans,
+  sweepStorageOrphansPreview,
+} from '../control/storage';
 import type { CliContext } from '../types';
 import { requireCapability } from './access';
 import { control, json } from './util';
@@ -24,6 +30,7 @@ export async function handleStorageApi(ctx: CliContext, req: Request, url: URL):
         inspector_enabled: cfg.storage?.inspector?.enabled === true,
         inspector_trace_cap: traceCap === null ? null : (traceCap ?? 200),
         retention: storageRetention(ctx),
+        orphan_media: sweepStorageOrphansPreview(ctx),
       }),
     );
   }

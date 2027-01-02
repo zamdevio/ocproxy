@@ -1,5 +1,5 @@
 import { loadConfig } from '@ocproxy/core';
-import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient } from '../nodes/rotate';
+import { listNodeTokenClients, mintNodeToken, revokeNodeTokenClient, updateNodeTokenClient } from '../nodes/rotate';
 import type { CliContext } from '../types';
 import { advertisedWorkerUrl } from './hooks';
 import { json, readBody } from './util';
@@ -18,6 +18,8 @@ export async function handleNodeLinksApi(ctx: CliContext, req: Request, url: URL
       return 7410;
     }
   };
+  const modelList = (value: unknown): string[] | undefined =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
   const nodeLinkBody = async (req: Request) => {
     const body = await readBody(req);
     return {
@@ -26,6 +28,8 @@ export async function handleNodeLinksApi(ctx: CliContext, req: Request, url: URL
       upstreams: Array.isArray(body.upstreams)
         ? body.upstreams.filter((u): u is string => typeof u === 'string')
         : undefined,
+      allowed_models: modelList(body.allowed_models),
+      denied_models: modelList(body.denied_models),
       label: typeof body.label === 'string' ? body.label : undefined,
       expires: typeof body.expires === 'string' ? body.expires : undefined,
     };
@@ -74,9 +78,26 @@ export async function handleNodeLinksApi(ctx: CliContext, req: Request, url: URL
     }
   }
 
-  const deleteMatch = path.match(/^\/api\/node-links\/([^/]+)$/);
-  if (deleteMatch && req.method === 'DELETE') {
-    const name = decodeURIComponent(deleteMatch[1] as string);
+  const itemMatch = path.match(/^\/api\/node-links\/([^/]+)$/);
+  if (itemMatch && req.method === 'PATCH') {
+    const name = decodeURIComponent(itemMatch[1] as string);
+    const input = await nodeLinkBody(req);
+    try {
+      const link = updateNodeTokenClient(ctx, name, {
+        upstreams: input.upstreams,
+        allowed_models: input.allowed_models,
+        denied_models: input.denied_models,
+        expires: input.expires,
+        actor: 'dashboard',
+      });
+      return json(200, { ok: true, link });
+    } catch (e) {
+      const message = String((e as Error).message);
+      return json(message.includes('not found') ? 404 : 400, { error: message });
+    }
+  }
+  if (itemMatch && req.method === 'DELETE') {
+    const name = decodeURIComponent(itemMatch[1] as string);
     try {
       return json(200, revokeNodeTokenClient(ctx, name));
     } catch (e) {

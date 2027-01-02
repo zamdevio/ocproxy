@@ -313,6 +313,8 @@ export const api = {
     name?: string;
     url?: string;
     upstreams?: string[];
+    allowed_models?: string[];
+    denied_models?: string[];
     label?: string;
     expires?: string;
   }) =>
@@ -329,7 +331,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  rotateNodeToken: (name: string, data?: { url?: string; upstreams?: string[]; label?: string; expires?: string }) =>
+  rotateNodeToken: (
+    name: string,
+    data?: {
+      url?: string;
+      upstreams?: string[];
+      allowed_models?: string[];
+      denied_models?: string[];
+      label?: string;
+      expires?: string;
+    },
+  ) =>
     apiFetch<{
       name: string;
       token: string;
@@ -343,6 +355,14 @@ export const api = {
     }>(`/api/node-links/${encodeURIComponent(name)}/rotate`, {
       method: 'POST',
       body: JSON.stringify(data ?? {}),
+    }),
+  updateNodeToken: (
+    name: string,
+    data: { upstreams?: string[]; allowed_models?: string[]; denied_models?: string[]; expires?: string },
+  ) =>
+    apiFetch<{ ok: boolean; link: unknown }>(`/api/node-links/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
     }),
   deleteNodeToken: (name: string) =>
     apiFetch<{ ok: boolean }>(`/api/node-links/${encodeURIComponent(name)}`, { method: 'DELETE' }),

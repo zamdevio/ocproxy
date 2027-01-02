@@ -90,18 +90,25 @@ export function mediaRoot(runtime: RuntimeAdapters, paths?: PathSet): string {
   return runtime.path.join(homePaths(runtime, paths).data, 'inspector-media');
 }
 
-/** Drop media folders whose trace id is no longer stored. */
-export function sweepOrphanMedia(runtime: RuntimeAdapters): string[] {
-  const root = mediaRoot(runtime);
+/** Media folders whose trace id is no longer stored. */
+export function listOrphanMedia(runtime: RuntimeAdapters, paths?: PathSet): string[] {
+  const root = mediaRoot(runtime, paths);
   if (runtime.fs.statKind(root) !== 'directory') return [];
-  const cap = traceCap(runtime);
-  const live = new Set(readTraces(runtime, cap ?? 10_000_000).map((row) => row.id));
+  const cap = traceCap(runtime, paths);
+  const live = new Set(readTraces(runtime, cap ?? 10_000_000, paths).map((row) => row.id));
+  return runtime.fs
+    .listDir(root)
+    .filter((entry) => entry.kind === 'directory' && !live.has(entry.name))
+    .map((entry) => entry.name);
+}
+
+/** Drop media folders whose trace id is no longer stored. */
+export function sweepOrphanMedia(runtime: RuntimeAdapters, paths?: PathSet): string[] {
+  const root = mediaRoot(runtime, paths);
   const removed: string[] = [];
-  for (const entry of runtime.fs.listDir(root)) {
-    if (entry.kind !== 'directory') continue;
-    if (live.has(entry.name)) continue;
-    runtime.fs.removeDir(runtime.path.join(root, entry.name));
-    removed.push(entry.name);
+  for (const name of listOrphanMedia(runtime, paths)) {
+    runtime.fs.removeDir(runtime.path.join(root, name));
+    removed.push(name);
   }
   return removed;
 }

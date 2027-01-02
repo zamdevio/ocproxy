@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { ICON_BTN, ICON_BTN_DANGER, IconDelete, IconMint } from '../components/ActionIcons';
+import { ICON_BTN, ICON_BTN_DANGER, IconDelete, IconEdit, IconMint } from '../components/ActionIcons';
 import { type Column, DataTable, Pager, pageSlice } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { ModelAllowlistPicker } from '../components/ModelAllowlistPicker';
 import { PageHeader } from '../components/PageHeader';
 import { type ProviderChoice, ProviderPicker, providerChoices } from '../components/ProviderPicker';
 import { QrSvg } from '../components/QrSvg';
@@ -108,9 +109,18 @@ export function SessionsView() {
   const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
+  const [mintAllowedModels, setMintAllowedModels] = useState<string[]>([]);
   const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
   const [upstreamsLoading, setUpstreamsLoading] = useState(false);
   const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
+  const [modelsByProvider, setModelsByProvider] = useState<Record<string, string[]>>({});
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [editToken, setEditToken] = useState<NodeTokenRow | null>(null);
+  const [editTokenUpstreams, setEditTokenUpstreams] = useState<string[]>([]);
+  const [editTokenModels, setEditTokenModels] = useState<string[]>([]);
+  const [editTokenExpires, setEditTokenExpires] = useState('');
+  const [editTokenSaving, setEditTokenSaving] = useState(false);
   const [mintExpires, setMintExpires] = useState('30d');
   const [mintBusy, setMintBusy] = useState(false);
   const [reveal, setReveal] = useState<RevealPayload | null>(null);
@@ -160,10 +170,28 @@ export function SessionsView() {
       .finally(() => setUpstreamsLoading(false));
   };
 
+  const loadModels = () => {
+    setModelsLoading(true);
+    api
+      .getModelsRich()
+      .then((res) => {
+        const map: Record<string, string[]> = {};
+        for (const upstream of res?.upstreams ?? []) {
+          map[String(upstream.name)] = (upstream.models ?? [])
+            .map((model: any) => String(model?.id ?? '').trim())
+            .filter(Boolean);
+        }
+        setModelsByProvider(map);
+      })
+      .catch((err: any) => setModelsError(err.message || 'Failed to load provider models'))
+      .finally(() => setModelsLoading(false));
+  };
+
   useEffect(() => {
     if (tab === 'nodes') {
       void loadLinks();
       if (upstreamOptions.length === 0) loadProviders();
+      if (Object.keys(modelsByProvider).length === 0) loadModels();
     }
   }, [tab]);
 
@@ -200,6 +228,7 @@ export function SessionsView() {
         name: mintName.trim() || undefined,
         url: mintUrl.trim() || undefined,
         upstreams: mintUpstreams.length ? mintUpstreams : undefined,
+        allowed_models: mintAllowedModels.length ? mintAllowedModels : undefined,
         expires: mintExpires.trim() || '30d',
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
@@ -334,6 +363,20 @@ export function SessionsView() {
       cellClass: 'text-right whitespace-nowrap',
       render: (row: any) => (
         <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            className={ICON_BTN}
+            title={`Edit allowlist for ${row.name}`}
+            aria-label={`Edit allowlist for ${row.name}`}
+            onClick={() => {
+              setEditToken(row);
+              setEditTokenUpstreams(row.upstreams ?? []);
+              setEditTokenModels(row.allowed_models ?? []);
+              setEditTokenExpires(row.expires_at ?? '30d');
+            }}
+          >
+            <IconEdit />
+          </button>
           <button
             type="button"
             className={ICON_BTN}
@@ -522,7 +565,7 @@ export function SessionsView() {
                   className="w-full font-mono-data"
                   value={mintName}
                   onChange={(e) => setMintName(e.target.value)}
-                  placeholder="auto"
+                  placeholder="leave blank to auto-generate"
                 />
               </div>
               <div>
@@ -534,7 +577,7 @@ export function SessionsView() {
                   className="w-full font-mono-data"
                   value={mintUrl}
                   onChange={(e) => setMintUrl(e.target.value)}
-                  placeholder="https://this-host:7410"
+                  placeholder="https://worker.example.com:7410"
                 />
               </div>
               <div>
@@ -557,6 +600,14 @@ export function SessionsView() {
               loading={upstreamsLoading}
               error={upstreamsError}
               emptyNote="Nothing selected: the default node allowlist is used (opencode-free when configured, else the default provider)."
+            />
+            <ModelAllowlistPicker
+              providers={mintUpstreams}
+              modelsByProvider={modelsByProvider}
+              selected={mintAllowedModels}
+              onChange={setMintAllowedModels}
+              loading={modelsLoading}
+              error={modelsError}
             />
             <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintLink()}>
               {mintBusy ? 'Minting…' : 'Mint token (show once)'}
@@ -584,6 +635,81 @@ export function SessionsView() {
           )}
         </>
       )}
+
+      <Dialog
+        isOpen={Boolean(editToken)}
+        onClose={() => setEditToken(null)}
+        title={`Edit node token · ${editToken?.name ?? ''}`}
+        wide
+      >
+        {editToken ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!editTokenUpstreams.length) {
+                showToast('Pick at least one provider', 'error');
+                return;
+              }
+              setEditTokenSaving(true);
+              api
+                .updateNodeToken(editToken.name, {
+                  upstreams: editTokenUpstreams,
+                  allowed_models: editTokenModels,
+                  expires: editTokenExpires.trim() || '30d',
+                })
+                .then(() => {
+                  showToast(`Updated ${editToken.name}`, 'success');
+                  setEditToken(null);
+                  return loadLinks();
+                })
+                .catch((err: any) => showToast(err.message || 'Failed to update node token', 'error'))
+                .finally(() => setEditTokenSaving(false));
+            }}
+            className="space-y-4"
+          >
+            <p className="text-[11px] text-[var(--muted)]">
+              Editing an existing node token does not reveal or replace its secret. Use the mint button on the row to
+              issue a new secret.
+            </p>
+            <ProviderPicker
+              options={upstreamOptions}
+              selected={editTokenUpstreams}
+              onChange={setEditTokenUpstreams}
+              loading={upstreamsLoading}
+              error={upstreamsError}
+              emptyNote="Pick at least one provider."
+            />
+            <ModelAllowlistPicker
+              providers={editTokenUpstreams}
+              modelsByProvider={modelsByProvider}
+              selected={editTokenModels}
+              onChange={setEditTokenModels}
+              loading={modelsLoading}
+              error={modelsError}
+            />
+            <div>
+              <label htmlFor="sess-edit-token-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                Expires: 30d / 12h / never or an ISO date
+              </label>
+              <input
+                id="sess-edit-token-exp"
+                type="text"
+                value={editTokenExpires}
+                onChange={(e) => setEditTokenExpires(e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" onClick={() => setEditToken(null)} className="btn-secondary">
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary" disabled={editTokenSaving}>
+                {editTokenSaving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
 
       <ConfirmDialog
         isOpen={Boolean(revokeId)}

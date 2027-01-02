@@ -21,6 +21,8 @@ export type MintNodeTokenInput = {
   /** Reachable worker base URL for the enrollment (primary will call this). */
   url: string;
   upstreams?: string[];
+  allowed_models?: string[];
+  denied_models?: string[];
   label?: string;
   /**
    * Expiry: ISO duration like `30d`, `never`, or omit for default 30 days.
@@ -51,6 +53,12 @@ export function defaultNodeTokenUpstreams(cfg: {
   if (names.includes('opencode-free')) return ['opencode-free'];
   if (cfg.defaults?.upstream && names.includes(cfg.defaults.upstream)) return [cfg.defaults.upstream];
   return names.slice(0, 1);
+}
+
+function cleanModels(list: string[] | undefined): string[] | undefined {
+  if (list === undefined) return undefined;
+  const out = [...new Set(list.map((item) => item.trim()).filter(Boolean))];
+  return out.length ? out : undefined;
 }
 
 function resolveExpiresAt(ctx: CliContext, expires?: string): string {
@@ -102,6 +110,9 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
   const issued_at = new Date(ctx.runtime.system.now()).toISOString();
   const expires_at = resolveExpiresAt(ctx, input.expires);
   const host_id = hostIdFromFingerprint(nodeInfoPayload(ctx.runtime));
+  const allowed_models =
+    input.allowed_models !== undefined ? cleanModels(input.allowed_models) : template?.allowed_models;
+  const denied_models = input.denied_models !== undefined ? cleanModels(input.denied_models) : template?.denied_models;
 
   store.update((draft) => {
     draft.clients[name] = {
@@ -110,8 +121,8 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
       scopes: ['proxy'],
       upstreams: resolved,
       upstream: resolved?.[0],
-      allowed_models: template?.allowed_models,
-      denied_models: template?.denied_models,
+      allowed_models,
+      denied_models,
       rate_limit: template?.rate_limit,
       issued_at,
       expires_at,
@@ -150,7 +161,7 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
   };
 }
 
-export function listNodeTokenClients(ctx: CliContext): Array<{
+export interface NodeTokenClientView {
   name: string;
   prefix: string;
   upstreams: string[];
@@ -161,7 +172,9 @@ export function listNodeTokenClients(ctx: CliContext): Array<{
   last_used_at: number | null;
   issued_at: string | null;
   expires_at: string | null;
-}> {
+}
+
+export function listNodeTokenClients(ctx: CliContext): NodeTokenClientView[] {
   const cfg = createConfigStore(ctx.configFile, ctx.runtime).read();
   const seen = readNodeTokenSeen(ctx.runtime);
   return Object.entries(cfg.clients)
@@ -182,6 +195,51 @@ export function listNodeTokenClients(ctx: CliContext): Array<{
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface UpdateNodeTokenInput {
+  upstreams?: string[];
+  allowed_models?: string[];
+  denied_models?: string[];
+  expires?: string;
+  actor?: 'cli' | 'dashboard';
+}
+
+/** Edit an existing node-session credential's allowlists or expiry. */
+export function updateNodeTokenClient(ctx: CliContext, name: string, input: UpdateNodeTokenInput): NodeTokenClientView {
+  const store = createConfigStore(ctx.configFile, ctx.runtime);
+  const cfg = store.read();
+  const existing = cfg.clients[name];
+  if (!existing?.node_link) throw new Error(`enrollment client '${name}' not found`);
+  let resolved: string[] | undefined;
+  if (input.upstreams !== undefined) {
+    if (input.upstreams.length === 0) throw new Error('pick at least one provider');
+    const problem = unknownUpstreamError(input.upstreams, cfg.upstreams);
+    if (problem) throw new Error(problem);
+    resolved = resolveUpstreamNames(input.upstreams, cfg.upstreams).kept;
+    if (resolved.length === 0) throw new Error('pick at least one provider');
+  }
+  const expires_at = input.expires !== undefined ? resolveExpiresAt(ctx, input.expires) : undefined;
+  store.update((draft) => {
+    const target = draft.clients[name];
+    if (!target) return;
+    if (resolved) {
+      target.upstreams = resolved;
+      target.upstream = resolved[0];
+    }
+    if (input.allowed_models !== undefined) target.allowed_models = cleanModels(input.allowed_models);
+    if (input.denied_models !== undefined) target.denied_models = cleanModels(input.denied_models);
+    if (expires_at !== undefined) target.expires_at = expires_at;
+  });
+  appendAudit(ctx.runtime, {
+    actor: input.actor ?? 'cli',
+    event: 'token.updated',
+    name,
+    detail: 'nodes.rotate',
+  });
+  const updated = listNodeTokenClients(ctx).find((row) => row.name === name);
+  if (!updated) throw new Error(`enrollment client '${name}' not found`);
+  return updated;
 }
 
 export function revokeNodeTokenClient(ctx: CliContext, name: string): { ok: boolean; missing?: boolean } {

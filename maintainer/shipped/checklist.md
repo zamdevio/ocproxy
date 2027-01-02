@@ -27,8 +27,10 @@ before v0.6.0.
 - Provider create/edit dialogs take a default probe model; creation offers to
   open the probe dialog; Providers list flags declared formats with no passed
   probe (`no usable format`).
-- Nodes and Sessions node-token mint forms use the provider picker (empty
-  selection keeps the server's default allowlist).
+- Nodes and Sessions node-token mint forms use the provider picker and a model
+  allowlist drawn from the selected providers; mint/PATCH persist both, and
+  minted node tokens can be edited (providers, models, expiry) without
+  replacing the secret.
 - `--requires-session`/`requires_session` replaced by `session_mode`
   `auto | static | off` (schema migration v9; old true maps to auto for
   Go/Console, static otherwise). OpenCode Console derives session IDs by

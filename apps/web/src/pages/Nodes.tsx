@@ -15,6 +15,7 @@ import { type Column, DataTable, Pager, pageSlice } from '../components/DataTabl
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { ModelAllowlistPicker } from '../components/ModelAllowlistPicker';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip } from '../components/PolicyChip';
 import { type ProviderChoice, ProviderPicker, providerChoices } from '../components/ProviderPicker';
@@ -54,6 +55,37 @@ type EditDraft = {
   enabled: boolean;
 };
 
+type NodeActivity = 'probing' | 'waking' | 'enabling' | 'disabling' | 'resetting' | 'deleting';
+
+const ACTIVITY_LABEL: Record<NodeActivity, string> = {
+  probing: 'Probing…',
+  waking: 'Waking…',
+  enabling: 'Enabling…',
+  disabling: 'Disabling…',
+  resetting: 'Resetting…',
+  deleting: 'Removing…',
+};
+
+const ACTIVITY_DETAIL: Record<NodeActivity, string> = {
+  probing: 'Checking /health and node info…',
+  waking: 'Waking the node and refreshing its catalog…',
+  enabling: 'Enabling node…',
+  disabling: 'Disabling node…',
+  resetting: "Resetting today's usage and cooldown…",
+  deleting: 'Removing node…',
+};
+
+type MintedLink = {
+  name: string;
+  prefix: string;
+  upstreams: string[];
+  scopes: string[];
+  allowed_models?: string[];
+  denied_models?: string[];
+  expires_at?: string | null;
+  last_used_at?: number | null;
+};
+
 export function NodesView() {
   useTimeZone();
   const [data, setData] = useState<{ nodes?: NodeRow[] } | null>(null);
@@ -61,6 +93,9 @@ export function NodesView() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [busy, setBusy] = useState(false);
+  const [nodePending, setNodePending] = useState<Record<string, NodeActivity>>({});
+  const [bulkAction, setBulkAction] = useState<'probing' | 'waking' | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [createOpen, setCreateOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [enrollmentPaste, setEnrollmentPaste] = useState('');
@@ -77,23 +112,23 @@ export function NodesView() {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetChoice, setResetChoice] = useState('');
 
-  const [mintedLinks, setMintedLinks] = useState<
-    Array<{
-      name: string;
-      prefix: string;
-      upstreams: string[];
-      scopes: string[];
-      expires_at?: string | null;
-      last_used_at?: number | null;
-    }>
-  >([]);
+  const [mintedLinks, setMintedLinks] = useState<MintedLink[]>([]);
   const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
+  const [mintAllowedModels, setMintAllowedModels] = useState<string[]>([]);
   const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
   const [upstreamsLoading, setUpstreamsLoading] = useState(false);
   const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
+  const [modelsByProvider, setModelsByProvider] = useState<Record<string, string[]>>({});
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [modelsError, setModelsError] = useState<string | null>(null);
   const [mintBusy, setMintBusy] = useState(false);
+  const [editMintTarget, setEditMintTarget] = useState<MintedLink | null>(null);
+  const [editMintUpstreams, setEditMintUpstreams] = useState<string[]>([]);
+  const [editMintModels, setEditMintModels] = useState<string[]>([]);
+  const [editMintExpires, setEditMintExpires] = useState('');
+  const [editMintSaving, setEditMintSaving] = useState(false);
   const [reveal, setReveal] = useState<{ name: string; token: string; enrollment: string; url: string } | null>(null);
   const [revokeMintTarget, setRevokeMintTarget] = useState<string | null>(null);
   const [rotateMintTarget, setRotateMintTarget] = useState<string | null>(null);
@@ -144,12 +179,31 @@ export function NodesView() {
       .then((res) => setUpstreamOptions(providerChoices(res)))
       .catch((err: any) => setUpstreamsError(err.message || 'Failed to load providers'))
       .finally(() => setUpstreamsLoading(false));
+    setModelsLoading(true);
+    api
+      .getModelsRich()
+      .then((res) => {
+        const map: Record<string, string[]> = {};
+        for (const upstream of res?.upstreams ?? []) {
+          map[String(upstream.name)] = (upstream.models ?? [])
+            .map((model: any) => String(model?.id ?? '').trim())
+            .filter(Boolean);
+        }
+        setModelsByProvider(map);
+      })
+      .catch((err: any) => setModelsError(err.message || 'Failed to load provider models'))
+      .finally(() => setModelsLoading(false));
   }, []);
 
   usePageRefresh(() => {
     void loadNodes(true);
     void loadMinted();
   }, 'nodes');
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const mintCredential = async () => {
     try {
@@ -158,6 +212,7 @@ export function NodesView() {
         name: mintName.trim() || undefined,
         url: mintUrl.trim() || undefined,
         upstreams: mintUpstreams.length ? mintUpstreams : undefined,
+        allowed_models: mintAllowedModels.length ? mintAllowedModels : undefined,
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
       showToast(`Credential ${res.name} minted — copy or scan once`, 'success');
@@ -180,16 +235,130 @@ export function NodesView() {
     }
   };
 
-  const mutate = async (action: () => Promise<unknown>, success: string) => {
+  const setPendingFor = (name: string, action: NodeActivity | null) =>
+    setNodePending((prev) => {
+      const next = { ...prev };
+      if (action) next[name] = action;
+      else delete next[name];
+      return next;
+    });
+
+  const patchNode = (updated: NodeRow) =>
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            nodes: (prev.nodes ?? []).map((node) => (node.name === updated.name ? { ...node, ...updated } : node)),
+          }
+        : prev,
+    );
+
+  const runNodeAction = async (
+    name: string,
+    activity: NodeActivity,
+    work: () => Promise<any>,
+    onResult?: (res: any) => void,
+  ) => {
+    if (nodePending[name]) return;
+    setPendingFor(name, activity);
     try {
-      setBusy(true);
-      await action();
-      showToast(success, 'success');
+      const res = await work();
+      if (res?.node) patchNode(res.node as NodeRow);
+      onResult?.(res);
+      if (!res?.node) await loadNodes(true);
+    } catch (err: any) {
+      showToast(err.message || 'Request failed', 'error');
       await loadNodes(true);
+    } finally {
+      setPendingFor(name, null);
+    }
+  };
+
+  const runBulk = async (action: 'probe' | 'wake') => {
+    if (bulkAction) return;
+    const pending = action === 'probe' ? 'probing' : 'waking';
+    const current = data?.nodes ?? [];
+    setBulkAction(pending);
+    setNodePending(Object.fromEntries(current.map((node) => [node.name, pending])));
+    try {
+      const res: any = action === 'probe' ? await api.probeNode() : await api.wakeNode();
+      const results = Array.isArray(res?.nodes) ? res.nodes : [];
+      if (results.length) {
+        const at = Date.now();
+        const byName = new Map<string, any>(results.map((row: any) => [String(row.name), row]));
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                nodes: (prev.nodes ?? []).map((node) => {
+                  const row = byName.get(node.name);
+                  if (!row) return node;
+                  const ok = Boolean(row.reachable);
+                  return {
+                    ...node,
+                    lastProbe: { at, ok, detail: String(row.detail ?? (ok ? 'ok' : 'unreachable')) },
+                    cooldownUntil: ok ? 0 : at + 60_000,
+                    lastError: ok ? undefined : String(row.detail ?? 'unreachable'),
+                    fingerprint: row.fingerprint ?? node.fingerprint,
+                    host_id: row.fingerprint?.host_id ?? node.host_id,
+                  };
+                }),
+              }
+            : prev,
+        );
+      }
+      await loadNodes(true);
+      const ok = results.filter((row: any) => row.reachable).length;
+      const verb = action === 'probe' ? 'Probed' : 'Woke';
+      if (results.length && ok < results.length) {
+        showToast(`${verb} ${ok}/${results.length} nodes — ${results.length - ok} failed`, 'error');
+      } else {
+        showToast(`${verb} ${results.length || current.length} node${results.length === 1 ? '' : 's'}`, 'success');
+      }
     } catch (err: any) {
       showToast(err.message || 'Request failed', 'error');
     } finally {
-      setBusy(false);
+      setBulkAction(null);
+      setNodePending({});
+    }
+  };
+
+  const handleReset = async (choice: string) => {
+    setResetOpen(false);
+    if (choice) {
+      await runNodeAction(
+        choice,
+        'resetting',
+        () => api.resetNode(choice),
+        () => {
+          showToast(`Reset counters for ${choice}`, 'success');
+        },
+      );
+      return;
+    }
+    const current = data?.nodes ?? [];
+    setNodePending(Object.fromEntries(current.map((node) => [node.name, 'resetting' as const])));
+    try {
+      await api.resetNode();
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              nodes: (prev.nodes ?? []).map((node) => ({
+                ...node,
+                usedToday: 0,
+                cooldownUntil: 0,
+                lastError: undefined,
+              })),
+            }
+          : prev,
+      );
+      showToast('Reset counters for all nodes', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Request failed', 'error');
+      await loadNodes(true);
+    } finally {
+      setNodePending({});
     }
   };
 
@@ -275,9 +444,10 @@ export function NodesView() {
     else if (editDraft.token.trim()) patch.token = editDraft.token.trim();
     try {
       setBusy(true);
-      await api.updateNode(editDraft.name, patch);
+      const res = await api.updateNode(editDraft.name, patch);
+      if (res?.node) patchNode(res.node as NodeRow);
+      else await loadNodes(true);
       setEditDraft(null);
-      await loadNodes(true);
       showToast(`Node ${editDraft.name} updated`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to update node', 'error');
@@ -287,12 +457,17 @@ export function NodesView() {
   };
 
   const handleDelete = async (nodeName: string) => {
+    setPendingFor(nodeName, 'deleting');
     try {
       await api.deleteNode(nodeName);
-      await loadNodes(true);
+      setData((prev) =>
+        prev ? { ...prev, nodes: (prev.nodes ?? []).filter((node) => node.name !== nodeName) } : prev,
+      );
       showToast(`Node ${nodeName} removed`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to remove node', 'error');
+    } finally {
+      setPendingFor(nodeName, null);
     }
   };
 
@@ -301,7 +476,7 @@ export function NodesView() {
   }
 
   const nodes = data?.nodes || [];
-  const now = Date.now();
+  const anyActivity = Object.keys(nodePending).length > 0;
 
   /** Usage share for the meter fill; clamped, cap-safe. */
   const usagePct = (n: any) => {
@@ -328,8 +503,18 @@ export function NodesView() {
       header: 'Allowlist',
       truncate: true,
       cellClass: 'text-[var(--muted)]',
-      title: (row: any) => (row.upstreams.length ? row.upstreams.join(', ') : 'all'),
-      render: (row: any) => (row.upstreams.length ? row.upstreams.join(', ') : 'all'),
+      title: (row: any) =>
+        [
+          row.upstreams.length ? `providers: ${row.upstreams.join(', ')}` : 'providers: all',
+          row.allowed_models?.length ? `models: ${row.allowed_models.join(', ')}` : 'models: all',
+        ].join(' · '),
+      render: (row: any) =>
+        [
+          row.upstreams.length ? row.upstreams.join(', ') : 'all providers',
+          row.allowed_models?.length ? `models: ${row.allowed_models.join(', ')}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
     },
     {
       key: 'expires',
@@ -345,6 +530,20 @@ export function NodesView() {
       cellClass: 'whitespace-nowrap',
       render: (row: any) => (
         <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            className={ICON_BTN}
+            title={`Edit allowlist for ${row.name}`}
+            aria-label={`Edit allowlist for ${row.name}`}
+            onClick={() => {
+              setEditMintTarget(row);
+              setEditMintUpstreams(row.upstreams ?? []);
+              setEditMintModels(row.allowed_models ?? []);
+              setEditMintExpires(row.expires_at ?? '30d');
+            }}
+          >
+            <IconEdit />
+          </button>
           <button
             type="button"
             className={ICON_BTN}
@@ -379,26 +578,26 @@ export function NodesView() {
               <>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => void mutate(() => api.probeNode(), 'Probed all nodes')}
+                  disabled={busy || Boolean(bulkAction) || anyActivity}
+                  onClick={() => void runBulk('probe')}
                   className="btn-secondary text-xs"
                 >
-                  Probe all
+                  {bulkAction === 'probing' ? 'Probing…' : 'Probe all'}
                 </button>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => void mutate(() => api.wakeNode(), 'Woke all nodes')}
+                  disabled={busy || Boolean(bulkAction) || anyActivity}
+                  onClick={() => void runBulk('wake')}
                   className="btn-secondary text-xs"
                 >
-                  Wake all
+                  {bulkAction === 'waking' ? 'Waking…' : 'Wake all'}
                 </button>
               </>
             ) : null}
             {nodes.length > 0 ? (
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || Boolean(bulkAction) || anyActivity}
                 onClick={() => {
                   setResetChoice('');
                   setResetOpen(true);
@@ -429,15 +628,17 @@ export function NodesView() {
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="mint-name" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Credential name
+              Credential name (optional)
             </label>
             <input
               id="mint-name"
+              type="text"
               className="w-full font-mono-data"
               value={mintName}
               onChange={(e) => setMintName(e.target.value)}
-              placeholder="auto"
+              placeholder="leave blank to auto-generate"
             />
+            <p className="text-[11px] text-[var(--muted)] mt-1">Shown in Sessions → Node tokens.</p>
           </div>
           <div>
             <label htmlFor="mint-url" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -445,11 +646,15 @@ export function NodesView() {
             </label>
             <input
               id="mint-url"
+              type="text"
               className="w-full font-mono-data"
               value={mintUrl}
               onChange={(e) => setMintUrl(e.target.value)}
-              placeholder="https://this-host:7410"
+              placeholder="https://worker.example.com:7410"
             />
+            <p className="text-[11px] text-[var(--muted)] mt-1">
+              How primaries reach this worker; blank uses this page's address.
+            </p>
           </div>
         </div>
         <ProviderPicker
@@ -459,6 +664,14 @@ export function NodesView() {
           loading={upstreamsLoading}
           error={upstreamsError}
           emptyNote="Nothing selected: the default node allowlist is used (opencode-free when configured, else the default provider)."
+        />
+        <ModelAllowlistPicker
+          providers={mintUpstreams}
+          modelsByProvider={modelsByProvider}
+          selected={mintAllowedModels}
+          onChange={setMintAllowedModels}
+          loading={modelsLoading}
+          error={modelsError}
         />
         <div className="flex flex-wrap gap-2 items-center">
           <button
@@ -496,21 +709,57 @@ export function NodesView() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {pageSlice(nodes, page, pageSize).map((n: any) => {
+            const activity = nodePending[n.name];
             const cooling = typeof n.cooldownUntil === 'number' && n.cooldownUntil > now;
+            const coolingLeft = cooling ? Math.max(0, Math.ceil((n.cooldownUntil - now) / 1000)) : 0;
+            const probeFailed = Boolean(n.lastProbe && !n.lastProbe.ok);
             const pct = usagePct(n);
+            const chipTone = activity
+              ? activity === 'enabling' || activity === 'waking' || activity === 'probing'
+                ? 'accent'
+                : activity === 'disabling' || activity === 'deleting'
+                  ? 'muted'
+                  : 'warn'
+              : !n.enabled
+                ? 'muted'
+                : cooling
+                  ? 'warn'
+                  : probeFailed
+                    ? 'danger'
+                    : 'live';
+            const chipLabel = activity
+              ? ACTIVITY_LABEL[activity]
+              : !n.enabled
+                ? 'Disabled'
+                : cooling
+                  ? coolingLeft > 0
+                    ? `Cooling ${coolingLeft}s`
+                    : 'Cooling'
+                  : probeFailed
+                    ? 'Unreachable'
+                    : 'Active';
             return (
               <div
                 key={n.name}
-                className={`bg-[var(--surface)] border rounded-lg p-4 flex flex-col gap-3 transition-colors ${
-                  highlight === n.name
-                    ? 'border-[var(--accent)]'
-                    : 'border-[var(--rule)] hover:border-[var(--accent)]/60'
+                aria-busy={Boolean(activity)}
+                className={`bg-[var(--surface)] border rounded-lg p-4 flex flex-col gap-3 transition-all ${
+                  activity
+                    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
+                    : !n.enabled
+                      ? 'border-dashed border-[var(--rule)] bg-[var(--bg)] opacity-80'
+                      : highlight === n.name
+                        ? 'border-[var(--accent)]'
+                        : 'border-[var(--rule)] hover:border-[var(--accent)]/60'
                 }`}
               >
                 {/* Head: identity + live state */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-semibold text-[var(--ink)] truncate">{n.name}</div>
+                    <div
+                      className={`font-semibold truncate ${n.enabled ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}`}
+                    >
+                      {n.name}
+                    </div>
                     <div className="text-[11px] text-[var(--muted)] truncate">
                       {n.fingerprint?.hostname ||
                         [n.fingerprint?.os, n.fingerprint?.arch].filter(Boolean).join('/') ||
@@ -519,8 +768,16 @@ export function NodesView() {
                       {n.fingerprint?.user ? ` · ${n.fingerprint.user}` : ''}
                     </div>
                   </div>
-                  <StatusChip tone={!n.enabled ? 'muted' : cooling ? 'warn' : 'live'}>
-                    {!n.enabled ? 'Disabled' : cooling ? 'Cooling' : 'Active'}
+                  <StatusChip tone={chipTone}>
+                    <span className={activity ? 'inline-flex items-center gap-1.5 animate-pulse' : undefined}>
+                      {activity ? (
+                        <span
+                          aria-hidden="true"
+                          className="inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse"
+                        />
+                      ) : null}
+                      {chipLabel}
+                    </span>
                   </StatusChip>
                 </div>
 
@@ -559,7 +816,13 @@ export function NodesView() {
                     {' · '}
                     cap {(Number(n.softCap) || 150).toLocaleString()}
                   </div>
-                  {n.lastProbe?.detail ? (
+                  {activity ? (
+                    <div className="truncate text-[var(--accent)]" title={ACTIVITY_DETAIL[activity]}>
+                      {ACTIVITY_DETAIL[activity]}
+                    </div>
+                  ) : !n.enabled ? (
+                    <div className="truncate">Disabled — routing skips this node</div>
+                  ) : n.lastProbe?.detail ? (
                     <div className="truncate" title={n.lastProbe.detail}>
                       {n.lastProbe.ok ? 'ok' : 'fail'}: {n.lastProbe.detail}
                     </div>
@@ -570,7 +833,7 @@ export function NodesView() {
                 <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--rule)] mt-auto">
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || Boolean(activity)}
                     onClick={() => openEdit(n)}
                     title={`Edit ${n.name}`}
                     aria-label={`Edit ${n.name}`}
@@ -580,46 +843,78 @@ export function NodesView() {
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || Boolean(activity)}
                     onClick={() =>
-                      void mutate(
+                      void runNodeAction(
+                        n.name,
+                        n.enabled ? 'disabling' : 'enabling',
                         () => (n.enabled ? api.disableNode(n.name) : api.enableNode(n.name)),
-                        n.enabled ? `Disabled ${n.name}` : `Enabled ${n.name}`,
+                        () => showToast(`${n.enabled ? 'Disabled' : 'Enabled'} ${n.name}`, 'success'),
                       )
                     }
                     title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
                     aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
-                    className={ICON_BTN_GHOST}
+                    className={`${ICON_BTN_GHOST} ${activity === 'enabling' || activity === 'disabling' ? 'text-[var(--accent)] animate-pulse' : ''}`}
                   >
                     <IconPower on={n.enabled} />
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={() => void mutate(() => api.probeNode(n.name), `Probed ${n.name}`)}
+                    disabled={busy || Boolean(activity)}
+                    onClick={() =>
+                      void runNodeAction(
+                        n.name,
+                        'probing',
+                        () => api.probeNode(n.name),
+                        (res) => {
+                          const ok = res?.reachable !== false;
+                          showToast(
+                            ok
+                              ? `Probed ${n.name}: ${res?.detail ?? 'ok'}`
+                              : `${n.name} unreachable: ${res?.detail ?? 'failed'}`,
+                            ok ? 'success' : 'error',
+                          );
+                        },
+                      )
+                    }
                     title={`Probe ${n.name}`}
                     aria-label={`Probe ${n.name}`}
-                    className={ICON_BTN_GHOST}
+                    className={`${ICON_BTN_GHOST} ${activity === 'probing' ? 'text-[var(--accent)] animate-pulse' : ''}`}
                   >
                     <IconProbe />
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={() => void mutate(() => api.wakeNode(n.name), `Woke ${n.name}`)}
+                    disabled={busy || Boolean(activity)}
+                    onClick={() =>
+                      void runNodeAction(
+                        n.name,
+                        'waking',
+                        () => api.wakeNode(n.name),
+                        (res) => {
+                          const ok = res?.reachable !== false;
+                          showToast(
+                            ok
+                              ? `Woke ${n.name}: ${res?.detail ?? 'ok'}`
+                              : `${n.name} unreachable: ${res?.detail ?? 'failed'}`,
+                            ok ? 'success' : 'error',
+                          );
+                        },
+                      )
+                    }
                     title={`Wake ${n.name}`}
                     aria-label={`Wake ${n.name}`}
-                    className={ICON_BTN_GHOST}
+                    className={`${ICON_BTN_GHOST} ${activity === 'waking' ? 'text-[var(--accent)] animate-pulse' : ''}`}
                   >
                     <IconWake />
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || Boolean(activity)}
                     onClick={() => setDeleteTarget(n.name)}
                     title={`Remove ${n.name}`}
                     aria-label={`Remove ${n.name}`}
-                    className={`${ICON_BTN_DANGER} ml-auto`}
+                    className={`${ICON_BTN_DANGER} ml-auto ${activity === 'deleting' ? 'animate-pulse' : ''}`}
                   >
                     <IconDelete />
                   </button>
@@ -851,6 +1146,81 @@ export function NodesView() {
         ) : null}
       </Dialog>
 
+      <Dialog
+        isOpen={Boolean(editMintTarget)}
+        onClose={() => setEditMintTarget(null)}
+        title={`Edit node token · ${editMintTarget?.name ?? ''}`}
+        wide
+      >
+        {editMintTarget ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!editMintUpstreams.length) {
+                showToast('Pick at least one provider', 'error');
+                return;
+              }
+              setEditMintSaving(true);
+              api
+                .updateNodeToken(editMintTarget.name, {
+                  upstreams: editMintUpstreams,
+                  allowed_models: editMintModels,
+                  expires: editMintExpires.trim() || '30d',
+                })
+                .then(() => {
+                  showToast(`Updated ${editMintTarget.name}`, 'success');
+                  setEditMintTarget(null);
+                  return loadMinted();
+                })
+                .catch((err: any) => showToast(err.message || 'Failed to update node token', 'error'))
+                .finally(() => setEditMintSaving(false));
+            }}
+            className="space-y-4"
+          >
+            <p className="text-[11px] text-[var(--muted)]">
+              Editing an existing node token does not reveal or replace its secret. Use the mint button on the row to
+              issue a new secret.
+            </p>
+            <ProviderPicker
+              options={upstreamOptions}
+              selected={editMintUpstreams}
+              onChange={setEditMintUpstreams}
+              loading={upstreamsLoading}
+              error={upstreamsError}
+              emptyNote="Pick at least one provider."
+            />
+            <ModelAllowlistPicker
+              providers={editMintUpstreams}
+              modelsByProvider={modelsByProvider}
+              selected={editMintModels}
+              onChange={setEditMintModels}
+              loading={modelsLoading}
+              error={modelsError}
+            />
+            <div>
+              <label htmlFor="Nodes-edit-mint-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
+                Expires: 30d / 12h / never or an ISO date
+              </label>
+              <input
+                id="Nodes-edit-mint-exp"
+                type="text"
+                value={editMintExpires}
+                onChange={(e) => setEditMintExpires(e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <button type="button" onClick={() => setEditMintTarget(null)} className="btn-secondary">
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary" disabled={editMintSaving}>
+                {editMintSaving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
+
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
@@ -864,11 +1234,7 @@ export function NodesView() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void mutate(
-              () => (resetChoice ? api.resetNode(resetChoice) : api.resetNode()),
-              resetChoice ? `Reset counters for ${resetChoice}` : 'Reset counters for all nodes',
-            );
-            setResetOpen(false);
+            void handleReset(resetChoice);
           }}
           className="space-y-4"
         >

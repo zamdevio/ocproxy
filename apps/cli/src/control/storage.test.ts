@@ -5,7 +5,13 @@ import path from 'node:path';
 import type { PathSet } from '@ocproxy/core';
 import { createBunRuntimeAdapters } from '@ocproxy/core/runtime/bun';
 import type { CliContext } from '../types';
-import { applyStorageRetention, clearStorage, storageStatus, sweepStorageOrphans } from './storage';
+import {
+  applyStorageRetention,
+  clearStorage,
+  storageStatus,
+  sweepStorageOrphans,
+  sweepStorageOrphansPreview,
+} from './storage';
 
 const dirs: string[] = [];
 const runtime = createBunRuntimeAdapters();
@@ -66,10 +72,15 @@ test('storage status reports byte counts for each store', () => {
 
 test('storage sweep removes orphan media folders', () => {
   const ctx = home();
+  fs.writeFileSync(path.join(ctx.paths.data, 'inspector-media', 'orphan', 'b.bin'), 'orphan-bytes');
+  const preview = sweepStorageOrphansPreview(ctx);
+  expect(preview.count).toBe(1);
+  expect(preview.bytes).toBeGreaterThan(0);
   const removed = sweepStorageOrphans(ctx);
   expect(removed).toEqual(['orphan']);
   expect(fs.existsSync(path.join(ctx.paths.data, 'inspector-media', 'orphan'))).toBe(false);
   expect(fs.existsSync(path.join(ctx.paths.data, 'inspector-media', 'live'))).toBe(true);
+  expect(sweepStorageOrphansPreview(ctx)).toEqual({ count: 0, bytes: 0 });
 });
 
 test('retention never keeps old usage files, and 30d drops them', () => {

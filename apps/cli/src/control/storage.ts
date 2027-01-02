@@ -16,7 +16,7 @@ import {
   stateDbFile,
   usageDir,
 } from '@ocproxy/core';
-import { mediaRoot, pruneInspectorOlderThan, sweepOrphanMedia } from '@ocproxy/proxy';
+import { listOrphanMedia, mediaRoot, pruneInspectorOlderThan, sweepOrphanMedia } from '@ocproxy/proxy';
 import { ControlError } from '../control';
 import { clearTraces } from '../inspector/replay';
 import type { CliContext } from '../types';
@@ -70,8 +70,21 @@ export function storageStatus(ctx: CliContext): StorageStatus {
   };
 }
 
+export interface OrphanMediaPreview {
+  count: number;
+  bytes: number;
+}
+
+export function sweepStorageOrphansPreview(ctx: CliContext): OrphanMediaPreview {
+  const root = mediaRoot(ctx.runtime, ctx.paths);
+  const names = listOrphanMedia(ctx.runtime, ctx.paths);
+  let bytes = 0;
+  for (const name of names) bytes += treeBytes(ctx.runtime, ctx.runtime.path.join(root, name));
+  return { count: names.length, bytes };
+}
+
 export function sweepStorageOrphans(ctx: CliContext): string[] {
-  return sweepOrphanMedia(ctx.runtime);
+  return sweepOrphanMedia(ctx.runtime, ctx.paths);
 }
 
 export function storageRetention(ctx: CliContext): RetentionPolicy {
