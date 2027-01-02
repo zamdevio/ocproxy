@@ -24,7 +24,6 @@ export async function handlePolicies(ctx: CliContext, req: Request, url: URL): P
         name,
         rpm: client.rate_limit?.requests_per_minute ?? null,
         allowed_models: client.allowed_models ?? [],
-        denied_models: client.denied_models ?? [],
         max_body_bytes: client.max_body_bytes ?? null,
         tools_mode: client.tools_mode ?? null,
         expires_at: client.expires_at ?? 'never',

@@ -54,16 +54,12 @@ function collectConfigLines(source: Record<string, unknown>, depth: number, out:
   }
 }
 
-/** Human `config list` view: a nested colored tree with leaf keys + values. */
-export function formatConfigTree(value: Record<string, unknown>): string {
-  const lines: ConfigTreeLine[] = [];
-  collectConfigLines(value, 1, lines);
-  if (lines.length === 0) return style.dim('config is empty');
+function renderConfigLines(lines: ConfigTreeLine[]): string[] {
   const leafLefts = lines
     .filter((line): line is Extract<ConfigTreeLine, { kind: 'leaf' }> => line.kind === 'leaf')
     .map((line) => `${'  '.repeat(line.depth)}${line.key}`);
   const width = leafLefts.reduce((max, left) => Math.max(max, left.length), 0);
-  const out = [style.bold('config list')];
+  const out: string[] = [];
   for (const line of lines) {
     const indent = '  '.repeat(line.depth);
     if (line.kind === 'branch') {
@@ -73,6 +69,35 @@ export function formatConfigTree(value: Record<string, unknown>): string {
       out.push(`${indent}${style.dim(line.key)}${pad}${formatConfigScalar(line.value)}`);
     }
   }
+  return out;
+}
+
+/** Human `config list` view: a nested colored tree with leaf keys + values. */
+export function formatConfigTree(value: Record<string, unknown>): string {
+  const lines: ConfigTreeLine[] = [];
+  collectConfigLines(value, 1, lines);
+  if (lines.length === 0) return style.dim('config is empty');
+  return [style.bold('config list'), ...renderConfigLines(lines)].join('\n');
+}
+
+/** Human `config get|set` detail: a scalar on one line, an object as a nested tree. */
+export function formatConfigDetail(
+  title: string,
+  key: string,
+  value: unknown,
+  extra: Array<[string, string]> = [],
+): string {
+  const labelWidth = Math.max(5, ...extra.map(([label]) => label.length));
+  const out = [style.bold(title), `  ${style.dim('key'.padEnd(labelWidth))}  ${key}`];
+  if (isPlainObject(value) && Object.keys(value).length > 0) {
+    out.push(`  ${style.dim('value'.padEnd(labelWidth))}`);
+    const lines: ConfigTreeLine[] = [];
+    collectConfigLines(value, 2, lines);
+    out.push(...renderConfigLines(lines));
+  } else {
+    out.push(`  ${style.dim('value'.padEnd(labelWidth))}  ${formatConfigScalar(value)}`);
+  }
+  for (const [label, textValue] of extra) out.push(`  ${style.dim(label.padEnd(labelWidth))}  ${textValue}`);
   return out.join('\n');
 }
 
@@ -134,15 +159,13 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       const { value } = await controlOrFail(ctx, () => getConfigKey(ctx, key));
       const redactedValue = readKey(redact(store.read()), key);
       const shown = redactedValue === undefined ? value : redactedValue;
-      show(
-        'config get',
-        [
-          ['key', key],
-          ['value', typeof shown === 'object' ? JSON.stringify(shown) : String(shown)],
-        ],
-        ctx.opts,
-        { key, value: shown },
-      );
+      if (ctx.opts.silent) return;
+      if (ctx.opts.json) {
+        print({ key, value: shown }, ctx.opts);
+        return;
+      }
+      if (ctx.opts.quiet) return;
+      process.stdout.write(`${formatConfigDetail('config get', key, shown)}\n`);
       return;
     }
     case 'set': {
@@ -154,15 +177,14 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
       const redactedValue = readKey(redact(store.read()), key);
       const shown = redactedValue === undefined ? value : redactedValue;
       const restart = ['port', 'host'].includes(key.split('.')[0] ?? '');
-      show(
-        'config set',
-        [
-          ['key', key],
-          ['value', typeof shown === 'object' ? JSON.stringify(shown) : String(shown ?? '')],
-          ['restart', restart ? 'yes: ocproxy service restart' : 'no'],
-        ],
-        ctx.opts,
-        { key, value: shown, restart },
+      if (ctx.opts.silent) return;
+      if (ctx.opts.json) {
+        print({ key, value: shown, restart }, ctx.opts);
+        return;
+      }
+      if (ctx.opts.quiet) return;
+      process.stdout.write(
+        `${formatConfigDetail('config set', key, shown, [['restart', restart ? 'yes: ocproxy service restart' : 'no']])}\n`,
       );
       return;
     }

@@ -11,7 +11,7 @@ export function PolicyChip({
   return (
     <button
       type="button"
-      title="Open in Policies"
+      title={`Policy: ${summary} — open in Policies`}
       onClick={() => {
         window.location.hash = `#/policies?type=${type}&name=${encodeURIComponent(name)}`;
       }}
@@ -26,7 +26,6 @@ export function PolicyChip({
 export function tokenPolicySummary(data: {
   rate_limit?: { requests_per_minute?: number } | number;
   allowed_models?: string[];
-  denied_models?: string[];
   upstreams?: string[];
   upstream?: string;
 }): string {
@@ -34,7 +33,6 @@ export function tokenPolicySummary(data: {
   const parts = [
     rpm != null ? `${rpm} rpm` : 'no rpm',
     data.allowed_models?.length ? `allow ${data.allowed_models.length}` : null,
-    data.denied_models?.length ? `deny ${data.denied_models.length}` : null,
     (data.upstreams?.length ? data.upstreams : data.upstream ? [data.upstream] : []).length
       ? `prv ${(data.upstreams ?? (data.upstream ? [data.upstream] : [])).length}`
       : null,

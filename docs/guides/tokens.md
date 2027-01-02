@@ -21,10 +21,10 @@ every enabled one when no default is set (leaving out `opencode-free` when
 others exist). The dashboard's Create Token follows the same rule and says
 which providers it picked.
 
-`token update` changes any of providers, expiry, rpm, allow/deny
-lists, body cap, and tools mode in one call; `--rpm none` and `--max-body none`
-clear a limit, `--tools-mode default` clears the mode, and a bare `--allow` or
-`--deny` clears that list. `token audit [name]` shows who changed what and
+`token update` changes any of providers, expiry, rpm, allow lists, body
+cap, and tools mode in one call; `--rpm none` and `--max-body none` clear a
+limit, `--tools-mode default` clears the mode, and a bare `--allow` clears
+that list. `token audit [name]` shows who changed what and
 when, following a token through renames. The CLI and the dashboard (Edit,
 History, Audit log) go through the same code, so they accept and refuse the
 same values.
@@ -51,9 +51,8 @@ when at least one requested name exists, and a close typo gets a suggestion.
 If every name is unknown, the command fails.
 
 A token sees models only for the providers it can use. `/v1/models` and the
-playground model list follow that access. `--allow` and `--deny` take model
-globs (`*` matches anything); a denied glob wins, and `/v1/models` hides
-models the token cannot call.
+playground model list follow that access. `--allow` takes model globs (`*`
+matches anything), and `/v1/models` hides models the token cannot call.
 
 ## Enrollment tokens (mesh)
 
@@ -85,7 +84,7 @@ reject those requests.
 
 Clients that need their own tools to work should use a paid provider.
 
-Policies can set rate limits, body caps, model allow/deny lists, and ordered
+Policies can set rate limits, body caps, model allow lists, and ordered
 rules:
 
 ```bash

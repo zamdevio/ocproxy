@@ -50,8 +50,9 @@ Useful keys:
 - `clients`, `upstreams`, `rules`, `context` — API tokens, providers, policies, and context budgets. The config keys keep the historical `upstreams` and `clients` names.
 
 `ocproxy config list` prints a readable nested tree with colored keys and
-values (redacted secrets stay `***`). `--json` keeps the structured payload and
-`--quiet` stays silent.
+values (redacted secrets stay `***`); `config get`/`config set` also render
+objects as nested trees. `--json` keeps the structured payload and `--quiet`
+stays silent.
 
 ```bash
 ocproxy config list

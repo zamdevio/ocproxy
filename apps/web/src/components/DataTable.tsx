@@ -11,6 +11,8 @@ export interface Column<T> {
   truncate?: boolean;
   /** Optional explicit column width (CSS length or percentage). */
   width?: string;
+  /** Hide this secondary column below a viewport breakpoint. */
+  hideBelow?: 'sm' | 'md' | 'lg' | 'xl';
   title?: (row: T) => string | undefined;
   render: (row: T) => React.ReactNode;
 }

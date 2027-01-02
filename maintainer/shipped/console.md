@@ -110,7 +110,7 @@ uses the new word; config keys and JSON response keys stay so scripts keep worki
   body cap (whole numbers above 0, or null to clear), and tools mode. Updates audit
   only changed fields; add, rename, rotate, and remove audit too. CLI `token
   update` does all fields in one call (`--rpm none`, `--max-body none`,
-  `--tools-mode default`, bare `--allow`/`--deny` clear); with no flags it refuses;
+  `--tools-mode default`, bare `--allow` clears); with no flags it refuses;
   `policy token set` shares the same flag parser. Audit history follows renames
   (`readAudit` walks `token.renamed` rows); an old name reused later is not mixed
   in. Tests were sealed off from the real home (`bunfig.toml` preloads

@@ -15,7 +15,6 @@ type MockNodeLink = {
   upstreams: string[];
   scopes: string[];
   allowed_models?: string[];
-  denied_models?: string[];
   rate_limit_rpm?: number;
   last_used_at: number | null;
   issued_at: string | null;
@@ -69,7 +68,6 @@ export function mockNodes<T>({ path, method, body }: MockRequest): T {
       upstreams: body?.upstreams?.length ? body.upstreams : ['anthropic'],
       scopes: ['proxy'],
       allowed_models: body?.allowed_models,
-      denied_models: body?.denied_models,
       last_used_at: null,
       issued_at: info.issued_at,
       expires_at: info.expires_at,
@@ -99,7 +97,6 @@ export function mockNodes<T>({ path, method, body }: MockRequest): T {
     if (!row) throw new Error(`enrollment client '${name}' not found`);
     if (Array.isArray(body?.upstreams)) row.upstreams = body.upstreams;
     if (Array.isArray(body?.allowed_models)) row.allowed_models = body.allowed_models;
-    if (Array.isArray(body?.denied_models)) row.denied_models = body.denied_models;
     if (typeof body?.expires === 'string') row.expires_at = body.expires;
     return { ok: true, link: row } as unknown as T;
   }

@@ -57,7 +57,6 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
           ['providers', view.upstreams.join(', ') || '-'],
           ['rpm', String(view.rpm ?? '-')],
           ['allow', view.allowed_models.join(', ') || '-'],
-          ['deny', view.denied_models.join(', ') || '-'],
           ['max body', String(view.max_body_bytes ?? '-')],
           ['tools mode', view.tools_mode ?? `default (${globalToolsMode})`],
           ['expires', view.expires_at],
@@ -68,7 +67,6 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
           upstreams: view.upstreams,
           rpm: view.rpm,
           allowed_models: view.allowed_models,
-          denied_models: view.denied_models,
           max_body_bytes: view.max_body_bytes,
           tools_mode: view.tools_mode,
           effective_tools_mode: view.tools_mode ?? globalToolsMode,
@@ -82,7 +80,6 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
       rpm: view.rpm,
       upstreams: view.upstreams,
       allowed_models: view.allowed_models,
-      denied_models: view.denied_models,
     });
     show(
       'policy token',

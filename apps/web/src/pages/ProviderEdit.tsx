@@ -121,6 +121,11 @@ export function ProviderEditDialog({
   const [info, setInfo] = useState<UpstreamInfo | null>(null);
   const [form, setForm] = useState<EditForm | null>(null);
   const [saving, setSaving] = useState(false);
+  const [catalog, setCatalog] = useState<{ loading: boolean; error: string | null; models: string[] }>({
+    loading: false,
+    error: null,
+    models: [],
+  });
   const { showToast } = useToast();
   // Load once per opened name; callers may pass fresh callbacks every render.
   const loadFailed = useRef<(message: string) => void>(() => {});
@@ -141,6 +146,31 @@ export function ProviderEditDialog({
       })
       .catch((err: Error) => loadFailed.current(err.message || 'Failed to load provider'));
   }, [name]);
+
+  useEffect(() => {
+    if (!info?.name) {
+      setCatalog({ loading: false, error: null, models: [] });
+      return;
+    }
+    let cancelled = false;
+    setCatalog({ loading: true, error: null, models: [] });
+    api
+      .getModelsRich()
+      .then((res) => {
+        if (cancelled) return;
+        const upstream = (res?.upstreams ?? []).find((item: any) => String(item?.name) === info.name);
+        const models = Array.isArray(upstream?.models)
+          ? upstream.models.map((model: any) => String(model?.id ?? '')).filter(Boolean)
+          : [];
+        setCatalog({ loading: false, error: null, models });
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setCatalog({ loading: false, error: err.message || 'Failed to load models', models: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [info?.name]);
 
   const setField = <K extends keyof EditForm>(key: K, value: EditForm[K]) =>
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -197,6 +227,38 @@ export function ProviderEditDialog({
             {info.default ? ' · default' : ''}
           </p>
           <IconUploadRow info={info} onChanged={onSaved} onError={(message) => showToast(message, 'error')} />
+          <div className="rounded-md border border-[var(--rule)] p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-[var(--muted)]">Discovered models</span>
+              {catalog.loading ? (
+                <span className="text-[11px] text-[var(--muted)] animate-pulse">Loading…</span>
+              ) : catalog.error ? (
+                <span className="text-[11px] text-[var(--danger)]">{catalog.error}</span>
+              ) : (
+                <span className="chip chip-muted font-mono-data">
+                  {catalog.models.length} model{catalog.models.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </div>
+            {!catalog.loading && !catalog.error ? (
+              catalog.models.length === 0 ? (
+                <p className="text-[11px] text-[var(--muted)]">
+                  No models discovered yet. Refresh the Models page or run a provider probe.
+                </p>
+              ) : (
+                <div className="max-h-32 overflow-y-auto border-t border-[var(--rule)] pt-2 flex flex-wrap gap-1.5">
+                  {catalog.models.slice(0, 200).map((model) => (
+                    <span key={model} className="chip chip-muted font-mono-data max-w-full">
+                      <span className="truncate">{model}</span>
+                    </span>
+                  ))}
+                  {catalog.models.length > 200 ? (
+                    <span className="text-[11px] text-[var(--muted)]">+{catalog.models.length - 200} more</span>
+                  ) : null}
+                </div>
+              )
+            ) : null}
+          </div>
           <div>
             <label htmlFor="Providers-edit-id" className={FIELD_LABEL}>
               Model prefix ID (auto-derived from name)

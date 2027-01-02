@@ -44,7 +44,6 @@ export interface TokenView {
   issued_at: string | null;
   rpm: number | null;
   allowed_models: string[];
-  denied_models: string[];
   max_body_bytes: number | null;
   tools_mode: ToolsMode | null;
   node_link: boolean;
@@ -57,7 +56,6 @@ export interface TokenPatch {
   scopes?: string[];
   rpm?: number | null;
   allowed_models?: string[];
-  denied_models?: string[];
   max_body_bytes?: number | null;
   tools_mode?: string | null;
 }
@@ -106,7 +104,6 @@ export function tokenView(
     issued_at: client.issued_at ?? null,
     rpm: client.rate_limit?.requests_per_minute ?? null,
     allowed_models: client.allowed_models ?? [],
-    denied_models: client.denied_models ?? [],
     max_body_bytes: client.max_body_bytes ?? null,
     tools_mode: client.tools_mode ?? null,
     node_link: client.node_link === true,
@@ -187,10 +184,6 @@ function applyPatch(cfg: Config, client: ClientConfig, patch: TokenPatch, nowMs:
   if (patch.allowed_models !== undefined) {
     client.allowed_models = models(patch.allowed_models);
     changed.push(`allow=${client.allowed_models.length}`);
-  }
-  if (patch.denied_models !== undefined) {
-    client.denied_models = models(patch.denied_models);
-    changed.push(`deny=${client.denied_models.length}`);
   }
   if (patch.max_body_bytes !== undefined) {
     client.max_body_bytes = limit('max body bytes', patch.max_body_bytes);

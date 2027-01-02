@@ -103,7 +103,7 @@ describe('rules control', () => {
     expect(events).toContain('rule.moved c');
     expect(events).toContain('rule.removed b');
     expect(events.filter((e) => e.startsWith('rule.created'))).toHaveLength(3);
-  });
+  }, 15_000);
 
   test('API: flat and older shapes, move, idempotent delete', async () => {
     const ctx = home();

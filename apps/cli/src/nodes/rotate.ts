@@ -22,7 +22,6 @@ export type MintNodeTokenInput = {
   url: string;
   upstreams?: string[];
   allowed_models?: string[];
-  denied_models?: string[];
   label?: string;
   /**
    * Expiry: ISO duration like `30d`, `never`, or omit for default 30 days.
@@ -112,7 +111,6 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
   const host_id = hostIdFromFingerprint(nodeInfoPayload(ctx.runtime));
   const allowed_models =
     input.allowed_models !== undefined ? cleanModels(input.allowed_models) : template?.allowed_models;
-  const denied_models = input.denied_models !== undefined ? cleanModels(input.denied_models) : template?.denied_models;
 
   store.update((draft) => {
     draft.clients[name] = {
@@ -122,7 +120,6 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
       upstreams: resolved,
       upstream: resolved?.[0],
       allowed_models,
-      denied_models,
       rate_limit: template?.rate_limit,
       issued_at,
       expires_at,
@@ -167,7 +164,6 @@ export interface NodeTokenClientView {
   upstreams: string[];
   scopes: string[];
   allowed_models?: string[];
-  denied_models?: string[];
   rate_limit_rpm?: number;
   last_used_at: number | null;
   issued_at: string | null;
@@ -187,7 +183,6 @@ export function listNodeTokenClients(ctx: CliContext): NodeTokenClientView[] {
         upstreams: client.upstreams ?? (client.upstream ? [client.upstream] : []),
         scopes: client.scopes ?? ['proxy'],
         allowed_models: client.allowed_models,
-        denied_models: client.denied_models,
         rate_limit_rpm: typeof rpm === 'number' ? rpm : undefined,
         last_used_at: seen[name] ?? null,
         issued_at: client.issued_at ?? null,
@@ -200,7 +195,6 @@ export function listNodeTokenClients(ctx: CliContext): NodeTokenClientView[] {
 export interface UpdateNodeTokenInput {
   upstreams?: string[];
   allowed_models?: string[];
-  denied_models?: string[];
   expires?: string;
   actor?: 'cli' | 'dashboard';
 }
@@ -228,7 +222,6 @@ export function updateNodeTokenClient(ctx: CliContext, name: string, input: Upda
       target.upstream = resolved[0];
     }
     if (input.allowed_models !== undefined) target.allowed_models = cleanModels(input.allowed_models);
-    if (input.denied_models !== undefined) target.denied_models = cleanModels(input.denied_models);
     if (expires_at !== undefined) target.expires_at = expires_at;
   });
   appendAudit(ctx.runtime, {

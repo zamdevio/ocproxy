@@ -235,9 +235,7 @@ function globMatch(pattern: string, value: string): boolean {
 }
 
 function modelPermitted(client: ClientConfig, model: string): boolean {
-  const denied = client.denied_models ?? [];
   const allowed = client.allowed_models ?? [];
-  if (denied.some((pattern) => globMatch(pattern, model))) return false;
   if (allowed.length > 0 && !allowed.some((pattern) => globMatch(pattern, model))) return false;
   return true;
 }

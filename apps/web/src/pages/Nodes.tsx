@@ -83,7 +83,6 @@ type MintedLink = {
   upstreams: string[];
   scopes: string[];
   allowed_models?: string[];
-  denied_models?: string[];
   expires_at?: string | null;
   last_used_at?: number | null;
 };
@@ -602,25 +601,30 @@ export function NodesView() {
     {
       key: 'name',
       header: 'Name',
-      cellClass: 'font-semibold',
+      width: '22%',
+      cellClass: 'font-semibold min-w-0 overflow-hidden',
+      truncate: true,
       render: (row: any) => row.name,
     },
     {
       key: 'prefix',
       header: 'Prefix',
-      cellClass: 'font-mono-data text-[var(--muted)]',
+      width: '12%',
+      hideBelow: 'md',
+      cellClass: 'font-mono-data text-[var(--muted)] min-w-0 overflow-hidden',
+      truncate: true,
       render: (row: any) => `${row.prefix}…`,
     },
     {
       key: 'allowlist',
       header: 'Allowlist',
+      width: '34%',
       truncate: true,
       cellClass: 'text-[var(--muted)]',
       title: (row: any) =>
         [
           row.upstreams.length ? `providers: ${row.upstreams.join(', ')}` : 'providers: all',
           row.allowed_models?.length ? `models: ${row.allowed_models.join(', ')}` : 'models: all',
-          row.denied_models?.length ? `denied: ${row.denied_models.join(', ')}` : null,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -632,9 +636,6 @@ export function NodesView() {
           row.allowed_models?.length
             ? `${row.allowed_models.length} model${row.allowed_models.length === 1 ? '' : 's'} allowed`
             : null,
-          row.denied_models?.length
-            ? `${row.denied_models.length} model${row.denied_models.length === 1 ? '' : 's'} denied`
-            : null,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -642,13 +643,15 @@ export function NodesView() {
     {
       key: 'expires',
       header: 'Expires',
-      cellClass: 'font-mono-data text-[var(--muted)]',
+      width: '14%',
+      cellClass: 'font-mono-data text-[var(--muted)] whitespace-nowrap',
       render: (row: any) =>
         row.expires_at === 'never' || !row.expires_at ? row.expires_at || '—' : formatDate(row.expires_at),
     },
     {
       key: 'actions',
       header: 'Actions',
+      width: '96px',
       align: 'right',
       cellClass: 'whitespace-nowrap',
       render: (row: any) => (
@@ -833,6 +836,7 @@ export function NodesView() {
                 mintedPageSize,
               )}
               rowKey={(row: any) => row.name}
+              minWidth="680px"
             />
             <Pager
               page={Math.min(mintedPage, Math.max(1, Math.ceil(mintedLinks.length / mintedPageSize)))}

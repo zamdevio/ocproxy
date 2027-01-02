@@ -485,7 +485,6 @@ export function mockTokenView(name: string, client: any): TokenView {
     issued_at: null,
     rpm: rpm ?? null,
     allowed_models: client.allowed_models ?? [],
-    denied_models: client.denied_models ?? [],
     max_body_bytes: client.max_body_bytes ?? null,
     tools_mode: client.tools_mode ?? null,
     node_link: client.node_link === true,

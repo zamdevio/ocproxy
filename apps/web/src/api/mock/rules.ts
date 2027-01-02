@@ -53,7 +53,6 @@ export function mockRules<T>({ path, method, body }: MockRequest): T {
         rpm:
           client.rate_limit?.requests_per_minute ?? (typeof client.rate_limit === 'number' ? client.rate_limit : null),
         allowed_models: client.allowed_models ?? [],
-        denied_models: client.denied_models ?? [],
         max_body_bytes: client.max_body_bytes ?? null,
         tools_mode: client.tools_mode ?? null,
         expires_at: client.expires_at ?? 'never',
@@ -82,7 +81,6 @@ export function mockRules<T>({ path, method, body }: MockRequest): T {
     if (body.rpm === null || body.rpm === '') (client as any).rate_limit = undefined;
     else if (typeof body.rpm === 'number') (client as any).rate_limit = { requests_per_minute: body.rpm };
     if (Array.isArray(body.allowed_models)) client.allowed_models = body.allowed_models;
-    if (Array.isArray(body.denied_models)) client.denied_models = body.denied_models;
     if (body.max_body_bytes === null || body.max_body_bytes === '') client.max_body_bytes = undefined;
     else if (typeof body.max_body_bytes === 'number') client.max_body_bytes = body.max_body_bytes;
     if (typeof body.expires_at === 'string') client.expires_at = body.expires_at;

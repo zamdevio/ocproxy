@@ -61,6 +61,7 @@ export function ProvidersView() {
   const [results, setResults] = useState<Record<string, UpstreamHealth>>({});
   const [modelCounts, setModelCounts] = useState<Record<string, number>>({});
   const [creating, setCreating] = useState(false);
+  const [acting, setActing] = useState<string | null>(null);
   const { showToast } = useToast();
 
   const loadUpstreams = async (soft = false) => {
@@ -209,12 +210,30 @@ export function ProvidersView() {
   };
 
   const handleDelete = async (upstreamName: string) => {
+    if (acting) return;
+    setActing(upstreamName);
     try {
       await api.deleteUpstream(upstreamName);
-      loadUpstreams();
+      await loadUpstreams();
       showToast(`Provider ${upstreamName} deleted`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Cannot delete built-in provider', 'error');
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const handleToggleEnabled = async (upstreamName: string, enabled: boolean) => {
+    if (acting) return;
+    setActing(upstreamName);
+    try {
+      await api.updateUpstream(upstreamName, { enabled });
+      showToast(`${upstreamName} ${enabled ? 'enabled' : 'disabled'}`, 'success');
+      await loadUpstreams(true);
+    } catch (err: any) {
+      showToast(err.message || 'Could not update provider', 'error');
+    } finally {
+      setActing(null);
     }
   };
 
@@ -280,6 +299,7 @@ export function ProvidersView() {
       key: 'base_url',
       header: 'Base URL',
       width: '15%',
+      hideBelow: 'md',
       truncate: true,
       cellClass: 'text-[var(--muted)]',
       title: (u: any) => u.base_url ?? '',
@@ -289,6 +309,7 @@ export function ProvidersView() {
       key: 'formats',
       header: 'Formats',
       width: '8%',
+      hideBelow: 'lg',
       cellClass: 'min-w-0 overflow-hidden',
       render: (u: any) => {
         const chips = formatChips(u.formats);
@@ -328,28 +349,20 @@ export function ProvidersView() {
         const isEnabled = u.enabled !== false;
         const health = results[u.name];
         return (
-          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-            <span className="inline-flex items-center gap-1.5 shrink-0">
-              <span
-                className={`relative inline-flex rounded-full h-2 w-2 ${
-                  isEnabled ? 'bg-[var(--live)]' : 'border border-[var(--muted)]'
-                }`}
-              />
-              <span className="text-[var(--muted)]">{isEnabled ? 'Enabled' : 'Disabled'}</span>
+          <span className="inline-flex items-center gap-2 min-w-0 whitespace-nowrap">
+            <span
+              className={`relative inline-flex rounded-full h-2 w-2 shrink-0 ${
+                isEnabled ? 'bg-[var(--live)]' : 'border border-[var(--muted)]'
+              }`}
+            />
+            <span className="text-[var(--muted)] truncate">
+              {acting === u.name ? 'Updating…' : isEnabled ? 'Enabled' : 'Disabled'}
             </span>
             {health ? (
-              <span className={`shrink-0 ${health.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}`}>
+              <span className={`truncate ${health.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}`}>
                 {health.ok ? `${health.ms}ms` : 'unreachable'}
               </span>
             ) : null}
-            <button
-              type="button"
-              className="btn-secondary text-[10px] py-0.5 px-1.5 shrink-0"
-              disabled={testing === u.name}
-              onClick={() => void handleTest(u.name)}
-            >
-              {testing === u.name ? 'Testing…' : health ? 'Retest' : 'Test'}
-            </button>
           </span>
         );
       },
@@ -379,10 +392,15 @@ export function ProvidersView() {
           <RowMenu
             label={`Actions for ${u.name}`}
             items={[
-              { label: 'Edit', onSelect: () => setEditTarget(u.name) },
-              { label: 'Test connection', onSelect: () => handleTest(u.name) },
+              { label: 'Edit', disabled: acting === u.name, onSelect: () => setEditTarget(u.name) },
+              {
+                label: 'Test connection',
+                disabled: testing === u.name || acting === u.name,
+                onSelect: () => void handleTest(u.name),
+              },
               {
                 label: 'History',
+                disabled: acting === u.name,
                 onSelect: () => {
                   setHistory({ name: u.name, rows: null });
                   void api
@@ -396,17 +414,19 @@ export function ProvidersView() {
               },
               {
                 label: isEnabled ? 'Disable' : 'Enable',
-                onSelect: () => {
-                  void api
-                    .updateUpstream(u.name, { enabled: !isEnabled })
-                    .then(() => {
-                      showToast(`${u.name} ${isEnabled ? 'disabled' : 'enabled'}`, 'success');
-                      void loadUpstreams(true);
-                    })
-                    .catch((err: any) => showToast(err.message || 'Could not update provider', 'error'));
-                },
+                disabled: acting === u.name,
+                onSelect: () => void handleToggleEnabled(u.name, !isEnabled),
               },
-              ...(!u.builtin ? [{ label: 'Delete', danger: true, onSelect: () => setDeleteTarget(u.name) }] : []),
+              ...(!u.builtin
+                ? [
+                    {
+                      label: 'Delete',
+                      danger: true,
+                      disabled: acting === u.name,
+                      onSelect: () => setDeleteTarget(u.name),
+                    },
+                  ]
+                : []),
             ]}
           />
         );

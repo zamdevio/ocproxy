@@ -32,8 +32,6 @@ function patchFrom(raw: Record<string, unknown>): TokenPatch {
   if (raw.rpm !== undefined) patch.rpm = nullableNumber(raw.rpm);
   const allow = list(raw.allowed_models);
   if (allow) patch.allowed_models = allow;
-  const deny = list(raw.denied_models);
-  if (deny) patch.denied_models = deny;
   if (raw.max_body_bytes !== undefined) patch.max_body_bytes = nullableNumber(raw.max_body_bytes);
   if (raw.tools_mode !== undefined) patch.tools_mode = raw.tools_mode === '' ? null : (raw.tools_mode as string | null);
   return patch;
@@ -45,7 +43,6 @@ function policyShape(view: TokenView) {
     name: view.name,
     rpm: view.rpm,
     allowed_models: view.allowed_models,
-    denied_models: view.denied_models,
     max_body_bytes: view.max_body_bytes,
     tools_mode: view.tools_mode,
     expires_at: view.expires_at,

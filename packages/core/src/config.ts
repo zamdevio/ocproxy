@@ -133,7 +133,6 @@ export const ClientSchema = z
       .default(['proxy']),
     rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
     allowed_models: z.array(z.string()).optional(),
-    denied_models: z.array(z.string()).optional(),
     max_body_bytes: z.number().optional(),
     expires_at: z.union([z.string(), z.literal('never')]).optional(),
     /** ISO time when this credential was minted (node session tokens). */

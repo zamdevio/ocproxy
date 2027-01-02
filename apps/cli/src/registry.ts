@@ -99,7 +99,6 @@ const UPSTREAM_FIELDS = [
 const TOKEN_LIMITS = [
   { flags: '--rpm <n|none>', summary: 'Requests per minute; none clears it' },
   { flags: '--allow <list>', summary: 'Allowed model globs (comma-separated); bare --allow clears' },
-  { flags: '--deny <list>', summary: 'Denied model globs (comma-separated); bare --deny clears' },
   { flags: '--max-body <bytes|none>', summary: 'Request body cap; none clears it' },
   {
     flags: '--tools-mode <m>',

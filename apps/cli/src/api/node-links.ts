@@ -29,7 +29,6 @@ export async function handleNodeLinksApi(ctx: CliContext, req: Request, url: URL
         ? body.upstreams.filter((u): u is string => typeof u === 'string')
         : undefined,
       allowed_models: modelList(body.allowed_models),
-      denied_models: modelList(body.denied_models),
       label: typeof body.label === 'string' ? body.label : undefined,
       expires: typeof body.expires === 'string' ? body.expires : undefined,
     };
@@ -86,7 +85,6 @@ export async function handleNodeLinksApi(ctx: CliContext, req: Request, url: URL
       const link = updateNodeTokenClient(ctx, name, {
         upstreams: input.upstreams,
         allowed_models: input.allowed_models,
-        denied_models: input.denied_models,
         expires: input.expires,
         actor: 'dashboard',
       });

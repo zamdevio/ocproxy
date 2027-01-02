@@ -163,11 +163,6 @@ export function appendAudit(runtime: RuntimeAdapters, entry: AuditEntry): void {
       ...(entry.prefix !== undefined ? { prefix: entry.prefix } : {}),
       ...(entry.detail !== undefined ? { detail: entry.detail } : {}),
     };
-    withStateDb(runtime, paths, (db) => {
-      importAuditJsonl(runtime, paths, db);
-      insertAudit(db, record);
-    });
-    const file = runtime.path.join(paths.state, 'audit.jsonl');
     let preset = DEFAULT_RETENTION.audit;
     try {
       preset = resolveRetention(loadConfig(configFile(runtime, paths), runtime).storage?.retention).audit;
@@ -175,12 +170,16 @@ export function appendAudit(runtime: RuntimeAdapters, entry: AuditEntry): void {
       /* keep the default window when config cannot be read */
     }
     const maxAge = retentionMs(preset);
+    const cutoff = maxAge === null ? null : new Date(runtime.system.now() - maxAge).toISOString();
+    // Insert and prune in one state-db open: every config write audits, and
+    // opening SQLite twice per audit is noticeably slow on Windows runners.
+    withStateDb(runtime, paths, (db) => {
+      importAuditJsonl(runtime, paths, db);
+      insertAudit(db, record);
+      if (cutoff !== null) db.query('DELETE FROM audit WHERE ts < ?').run(cutoff);
+    });
+    const file = runtime.path.join(paths.state, 'audit.jsonl');
     pruneJsonlTree(runtime, file, maxAge);
-    try {
-      pruneAuditRows(runtime, paths, maxAge);
-    } catch {
-      /* pruning rows must not break the command */
-    }
   } catch {
     /* never throw from auditing */
   }

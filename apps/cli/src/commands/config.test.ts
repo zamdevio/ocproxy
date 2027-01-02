@@ -88,7 +88,7 @@ function ctxForList(opts: CliContext['opts']): CliContext {
   return { runtime: createBunRuntimeAdapters(), paths, configFile, flags: {}, opts };
 }
 
-async function captureList(opts: CliContext['opts']): Promise<string> {
+async function captureConfig(opts: CliContext['opts'], args: string[]): Promise<string> {
   let captured = '';
   const original = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((chunk: string | Uint8Array) => {
@@ -96,7 +96,7 @@ async function captureList(opts: CliContext['opts']): Promise<string> {
     return true;
   }) as typeof process.stdout.write;
   try {
-    await configCommand(ctxForList(opts), ['list']);
+    await configCommand(ctxForList(opts), args);
   } finally {
     process.stdout.write = original;
   }
@@ -104,7 +104,7 @@ async function captureList(opts: CliContext['opts']): Promise<string> {
 }
 
 test('config list keeps structured --json, redaction, and --quiet behavior', async () => {
-  const jsonOut = await captureList({ json: true, command: 'config list' });
+  const jsonOut = await captureConfig({ json: true, command: 'config list' }, ['list']);
   const envelope = JSON.parse(jsonOut) as {
     ok: boolean;
     data: { file: string; config: { upstreams: { go: { api_key: string } } } };
@@ -113,10 +113,10 @@ test('config list keeps structured --json, redaction, and --quiet behavior', asy
   expect(envelope.data.file).toContain('config.json');
   expect(envelope.data.config.upstreams.go.api_key).toBe('***');
 
-  const quietOut = await captureList({ quiet: true, command: 'config list' });
+  const quietOut = await captureConfig({ quiet: true, command: 'config list' }, ['list']);
   expect(quietOut).toBe('');
 
-  const human = stripAnsi(await captureList({ command: 'config list' }));
+  const human = stripAnsi(await captureConfig({ command: 'config list' }, ['list']));
   expect(human).toContain('config list\n');
   expect(human).toContain('  upstreams\n');
   expect(human).toContain('    go\n');
@@ -124,4 +124,34 @@ test('config list keeps structured --json, redaction, and --quiet behavior', asy
   expect(human).toContain('***');
   expect(human).not.toContain('secret-key');
   expect(human).not.toContain('{"');
+});
+
+test('config get/set print objects as a nested tree while --json keeps the payload shape', async () => {
+  const human = stripAnsi(await captureConfig({ command: 'config get' }, ['get', 'upstreams.go']));
+  expect(human).toContain('config get');
+  expect(human).toContain('key');
+  expect(human).toContain('upstreams.go');
+  expect(human).toContain('api_key');
+  expect(human).toContain('***');
+  expect(human).not.toContain('secret-key');
+  expect(human).not.toContain('{"');
+
+  const jsonOut = await captureConfig({ json: true, command: 'config get' }, ['get', 'upstreams.go']);
+  const parsed = JSON.parse(jsonOut) as {
+    ok: boolean;
+    data: { key: string; value: { base_url: string; api_key: string } };
+  };
+  expect(parsed.ok).toBe(true);
+  expect(parsed.data.key).toBe('upstreams.go');
+  expect(parsed.data.value.api_key).toBe('***');
+
+  const setHuman = stripAnsi(await captureConfig({ command: 'config set' }, ['set', 'port', '7411']));
+  expect(setHuman).toContain('config set');
+  expect(setHuman).toContain('7411');
+  expect(setHuman).toContain('restart');
+  const setJson = JSON.parse(await captureConfig({ json: true, command: 'config set' }, ['set', 'port', '7411'])) as {
+    ok: boolean;
+    data: { key: string; value: number; restart: boolean };
+  };
+  expect(setJson.data).toMatchObject({ key: 'port', value: 7411, restart: true });
 });

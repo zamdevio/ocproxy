@@ -40,7 +40,7 @@ export function mockTokens<T>({ path, method, body }: MockRequest): T {
     if (method === 'PATCH') {
       if (body.rpm !== undefined) (client as any).rate_limit = body.rpm === null ? undefined : body.rpm;
       if (Array.isArray(body.upstreams)) client.upstreams = body.upstreams;
-      for (const key of ['allowed_models', 'denied_models', 'max_body_bytes', 'tools_mode']) {
+      for (const key of ['allowed_models', 'max_body_bytes', 'tools_mode']) {
         if (body[key] !== undefined) (client as any)[key] = body[key] ?? undefined;
       }
       if (typeof body.expires === 'string') client.expires_at = body.expires || 'never';
@@ -60,7 +60,6 @@ export function mockTokens<T>({ path, method, body }: MockRequest): T {
       upstreams: body.upstreams?.length ? body.upstreams : ['anthropic', 'openai'],
       upstream: 'anthropic',
       allowed_models: Array.isArray(body.allowed_models) ? body.allowed_models : undefined,
-      denied_models: Array.isArray(body.denied_models) ? body.denied_models : undefined,
       expires_at: expires,
       rate_limit: 60,
     };

@@ -109,6 +109,7 @@ export function PoliciesView() {
   const [nodeName, setNodeName] = useState('');
   const [nodeCap, setNodeCap] = useState('150');
   const [nodeEnabled, setNodeEnabled] = useState(true);
+  const [pendingToggle, setPendingToggle] = useState<string | null>(null);
 
   const { showToast } = useToast();
   const modelCatalog = useModelCatalog(tab === 'tokens');
@@ -154,22 +155,32 @@ export function PoliciesView() {
   );
 
   const toggleUpstreamEnabled = async (name: string, enabled: boolean) => {
+    const key = `provider:${name}`;
+    if (pendingToggle) return;
+    setPendingToggle(key);
     try {
       await api.setUpstreamPolicy(name, { enabled });
       reload();
       showToast(`${name} ${enabled ? 'enabled' : 'disabled'}`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to toggle provider', 'error');
+    } finally {
+      setPendingToggle(null);
     }
   };
 
   const toggleNodeEnabled = async (name: string, enabled: boolean) => {
+    const key = `node:${name}`;
+    if (pendingToggle) return;
+    setPendingToggle(key);
     try {
       await api.setNodePolicy(name, { enabled });
       reload();
       showToast(`${name} ${enabled ? 'enabled' : 'disabled'}`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to toggle node', 'error');
+    } finally {
+      setPendingToggle(null);
     }
   };
 
@@ -391,30 +402,33 @@ export function PoliciesView() {
     {
       key: 'name',
       header: 'Token',
-      cellClass: 'font-semibold text-[var(--ink)]',
+      width: '26%',
+      cellClass: 'font-semibold text-[var(--ink)] min-w-0 overflow-hidden',
+      truncate: true,
       render: (c: any) => c.name,
     },
     {
       key: 'rpm',
       header: 'RPM',
+      width: '10%',
+      hideBelow: 'sm',
       align: 'right',
       cellClass: 'tabular-nums text-[var(--muted)]',
       render: (c: any) => (c.rpm != null ? c.rpm : '—'),
     },
     {
       key: 'models',
-      header: 'Allow / Deny',
+      header: 'Allowed models',
+      width: '34%',
       truncate: true,
       cellClass: 'text-[var(--muted)]',
-      render: (c: any) => (
-        <>
-          allow {(c.allowed_models ?? []).join(', ') || '∗'} · deny {(c.denied_models ?? []).join(', ') || '—'}
-        </>
-      ),
+      render: (c: any) => (c.allowed_models ?? []).join(', ') || 'all',
     },
     {
       key: 'providers',
       header: 'Providers',
+      width: '18%',
+      hideBelow: 'md',
       truncate: true,
       render: (c: any) =>
         (c.upstreams ?? []).length > 0 ? (
@@ -437,8 +451,9 @@ export function PoliciesView() {
     {
       key: 'actions',
       header: '',
+      width: '48px',
       align: 'right',
-      cellClass: 'whitespace-nowrap w-10',
+      cellClass: 'whitespace-nowrap',
       render: (c: any) => (
         <RowMenu
           label={`Actions for token ${c.name}`}
@@ -452,7 +467,8 @@ export function PoliciesView() {
     {
       key: 'name',
       header: 'Provider',
-      cellClass: 'font-semibold text-[var(--ink)]',
+      width: '38%',
+      cellClass: 'font-semibold text-[var(--ink)] min-w-0 overflow-hidden',
       render: (u: any) => (
         <span className="inline-flex items-center gap-2 min-w-0">
           <ProviderIcon name={u.name} size="sm" />
@@ -466,6 +482,7 @@ export function PoliciesView() {
     {
       key: 'rpm',
       header: 'RPM',
+      width: '15%',
       align: 'right',
       cellClass: 'tabular-nums text-[var(--muted)]',
       render: (u: any) => (u.rpm != null ? u.rpm : '—'),
@@ -473,6 +490,8 @@ export function PoliciesView() {
     {
       key: 'concurrency',
       header: 'Concurrency',
+      width: '15%',
+      hideBelow: 'md',
       align: 'right',
       cellClass: 'tabular-nums text-[var(--muted)]',
       render: (u: any) => (u.concurrency != null ? u.concurrency : '—'),
@@ -480,22 +499,27 @@ export function PoliciesView() {
     {
       key: 'enabled',
       header: 'Enabled',
+      width: '20%',
       render: (u: any) => (
         <div className="inline-flex items-center gap-2 text-[var(--muted)]">
           <Toggle
             checked={u.enabled !== false}
+            disabled={pendingToggle !== null}
             onChange={(next) => void toggleUpstreamEnabled(u.name, next)}
             label={`${u.name} enabled`}
           />
-          <span className="text-[11px]">{u.enabled === false ? 'off' : 'on'}</span>
+          <span className="text-[11px]">
+            {pendingToggle === `provider:${u.name}` ? 'saving…' : u.enabled === false ? 'off' : 'on'}
+          </span>
         </div>
       ),
     },
     {
       key: 'actions',
       header: '',
+      width: '48px',
       align: 'right',
-      cellClass: 'whitespace-nowrap w-10',
+      cellClass: 'whitespace-nowrap',
       render: (u: any) => (
         <RowMenu
           label={`Actions for provider ${u.name}`}
@@ -509,7 +533,8 @@ export function PoliciesView() {
     {
       key: 'name',
       header: 'Node',
-      cellClass: 'font-semibold text-[var(--ink)]',
+      width: '32%',
+      cellClass: 'font-semibold text-[var(--ink)] min-w-0 overflow-hidden',
       render: (n: any) => (
         <>
           {n.name}
@@ -520,7 +545,8 @@ export function PoliciesView() {
     {
       key: 'usage',
       header: 'Used today / cap',
-      cellClass: 'text-[var(--muted)]',
+      width: '36%',
+      cellClass: 'text-[var(--muted)] min-w-0 overflow-hidden',
       render: (n: any) => {
         const cap = n.cap ?? n.softCap ?? 150;
         const used = n.usedToday ?? 0;
@@ -543,22 +569,27 @@ export function PoliciesView() {
     {
       key: 'enabled',
       header: 'Enabled',
+      width: '16%',
       render: (n: any) => (
         <div className="inline-flex items-center gap-2 text-[var(--muted)]">
           <Toggle
             checked={n.enabled !== false}
+            disabled={pendingToggle !== null}
             onChange={(next) => void toggleNodeEnabled(n.name, next)}
             label={`${n.name} enabled`}
           />
-          <span className="text-[11px]">{n.enabled === false ? 'off' : 'on'}</span>
+          <span className="text-[11px]">
+            {pendingToggle === `node:${n.name}` ? 'saving…' : n.enabled === false ? 'off' : 'on'}
+          </span>
         </div>
       ),
     },
     {
       key: 'actions',
       header: '',
+      width: '48px',
       align: 'right',
-      cellClass: 'whitespace-nowrap w-10',
+      cellClass: 'whitespace-nowrap',
       render: (n: any) => (
         <RowMenu
           label={`Actions for node ${n.name}`}
@@ -613,7 +644,7 @@ export function PoliciesView() {
       {tab === 'tokens' && (
         <>
           <div className="p-4 bg-[var(--surface)] border border-[var(--rule)] rounded-md text-xs text-[var(--muted)]">
-            Token policy lives on the token record (`rpm`, model allow/deny, body cap, expires, providers). Same fields
+            Token policy lives on the token record (`rpm`, model allow list, body cap, expires, providers). Same fields
             as `ocproxy policy token set`.
           </div>
           {clients.length === 0 ? (
@@ -632,6 +663,7 @@ export function PoliciesView() {
                 rows={pageSlice(clients, page, pageSize)}
                 rowKey={(c: any) => String(c.name)}
                 rowClass={(c: any) => (focusName === c.name ? 'bg-[var(--accent)]/5' : '')}
+                minWidth="640px"
               />
               <Pager
                 page={page}
@@ -669,6 +701,7 @@ export function PoliciesView() {
                 rows={pageSlice(upstreams, page, pageSize)}
                 rowKey={(u: any) => String(u.name)}
                 rowClass={(u: any) => (focusName === u.name ? 'bg-[var(--accent)]/5' : '')}
+                minWidth="560px"
               />
               <Pager
                 page={page}
@@ -706,6 +739,7 @@ export function PoliciesView() {
                 rows={pageSlice(nodes, page, pageSize)}
                 rowKey={(n: any) => String(n.name)}
                 rowClass={(n: any) => (focusName === n.name ? 'bg-[var(--accent)]/5' : '')}
+                minWidth="520px"
               />
               <Pager
                 page={page}

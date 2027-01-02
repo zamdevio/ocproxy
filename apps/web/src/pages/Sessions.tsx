@@ -47,7 +47,6 @@ type NodeTokenRow = {
   upstreams: string[];
   scopes: string[];
   allowed_models?: string[];
-  denied_models?: string[];
   rate_limit_rpm?: number;
   last_used_at: number | null;
   issued_at: string | null;
@@ -83,8 +82,6 @@ function allowlistSummary(row: NodeTokenRow): string {
   );
   if (row.allowed_models?.length)
     parts.push(`${row.allowed_models.length} model${row.allowed_models.length === 1 ? '' : 's'} allowed`);
-  if (row.denied_models?.length)
-    parts.push(`${row.denied_models.length} model${row.denied_models.length === 1 ? '' : 's'} denied`);
   if (row.rate_limit_rpm != null) parts.push(`${row.rate_limit_rpm} rpm`);
   return parts.join(' · ');
 }
@@ -93,7 +90,6 @@ function allowlistDetail(row: NodeTokenRow): string {
   const parts: string[] = [];
   parts.push(row.upstreams.length ? `providers: ${row.upstreams.join(', ')}` : 'providers: all');
   if (row.allowed_models?.length) parts.push(`allowed: ${row.allowed_models.join(', ')}`);
-  if (row.denied_models?.length) parts.push(`denied: ${row.denied_models.join(', ')}`);
   if (row.rate_limit_rpm != null) parts.push(`${row.rate_limit_rpm} rpm`);
   return parts.join(' · ');
 }
@@ -286,6 +282,8 @@ export function SessionsView() {
     {
       key: 'session',
       header: 'Session',
+      width: '24%',
+      cellClass: 'min-w-0 overflow-hidden',
       render: (row: any) => (
         <>
           <div className="font-mono-data">{row.id}</div>
@@ -297,6 +295,8 @@ export function SessionsView() {
     {
       key: 'surface',
       header: 'Surface',
+      width: '22%',
+      cellClass: 'min-w-0 overflow-hidden',
       render: (row: any) => (
         <>
           <div className="font-mono-data">{SURFACE_LABEL[row.surface ?? 'unknown'] ?? row.surface}</div>
@@ -307,18 +307,23 @@ export function SessionsView() {
     {
       key: 'seen',
       header: 'Last seen',
-      cellClass: 'font-mono-data',
+      width: '14%',
+      cellClass: 'font-mono-data whitespace-nowrap',
       render: (row: any) => when(row.seen),
     },
     {
       key: 'created',
       header: 'Created',
-      cellClass: 'font-mono-data',
+      width: '14%',
+      hideBelow: 'lg',
+      cellClass: 'font-mono-data whitespace-nowrap',
       render: (row: any) => when(row.created),
     },
     {
       key: 'requests',
       header: 'Requests',
+      width: '10%',
+      hideBelow: 'md',
       align: 'right',
       cellClass: 'text-right font-mono-data',
       render: (row: any) => row.requests,
@@ -326,6 +331,7 @@ export function SessionsView() {
     {
       key: 'action',
       header: '',
+      width: '84px',
       align: 'right',
       cellClass: 'text-right whitespace-nowrap',
       render: (row: any) => (
@@ -352,16 +358,19 @@ export function SessionsView() {
     {
       key: 'name',
       header: 'Name',
+      width: '22%',
+      cellClass: 'min-w-0 overflow-hidden',
       render: (row: any) => (
         <>
-          <div className="font-semibold">{row.name}</div>
-          <div className="font-mono-data text-[var(--muted)]">{row.prefix}…</div>
+          <div className="font-semibold truncate">{row.name}</div>
+          <div className="font-mono-data text-[var(--muted)] truncate">{row.prefix}…</div>
         </>
       ),
     },
     {
       key: 'allowlist',
       header: 'Allowlist',
+      width: '30%',
       truncate: true,
       cellClass: 'text-[var(--muted)]',
       title: (row: any) => allowlistDetail(row),
@@ -370,18 +379,22 @@ export function SessionsView() {
     {
       key: 'last_used',
       header: 'Last used',
-      cellClass: 'font-mono-data',
+      width: '15%',
+      hideBelow: 'md',
+      cellClass: 'font-mono-data whitespace-nowrap',
       render: (row: any) => (row.last_used_at ? when(row.last_used_at) : '—'),
     },
     {
       key: 'expires',
       header: 'Expires',
-      cellClass: 'font-mono-data',
+      width: '15%',
+      cellClass: 'font-mono-data whitespace-nowrap',
       render: (row: any) => formatExpiry(row.expires_at),
     },
     {
       key: 'actions',
       header: 'Actions',
+      width: '96px',
       align: 'right',
       cellClass: 'text-right whitespace-nowrap',
       render: (row: any) => (
@@ -578,6 +591,7 @@ export function SessionsView() {
                 columns={sessionColumns}
                 rows={pageSlice(rows, sessionsPage, sessionsPageSize)}
                 rowKey={(row: any) => row.id}
+                minWidth="680px"
               />
               <Pager
                 page={sessionsPage}
@@ -684,6 +698,7 @@ export function SessionsView() {
                   columns={nodeSessionColumns}
                   rows={pageSlice(links, linksPage, linksPageSize)}
                   rowKey={(row: any) => row.name}
+                  minWidth="680px"
                 />
               </div>
               <Pager

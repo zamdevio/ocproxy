@@ -197,7 +197,6 @@ export const api = {
     name: string;
     upstreams?: string[];
     allowed_models?: string[];
-    denied_models?: string[];
     expires?: string;
   }) =>
     apiFetch<{ name: string; token: string; expires: string; upstreams: string[]; upstreams_defaulted: boolean }>(
@@ -335,7 +334,6 @@ export const api = {
         upstreams: string[];
         scopes: string[];
         allowed_models?: string[];
-        denied_models?: string[];
         rate_limit_rpm?: number;
         last_used_at: number | null;
         issued_at: string | null;
@@ -347,7 +345,6 @@ export const api = {
     url?: string;
     upstreams?: string[];
     allowed_models?: string[];
-    denied_models?: string[];
     label?: string;
     expires?: string;
   }) =>
@@ -370,7 +367,6 @@ export const api = {
       url?: string;
       upstreams?: string[];
       allowed_models?: string[];
-      denied_models?: string[];
       label?: string;
       expires?: string;
     },
@@ -389,10 +385,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data ?? {}),
     }),
-  updateNodeToken: (
-    name: string,
-    data: { upstreams?: string[]; allowed_models?: string[]; denied_models?: string[]; expires?: string },
-  ) =>
+  updateNodeToken: (name: string, data: { upstreams?: string[]; allowed_models?: string[]; expires?: string }) =>
     apiFetch<{ ok: boolean; link: unknown }>(`/api/node-links/${encodeURIComponent(name)}`, {
       method: 'PATCH',
       body: JSON.stringify(data),

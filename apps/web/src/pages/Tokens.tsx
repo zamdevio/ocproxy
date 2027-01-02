@@ -103,6 +103,7 @@ export function TokensView() {
   const [copied, setCopied] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
+  const [actingToken, setActingToken] = useState<string | null>(null);
 
   const { showToast } = useToast();
   const catalog = useModelCatalog(createOpen || Boolean(editTarget));
@@ -222,6 +223,8 @@ export function TokensView() {
   };
 
   const handleRotate = async (name: string) => {
+    if (actingToken) return;
+    setActingToken(name);
     try {
       const res = await api.rotateToken(name);
       setTokenModalTitle('API Token Rotated');
@@ -234,16 +237,22 @@ export function TokensView() {
       void loadTokens(true);
     } catch (err: any) {
       showToast(err.message || 'Failed to rotate token', 'error');
+    } finally {
+      setActingToken(null);
     }
   };
 
   const handleDelete = async (name: string) => {
+    if (actingToken) return;
+    setActingToken(name);
     try {
       await api.deleteToken(name);
       showToast(`Token ${name} removed`, 'success');
       void loadTokens(true);
     } catch (err: any) {
       showToast(err.message || 'Failed to remove token', 'error');
+    } finally {
+      setActingToken(null);
     }
   };
 
@@ -257,7 +266,8 @@ export function TokensView() {
     {
       key: 'name',
       header: 'Name',
-      cellClass: 'font-semibold text-[var(--ink)]',
+      width: '26%',
+      cellClass: 'font-semibold text-[var(--ink)] min-w-0 overflow-hidden',
       render: (view) => (
         <span className="flex flex-col gap-0.5 min-w-0">
           <span className="truncate">{view.name}</span>
@@ -275,12 +285,15 @@ export function TokensView() {
     {
       key: 'providers',
       header: 'Providers',
+      width: '14%',
       truncate: true,
       render: (view) => <ProvidersCell names={view.upstreams} />,
     },
     {
       key: 'policy',
       header: 'Policy',
+      width: '22%',
+      cellClass: 'min-w-0 overflow-hidden',
       render: (view) => (
         <PolicyChip
           type="tokens"
@@ -288,7 +301,6 @@ export function TokensView() {
           summary={tokenPolicySummary({
             rate_limit: view.rpm ?? undefined,
             allowed_models: view.allowed_models,
-            denied_models: view.denied_models,
             upstreams: view.upstreams,
           })}
         />
@@ -297,6 +309,8 @@ export function TokensView() {
     {
       key: 'last_used',
       header: 'Last used',
+      width: '14%',
+      hideBelow: 'md',
       cellClass: 'text-[var(--muted)] whitespace-nowrap tabular-nums',
       title: (view) => (view.last_used ? new Date(view.last_used).toLocaleString() : undefined),
       render: (view) => lastUsedLabel(view.last_used),
@@ -304,22 +318,34 @@ export function TokensView() {
     {
       key: 'expires',
       header: 'Expires',
+      width: '14%',
+      hideBelow: 'lg',
       cellClass: 'text-[var(--muted)] whitespace-nowrap',
       render: (view) => (view.expires_at === 'never' ? 'No expiry' : formatDate(view.expires_at)),
     },
     {
       key: 'actions',
       header: '',
+      width: '48px',
       align: 'right',
-      cellClass: 'whitespace-nowrap w-10',
+      cellClass: 'whitespace-nowrap',
       render: (view) => (
         <RowMenu
           label={`Actions for ${view.name}`}
           items={[
-            { label: 'Edit', onSelect: () => openEdit(view) },
-            { label: 'Rotate token', onSelect: () => setRotateTarget(view.name) },
-            { label: 'History', onSelect: () => void openHistory(view.name) },
-            { label: 'Remove', danger: true, onSelect: () => setDeleteTarget(view.name) },
+            { label: 'Edit', disabled: actingToken === view.name, onSelect: () => openEdit(view) },
+            {
+              label: 'Rotate token',
+              disabled: actingToken === view.name,
+              onSelect: () => setRotateTarget(view.name),
+            },
+            { label: 'History', disabled: actingToken === view.name, onSelect: () => void openHistory(view.name) },
+            {
+              label: 'Remove',
+              danger: true,
+              disabled: actingToken === view.name,
+              onSelect: () => setDeleteTarget(view.name),
+            },
           ]}
         />
       ),
@@ -377,7 +403,7 @@ export function TokensView() {
         />
       ) : (
         <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg shadow-xs overflow-hidden">
-          <DataTable columns={tokenColumns} rows={tokenEntries} rowKey={(view) => view.name} />
+          <DataTable columns={tokenColumns} rows={tokenEntries} rowKey={(view) => view.name} minWidth="720px" />
           <Pager
             page={page}
             pageSize={pageSize}

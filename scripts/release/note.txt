@@ -27,9 +27,13 @@ Tailscale direct bind, access tiers/onboarding, and a repo-wide hardening pass
   closed gate(s) and commands); `ocproxy config list` prints a colored nested
   tree while `--json`/`--quiet` keep their contracts; Sessions disables bulk
   revoke when only your current session is active and signs out on revoking it;
-  shared provider/allowed-model pickers cover API and node tokens (stored
-  denied-model policies stay honored); Providers stacks ID under name and Kind
-  under type with non-overlapping widths; page queries surface retryable errors.
+  shared provider/allowed-model pickers cover API and node tokens (the
+  denied-models field/`--deny` flag is removed entirely); Providers stacks ID
+  under name and Kind under type with non-overlapping widths, keeps status
+  single-line (Test runs from the row menu with toast results), and shows
+  discovered models in edit; dense tables use explicit widths, hidden secondary
+  columns on narrow screens, and portal row menus; page queries surface
+  retryable errors; `config list/get/set` render nested trees in human output.
 - **Checklist completion**: removed legacy client aliases and the unused token
   protocol field; replaced `requires_session` with `session_mode`
   `auto | static | off`; provider default probe model, post-create probe offer,

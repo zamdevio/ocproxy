@@ -47,7 +47,6 @@ export function tokenPatchFromFlags(ctx: CliContext): TokenPatch {
     ...(csv(ctx.flags.scopes) ? { scopes: csv(ctx.flags.scopes) } : {}),
     ...(ctx.flags.rpm !== undefined ? { rpm: limitFlag(ctx, 'rpm') } : {}),
     ...(ctx.flags.allow !== undefined ? { allowed_models: csv(ctx.flags.allow) ?? [] } : {}),
-    ...(ctx.flags.deny !== undefined ? { denied_models: csv(ctx.flags.deny) ?? [] } : {}),
     ...(ctx.flags['max-body'] !== undefined ? { max_body_bytes: limitFlag(ctx, 'max-body') } : {}),
     ...(toolsMode !== undefined ? { tools_mode: toolsMode === 'default' ? null : String(toolsMode) } : {}),
   };
@@ -63,7 +62,6 @@ function viewRows(view: TokenView): Array<[string, string]> {
     ['expires', view.expires_at],
     ['rpm', view.rpm === null ? '-' : String(view.rpm)],
     ['allow', view.allowed_models.join(', ') || '-'],
-    ['deny', view.denied_models.join(', ') || '-'],
     ['max body', view.max_body_bytes === null ? '-' : String(view.max_body_bytes)],
     ['tools mode', view.tools_mode ?? 'default'],
     ['issued', view.issued_at ?? '-'],

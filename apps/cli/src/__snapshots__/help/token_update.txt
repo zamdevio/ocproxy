@@ -10,7 +10,6 @@ Options:
   --expires <when>         never, an ISO date, or 30d/12h/30m
   --rpm <n|none>           Requests per minute; none clears it
   --allow <list>           Allowed model globs (comma-separated); bare --allow clears
-  --deny <list>            Denied model globs (comma-separated); bare --deny clears
   --max-body <bytes|none>  Request body cap; none clears it
   --tools-mode <m>         Free-lane tool roster: merge, template (chat-only clients), client, or default
   -j, --json               Machine-readable output

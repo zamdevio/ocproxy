@@ -458,10 +458,10 @@ every enabled one when no default is set (leaving out `opencode-free` when
 others exist). The dashboard's Create Token follows the same rule and says
 which providers it picked.
 
-`token update` changes any of providers, expiry, rpm, allow/deny
-lists, body cap, and tools mode in one call; `--rpm none` and `--max-body none`
-clear a limit, `--tools-mode default` clears the mode, and a bare `--allow` or
-`--deny` clears that list. `token audit [name]` shows who changed what and
+`token update` changes any of providers, expiry, rpm, allow lists, body
+cap, and tools mode in one call; `--rpm none` and `--max-body none` clear a
+limit, `--tools-mode default` clears the mode, and a bare `--allow` clears
+that list. `token audit [name]` shows who changed what and
 when, following a token through renames. The CLI and the dashboard (Edit,
 History, Audit log) go through the same code, so they accept and refuse the
 same values.
@@ -488,9 +488,8 @@ when at least one requested name exists, and a close typo gets a suggestion.
 If every name is unknown, the command fails.
 
 A token sees models only for the providers it can use. `/v1/models` and the
-playground model list follow that access. `--allow` and `--deny` take model
-globs (`*` matches anything); a denied glob wins, and `/v1/models` hides
-models the token cannot call.
+playground model list follow that access. `--allow` takes model globs (`*`
+matches anything), and `/v1/models` hides models the token cannot call.
 
 ## Enrollment tokens (mesh)
 
@@ -522,7 +521,7 @@ reject those requests.
 
 Clients that need their own tools to work should use a paid provider.
 
-Policies can set rate limits, body caps, model allow/deny lists, and ordered
+Policies can set rate limits, body caps, model allow lists, and ordered
 rules:
 
 ```bash
@@ -1349,8 +1348,9 @@ Useful keys:
 - `clients`, `upstreams`, `rules`, `context` — API tokens, providers, policies, and context budgets. The config keys keep the historical `upstreams` and `clients` names.
 
 `ocproxy config list` prints a readable nested tree with colored keys and
-values (redacted secrets stay `***`). `--json` keeps the structured payload and
-`--quiet` stays silent.
+values (redacted secrets stay `***`); `config get`/`config set` also render
+objects as nested trees. `--json` keeps the structured payload and `--quiet`
+stays silent.
 
 ```bash
 ocproxy config list
@@ -1387,8 +1387,8 @@ cookie. Later visits use that cookie until the session expires or is revoked.
 | Config | Raw `config.json` keys, validation, and an import dry-run. Local-only. Secret values stay hidden; blank or `***` secret writes are refused. Keys that have their own page are read-only. Edit opens that page: tokens and providers use `#/tokens?item=` or `#/providers?item=`, and tunnel, settings, pairing, policies, context, failover, and egress keys open those pages with a `?section=` deep link when a dedicated section owns the key. A missing token or provider name is skipped and the query is cleared. Clicking a key opens a dialog editor with Set and confirmed Unset. Import dry-run renders a git-style diff (hunks, +/-, gap markers) and lists unknown keys the schema will drop. |
 | Models | **Merged** catalog: local providers plus probed node backends, keyed by `(providerType, modelId)`. Cards show `via local:…` / `via node:…`. Refresh re-probes; stale node lists are kept when a probe fails. |
 | Playground | Talks only to this machine’s `/v1` with a **primary** API token (`proxy` scope). Mesh is automatic: the primary picks local or node backends; you do not paste a worker token here. Optional **Backend pin** (debug) forces local-only or a named node via `x-ocproxy-pin-node`. Model list comes from that token’s `/v1/models` view. The page prepares a hidden playground token. Try in Playground opens `#/playground?playground=true&provider=&model=`. That token is omitted from `ocproxy token list` and the API Tokens page. See [Playground and auto mesh](https://theocproxy.pages.dev/guides/playground). |
-| API Tokens | Create, edit (rename, providers, allowed models, expiry, limits, tools mode), rotate, and remove API tokens (`ocproxy token`). Token dialogs use the shared provider and allowed-model pickers; denied-model policies created through the CLI/API stay stored and honored but are not edited here. The name cell shows the token prefix and wire-format glyphs; the providers cell stacks up to three provider icons with a `+N` chip whose dialog deep-links to each provider's edit dialog. Rows show last used and expiry ("No expiry" when unbounded). Status was removed — expiry and the grace note live in the edit dialog. History shows one token's changes; Audit log shows all of them. Create with no providers picked uses the default, like the CLI. Rotate asks for confirmation. Create and edit dialogs stay inside the screen and scroll; on a narrow screen they sit above the bottom bar so Save and Generate stay reachable. |
-| Providers | Add, edit (base URL, per-format endpoint overrides, API key replace or remove, session, context window, rpm, concurrency, enabled, custom headers, custom icon upload), test, and remove providers; the table stacks the provider ID under the name and Built-in/Custom under the type, shows discovered model counts and inline Test/Retest, and uses explicit column widths so long names and statuses never overlap; the Default button next to Add Provider picks the default provider or none (`ocproxy provider`). Presets bake in brand icons; custom providers fall back to a two-letter monogram until an icon is uploaded. Built-ins (`opencode-free`) cannot be created, only toggled. Old `#/upstreams` links still open it. Stored keys and secret headers never come back to the browser. Add and edit dialogs use the same screen fit and scroll as the token dialogs. |
+| API Tokens | Create, edit (rename, providers, allowed models, expiry, limits, tools mode), rotate, and remove API tokens (`ocproxy token`). Token dialogs use the shared provider and allowed-model pickers. The name cell shows the token prefix and wire-format glyphs; the providers cell stacks up to three provider icons with a `+N` chip whose dialog deep-links to each provider's edit dialog. Rows show last used and expiry ("No expiry" when unbounded). Status was removed — expiry and the grace note live in the edit dialog. History shows one token's changes; Audit log shows all of them. Create with no providers picked uses the default, like the CLI. Rotate asks for confirmation. Create and edit dialogs stay inside the screen and scroll; on a narrow screen they sit above the bottom bar so Save and Generate stay reachable. |
+| Providers | Add, edit (base URL, per-format endpoint overrides, API key replace or remove, session, context window, rpm, concurrency, enabled, custom headers, custom icon upload; the edit dialog also shows discovered models), test, and remove providers; the table stacks the provider ID under the name and Built-in/Custom under the type, shows discovered model counts and runs Test connection from the row menu (results come from the toast while the status column stays single-line), and uses explicit column widths so long names and statuses never overlap; the Default button next to Add Provider picks the default provider or none (`ocproxy provider`). Presets bake in brand icons; custom providers fall back to a two-letter monogram until an icon is uploaded. Built-ins (`opencode-free`) cannot be created, only toggled. Old `#/upstreams` links still open it. Stored keys and secret headers never come back to the browser. Add and edit dialogs use the same screen fit and scroll as the token dialogs. |
 | Tunnel | `ocproxy tunnel` in the browser. Start the configured tunnel, start a quick one instead, stop, and rotate quick tunnels, plus named-tunnel actions including create-and-use and a local-only cloudflared install check. A stopped tunnel hides its previous URL. Stopping asks for confirmation, warns when this browser is using that tunnel, and can end tunnel sessions. Preview route shows the zone, the existing record, and what Route DNS would do. Switching to another tunnel or hostname asks first, because sessions on the old hostname are signed out. |
 | Tailscale | Tailnet state, serve URL and target, dormant or stale handlers, and the proxy bind. Start or stop serve, turn the tailnet on or off (off removes serve first), move the proxy back to the configured host, switch the bind between loopback and the current tailnet IP (each writes `host` in config and restarts the proxy; loopback stays a companion listener, so LAN interfaces are not exposed), and reset all serve. A changed tailnet IP is flagged for refresh. Stopping asks for confirmation and warns when this browser is using the serve address. |
 | Sessions | **Dashboard** tab: browser sessions with the surface each was created on (limit presets 3/5/10/20 or custom 1–50), revoke one, others, all remote, or all (local-only). When the only active session is your own, the bulk revoke buttons are disabled and the row Revoke is enabled; revoking it confirms, signs you out, and redirects to `/login`. | **Node tokens** tab (worker): node-session tokens — allowlist, last used, expiry, mint new / revoke. Distinct from sidebar **Nodes** inventory. |
@@ -1461,7 +1461,7 @@ All JSON errors look like `{ "error": string }`.
 ### Data plane
 
 Auth: `Authorization: Bearer <API token>`. Scope is **`proxy`** (the only
-scope). Expiry, allow/deny lists, and rules apply on the machine that receives
+scope). Expiry, model allow lists, and rules apply on the machine that receives
 the request.
 
 Optional debug header on primary `/v1`:
@@ -1549,11 +1549,11 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
 | GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. |
 | POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
-| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
+| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `rpm`, `allowed_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log from `state/ocproxy.db`, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
-| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode) |
+| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allowed models, body cap, expiry, providers, tools mode) |
 | PATCH | `/api/policies/providers/:name` | Provider policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/providers/:name`. `/api/policies/upstreams/:name` is the older path |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = provider window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
 | GET/POST | `/api/rules` | Ordered rules: list / add (`id`, `action`, `token`, `model`, `rpm`, `max_output_tokens`); a bad or duplicate id is a 400 |

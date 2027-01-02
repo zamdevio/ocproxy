@@ -16,6 +16,15 @@ test('provider table merges ID under Provider and Kind under Type with explicit 
   expect(source).toContain('overflow-hidden');
 });
 
-test('provider status cell wraps instead of overlapping the policy column', () => {
-  expect(source).toContain('inline-flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0');
+test('provider status cell stays single-line (test result comes from the toast)', () => {
+  expect(source).toContain('inline-flex items-center gap-2 min-w-0 whitespace-nowrap');
+  expect(source).not.toContain('flex-wrap items-center gap-x-2');
+  expect(source).toContain("label: 'Test connection'");
+});
+
+test('provider edit dialog shows the discovered-models capability summary', () => {
+  const edit = fs.readFileSync(path.join(import.meta.dir, 'ProviderEdit.tsx'), 'utf8');
+  expect(edit).toContain('Discovered models');
+  expect(edit).toContain('getModelsRich');
+  expect(edit).toContain('No models discovered yet');
 });

@@ -62,7 +62,6 @@ export interface TokenView {
   issued_at: string | null;
   rpm: number | null;
   allowed_models: string[];
-  denied_models: string[];
   max_body_bytes: number | null;
   tools_mode: string | null;
   node_link: boolean;
@@ -74,7 +73,6 @@ export interface TokenPatch {
   expires?: string;
   rpm?: number | null;
   allowed_models?: string[];
-  denied_models?: string[];
   max_body_bytes?: number | null;
   tools_mode?: string | null;
 }
