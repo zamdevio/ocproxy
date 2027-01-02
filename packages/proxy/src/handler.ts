@@ -528,7 +528,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     const requested = scopedUpstreamNames(client);
     if (forcedUpstream && requested.length > 0 && !requested.includes(forcedUpstream)) {
       return sendJson(403, {
-        error: `Provider '${forcedUpstream}' is not allowed for this client`,
+        error: `Provider '${forcedUpstream}' is not allowed for this token`,
         upstream: forcedUpstream,
       });
     }
@@ -537,7 +537,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     const active = names.filter((name) => config.upstreams[name] && config.upstreams[name]?.enabled !== false);
     if (names.length > 0 && active.length === 0) {
       return sendJson(403, {
-        error: 'All providers for this client are disabled',
+        error: 'All providers for this token are disabled',
         disabled,
         hint: disabled.map((name) => `ocproxy provider enable ${name}`).join(' ; '),
       });
@@ -786,7 +786,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     const scopedProviders = scopedUpstreamNames(client);
     if (forcedUpstream && scopedProviders.length > 0 && !scopedProviders.includes(forcedUpstream)) {
       return sendJson(403, {
-        error: `Provider '${forcedUpstream}' is not allowed for this client`,
+        error: `Provider '${forcedUpstream}' is not allowed for this token`,
         upstream: forcedUpstream,
       });
     }
@@ -851,7 +851,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const policyNames = forcedUpstream ? [...new Set([forcedUpstream, ...scopedNames])] : scopedNames;
       const bareModel = requestedModel ? policyModel(requestedModel, policyNames, config.upstreams) : '';
       if (bareModel && !modelPermitted(client, bareModel)) {
-        return sendJson(403, { error: 'Model not allowed for this client', model: bareModel });
+        return sendJson(403, { error: 'Model not allowed for this token', model: bareModel });
       }
 
       const resolved = await resolveUpstream(client, config, requestedModel, forcedUpstream);
@@ -1669,7 +1669,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         egress: usedEgress,
         ...(reason
           ? {
-              detail: `free gate rejected the tool roster (${freeLaneTools?.client ?? 0} client tools merged into ${freeLaneTools?.total ?? 0}); try tools_mode template for this client`,
+              detail: `free gate rejected the tool roster (${freeLaneTools?.client ?? 0} client tools merged into ${freeLaneTools?.total ?? 0}); try tools_mode template for this token`,
             }
           : {}),
       });

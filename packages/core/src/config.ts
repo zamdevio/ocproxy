@@ -148,7 +148,7 @@ export const ClientSchema = z
     node_link: z.boolean().optional(),
   })
   .refine((client) => Boolean(client.token || client.token_hash || client.previous_token_hash), {
-    message: 'client needs token or token_hash',
+    message: 'token needs token or token_hash',
   });
 
 export const RuleSchema = z.object({

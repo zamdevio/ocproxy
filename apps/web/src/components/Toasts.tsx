@@ -15,6 +15,7 @@ export const TOAST_HOLD_MS = 5 * 60_000;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [collapsed, setCollapsed] = useState(false);
   // Per-toast remaining time and a running timer; hovered toasts have no timer.
   const timers = useRef(new Map<string, { remaining: number; handle: ReturnType<typeof setTimeout> | null }>());
 
@@ -39,6 +40,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const id = Math.random().toString(36).substring(2, 9);
       timers.current.set(id, { remaining: TOAST_TTL_MS, handle: null });
       setToasts((prev) => pushToast(prev, { id, message, type }));
+      setCollapsed(false);
       schedule(id, TOAST_TTL_MS);
     },
     [schedule],
@@ -71,7 +73,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           bottom-20 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6
           max-w-sm sm:w-full w-auto"
       >
-        {toasts.slice(-3).map((t) => {
+        {toasts.length > 1 ? (
+          <button
+            type="button"
+            onClick={() => setCollapsed((value) => !value)}
+            className="pointer-events-auto self-end text-[11px] px-2 py-1 rounded-md border border-[var(--rule)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)] shadow-sm"
+          >
+            {collapsed ? `Show ${toasts.length - 1} more` : 'Collapse'}
+          </button>
+        ) : null}
+        {(collapsed ? toasts.slice(-1) : toasts.slice(-3)).map((t) => {
           const borderColor =
             t.type === 'error' ? 'var(--danger)' : t.type === 'success' ? 'var(--live)' : 'var(--accent)';
           return (

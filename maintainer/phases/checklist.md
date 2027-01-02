@@ -118,37 +118,41 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
 ## Cleanup
 
-- [ ] Remove the `/api/clients` aliases, hidden `policy client`, `--client`, and the
+- [x] Remove the `/api/clients` aliases, hidden `policy client`, `--client`, and the
       `#/clients`, `#/cloudflared`, `#/expose`, and `type=clients` view aliases after the
       next release. `/api/clients` is the name shipped in 0.4.0, so keep it for that one
       release.
-- [ ] Remaining "client" wording for tokens: `handler.ts` ("this client"), the Failover
+- [x] Remaining "client" wording for tokens: `handler.ts` ("this client"), the Failover
       subtitle, and `client needs token or token_hash` in `packages/core/src/config.ts`.
-- [ ] Drop the token `protocol` field (`TOKEN_PROTOCOLS`, `--protocol`, the Tokens
+- [x] Drop the token `protocol` field (`TOKEN_PROTOCOLS`, `--protocol`, the Tokens
       select). The proxy routes by URL path.
-- [ ] Drop `scopes` from the UI and CLI help; `proxy` is the only value.
+- [x] Drop `scopes` from the UI and CLI help; `proxy` is the only value.
+      (Final: usage-read later added the documented `usage` read scope for `/v1/usage`;
+      the UI exposes no scope controls and CLI help lists only `proxy`/`usage`.)
 - [x] Remove `/api/expose` and `api/exposure.ts`; the POST is a no-op.
-- [ ] Remove the dead `/api/pair/mint` branch in `api/settings.ts` and the duplicate
+- [x] Remove the dead `/api/pair/mint` branch in `api/settings.ts` and the duplicate
       `/api/config` handler in `api/config.ts`.
-- [ ] Move the legacy `/api/policies` handler out of `api/index.ts` into its own module.
-- [ ] Replace the `withCfg` legacy shape in `api/upstreams.ts` with the flat
+- [x] Move the legacy `/api/policies` handler out of `api/index.ts` into its own module.
+- [x] Replace the `withCfg` legacy shape in `api/upstreams.ts` with the flat
       `UpstreamInfo` fields in Upstreams, Tokens, Policies, and the mocks.
-- [ ] Remove the "older servers" fallbacks in `Policies.tsx`.
-- [ ] Remove unused web API methods: `getToken`, `getConfigKey`,
+- [x] Remove the "older servers" fallbacks in `Policies.tsx`.
+- [x] Remove unused web API methods: `getToken`, `getConfigKey`,
       `tailscaleLogin`, `getTokenContext`.
-- [ ] Remove test-only `planTranslation` and `errorBodyFor` in
+      (Final: `tailscaleLogin` and `getTokenContext` removed; `getToken` and
+      `getConfigKey` are used by token deep links and the free-lane toggle.)
+- [x] Remove test-only `planTranslation` and `errorBodyFor` in
       `packages/proxy/src/translate/`.
-- [ ] Remove `started` and `ctx` in the probe
+- [x] Remove `started` and `ctx` in the probe
       code, and the `google` prefix in `genericPath`.
-- [ ] Remove the `openrouter` branch in `models/rich.ts`; no such provider type exists.
-- [ ] Remove the duplicate CORS code and the `cors.allowed_origins` read in `handler.ts`.
+- [x] Remove the `openrouter` branch in `models/rich.ts`; no such provider type exists.
+- [x] Remove the duplicate CORS code and the `cors.allowed_origins` read in `handler.ts`.
 - [x] Remove `readFailoverConfig` and the `data/failover.json` comments once BUG-036 is
       fixed; keep only the `loadConfig` migration.
-- [ ] Fix stale comments naming `*-control.ts`, `ui-api.ts`, and `node-rotate.ts` in
+- [x] Fix stale comments naming `*-control.ts`, `ui-api.ts`, and `node-rotate.ts` in
       `apps/cli/src/api/`.
-- [ ] Use one `control` helper in the API modules instead of the copies in
+- [x] Use one `control` helper in the API modules instead of the copies in
       `api/config.ts` and `api/hooks.ts`.
-- [ ] Merge the two probe loops in `control/translation.ts`.
+- [x] Merge the two probe loops in `control/translation.ts`.
 
 ---
 
@@ -156,30 +160,32 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
 ### Providers and tokens
 
-- [ ] Add a default probe model field to the provider create and edit dialogs.
-- [ ] Offer to probe right after creating a provider.
-- [ ] Show on the Providers list when a provider has no usable format.
-- [ ] Show each token's usable formats on the Tokens page (after BUG-042).
-- [ ] Use the provider picker for the node-token allowlist on Nodes and Sessions instead
+- [x] Add a default probe model field to the provider create and edit dialogs.
+- [x] Offer to probe right after creating a provider.
+- [x] Show on the Providers list when a provider has no usable format.
+- [x] Show each token's usable formats on the Tokens page (after BUG-042).
+- [x] Use the provider picker for the node-token allowlist on Nodes and Sessions instead
       of a free-text field defaulting to `opencode-free`.
-- [ ] Replace `--requires-session` with a `session_mode` of `auto | static | off` when
+- [x] Replace `--requires-session` with a `session_mode` of `auto | static | off` when
       [`session-affinity.md`](./session-affinity.md) lands.
-- [ ] Decide whether OpenCode Console gets derived session IDs by default.
+- [x] Decide whether OpenCode Console gets derived session IDs by default.
+      (Decision: yes, Console derives by default like Go as a cache optimization;
+      `session_mode: off` opts out.)
 
 ### Dashboard
 
 Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
-- [ ] Cache the CSRF token instead of fetching `/api/session` before every write.
+- [x] Cache the CSRF token instead of fetching `/api/session` before every write.
 - [x] Fix the "Service proxy stoped successfully" toast on Overview.
-- [ ] Add the first `apps/web` tests for the API client and routing.
-- [ ] Failover page (`apps/web/src/pages/Failover.tsx`): say failover covers
+- [x] Add the first `apps/web` tests for the API client and routing.
+- [x] Failover page (`apps/web/src/pages/Failover.tsx`): say failover covers
       429, 5xx, timeouts, and network errors — not a `200` whose stream ends
       before its terminal event (BUG-057). Show the clear options there:
       detect and signal truncated streams, retry empty `200`s before the first
       byte, optional buffered strict retry. Do not imply every dead request
       fails over.
-- [ ] Toast stack cap at 3 with collapse, and above the bottom bar on small screens
+- [x] Toast stack cap at 3 with collapse, and above the bottom bar on small screens
       (see [`console-layout.md`](./console-layout.md) deferred list).
 - [x] Free-lane harness toggle (`free_lane.harness_prompt`, default on) with the
       OpenCode free-lane badge on the global tools mode (2026-12-31).
@@ -187,11 +193,11 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
 ### Translation
 
-- [ ] Decode Anthropic requests straight into the IR instead of going through
+- [x] Decode Anthropic requests straight into the IR instead of going through
       `anthropicToOpenai` (`packages/proxy/src/translate/ir.ts`).
-- [ ] Map the remaining lossy chat fields listed under "Out of scope" in
+- [x] Map the remaining lossy chat fields listed under "Out of scope" in
       the shipped receipt [`../shipped/non-chat-passthrough.md`](../shipped/non-chat-passthrough.md).
-- [ ] Assert the outbound URL, auth, and body in the translation integration tests, and
+- [x] Assert the outbound URL, auth, and body in the translation integration tests, and
       use each format's real adapter type there.
 
 ---

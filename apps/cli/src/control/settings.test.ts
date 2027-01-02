@@ -157,7 +157,7 @@ describe('settings control', () => {
   });
 
   test('a hand-edited future schema_version can be restored to the supported version', () => {
-    const c = ctx({ schema_version: 8, port: 7410 });
+    const c = ctx({ schema_version: CONFIG_SCHEMA_VERSION + 1, port: 7410 });
     expect(() => loadConfig(c.configFile, c.runtime)).toThrow(/newer than this CLI/);
     expect(() => setConfigKey(c, 'port', 7411)).toThrow(/newer than this CLI/);
     expect(setConfigKey(c, 'schema_version', CONFIG_SCHEMA_VERSION).value).toBe(CONFIG_SCHEMA_VERSION);

@@ -1686,7 +1686,7 @@ describe('security: Gemini URL model policy enforcement', () => {
     expect(allowed.status).toBe(200);
     const denied = await chat(handler, `${base}gemini-2.5-pro:generateContent`, token, body);
     expect(denied.status).toBe(403);
-    expect(await denied.json()).toEqual({ error: 'Model not allowed for this client', model: 'gemini-2.5-pro' });
+    expect(await denied.json()).toEqual({ error: 'Model not allowed for this token', model: 'gemini-2.5-pro' });
     const notAllowed = await chat(handler, `${base}gemini-1.5-pro:generateContent`, token, body);
     expect(notAllowed.status).toBe(403);
 

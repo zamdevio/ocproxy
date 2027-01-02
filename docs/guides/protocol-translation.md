@@ -30,3 +30,9 @@ wire format.
 - Provider errors are translated into the client protocol's error shape.
 - Native same-protocol traffic passes through bytes unchanged, except for
   normalizing empty message content and applying context budgeting.
+
+Sampling and response-format fields map where the target wire supports them:
+`response_format` ↔ Gemini `responseMimeType`/`responseSchema`, `seed`,
+`presence_penalty`, `frequency_penalty`, `n` ↔ `candidateCount`, and `top_k`
+between Anthropic and Gemini. Gemini `toolConfig` maps to `tool_choice`.
+Unsupported fields are dropped and listed in the `translation` audit event.

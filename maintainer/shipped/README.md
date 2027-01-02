@@ -83,6 +83,7 @@ pairing links/QR surface.
 | [polish](./polish.md) | README/docs-site refresh, generated llms files, release-hosted installers with version/dry-run, demo seed + video/poster, package metadata and community files, final bug-scan fixes |
 | [tailnet-bind](./tailnet-bind.md) | Direct tailnet access binds the current tailnet IP only (never 0.0.0.0) with a loopback companion listener and stale-IP refresh |
 | [deep-audit](./deep-audit.md) | Second repo-wide audit: proxy/core, CLI/service/exposure, and dashboard fixes |
+| [checklist](./checklist.md) | v0.6.0 checklist completion: legacy alias/protocol cleanup, session_mode, probe/format UX, CSRF cache, translation fields, tests |
 
 ## Bugs fixed (closed defects)
 

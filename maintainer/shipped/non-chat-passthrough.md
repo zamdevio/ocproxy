@@ -42,7 +42,11 @@
   upstreams; multipart preserves `content-type` and bytes with a forced
   upstream.
 
-## Out of scope (unchanged)
-- Chat-IR field-mapping extras (`response_format`↔`responseMimeType`, etc.)
-  remain tracked separately; all are already labelled in `dropped`.
-- WebSocket realtime protocols (handler is HTTP-only).
+## Later follow-up (v0.6.0 checklist)
+- Chat-IR field mapping landed after this receipt: `response_format` ↔ Gemini
+  `responseMimeType`/`responseSchema`, `seed`, `presence_penalty`,
+  `frequency_penalty`, `n` ↔ `candidateCount`, `top_k` (Anthropic/Gemini), and
+  Gemini `toolConfig` ↔ `tool_choice`. Truly unmappable fields stay in
+  `dropped` (logprobs, modalities/audio, prediction, store/service tier,
+  metadata, cachedContent/safetySettings/labels, server tools, attachments).
+- WebSocket realtime protocols remain out of scope (handler is HTTP-only).
