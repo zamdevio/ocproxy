@@ -122,7 +122,6 @@ export function SessionsView() {
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
   const [mintAllowedModels, setMintAllowedModels] = useState<string[]>([]);
-  const [mintDeniedModels, setMintDeniedModels] = useState<string[]>([]);
   const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
   const [upstreamsLoading, setUpstreamsLoading] = useState(false);
   const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
@@ -132,7 +131,6 @@ export function SessionsView() {
   const [editToken, setEditToken] = useState<NodeTokenRow | null>(null);
   const [editTokenUpstreams, setEditTokenUpstreams] = useState<string[]>([]);
   const [editTokenModels, setEditTokenModels] = useState<string[]>([]);
-  const [editTokenDenied, setEditTokenDenied] = useState<string[]>([]);
   const [editTokenExpires, setEditTokenExpires] = useState('');
   const [linksPage, setLinksPage] = useState(1);
   const [linksPageSize, setLinksPageSize] = useState(10);
@@ -246,13 +244,11 @@ export function SessionsView() {
         url: mintUrl.trim() || undefined,
         upstreams: mintUpstreams.length ? mintUpstreams : undefined,
         allowed_models: mintAllowedModels.length ? mintAllowedModels : undefined,
-        denied_models: mintDeniedModels.length ? mintDeniedModels : undefined,
         expires: mintExpires.trim() || '30d',
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
       setMintName('');
       setMintAllowedModels([]);
-      setMintDeniedModels([]);
       showToast(`Node session ${res.name} minted — copy or scan once`, 'success');
       await loadLinks();
     } catch (err: any) {
@@ -399,7 +395,6 @@ export function SessionsView() {
               setEditToken(row);
               setEditTokenUpstreams(row.upstreams ?? []);
               setEditTokenModels(row.allowed_models ?? []);
-              setEditTokenDenied(row.denied_models ?? []);
               setEditTokenExpires(row.expires_at ?? '30d');
             }}
           >
@@ -665,15 +660,6 @@ export function SessionsView() {
               loading={modelsLoading}
               error={modelsError}
             />
-            <ModelAllowlistPicker
-              providers={mintUpstreams}
-              modelsByProvider={modelsByProvider}
-              selected={mintDeniedModels}
-              onChange={setMintDeniedModels}
-              loading={modelsLoading}
-              error={modelsError}
-              mode="deny"
-            />
             <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintLink()}>
               {mintBusy ? 'Minting…' : 'Mint token (show once)'}
             </button>
@@ -734,7 +720,6 @@ export function SessionsView() {
                 .updateNodeToken(editToken.name, {
                   upstreams: editTokenUpstreams,
                   allowed_models: editTokenModels,
-                  denied_models: editTokenDenied,
                   expires: editTokenExpires.trim() || '30d',
                 })
                 .then(() => {
@@ -766,15 +751,6 @@ export function SessionsView() {
               onChange={setEditTokenModels}
               loading={modelsLoading}
               error={modelsError}
-            />
-            <ModelAllowlistPicker
-              providers={editTokenUpstreams}
-              modelsByProvider={modelsByProvider}
-              selected={editTokenDenied}
-              onChange={setEditTokenDenied}
-              loading={modelsLoading}
-              error={modelsError}
-              mode="deny"
             />
             <div>
               <label htmlFor="sess-edit-token-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">

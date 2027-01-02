@@ -227,30 +227,47 @@ export function ProvidersView() {
   const providerColumns: Array<Column<any>> = [
     {
       key: 'name',
-      header: 'Name',
-      render: (u: any) => (
-        <span className="font-semibold text-[var(--ink)] inline-flex items-center gap-2 min-w-0">
-          <ProviderIcon name={u.name} size="md" />
-          <span className="truncate">{u.name}</span>
-          {u.default && <StatusChip tone="accent">default</StatusChip>}
-        </span>
-      ),
-    },
-    {
-      key: 'id',
-      header: 'ID',
-      cellClass: 'font-mono-data text-[var(--muted)]',
-      render: (u: any) => u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, ''),
+      header: 'Provider',
+      width: '24%',
+      cellClass: 'min-w-0 overflow-hidden',
+      title: (u: any) =>
+        `${u.name}${u.default ? ' (default)' : ''} · id ${u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+      render: (u: any) => {
+        const id = u.id ?? u.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+        return (
+          <span className="flex items-center gap-2 min-w-0 w-full">
+            <ProviderIcon name={u.name} size="md" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <span className="truncate font-semibold text-[var(--ink)]">{u.name}</span>
+                {u.default && (
+                  <span className="shrink-0">
+                    <StatusChip tone="accent">default</StatusChip>
+                  </span>
+                )}
+              </span>
+              <span className="block truncate font-mono-data text-[10px] text-[var(--muted)]">{id}</span>
+            </span>
+          </span>
+        );
+      },
     },
     {
       key: 'type',
       header: 'Type',
-      cellClass: 'text-[var(--muted)]',
-      render: (u: any) => u.type,
+      width: '12%',
+      cellClass: 'min-w-0 overflow-hidden',
+      render: (u: any) => (
+        <span className="block min-w-0">
+          <span className="block truncate text-[var(--muted)]">{u.type}</span>
+          <span className="block text-[10px] text-[var(--muted)]">{u.builtin ? 'Built-in' : 'Custom'}</span>
+        </span>
+      ),
     },
     {
       key: 'models',
       header: 'Models',
+      width: '6%',
       align: 'right',
       cellClass: 'tabular-nums text-[var(--muted)]',
       title: (u: any) =>
@@ -262,6 +279,7 @@ export function ProvidersView() {
     {
       key: 'base_url',
       header: 'Base URL',
+      width: '15%',
       truncate: true,
       cellClass: 'text-[var(--muted)]',
       title: (u: any) => u.base_url ?? '',
@@ -270,12 +288,14 @@ export function ProvidersView() {
     {
       key: 'formats',
       header: 'Formats',
+      width: '8%',
+      cellClass: 'min-w-0 overflow-hidden',
       render: (u: any) => {
         const chips = formatChips(u.formats);
         const declared = Array.isArray(u.formats) && u.formats.length > 0;
         const usable = !declared || u.formats.some((entry: FormatEntry) => entry.probe === 'passed');
         return (
-          <span className="inline-flex flex-wrap items-center gap-1">
+          <span className="inline-flex flex-wrap items-center gap-1 min-w-0">
             {chips.length ? (
               chips.map((entry) => (
                 <span
@@ -301,26 +321,30 @@ export function ProvidersView() {
     {
       key: 'status',
       header: 'Status',
+      width: '17%',
+      cellClass: 'min-w-0 overflow-hidden',
       title: (u: any) => results[u.name]?.error ?? '',
       render: (u: any) => {
         const isEnabled = u.enabled !== false;
         const health = results[u.name];
         return (
-          <span className="inline-flex items-center gap-2">
-            <span
-              className={`relative inline-flex rounded-full h-2 w-2 ${
-                isEnabled ? 'bg-[var(--live)]' : 'border border-[var(--muted)]'
-              }`}
-            />
-            <span className="text-[var(--muted)]">{isEnabled ? 'Enabled' : 'Disabled'}</span>
+          <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+            <span className="inline-flex items-center gap-1.5 shrink-0">
+              <span
+                className={`relative inline-flex rounded-full h-2 w-2 ${
+                  isEnabled ? 'bg-[var(--live)]' : 'border border-[var(--muted)]'
+                }`}
+              />
+              <span className="text-[var(--muted)]">{isEnabled ? 'Enabled' : 'Disabled'}</span>
+            </span>
             {health ? (
-              <span className={health.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}>
+              <span className={`shrink-0 ${health.ok ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}`}>
                 {health.ok ? `${health.ms}ms` : 'unreachable'}
               </span>
             ) : null}
             <button
               type="button"
-              className="btn-secondary text-[10px] py-0.5 px-1.5"
+              className="btn-secondary text-[10px] py-0.5 px-1.5 shrink-0"
               disabled={testing === u.name}
               onClick={() => void handleTest(u.name)}
             >
@@ -333,6 +357,8 @@ export function ProvidersView() {
     {
       key: 'policy',
       header: 'Policy',
+      width: '12%',
+      cellClass: 'min-w-0 overflow-hidden',
       render: (u: any) => (
         <PolicyChip
           type="providers"
@@ -342,16 +368,11 @@ export function ProvidersView() {
       ),
     },
     {
-      key: 'kind',
-      header: 'Kind',
-      cellClass: 'text-[var(--muted)]',
-      render: (u: any) => (u.builtin ? 'Built-in' : 'Custom'),
-    },
-    {
       key: 'actions',
       header: '',
+      width: '6%',
       align: 'right',
-      cellClass: 'whitespace-nowrap w-10',
+      cellClass: 'whitespace-nowrap',
       render: (u: any) => {
         const isEnabled = u.enabled !== false;
         return (
@@ -442,6 +463,7 @@ export function ProvidersView() {
             columns={providerColumns}
             rows={pageSlice(upstreams, page, pageSize)}
             rowKey={(u: any) => u.name}
+            minWidth="920px"
           />
           <Pager
             page={page}

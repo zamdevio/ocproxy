@@ -9,6 +9,8 @@ export interface Column<T> {
   cellClass?: string;
   /** Truncate + full value on hover. Use for provider lists, model lists. */
   truncate?: boolean;
+  /** Optional explicit column width (CSS length or percentage). */
+  width?: string;
   title?: (row: T) => string | undefined;
   render: (row: T) => React.ReactNode;
 }
@@ -18,6 +20,8 @@ interface DataTableProps<T> {
   rows: T[];
   rowKey: (row: T) => string;
   rowClass?: (row: T) => string;
+  /** Keep dense tables readable on narrow screens with an inner scroll. */
+  minWidth?: string;
 }
 
 /**
@@ -25,11 +29,19 @@ interface DataTableProps<T> {
  * values truncate with the full value on hover), and a consistent header/row
  * chrome across routing and list pages. Paging lives in `<Pager />`.
  */
-export function DataTable<T>({ columns, rows, rowKey, rowClass }: DataTableProps<T>) {
+export function DataTable<T>({ columns, rows, rowKey, rowClass, minWidth }: DataTableProps<T>) {
   return (
     <div className="w-full overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="w-full table-fixed text-left border-collapse text-xs">
+        <table
+          className="w-full table-fixed text-left border-collapse text-xs"
+          style={minWidth ? { minWidth } : undefined}
+        >
+          <colgroup>
+            {columns.map((col) => (
+              <col key={col.key} style={col.width ? { width: col.width } : undefined} />
+            ))}
+          </colgroup>
           <thead>
             <tr className="border-b border-[var(--rule)] text-[11px] font-medium text-[var(--muted)]">
               {columns.map((col) => (

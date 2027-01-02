@@ -95,7 +95,6 @@ export function PoliciesView() {
   const [clientName, setClientName] = useState('');
   const [clientRpm, setClientRpm] = useState('');
   const [clientAllow, setClientAllow] = useState<string[]>([]);
-  const [clientDeny, setClientDeny] = useState<string[]>([]);
   const [clientMaxBody, setClientMaxBody] = useState('');
   const [clientExpires, setClientExpires] = useState('');
   const [clientUpstreams, setClientUpstreams] = useState<string[]>([]);
@@ -186,7 +185,6 @@ export function PoliciesView() {
       const name = pickEntityName(focusName, names);
       setClientRpm('');
       setClientAllow([]);
-      setClientDeny([]);
       setClientMaxBody('');
       setClientExpires('');
       setClientUpstreams([]);
@@ -219,7 +217,6 @@ export function PoliciesView() {
     setClientName(client.name);
     setClientRpm(client.rpm != null ? String(client.rpm) : '');
     setClientAllow([...(client.allowed_models ?? [])].map(String));
-    setClientDeny([...(client.denied_models ?? [])].map(String));
     setClientMaxBody(client.max_body_bytes != null ? String(client.max_body_bytes) : '');
     setClientExpires(client.expires_at && client.expires_at !== 'never' ? String(client.expires_at) : '');
     setClientUpstreams([...(client.upstreams ?? [])].map(String));
@@ -269,7 +266,6 @@ export function PoliciesView() {
       await api.setTokenPolicy(clientName, {
         rpm: clientRpm.trim() ? Number(clientRpm) : null,
         allowed_models: clientAllow,
-        denied_models: clientDeny,
         max_body_bytes: clientMaxBody.trim() ? Number(clientMaxBody) : null,
         expires_at: clientExpires.trim() || 'never',
         upstreams: clientUpstreams,
@@ -755,15 +751,6 @@ export function PoliciesView() {
             onChange={setClientAllow}
             loading={modelCatalog.modelsLoading}
             error={modelCatalog.modelsError}
-          />
-          <ModelAllowlistPicker
-            providers={clientUpstreams}
-            modelsByProvider={modelCatalog.modelsByProvider}
-            selected={clientDeny}
-            onChange={setClientDeny}
-            loading={modelCatalog.modelsLoading}
-            error={modelCatalog.modelsError}
-            mode="deny"
           />
           <div>
             <label htmlFor="Policies-client-body" className="block text-[12px] font-medium text-[var(--muted)] mb-1">

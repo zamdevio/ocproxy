@@ -22,6 +22,14 @@ Tailscale direct bind, access tiers/onboarding, and a repo-wide hardening pass
   backup validation/rollback, logs, autostart, check semantics), and dashboard
   (CSRF provider icons, format overrides, confirmations, local-only gating,
   deep links, tables, mocks).
+- **Dashboard and CLI follow-up**: `ui.expose` is the documented master remote
+  surface gate (enabling a surface enables it; recovery copy names the actual
+  closed gate(s) and commands); `ocproxy config list` prints a colored nested
+  tree while `--json`/`--quiet` keep their contracts; Sessions disables bulk
+  revoke when only your current session is active and signs out on revoking it;
+  shared provider/allowed-model pickers cover API and node tokens (stored
+  denied-model policies stay honored); Providers stacks ID under name and Kind
+  under type with non-overlapping widths; page queries surface retryable errors.
 - **Checklist completion**: removed legacy client aliases and the unused token
   protocol field; replaced `requires_session` with `session_mode`
   `auto | static | off`; provider default probe model, post-create probe offer,

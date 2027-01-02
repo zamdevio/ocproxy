@@ -47,7 +47,6 @@ interface EditForm {
   rpm: string;
   maxBody: string;
   allowedModels: string[];
-  deniedModels: string[];
   toolsMode: string;
 }
 
@@ -59,7 +58,6 @@ function formFor(view: TokenView): EditForm {
     rpm: view.rpm === null ? '' : String(view.rpm),
     maxBody: view.max_body_bytes === null ? '' : String(view.max_body_bytes),
     allowedModels: view.allowed_models ?? [],
-    deniedModels: view.denied_models ?? [],
     toolsMode: view.tools_mode ?? '',
   };
 }
@@ -73,7 +71,6 @@ function patchFor(view: TokenView, form: EditForm): TokenPatch {
   if (form.rpm.trim() !== before.rpm) patch.rpm = optionalNumber(form.rpm);
   if (form.maxBody.trim() !== before.maxBody) patch.max_body_bytes = optionalNumber(form.maxBody);
   if (form.allowedModels.join(',') !== before.allowedModels.join(',')) patch.allowed_models = form.allowedModels;
-  if (form.deniedModels.join(',') !== before.deniedModels.join(',')) patch.denied_models = form.deniedModels;
   if (form.toolsMode !== before.toolsMode) patch.tools_mode = form.toolsMode || null;
   return patch;
 }
@@ -94,7 +91,6 @@ export function TokensView() {
   const [newName, setNewName] = useState('');
   const [newUpstreams, setNewUpstreams] = useState<string[]>([]);
   const [newAllowedModels, setNewAllowedModels] = useState<string[]>([]);
-  const [newDeniedModels, setNewDeniedModels] = useState<string[]>([]);
   const [newExpires, setNewExpires] = useState('');
 
   const [editTarget, setEditTarget] = useState<TokenView | null>(null);
@@ -147,7 +143,6 @@ export function TokensView() {
         name: newName.trim(),
         upstreams: newUpstreams.length > 0 ? newUpstreams : undefined,
         allowed_models: newAllowedModels.length > 0 ? newAllowedModels : undefined,
-        denied_models: newDeniedModels.length > 0 ? newDeniedModels : undefined,
         expires: newExpires || undefined,
       });
       setTokenModalTitle('API Token Created');
@@ -156,7 +151,6 @@ export function TokensView() {
       setNewName('');
       setNewUpstreams([]);
       setNewAllowedModels([]);
-      setNewDeniedModels([]);
       setNewExpires('');
       void loadTokens(true);
       showToast(
@@ -420,7 +414,6 @@ export function TokensView() {
             onChange={(next) => {
               setNewUpstreams(next);
               setNewAllowedModels([]);
-              setNewDeniedModels([]);
             }}
             loading={catalog.upstreamsLoading}
             error={catalog.upstreamsError}
@@ -432,15 +425,6 @@ export function TokensView() {
             onChange={setNewAllowedModels}
             loading={catalog.modelsLoading}
             error={catalog.modelsError}
-          />
-          <ModelAllowlistPicker
-            providers={newUpstreams}
-            modelsByProvider={catalog.modelsByProvider}
-            selected={newDeniedModels}
-            onChange={setNewDeniedModels}
-            loading={catalog.modelsLoading}
-            error={catalog.modelsError}
-            mode="deny"
           />
           <div>
             <label htmlFor="Tokens-field-2" className={FIELD_LABEL}>
@@ -506,15 +490,6 @@ export function TokensView() {
               onChange={(next) => setField('allowedModels', next)}
               loading={catalog.modelsLoading}
               error={catalog.modelsError}
-            />
-            <ModelAllowlistPicker
-              providers={editForm.upstreams}
-              modelsByProvider={catalog.modelsByProvider}
-              selected={editForm.deniedModels}
-              onChange={(next) => setField('deniedModels', next)}
-              loading={catalog.modelsLoading}
-              error={catalog.modelsError}
-              mode="deny"
             />
             <div>
               <label htmlFor="Tokens-edit-expires" className={FIELD_LABEL}>

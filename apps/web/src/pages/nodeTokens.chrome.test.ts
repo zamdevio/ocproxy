@@ -16,3 +16,12 @@ for (const [name, source] of [
     expect(source).toContain('Edit allowlist for');
   });
 }
+
+test('token create/edit dialogs omit the redundant denied-models picker', () => {
+  const tokens = fs.readFileSync(path.join(import.meta.dir, 'Tokens.tsx'), 'utf8');
+  const policies = fs.readFileSync(path.join(import.meta.dir, 'Policies.tsx'), 'utf8');
+  for (const source of [nodes, sessions, tokens, policies]) {
+    expect(source).not.toContain('mode="deny"');
+    expect(source).not.toContain('Denied models');
+  }
+});
