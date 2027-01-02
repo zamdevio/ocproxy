@@ -4,11 +4,11 @@
 
 ## What is left
 
-1. **Open phases:** none. Landed work lives in [`shipped/README.md`](./shipped/README.md); open defects in [`phases/bugs.md`](./phases/bugs.md) (none open; next free BUG-075). Decisions, small features, and cleanup continue in [`phases/checklist.md`](./phases/checklist.md) — none of the remaining cleanup/feature items gate v0.6.0.
-2. **Smoke-test before release** — release gate is green locally on the 43-commit batch; push `main`, watch CI, then tag `v0.6.0` when asked. Manual UI checkout notes are in `temp/manual-checkout.md`.
+1. **Open phases:** none. Landed work lives in [`shipped/README.md`](./shipped/README.md); open defects in [`phases/bugs.md`](./phases/bugs.md) (none open; next free BUG-075); [`phases/checklist.md`](./phases/checklist.md) has no unchecked items.
+2. **v0.6.0 is prepped** — versions 0.6.0, release notes written, gate green locally on the 52-commit batch (915 tests); push `main`, watch CI, then tag `v0.6.0` when approved. Manual UI checkout notes are in `temp/manual-checkout.md`.
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 
-Recently landed: provider presets (registry + schema 7 + CLI/gallery), contract sweep (20 dispatch-level tests), bind-coherence (bind authority + upgrade hardening), non-chat passthrough (chat-only translation gate). Earlier (UI/policies wrap): shell light/dark + mobile icons, typed Policies, hyphen-free hex tokens, TanStack `usePageQuery` on Policies, topology lines + traffic caps, always-fresh web on `cli:build`.
+Recently landed: v0.6 checklist completion (legacy aliases/protocol cleanup, session_mode schema 9, provider probe UX, provider picker for node tokens, CSRF cache, Failover copy, direct Anthropic IR decode + field mappings, web client/routing tests). Earlier: tailnet-IP bind, access tiers/onboarding, polish, deep audit, provider presets, contract sweep, bind-coherence, non-chat passthrough.
 
 Shipped receipts: [`shipped/README.md`](./shipped/README.md). Systems: [`systems/`](./systems/). Direct tailnet-IP bind receipt: [`shipped/tailnet-bind.md`](./shipped/tailnet-bind.md).
 

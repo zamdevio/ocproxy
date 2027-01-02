@@ -5,7 +5,7 @@ You are continuing work on **ocproxy** at `/home/amf/Tools/ocproxy` (Bun monorep
 over `/api/*` routes; user-facing docs in `docs/`, internal plans in `maintainer/`).
 
 **Freshness anchor:** this file was last synced at commit
-**`d35aa87` (2027-01-02 UTC)**. Check `git log --oneline -1` before trusting
+**`be972d4` (2027-01-02 UTC)**. Check `git log --oneline -1` before trusting
 the "Where the work stands" section — if HEAD has moved well past the anchor
 without this file updating, treat the later commits as newer-than-handoff work
 and re-read them first. (The sync commit itself naturally trails HEAD by one
@@ -33,8 +33,10 @@ session ends by re-syncing this file to the new HEAD.**
 GitHub artifacts published, notes extended in `scripts/release/note.txt` before
 tagging). Everything up to and including the presets work is in it.
 
-Since `v0.5.0` there are **41 local commits on `main` (ahead of `origin/main`,
-not pushed yet)**. Shipped in this batch:
+Since `v0.5.0` there are **52 local commits on `main` (ahead of `origin/main`,
+not pushed yet)**. v0.6.0 is prepared locally: versions are 0.6.0,
+`scripts/release/note.txt` is written, and the gate is green. Shipped in this
+batch:
 
 - **Access tiers, onboarding, and BUG-057** — per-surface capability matrix with
   server-side 403 boundary and dashboard dialogs; first-pair setup wizard;
@@ -57,22 +59,34 @@ not pushed yet)**. Shipped in this batch:
   rollback, logs, autostart, check semantics), and dashboard/web (CSRF icons,
   format overrides, confirmations, local-only gating, deep links, tables,
   mocks). Receipt `maintainer/shipped/deep-audit.md`.
+- **Checklist completion** — removed legacy client aliases and token protocol
+  field; replaced `requires_session` with `session_mode` (schema 9; Go/Console
+  derive by default); provider probe model/post-create probe offer/no-usable-
+  format list state; provider picker for node tokens; CSRF cache; collapsible
+  toast stack; Failover scope copy; direct Anthropic IR decode plus extra chat
+  field mappings; web client/routing tests; `node:sqlite` runtime specifier.
+  Receipts `maintainer/shipped/checklist.md` and updated
+  `maintainer/shipped/non-chat-passthrough.md`.
 
-Gate green on `d35aa87`: biome, knip, madge, expgov, typecheck, docs build,
-907 tests (380 core/proxy/web isolated + 527 CLI), `pnpm build`,
-`bun scripts/smoke-artifact.ts`. Production service restarted on
-`127.0.0.1:7410`; `tailscale serve` points at `127.0.0.1:7410`.
+Gate green on `be972d4`: biome, knip, madge, expgov, typecheck, docs build,
+915 tests (111 core + 190 proxy + 87 web + 527 CLI), `pnpm build`,
+`bun scripts/smoke-artifact.ts`, `pnpm publish:check`, `versions:verify`
+(0.6.0). Manual sandbox checks passed for v0.6 checklist UI (provider create
+with default probe model + post-create probe offer, no-usable-format list
+state, Nodes/Sessions provider picker, Failover copy), API shapes, probe,
+node-token default, and config migration v7→9. Production service is restarted
+on the final build at `127.0.0.1:7410`; `tailscale serve` points there.
 
 ## Work order from here
 
 Canonical order lives in [`phases/README.md`](phases/README.md) ("Now") — always
 re-check it. Summary:
 
-1. **Push the batch** (41 commits, gate-green) and watch the workflows.
-2. No proposed phase is open; [`phases/bugs.md`](phases/bugs.md) has no open
-   entries (next free ID **BUG-075**).
-3. No open Tailscale follow-up remains; direct bind to the tailnet IP only is
-   shipped in [`shipped/tailnet-bind.md`](shipped/tailnet-bind.md).
+1. **Push the batch** (52 commits, gate-green) and watch the workflows.
+2. **Tag `v0.6.0`** when approved (versions and release notes are prepared;
+   a `v*` tag runs release + npm publish). Do not tag without being asked.
+3. No proposed phase or bug is open; [`phases/checklist.md`](phases/checklist.md)
+   has no unchecked items. Next free bug ID **BUG-075**.
 4. Manual GitHub-only item from polish: upload `apps/docs/public/og.png` as the
    repo social preview if not already set (description/homepage/topics updated
    via `gh repo edit`).
@@ -123,7 +137,7 @@ step 3; trust git over this file.
   `/tmp`), run it detached with `setsid`, and delete it afterwards. Note:
   `capture` and `pair token --new` inside a sandbox need `XDG_DATA_HOME` pointed
   at the real `~/.local/share` for the OpenCode identity.
-- Config schema: `packages/core/src/config.ts` (zod, schema_version 7 after the
+- Config schema: `packages/core/src/config.ts` (zod, schema_version 9 after the
   presets migration, managed by migrations). Secrets split into `secrets.json`
   (0600) on write; `***` in exports is restored from the current config on
   import.
