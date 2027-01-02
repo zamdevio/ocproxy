@@ -42,3 +42,22 @@ dialog with default probe model and post-create probe offer, Providers list
 mint/edit PATCH behavior, Failover copy, token API without protocol, provider
 probe with default model, node-token default allowlist, and config migration
 v7→9 (`protocol` dropped, `requires_session` → `session_mode`).
+
+
+## 2027-01-02 — dashboard workflows, exposure gate, config tree
+
+- `ui.expose` is now documented and behaved as the master remote-surface gate:
+  enabling `ui.expose_tailscale` or `ui.expose_cloudflared` (Settings or
+  `ocproxy config set`) also opens it unless the same patch explicitly sets
+  `expose: false`. Recovery page/banner report the actual closed gate(s) and
+  commands; Settings labels the master and applies the server response.
+- `ocproxy config list` prints a colored nested tree; `--json`/`--quiet`
+  unchanged.
+- Sessions disables all bulk revoke buttons when the only active session is
+  your own; row Revoke stays enabled and redirects to `/login` after revoking
+  it.
+- Shared model pickers now cover API token create/edit and Policies token
+  policy, node-token dialogs support denied models and Sessions paginates node
+  tokens, Providers shows model counts with inline test state, page queries
+  surface retryable errors, and the mock preview handles rich models, presets,
+  and node links.

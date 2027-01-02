@@ -5,7 +5,7 @@
 ## What is left
 
 1. **Open phases:** none. Landed work lives in [`shipped/README.md`](./shipped/README.md); open defects in [`phases/bugs.md`](./phases/bugs.md) (none open; next free BUG-075); [`phases/checklist.md`](./phases/checklist.md) has no unchecked items.
-2. **v0.6.0 is prepped** — versions 0.6.0, release notes written, gate green locally on the current batch (925 tests); push `main`, watch CI, then tag `v0.6.0` when approved. Manual checkout is recorded in `shipped/tweaks.md`; the latest UI/behavior change list is in `temp/ui.md`.
+2. **v0.6.0 is prepped** — versions 0.6.0, release notes written, gate green locally on the current batch (940 tests); push `main`, watch CI, then tag `v0.6.0` when approved. Manual checkout is recorded in `shipped/tweaks.md`; the latest UI/behavior change list is in `temp/ui.md`.
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 
 Recently landed: v0.6 checklist completion (legacy aliases/protocol cleanup, session_mode schema 9, provider probe UX, provider picker for node tokens, CSRF cache, Failover copy, direct Anthropic IR decode + field mappings, web client/routing tests). Earlier: tailnet-IP bind, access tiers/onboarding, polish, deep audit, provider presets, contract sweep, bind-coherence, non-chat passthrough.

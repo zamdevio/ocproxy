@@ -4,14 +4,14 @@ This file is the live work-state handoff. When there is in-flight work, fill in
 the sections below. When the tree is clean and shipped, keep it short and point
 to the receipts and queues instead of repeating history.
 
-**Freshness anchor:** `fab086b` (2027-01-02 UTC) — no in-flight work; v0.6.0 is
+**Freshness anchor:** `49e4ac7` (2027-01-02 UTC) — no in-flight work; v0.6.0 is
 prepared locally.
 
 ## Where the work stands
 
 No active handoff. v0.6.0 is prepared on `main` (ahead of `origin/main`, not
-pushed): versions are 0.6.0, `scripts/release/note.txt` is
-written, and the gate is green (925 tests plus biome, knip, madge, expgov,
+pushed): versions are 0.6.0, `scripts/release/note.txt` is written, and the
+gate is green (940 tests plus biome, knip, madge, expgov,
 typecheck, docs build, build, smoke artifact, publish check). The checklist is
 closed (`maintainer/shipped/checklist.md`); no open bugs (next free ID BUG-075)
 or phases.
