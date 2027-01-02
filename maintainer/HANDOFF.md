@@ -5,7 +5,7 @@ You are continuing work on **ocproxy** at `/home/amf/Tools/ocproxy` (Bun monorep
 over `/api/*` routes; user-facing docs in `docs/`, internal plans in `maintainer/`).
 
 **Freshness anchor:** this file was last synced at commit
-**`13c1fed` (2027-01-02 UTC)**. Check `git log --oneline -1` before trusting
+**`d35aa87` (2027-01-02 UTC)**. Check `git log --oneline -1` before trusting
 the "Where the work stands" section — if HEAD has moved well past the anchor
 without this file updating, treat the later commits as newer-than-handoff work
 and re-read them first. (The sync commit itself naturally trails HEAD by one
@@ -33,44 +33,46 @@ session ends by re-syncing this file to the new HEAD.**
 GitHub artifacts published, notes extended in `scripts/release/note.txt` before
 tagging). Everything up to and including the presets work is in it.
 
-Since `v0.5.0` there are **40 local commits on `main` (ahead of `origin/main`,
+Since `v0.5.0` there are **41 local commits on `main` (ahead of `origin/main`,
 not pushed yet)**. Shipped in this batch:
 
 - **Access tiers, onboarding, and BUG-057** — per-surface capability matrix with
   server-side 403 boundary and dashboard dialogs; first-pair setup wizard;
   truncated/empty 200 stream detection and first-chunk failover; pairing links
   honor `ui.expose*`.
-- **Polish** — README rewrite around the new-user path, docs site refresh
-  (quick start, providers, clients, protocol translation, generated llms files,
-  theme, PNG social preview, edit links, CI docs build), release-hosted
-  readable installers with `--version`/`-Version` and `--dry-run`/`-WhatIf`,
-  demo seed + fake provider + 65s `demo.mp4`/poster, package metadata,
-  `CONTRIBUTING.md`, `SECURITY.md`, issue forms. Receipt
-  `maintainer/shipped/polish.md`.
-- **Final code scan fixes (BUG-059–BUG-074)** — full API capability coverage
-  for reads and backup/failover/logs/sessions; onboarding remote bootstrap;
-  concurrency slot release; per-attempt egress flags; first-chunk rejection
-  failover; pairing exposure/QR/port handling; colon model IDs; truncated SSE
-  boundary/memory; DST day stepping; malformed cookie handling; state DB
-  migration race; Node SQLite import fallback. Receipt rows in
-  `maintainer/shipped/README.md`.
+- **Polish** — README rewrite around the new-user path, docs site refresh,
+  release-hosted readable installers with version/dry-run, demo seed + fake
+  provider + 65s `demo.mp4`/poster, package metadata/community files, final
+  scan fixes. Receipts `maintainer/shipped/polish.md`, `deep-audit.md`.
+- **Tailnet-IP-only bind (final planned Tailscale item)** — direct tailnet
+  access binds the current tailnet IPv4 only (never `0.0.0.0`) with an
+  automatic loopback companion listener, stale-IP refresh on re-auth, pairing
+  serve publishing, dashboard/API parity, and tests. Receipt
+  `maintainer/shipped/tailnet-bind.md`.
+- **Deep audit round** — fixes across proxy/core (Node adapter, allowlist,
+  mesh rules/context/token expiry, SSRF normalization, secrets headers, cache
+  invalidation, concurrency 429, context truncation, Gemini/SSE translation,
+  expiry fail-closed, fd cleanup), CLI/service/exposure (upgrade ordering and
+  rollback, tunnel restart, session revoke-all, args/flags, backup crypto and
+  rollback, logs, autostart, check semantics), and dashboard/web (CSRF icons,
+  format overrides, confirmations, local-only gating, deep links, tables,
+  mocks). Receipt `maintainer/shipped/deep-audit.md`.
 
-Gate green on `13c1fed`: biome, knip, madge, expgov, typecheck, 893 tests (380
-core/proxy/web isolated + 513 CLI), `pnpm build`, `bun scripts/smoke-artifact.ts`,
-`pnpm docs:build`. Production service was left running; `tailscale serve` was
-restored to `127.0.0.1:7410` after the isolated demo.
+Gate green on `d35aa87`: biome, knip, madge, expgov, typecheck, docs build,
+907 tests (380 core/proxy/web isolated + 527 CLI), `pnpm build`,
+`bun scripts/smoke-artifact.ts`. Production service restarted on
+`127.0.0.1:7410`; `tailscale serve` points at `127.0.0.1:7410`.
 
 ## Work order from here
 
 Canonical order lives in [`phases/README.md`](phases/README.md) ("Now") — always
 re-check it. Summary:
 
-1. **Push the batch** (40 commits, gate-green) and watch the workflows.
+1. **Push the batch** (41 commits, gate-green) and watch the workflows.
 2. No proposed phase is open; [`phases/bugs.md`](phases/bugs.md) has no open
    entries (next free ID **BUG-075**).
-3. Optional remaining follow-up in [`phases/tailscale.md`](phases/tailscale.md):
-   bind to the tailnet IP only (deprioritized; tailnet IPs change on re-auth,
-   WSL2 NAT).
+3. No open Tailscale follow-up remains; direct bind to the tailnet IP only is
+   shipped in [`shipped/tailnet-bind.md`](shipped/tailnet-bind.md).
 4. Manual GitHub-only item from polish: upload `apps/docs/public/og.png` as the
    repo social preview if not already set (description/homepage/topics updated
    via `gh repo edit`).
