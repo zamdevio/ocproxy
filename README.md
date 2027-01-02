@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://theocproxy.pages.dev/ocproxy.svg" width="72" height="72" alt="ocproxy mark" />
+  <img src="https://theocproxy.pages.dev/opencode.svg" width="72" height="72" alt="ocproxy mark" />
 
   <h1>ocproxy</h1>
 

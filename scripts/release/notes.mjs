@@ -96,23 +96,24 @@ function commitsSince(currentTag) {
     .filter(Boolean);
 }
 
+const COMMIT_SECTIONS = [
+  ['Changes', '✨', ['feat']],
+  ['Fixes', '🐛', ['fix']],
+  ['Performance', '⚡', ['perf']],
+  ['Documentation', '📝', ['docs']],
+  ['Tests', '🧪', ['test']],
+  ['Maintenance', '🔧', ['chore', 'ci', 'refactor', 'build']],
+  ['Other', '📦', []],
+];
+
 function groupCommits(subjects) {
-  const groups = new Map([
-    ['Features', []],
-    ['Fixes', []],
-    ['Docs', []],
-    ['Maintenance', []],
-    ['Other', []],
-  ]);
+  const groups = new Map(COMMIT_SECTIONS.map(([title]) => [title, []]));
   for (const subject of subjects) {
     const kind = subject.match(/^(\w+)(?:\([^)]+\))?!?:/)?.[1] ?? '';
     const text = subject.replace(/^(\w+)(?:\([^)]+\))?!?:\s*/, '');
-    if (kind === 'feat') groups.get('Features').push(text);
-    else if (kind === 'fix') groups.get('Fixes').push(text);
-    else if (kind === 'docs') groups.get('Docs').push(text);
-    else if (kind === 'chore' || kind === 'ci' || kind === 'refactor' || kind === 'test') {
-      groups.get('Maintenance').push(text);
-    } else groups.get('Other').push(subject);
+    const section = COMMIT_SECTIONS.find(([, , kinds]) => kinds.includes(kind))?.[0] ?? 'Other';
+    if (section === 'Other') groups.get('Other').push(subject);
+    else groups.get(section).push(text);
   }
   return groups;
 }
@@ -121,9 +122,10 @@ function renderChanges(subjects) {
   if (subjects.length === 0) return 'No commit summary is available for this tag.';
   const groups = groupCommits(subjects);
   const parts = [];
-  for (const [title, items] of groups) {
+  for (const [title, emoji] of COMMIT_SECTIONS) {
+    const items = groups.get(title) ?? [];
     if (items.length === 0) continue;
-    parts.push(`### ${title}`, '', ...items.map((item) => `- ${item}`), '');
+    parts.push(`## ${emoji} ${title}`, '', ...items.map((item) => `- ${item}`), '');
   }
   return parts.join('\n').trim();
 }
@@ -140,11 +142,9 @@ function render(tag) {
     '',
     intro,
     '',
-    '## Changes',
-    '',
     changes,
     '',
-    '## Install',
+    '## 📥 Install',
     '',
     'Download the installer for this release, read it, then run it.',
     '',

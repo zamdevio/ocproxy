@@ -35,6 +35,28 @@ describe('install docs and scripts', () => {
     expect(hits).toEqual([]);
   });
 
+  test('release notes use one emoji per generated commit section and README uses the live logo path', () => {
+    const notes = read('scripts/release/notes.mjs');
+    for (const section of [
+      "['Changes', '✨'",
+      "['Fixes', '🐛'",
+      "['Performance', '⚡'",
+      "['Documentation', '📝'",
+      "['Tests', '🧪'",
+      "['Maintenance', '🔧'",
+      "['Other', '📦'",
+    ]) {
+      expect(notes).toContain(section);
+    }
+    expect(notes).toContain('## ${emoji} ${title}');
+    expect(notes).toContain('## 📥 Install');
+    expect(notes).not.toContain('### ${title}');
+    const readme = read('README.md');
+    expect(readme).toContain('src="https://theocproxy.pages.dev/opencode.svg"');
+    expect(readme).not.toContain('src="https://theocproxy.pages.dev/ocproxy.svg"');
+    expect(fs.existsSync(path.join(ROOT, 'apps/docs/public/opencode.svg'))).toBe(true);
+  });
+
   test('install scripts document headless options and release attachment', () => {
     const sh = read('scripts/install.sh');
     const ps1 = read('scripts/install.ps1');
