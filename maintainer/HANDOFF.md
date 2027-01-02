@@ -18,11 +18,10 @@ or phases.
 
 ## Work order from here
 
-1. Push `main` and watch CI.
-2. Tag `v0.6.0` when approved (a `v*` tag runs release + npm publish). Do not
-   tag without being asked.
-3. Optional GitHub-only polish: upload `apps/docs/public/og.png` as the repo
+1. Verify npm registry propagation (`npm view @zamdevio/ocproxy@0.6.0`).
+2. Optional GitHub-only polish: upload `apps/docs/public/og.png` as the repo
    social preview if it is not set.
+3. Next release: bump versions, write release notes, push `main`, then tag.
 
 ## Session template
 
