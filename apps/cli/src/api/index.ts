@@ -43,9 +43,19 @@ function capabilityForPath(path: string): AccessCapability | null {
     path === '/api/context' ||
     path.startsWith('/api/nodes') ||
     path.startsWith('/api/node-links') ||
-    path.startsWith('/api/egress')
+    path.startsWith('/api/egress') ||
+    path === '/api/failover' ||
+    path.startsWith('/api/sessions')
   ) {
     return 'manage-settings';
+  }
+  if (
+    path.startsWith('/api/backup') ||
+    path.startsWith('/api/storage') ||
+    path.startsWith('/api/inspector') ||
+    path === '/api/logs'
+  ) {
+    return 'manage-data';
   }
   return null;
 }

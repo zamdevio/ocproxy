@@ -77,9 +77,10 @@ export async function handleSettingsApi(
     path === '/api/config/key' &&
     req.method !== 'GET' &&
     (configKey === 'storage.retention' || configKey.startsWith('storage.retention.'));
+  const cfg = loadConfig(ctx.configFile, ctx.runtime);
+  const onboardingOpen = cfg.ui?.onboarded === false;
 
   if (req.method !== 'GET') {
-    const cfg = loadConfig(ctx.configFile, ctx.runtime);
     const exposureOk = isLocalControl(req) || surfaceCapability(req, cfg, 'manage-exposure');
     const tunnelOrTailscale =
       (path.startsWith('/api/tunnel') && path !== '/api/tunnel/login') ||
@@ -108,7 +109,16 @@ export async function handleSettingsApi(
         : path === '/api/pair/token'
           ? 'manage-tokens'
           : null;
-    if (capability && !isLocalControl(req)) {
+    // First-run onboarding must be completable from the remote surface the
+    // user just paired from; limit the bootstrap exception to exposure and
+    // the onboarded flag, and only while ui.onboarded is still false.
+    const onboardingKeys = new Set(['expose', 'expose_tailscale', 'expose_cloudflared', 'access', 'onboarded']);
+    const onboardingWrite =
+      onboardingOpen &&
+      path === '/api/settings' &&
+      Object.keys(action).length > 0 &&
+      Object.keys(action).every((key) => onboardingKeys.has(key));
+    if (capability && !isLocalControl(req) && !onboardingWrite) {
       const denied = requireCapability(req, loadConfig(ctx.configFile, ctx.runtime), capability);
       if (denied) return denied;
     }
@@ -177,8 +187,11 @@ export async function handleSettingsApi(
       return json(403, { error: 'raw config keys are local-only' });
     }
     if (!isLocalControl(req)) {
-      const denied = requireCapability(req, loadConfig(ctx.configFile, ctx.runtime), 'manage-data');
-      if (denied) return denied;
+      const onboardingRetention = onboardingOpen && retentionWrite;
+      if (!onboardingRetention) {
+        const denied = requireCapability(req, cfg, 'manage-data');
+        if (denied) return denied;
+      }
     }
     if (req.method === 'GET') {
       return control(() => json(200, getConfigKey(ctx, key, { redact: url.searchParams.get('reveal') !== '1' })));

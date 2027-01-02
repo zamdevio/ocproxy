@@ -289,7 +289,13 @@ function stripProviderPrefix(name: string, cfg: UpstreamConfig | undefined, valu
 }
 
 function policyModel(raw: string, names: string[], upstreams: Config['upstreams'] = {}): string {
-  const value = raw.includes(':') ? raw.split(':').slice(1).join(':') : raw;
+  let value = raw;
+  if (raw.includes(':')) {
+    const index = raw.indexOf(':');
+    const prefix = raw.slice(0, index);
+    const prefixed = names.some((name) => prefix === name || providerId(name, upstreams[name]) === prefix);
+    if (prefixed) value = raw.slice(index + 1);
+  }
   for (const name of names) {
     const stripped = stripProviderPrefix(name, upstreams[name], value);
     if (stripped && stripped !== value) return stripped;
@@ -828,7 +834,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         : client.upstream
           ? [client.upstream]
           : [];
-      const bareModel = requestedModel ? policyModel(requestedModel, scopedNames, config.upstreams) : '';
+      const policyNames = forcedUpstream ? [...new Set([forcedUpstream, ...scopedNames])] : scopedNames;
+      const bareModel = requestedModel ? policyModel(requestedModel, policyNames, config.upstreams) : '';
       if (bareModel && !modelPermitted(client, bareModel)) {
         return sendJson(403, { error: 'Model not allowed for this client', model: bareModel });
       }
@@ -1161,6 +1168,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         candName: string,
         candCfg: UpstreamConfig,
         urlOverride?: URL,
+        extraHeaders?: Record<string, string>,
       ): Promise<{
         res: Response | null;
         usedEgress: string;
@@ -1211,9 +1219,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             release: releaseCand,
           };
         }
+        const candGuard = checkUpstreamUrl(candUrl.href, url.origin);
+        if (!candGuard.ok) {
+          releaseCand();
+          return {
+            res: null,
+            usedEgress: 'direct',
+            timedOut: false,
+            networkError: false,
+            gateRejected: false,
+            release: releaseCand,
+          };
+        }
         const candHeaders = forwardHeaders(req, targetFormat);
         candAdapter.applyAuth(candCtx, candHeaders);
         for (const [key, value] of Object.entries(candCfg.headers ?? {})) candHeaders.set(key, value);
+        for (const [key, value] of Object.entries(extraHeaders ?? {})) candHeaders.set(key, value);
         if (!candHeaders.has('user-agent')) candHeaders.set('user-agent', 'ocproxy/1.0');
         candHeaders.set('x-ocproxy-hop', [...hopIds, instanceId].join(','));
         // The free lane is gated on looking like the official CLI: never leak
@@ -1247,6 +1268,8 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         const candIsFree = (candCfg.type ?? 'openai-compatible') === 'opencode-free';
         for (const egress of egressSeq) {
           const state = eg(egress);
+          networkError = false;
+          timedOut = false;
           try {
             res =
               egress !== 'direct' && network.fetchViaProxy
@@ -1276,12 +1299,17 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           }
         }
         if (res?.ok && clientStream && (res.headers.get('content-type') ?? '').includes('text/event-stream')) {
-          const peeked = await peekFirstSseChunk(res, Number(system.env('STREAM_FIRST_BYTE_TIMEOUT_MS') ?? 5000));
-          if (!peeked) {
+          try {
+            const peeked = await peekFirstSseChunk(res, Number(system.env('STREAM_FIRST_BYTE_TIMEOUT_MS') ?? 5000));
+            if (!peeked) {
+              networkError = true;
+              res = null;
+            } else {
+              res = peeked;
+            }
+          } catch {
             networkError = true;
             res = null;
-          } else {
-            res = peeked;
           }
         }
         return { res, usedEgress, timedOut, networkError, gateRejected, release: releaseCand };
@@ -1312,9 +1340,16 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           return name === upstreamName || passedFormats(cfg).includes(targetFormat);
         },
       );
+      const usableCandidates = candidates.filter((name) => {
+        const cfg = config.upstreams[name];
+        if (!cfg || cfg.enabled === false) return false;
+        if (missingRequiredSession(cfg, req, json)) return false;
+        const key = cfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
+        return Boolean(key) || upstreamType === 'opencode-free';
+      });
       const maxAttempts = Math.max(
         1,
-        Math.min(candidates.length, failoverCfg.enabled ? Math.max(failoverCfg.max_retries, 1) : 1),
+        Math.min(usableCandidates.length || 1, failoverCfg.enabled ? Math.max(failoverCfg.max_retries, 1) : 1),
       );
 
       let upstreamRes: Response | null = null;
@@ -1328,13 +1363,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       // fails: the client should see the gate's own 429/5xx, not a generic
       // 502 from us.
       let lastFailed: { res: Response; usedEgress: string } | null = null;
-      for (const candName of candidates.slice(0, maxAttempts)) {
+      for (const candName of usableCandidates.slice(0, maxAttempts)) {
         const candCfg = config.upstreams[candName];
-        if (!candCfg || candCfg.enabled === false) continue;
-        if (missingRequiredSession(candCfg, req, json)) continue;
-        const candKey =
-          candCfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
-        if (!candKey && upstreamType !== 'opencode-free') continue;
+        if (!candCfg) continue;
         const attempt = await attemptUpstream(candName, candCfg as UpstreamConfig);
         upstreamRes = attempt.res;
         usedEgress = attempt.usedEgress;
@@ -1348,21 +1379,23 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           gateRejected = true;
           break;
         }
-        if (upstreamRes && !shouldFailOver(upstreamRes.status, attempt.networkError, failoverCfg)) break;
-        if (upstreamRes) {
-          audit(runtime, {
-            id,
-            level: 'warn',
-            event: 'failover',
-            status: upstreamRes.status,
-            client: client.name,
-            upstream: candName,
-            detail: `failed over after ${upstreamRes.status}`,
-          });
-          lastFailed = { res: upstreamRes, usedEgress };
+        if (!upstreamRes) {
           release();
-          upstreamRes = null;
+          continue;
         }
+        if (!shouldFailOver(upstreamRes.status, attempt.networkError, failoverCfg)) break;
+        audit(runtime, {
+          id,
+          level: 'warn',
+          event: 'failover',
+          status: upstreamRes.status,
+          client: client.name,
+          upstream: candName,
+          detail: `failed over after ${upstreamRes.status}`,
+        });
+        lastFailed = { res: upstreamRes, usedEgress };
+        release();
+        upstreamRes = null;
       }
       if (!upstreamRes && lastFailed) {
         upstreamRes = lastFailed.res;
@@ -1452,25 +1485,9 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       }
 
       // Free lane fallback: if the gate rejects the merged tool roster, retry
-      // once with the exact CLI template (legacy behaviour). Rebuild the
-      // request for the chosen upstream, since failover may have switched it.
-      const retryCtx = {
-        cfg: upstreamCfg,
-        config,
-        protocol: targetFormat,
-        incomingPath: usedPath,
-        now: system.now(),
-      };
-      const retryAdapter = getUpstreamAdapter(upstreamType, targetFormat, clientStream);
-      const retryUrl = retryAdapter.buildUrl(retryCtx);
-      const baseHeaders = forwardHeaders(req, targetFormat);
-      retryAdapter.applyAuth(retryCtx, baseHeaders);
-      for (const [key, value] of Object.entries(upstreamCfg.headers ?? {})) baseHeaders.set(key, value);
-      if (!baseHeaders.has('user-agent')) baseHeaders.set('user-agent', 'ocproxy/1.0');
-      if (upstreamType === 'opencode-free') {
-        baseHeaders.delete('x-ocproxy-hop');
-        baseHeaders.delete('x-ocproxy-peer');
-      }
+      // once with the exact CLI template (legacy behaviour). Reuse the normal
+      // attempt path so URL guards, egress, concurrency, and stream peeking
+      // still apply.
       if (
         upstreamType === 'opencode-free' &&
         json &&
@@ -1479,14 +1496,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       ) {
         json.tools = FREE_TEMPLATE.tools;
         body = new TextEncoder().encode(JSON.stringify(json ?? {}));
-        const retryHeaders = new Headers(baseHeaders);
-        retryHeaders.set('x-opencode-retry', '1');
-        upstreamRes = await network.fetch(retryUrl, {
-          method: req.method,
-          headers: retryHeaders,
-          body,
-          signal: upstreamSignal(req),
+        const originalResponse = upstreamRes;
+        const originalRelease = release;
+        originalRelease();
+        const attempt = await attemptUpstream(upstreamName, upstreamCfg as UpstreamConfig, undefined, {
+          'x-opencode-retry': '1',
         });
+        if (attempt.res) {
+          void originalResponse.body?.cancel().catch(() => {});
+          upstreamRes = attempt.res;
+          release = attempt.release;
+          usedEgress = attempt.usedEgress;
+          timedOut = attempt.timedOut;
+        } else {
+          upstreamRes = originalResponse;
+          release = originalRelease;
+        }
       }
 
       // Tool-result shape probing: when the gate answers validation_error
@@ -1516,6 +1541,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
               body = new TextEncoder().encode(JSON.stringify(json ?? {}));
               const attempt = await attemptUpstream(upstreamName, upstreamCfg as UpstreamConfig);
               if (!attempt.res) {
+                attempt.release();
                 release = attempt.release;
                 continue;
               }

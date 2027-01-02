@@ -64,7 +64,7 @@ function surfaceOptions(data: PairingStatus | null, fallback: string): SurfaceOp
       id: 'tailnet',
       label: 'Tailnet',
       base: data?.tailscale ?? null,
-      enabled: exposeTailscale,
+      enabled: expose && exposeTailscale,
       reason: 'Dashboard on tailscale is off in Settings → General.',
     },
     {

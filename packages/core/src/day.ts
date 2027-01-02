@@ -34,9 +34,13 @@ export function dayInZone(ts: number, zone: string): string {
 /** The newest `count` calendar days in `zone` ending with today, oldest first. */
 export function recentDays(zone: string, count: number, now: number): string[] {
   const today = dayInZone(now, zone);
-  const start = zoneDayStartMs(today, zone);
+  if (count <= 0) return [];
+  // Step calendar dates in UTC so DST transitions neither skip nor duplicate a day.
+  const todayUtc = Date.parse(`${today}T00:00:00Z`);
   const days: string[] = [];
-  for (let offset = count - 1; offset >= 0; offset--) days.push(dayInZone(start - offset * 86_400_000, zone));
+  for (let offset = count - 1; offset >= 0; offset--) {
+    days.push(new Date(todayUtc - offset * 86_400_000).toISOString().slice(0, 10));
+  }
   return days;
 }
 

@@ -116,6 +116,10 @@ const TOKEN_POLICY = [
 ];
 const TOKEN_PROTOCOL = { flags: '--protocol <p>', summary: 'openai, anthropic, or google', default: 'openai' };
 const SERVE_START = { flags: '--serve', summary: 'Point tailscale serve at this port and use the HTTPS URL' };
+const NO_ONBOARDING = {
+  flags: '--no-onboarding',
+  summary: 'Do not reset first-run onboarding for this pairing link',
+};
 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
@@ -553,6 +557,7 @@ export function buildRegistry(): CommandSpec {
             TUNNEL_ROTATE,
             PAIR_QUICK,
             SERVE_START,
+            NO_ONBOARDING,
             YES,
           ]),
           leaf('status', 'Show dashboard status'),
@@ -565,6 +570,7 @@ export function buildRegistry(): CommandSpec {
             TUNNEL_ROTATE,
             PAIR_QUICK,
             SERVE_START,
+            NO_ONBOARDING,
             YES,
           ]),
           leaf('restart', 'Print a fresh pairing link and refresh tunnel or serve', undefined, [
@@ -574,6 +580,7 @@ export function buildRegistry(): CommandSpec {
             TUNNEL_ROTATE,
             PAIR_QUICK,
             SERVE_START,
+            NO_ONBOARDING,
             YES,
           ]),
           leaf('token', 'Get a dashboard token (bare shows help; --new mints one)', undefined, [

@@ -211,4 +211,78 @@ describe('access-tiers-0 server boundary', () => {
     );
     expect(res.status).toBe(200);
   });
+
+  test('mutating routes without earlier capability maps are denied remotely', async () => {
+    const { handle } = setup();
+    const auth = await signedIn(handle);
+    const cases: Array<[string, string, unknown, AccessCapability]> = [
+      ['https://demo.trycloudflare.com/api/failover', 'POST', { enabled: false }, 'manage-settings'],
+      ['https://demo.trycloudflare.com/api/logs?name=proxy', 'DELETE', undefined, 'manage-data'],
+      ['https://demo.trycloudflare.com/api/sessions/limit', 'POST', { max: 3 }, 'manage-settings'],
+      ['https://demo.trycloudflare.com/api/backup/import', 'POST', {}, 'manage-data'],
+    ];
+    for (const [url, method, body, capability] of cases) {
+      const res = await handle(remoteRequest(auth, url, method, body));
+      expect(res.status, url).toBe(403);
+      expect(await res.json(), url).toMatchObject({ code: 'capability_denied', capability });
+    }
+  });
+
+  test('view: false blocks all API reads and events, not only storage and inspector', async () => {
+    const { handle, configFile } = setup();
+    const cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    cfg.ui.access = { tailscale: { view: false } };
+    fs.writeFileSync(configFile, JSON.stringify(cfg), { mode: 0o600 });
+    const auth = await signedIn(handle);
+    for (const pathName of ['/api/settings', '/api/usage', '/api/logs', '/api/events', '/api/config/validate']) {
+      const res = await handle(remoteRequest(auth, `https://host.ts.net${pathName}`));
+      expect(res.status, pathName).toBe(403);
+      expect(await res.json(), pathName).toMatchObject({ code: 'capability_denied', capability: 'view' });
+    }
+  });
+
+  test('first-run onboarding can save exposure remotely while onboarded is false', async () => {
+    const { handle } = setup({ onboarded: false });
+    const auth = await signedIn(handle);
+    const allowed = await handle(
+      remoteRequest(auth, 'https://demo.trycloudflare.com/api/settings', 'POST', {
+        expose: true,
+        expose_cloudflared: true,
+        expose_tailscale: false,
+        onboarded: true,
+      }),
+    );
+    expect(allowed.status).toBe(200);
+    const denied = await handle(
+      remoteRequest(auth, 'https://demo.trycloudflare.com/api/settings', 'POST', { port: 7420 }),
+    );
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ code: 'capability_denied', capability: 'manage-settings' });
+  });
+
+  test('onboarding may save usage retention remotely before setup finishes', async () => {
+    const { handle } = setup({ onboarded: false });
+    const auth = await signedIn(handle);
+    const allowed = await handle(
+      remoteRequest(auth, 'https://demo.trycloudflare.com/api/config/key', 'POST', {
+        key: 'storage.retention.usage',
+        value: '14d',
+      }),
+    );
+    expect(allowed.status).toBe(200);
+    const pool = await handle(
+      remoteRequest(auth, 'https://demo.trycloudflare.com/api/config/key', 'POST', {
+        key: 'storage.retention.logs',
+        value: '14d',
+      }),
+    );
+    expect(pool.status).toBe(200);
+  });
+
+  test('malformed cookie values do not crash the dashboard handler', async () => {
+    const { handle } = setup();
+    const res = await handle(new Request('http://127.0.0.1:7410/login', { headers: { cookie: 'theme=%' } }));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('ocproxy');
+  });
 });

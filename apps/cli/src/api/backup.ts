@@ -1,3 +1,4 @@
+import { loadConfig } from '@ocproxy/core';
 import type { SessionSurface } from '../auth/sessions';
 import {
   BUNDLES,
@@ -14,6 +15,7 @@ import {
 import { ControlError } from '../control';
 import { isRunning, readService } from '../service/services';
 import type { CliContext } from '../types';
+import { requireCapability } from './access';
 
 const LOCAL_ONLY =
   'secrets and nodes hold credentials, so they can only be backed up or restored from the local dashboard (127.0.0.1)';
@@ -94,6 +96,13 @@ export async function handleBackupApi(
       );
       const plan = planRestore(ctx, opened, only);
       if (!local && plan.some((item) => SENSITIVE_BUNDLES.has(item.bundle))) return json(403, { error: LOCAL_ONLY });
+      if (body.apply === true && !local) {
+        const touchesSettings = plan.some((item) => item.bundle === 'config');
+        if (touchesSettings) {
+          const denied = requireCapability(req, loadConfig(ctx.configFile, ctx.runtime), 'manage-settings');
+          if (denied) return denied;
+        }
+      }
       const summary = {
         created: opened.manifest.created,
         ocproxy: opened.manifest.ocproxy,

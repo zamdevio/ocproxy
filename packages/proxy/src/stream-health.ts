@@ -42,6 +42,9 @@ export async function peekFirstSseChunk(res: Response, timeoutMs: number): Promi
   let first: { done: boolean; value?: Uint8Array } | 'timeout';
   try {
     first = await Promise.race([reader.read(), timeout]);
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -49,7 +52,10 @@ export async function peekFirstSseChunk(res: Response, timeoutMs: number): Promi
     await reader.cancel().catch(() => {});
     return null;
   }
-  if (first.done || !first.value) return null;
+  if (first.done || !first.value) {
+    if (!first.done) await reader.cancel().catch(() => {});
+    return null;
+  }
   const firstChunk = first.value;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -88,16 +94,26 @@ export function wrapTruncatedSse(
       const { done, value } = await reader.read();
       if (done) {
         if (!terminal) {
+          const tail = decoder.decode();
+          if (tail) buffer += tail;
           state.truncated = true;
           onTruncated?.();
-          controller.enqueue(encoder.encode(syntheticFrame(protocol)));
+          const prefix = buffer && !buffer.endsWith('\n\n') ? '\n\n' : '';
+          controller.enqueue(encoder.encode(prefix + syntheticFrame(protocol)));
         }
         controller.close();
         return;
       }
       const text = decoder.decode(value, { stream: true });
-      buffer += text;
-      if (hasTerminal(protocol, buffer)) terminal = true;
+      if (!terminal) {
+        buffer += text;
+        if (hasTerminal(protocol, buffer)) {
+          terminal = true;
+          buffer = '';
+        } else if (buffer.length > 4096) {
+          buffer = buffer.slice(-2048);
+        }
+      }
       controller.enqueue(value);
     },
     cancel(reason) {

@@ -39,10 +39,19 @@ export function OnboardingView() {
   const finish = async (changes: Array<{ key: string; value: unknown }>) => {
     setBusy(true);
     try {
+      const settings: Record<string, unknown> = { onboarded: true };
+      let usageRetention: string | null = null;
       for (const change of changes) {
-        await api.setConfigKey(change.key, change.value);
+        if (change.key.startsWith('ui.')) {
+          settings[change.key.slice(3)] = change.value;
+        } else if (change.key === 'storage.retention.usage') {
+          usageRetention = String(change.value);
+        } else {
+          await api.setConfigKey(change.key, change.value);
+        }
       }
-      await api.setConfigKey('ui.onboarded', true);
+      await api.saveSettings(settings);
+      if (usageRetention !== null) await api.setConfigKey('storage.retention.usage', usageRetention);
       showToast('Setup complete', 'success');
       window.location.hash = '#/overview';
     } catch (err: any) {
@@ -128,12 +137,7 @@ export function OnboardingView() {
             </select>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              className="btn-secondary text-xs"
-              disabled={busy}
-              onClick={() => void finish([]).then(() => api.setConfigKey('ui.onboarded', true))}
-            >
+            <button type="button" className="btn-secondary text-xs" disabled={busy} onClick={() => void finish([])}>
               Skip — use defaults
             </button>
             <button

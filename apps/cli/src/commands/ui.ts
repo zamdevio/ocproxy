@@ -20,7 +20,7 @@ import {
   verifyPairingHash,
 } from '@ocproxy/core';
 import { handleApi } from '../api';
-import { surfaceCapability } from '../api/access';
+import { requireCapability, surfaceCapability } from '../api/access';
 import { controlErrorResponse } from '../api/hooks';
 import { isLocalControl } from '../api/local';
 import { handleSessionApi } from '../api/session';
@@ -123,7 +123,13 @@ function parseCookies(header: string | null): Record<string, string> {
   for (const part of (header ?? '').split(';')) {
     const index = part.indexOf('=');
     if (index < 0) continue;
-    out[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
+    const key = part.slice(0, index).trim();
+    const raw = part.slice(index + 1).trim();
+    try {
+      out[key] = decodeURIComponent(raw);
+    } catch {
+      out[key] = raw;
+    }
   }
   return out;
 }
@@ -710,6 +716,19 @@ export function createDashboardHandler(
     }
 
     try {
+      // Rendered dashboard reads are subject to the `view` capability. The
+      // `/api/session` route above stays reachable so the SPA can explain a
+      // denial instead of showing an empty shell.
+      if (url.pathname.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        const denied = requireCapability(req, config, 'view');
+        if (denied) return denied;
+      }
+      // Session mutations (limit, revoke-others, delete) are writes; logout
+      // above stays available to every signed-in session.
+      if (url.pathname.startsWith('/api/sessions') && req.method !== 'GET' && req.method !== 'HEAD') {
+        const denied = requireCapability(req, config, 'manage-settings');
+        if (denied) return denied;
+      }
       const sessionResponse = await handleSessionApi(ctx, req, url, {
         entries: () => sessions.entries(),
         max: () => sessionMax(config),

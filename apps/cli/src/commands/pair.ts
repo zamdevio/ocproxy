@@ -248,8 +248,11 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   if (!running) {
     await maybeWiden();
     await start();
-  } else if (running.host !== desiredHost && ctx.flags.host !== undefined) {
-    // Explicit --host differing from the running bind: honor the flag.
+  } else if (
+    (running.host !== desiredHost && ctx.flags.host !== undefined) ||
+    (typeof ctx.flags.port === 'string' && running.port !== preferredPort)
+  ) {
+    // Explicit --host or --port differing from the running service: honor it.
     await stopService(ctx, 'proxy');
     await start();
   }
@@ -279,7 +282,9 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   if (!flagOn(ctx, 'no-onboarding')) {
     try {
       createConfigStore(ctx.configFile, ctx.runtime).update((draft) => {
-        draft.ui = { ...(draft.ui ?? {}), onboarded: false };
+        // Show the first-run setup once. Never overwrite a completed setup
+        // (true) on later pair/rotate calls; Settings -> Rerun setup sets false.
+        if (draft.ui?.onboarded !== true) draft.ui = { ...(draft.ui ?? {}), onboarded: false };
       });
     } catch {
       /* onboarding flag is best effort */
@@ -339,10 +344,7 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
       ['remote', remote],
       ['port', String(port)],
       ['local', local],
-      [
-        'tailnet',
-        tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : tailnetExposed ? (tailnet ?? '-') : 'blocked',
-      ],
+      ['tailnet', tailnet ?? (tailnetExposed ? '-' : 'blocked')],
       ['serve', tailnetServe ?? (tailnetExposed ? '-' : 'blocked')],
       ...(serveStale
         ? ([['serve note', `points at port ${servePort}; refresh with ocproxy pair rotate --serve`]] as Array<
@@ -360,17 +362,19 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     ]),
   );
 
-  // QR: serve → tailscale → cloudflared. Never loopback; skip when --remote local.
+  // QR matches the selected remote surface. Never loopback; skip when --remote local.
   const remoteLink =
     remote === 'local'
       ? null
-      : remoteQrUrl({
-          serve: tailnetExposed ? tailnetServe : null,
-          tailscale: tailnetExposed
-            ? (tailnet ?? (tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null))
-            : null,
-          tunnel: tunnelExposed ? tunnel : null,
-        });
+      : remote === 'tailscale'
+        ? (tailnetServe ?? tailnet)
+        : remote === 'cloudflared'
+          ? tunnel
+          : remoteQrUrl({
+              serve: tailnetServe,
+              tailscale: tailnet,
+              tunnel,
+            });
   if (remoteLink) {
     print('');
     print(renderQrTerminal(remoteLink));

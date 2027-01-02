@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import type { PathSet } from './paths';
 import type { RuntimeAdapters } from './runtime/contracts';
 
@@ -83,16 +83,68 @@ export function migrateStateDb(db: Database): void {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(SCHEMA);
-  const inspectorColumns = db.query('PRAGMA table_info(inspector_traces)').all() as { name: string }[];
-  if (!inspectorColumns.some((column) => column.name === 'truncated')) {
-    db.exec('ALTER TABLE inspector_traces ADD COLUMN truncated INTEGER');
+  // Serialize the column add + version bump so two processes opening an old
+  // database at the same time cannot both try to add `truncated`.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const inspectorColumns = db.query('PRAGMA table_info(inspector_traces)').all() as { name: string }[];
+    if (!inspectorColumns.some((column) => column.name === 'truncated')) {
+      db.exec('ALTER TABLE inspector_traces ADD COLUMN truncated INTEGER');
+    }
+    db.exec(`PRAGMA user_version = ${STATE_DB_VERSION}`);
+    db.exec('COMMIT');
+  } catch (e) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {}
+    throw e;
   }
-  db.exec(`PRAGMA user_version = ${STATE_DB_VERSION}`);
 }
+
+interface NodeSqliteDb {
+  prepare(sql: string): {
+    get(...params: unknown[]): unknown;
+    all(...params: unknown[]): unknown[];
+    run(...params: unknown[]): { changes?: number | bigint };
+  };
+  exec(sql: string): void;
+  close(): void;
+}
+
+async function openDriver(): Promise<(file: string) => Database> {
+  if (typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined') {
+    const { Database: BunDatabase } = await import('bun:sqlite');
+    return (file: string) => new BunDatabase(file) as unknown as Database;
+  }
+  const mod = (await import('node:sqlite')) as unknown as {
+    DatabaseSync: new (file: string) => NodeSqliteDb;
+  };
+  return (file: string) => {
+    const raw = new mod.DatabaseSync(file);
+    const wrapped = {
+      query(sql: string) {
+        const statement = raw.prepare(sql);
+        return {
+          get: (...params: unknown[]) => statement.get(...params),
+          all: (...params: unknown[]) => statement.all(...params),
+          run: (...params: unknown[]) => {
+            const result = statement.run(...params);
+            return { changes: Number(result.changes ?? 0) };
+          },
+        };
+      },
+      exec: (sql: string) => raw.exec(sql),
+      close: () => raw.close(),
+    };
+    return wrapped as unknown as Database;
+  };
+}
+
+const openRaw = await openDriver();
 
 /** Open the state database and bring it to `STATE_DB_VERSION`. Use `:memory:` in tests. */
 export function openStateDb(file: string): Database {
-  const db = new Database(file);
+  const db = openRaw(file);
   try {
     migrateStateDb(db);
   } catch (e) {

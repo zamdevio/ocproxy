@@ -56,13 +56,16 @@ export interface SeriesDay {
 export function padSeries(
   series: Array<{ day: string; requests: number; errors: number; ms: number }>,
   zone: string,
+  now: number = Date.now(),
 ): SeriesDay[] {
   const byDay = new Map(series.map((item) => [item.day, item]));
   const days: SeriesDay[] = [];
-  const today = zoneDay(Date.now(), zone);
-  const start = zoneDayStartMs(today, zone);
+  const today = zoneDay(now, zone);
+  // Step calendar dates in UTC; subtracting fixed 24h from local midnight
+  // skips or duplicates a day around DST transitions.
+  const todayUtc = Date.parse(`${today}T00:00:00Z`);
   for (let offset = 6; offset >= 0; offset--) {
-    const day = zoneDay(start - offset * 86_400_000, zone);
+    const day = new Date(todayUtc - offset * 86_400_000).toISOString().slice(0, 10);
     days.push(byDay.get(day) ?? { day, requests: 0, errors: 0, ms: 0 });
   }
   return days;

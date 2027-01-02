@@ -2362,3 +2362,242 @@ describe('free-lane shaping after translation', () => {
     expect(body.candidates[0]?.content.parts[0]?.text).toBe('pong');
   });
 });
+
+describe('latent bug regressions', () => {
+  test('colon-containing model ids are checked against token model rules unchanged', async () => {
+    const upstream = fakeUpstream(() =>
+      Response.json({
+        id: 'x',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+      }),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['local'],
+          scopes: ['proxy'],
+          allowed_models: ['llama3:*'],
+        },
+      },
+      upstreams: {
+        local: {
+          type: 'openai',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-local',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      { model: 'llama3:8b', messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(JSON.parse(upstream.calls[0]?.body ?? '{}').model).toBe('llama3:8b');
+  });
+
+  test('empty stream failure releases the provider concurrency slot', async () => {
+    let count = 0;
+    const upstream = fakeUpstream(() => {
+      count++;
+      if (count === 1) return new Response('', { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      return Response.json({
+        id: 'x',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'second' }, finish_reason: 'stop' }],
+      });
+    });
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['a'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        a: {
+          type: 'openai',
+          base_url: `${upstream.base}/v1`,
+          api_key: 'sk-a',
+          enabled: true,
+          concurrency: 1,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const handler = createProxyHandler({ configPath, runtime });
+    const first = await chat(handler, 'http://127.0.0.1:7410/openai/v1/chat/completions', token, {
+      model: 'a:m',
+      stream: true,
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(first.status).toBe(502);
+    const second = await chat(handler, 'http://127.0.0.1:7410/openai/v1/chat/completions', token, {
+      model: 'a:m',
+      messages: [{ role: 'user', content: 'hi again' }],
+    });
+    expect(second.status).toBe(200);
+    expect(upstream.calls).toHaveLength(2);
+  });
+
+  test('a stream reader rejection fails over instead of returning 500', async () => {
+    const broken = fakeUpstream(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error('reset before first chunk'));
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const good = fakeUpstream(
+      () =>
+        new Response(
+          [
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}',
+            'data: [DONE]',
+            '',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['a', 'b'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        a: {
+          type: 'openai',
+          base_url: `${broken.base}/v1`,
+          api_key: 'sk-a',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+        b: {
+          type: 'openai',
+          base_url: `${good.base}/v1`,
+          api_key: 'sk-b',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      { model: 'a:m', stream: true, messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"content":"ok"');
+    expect(broken.calls).toHaveLength(1);
+    expect(good.calls).toHaveLength(1);
+  });
+
+  test('a successful direct egress after a dead egress does not fail over', async () => {
+    const first = fakeUpstream(() =>
+      Response.json({
+        id: 'from-a',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'from-a' }, finish_reason: 'stop' }],
+      }),
+    );
+    const second = fakeUpstream(() =>
+      Response.json({
+        id: 'from-b',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'from-b' }, finish_reason: 'stop' }],
+      }),
+    );
+    const { configPath, token } = setup({
+      egress: 'http://127.0.0.1:1,direct',
+      clients: {
+        test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['a', 'b'], scopes: ['proxy'] },
+      },
+      upstreams: {
+        a: {
+          type: 'openai',
+          base_url: `${first.base}/v1`,
+          api_key: 'sk-a',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+        b: {
+          type: 'openai',
+          base_url: `${second.base}/v1`,
+          api_key: 'sk-b',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      { model: 'a:m', messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: 'from-a' });
+    expect(first.calls).toHaveLength(1);
+    expect(second.calls).toHaveLength(0);
+  });
+
+  test('failover max_retries counts usable candidates, not skipped disabled ones', async () => {
+    const failing = fakeUpstream(() => new Response('{"error":"down"}', { status: 500 }));
+    const good = fakeUpstream(() =>
+      Response.json({
+        id: 'from-c',
+        object: 'chat.completion',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'from-c' }, finish_reason: 'stop' }],
+      }),
+    );
+    const { configPath, token } = setup({
+      failover: { enabled: true, max_retries: 2 },
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['a', 'b', 'c'],
+          scopes: ['proxy'],
+        },
+      },
+      upstreams: {
+        a: {
+          type: 'openai',
+          base_url: `${failing.base}/v1`,
+          api_key: 'sk-a',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+        b: {
+          type: 'openai',
+          base_url: `${failing.base}/v1`,
+          api_key: 'sk-b',
+          enabled: false,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+        c: {
+          type: 'openai',
+          base_url: `${good.base}/v1`,
+          api_key: 'sk-c',
+          enabled: true,
+          formats: [{ type: 'openai', probe: 'passed' }],
+        },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      { model: 'a:m', messages: [{ role: 'user', content: 'hi' }] },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: 'from-c' });
+    expect(good.calls).toHaveLength(1);
+  });
+});

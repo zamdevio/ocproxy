@@ -23,3 +23,19 @@ test('recentDays pads the newest N local days oldest-first', () => {
   expect(recentDays('Asia/Shanghai', 3, now)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
   expect(recentDays('UTC', 3, now)).toEqual(['2026-12-29', '2026-12-30', '2026-12-31']);
 });
+
+test('recentDays keeps every calendar day across DST transitions', () => {
+  // 2027-03-14 is the US spring-forward day.
+  const days = recentDays('America/New_York', 7, Date.parse('2027-03-15T16:00:00Z'));
+  expect(days).toEqual([
+    '2027-03-09',
+    '2027-03-10',
+    '2027-03-11',
+    '2027-03-12',
+    '2027-03-13',
+    '2027-03-14',
+    '2027-03-15',
+  ]);
+  const fall = recentDays('America/New_York', 5, Date.parse('2027-11-08T16:00:00Z'));
+  expect(fall).toEqual(['2027-11-04', '2027-11-05', '2027-11-06', '2027-11-07', '2027-11-08']);
+});
