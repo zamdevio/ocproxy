@@ -1889,5 +1889,17 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     }
   };
 
-  return handle;
+  return async function wrapped(req: Request): Promise<Response> {
+    let res: Response;
+    try {
+      res = await handle(req);
+    } catch {
+      res = sendJson(500, { error: 'Internal proxy error' });
+    }
+    const headers = new Headers(res.headers);
+    headers.delete('set-cookie');
+    headers.set('content-security-policy', "sandbox; default-src 'none'");
+    headers.set('x-content-type-options', 'nosniff');
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  };
 }

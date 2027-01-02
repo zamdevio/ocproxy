@@ -1,6 +1,5 @@
 import type { FormatType } from '@ocproxy/core';
 import { normalizeOpenaiMessages } from '../normalize';
-import { anthropicToOpenai } from './request';
 
 export interface RequestTranslation<T = Record<string, unknown>> {
   body: T;
@@ -30,6 +29,12 @@ export interface CanonicalRequest {
   reasoningEffort?: unknown;
   parallelToolCalls?: unknown;
   user?: unknown;
+  topK?: unknown;
+  seed?: unknown;
+  presencePenalty?: unknown;
+  frequencyPenalty?: unknown;
+  responseFormat?: unknown;
+  candidateCount?: unknown;
   dropped: string[];
 }
 
@@ -61,32 +66,214 @@ function textOfParts(parts: unknown, skipThought = false): string {
     .join('');
 }
 
-/** Decode an Anthropic Messages request body into the canonical request IR. */
-export function decodeAnthropicRequest(body: Record<string, unknown>, opts?: RequestDecodeOptions): CanonicalRequest {
-  const { body: openai, dropped } = anthropicToOpenai(body, opts);
-  const out = asRecord(openai);
-  const messages = Array.isArray(out.messages) ? out.messages : [];
-  const system: unknown[] = [];
-  const rest: unknown[] = [];
-  for (const msg of messages) {
-    const row = asRecord(msg);
-    if (row.role === 'system') system.push(row.content);
-    else rest.push(msg);
+function isTextOnly(part: unknown): boolean {
+  return Boolean(part) && typeof part === 'object' && (part as { type?: string }).type === 'text';
+}
+
+function convertToolChoice(value: unknown, dropped: string[]): unknown {
+  if (!value || typeof value !== 'object') return value ?? 'auto';
+  const choice = value as Record<string, unknown>;
+  const kind = choice.type;
+  if (kind === 'disable_parallel_tool_use') return 'auto';
+  if (kind === 'auto') return 'auto';
+  if (kind === 'any') return 'required';
+  if (kind === 'tool') {
+    const name = (choice.name ?? (choice.tool as Record<string, unknown> | undefined)?.name) as string | undefined;
+    return name ? { type: 'function', function: { name } } : 'auto';
   }
+  dropped.push(`tool_choice:${String(kind ?? 'unknown')}`);
+  return 'auto';
+}
+
+function convertTools(tools: unknown, dropped: string[]): unknown[] {
+  if (!Array.isArray(tools)) return [];
+  const out: unknown[] = [];
+  for (const tool of tools) {
+    if (!tool || typeof tool !== 'object') continue;
+    const row = tool as Record<string, unknown>;
+    const kind = row.type;
+    if (kind !== undefined && kind !== 'custom') {
+      dropped.push(`tool:${String((row.name as string) ?? kind)} (server tool)`);
+      continue;
+    }
+    out.push({
+      type: 'function',
+      function: {
+        name: row.name,
+        description: row.description,
+        parameters: row.input_schema ?? { type: 'object', properties: {} },
+      },
+    });
+  }
+  return out;
+}
+
+function imagePart(part: Record<string, unknown>, dropped: string[], where: string): unknown | null {
+  const source = part.source;
+  if (!source || typeof source !== 'object') {
+    dropped.push(`${where}: unsupported image source`);
+    return null;
+  }
+  const src = source as Record<string, unknown>;
+  if (src.type === 'base64') {
+    const mediaType = String(src.media_type ?? 'image/png');
+    const data = String(src.data ?? '');
+    return { type: 'image_url', image_url: { url: `data:${mediaType};base64,${data}` } };
+  }
+  if (src.type === 'url') return { type: 'image_url', image_url: { url: String(src.url ?? '') } };
+  dropped.push(`${where}: unsupported image source ${String(src.type)}`);
+  return null;
+}
+
+function convertBlocks(content: unknown, role: string, dropped: string[], where: string): string | unknown[] {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  const parts: unknown[] = [];
+  for (const raw of content) {
+    if (!raw || typeof raw !== 'object') continue;
+    const part = raw as Record<string, unknown>;
+    const type = part.type;
+    if (type === 'text') parts.push({ type: 'text', text: String(part.text ?? '') });
+    else if (type === 'image') {
+      const converted = imagePart(part, dropped, where);
+      if (converted) parts.push(converted);
+    } else if (type === 'tool_use' || type === 'tool_result') {
+      // Handled as OpenAI tool_calls / role:'tool' turns in convertMessages.
+    } else if (type === 'thinking' || type === 'redacted_thinking') {
+      dropped.push(`${where}: ${String(type)}`);
+    } else if (type === 'document') {
+      dropped.push(`${where}: document (PDF)`);
+    } else {
+      dropped.push(`${where}: content block ${String(type ?? 'unknown')}`);
+    }
+  }
+  if (role === 'assistant') return textOf(parts);
+  return parts.length === 1 && isTextOnly(parts[0]) ? String((parts[0] as { text: string }).text) : parts;
+}
+
+function convertAnthropicMessages(messages: unknown, dropped: string[]): unknown[] {
+  if (!Array.isArray(messages)) return [];
+  const out: unknown[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const raw = messages[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const msg = raw as Record<string, unknown>;
+    const role = msg.role === 'assistant' ? 'assistant' : 'user';
+    const where = `messages[${i}]`;
+    const blocks = Array.isArray(msg.content) ? msg.content : [];
+
+    // Tool results go first as role:'tool' turns, before any user text in the
+    // same Anthropic message.
+    for (const block of blocks) {
+      if (!block || typeof block !== 'object') continue;
+      const b = block as Record<string, unknown>;
+      if (b.type !== 'tool_result') continue;
+      let content = b.content;
+      if (b.is_error === true) content = `Error: ${textOf(content)}`;
+      out.push({
+        role: 'tool',
+        tool_call_id: String(b.tool_use_id ?? ''),
+        content: typeof content === 'string' ? content : JSON.stringify(content ?? ''),
+      });
+    }
+
+    const toolUses = blocks.filter(
+      (b): b is Record<string, unknown> =>
+        Boolean(b) && typeof b === 'object' && (b as Record<string, unknown>).type === 'tool_use',
+    );
+    const textContent = convertBlocks(msg.content, role, dropped, where);
+    const turn: Record<string, unknown> = { role, content: textContent };
+
+    if (toolUses.length > 0) {
+      turn.content = textOf(textContent) || null;
+      turn.tool_calls = toolUses.map((b) => ({
+        id: String(b.id ?? ''),
+        type: 'function',
+        function: {
+          name: String(b.name ?? ''),
+          arguments: JSON.stringify(b.input ?? {}),
+        },
+      }));
+    }
+    // Drop empty assistant turns with no tool calls; a tool_result-only user
+    // turn was already expressed as role:'tool' messages, so skip its empty
+    // wrapper instead of emitting `content: []`.
+    if (role === 'assistant' && !turn.tool_calls && !turn.content) continue;
+    if (role === 'user' && Array.isArray(turn.content) && turn.content.length === 0) continue;
+    out.push(turn);
+  }
+  return normalizeOpenaiMessages(out).messages;
+}
+
+/** Decode an Anthropic Messages request body directly into the canonical request IR. */
+export function decodeAnthropicRequest(body: Record<string, unknown>, opts?: RequestDecodeOptions): CanonicalRequest {
+  const dropped: string[] = [];
+  let system: unknown;
+  const rawSystem = body.system;
+  if (typeof rawSystem === 'string' && rawSystem) system = rawSystem;
+  else if (Array.isArray(rawSystem)) {
+    const text = textOf(rawSystem);
+    if (text) system = text;
+    for (const block of rawSystem) {
+      if (block && typeof block === 'object' && (block as Record<string, unknown>).type !== 'text') {
+        dropped.push(`system:${String((block as Record<string, unknown>).type ?? 'unknown')}`);
+      }
+    }
+  }
+
+  const messages = convertAnthropicMessages(body.messages, dropped);
+
+  let stop: string[] | undefined;
+  if (Array.isArray(body.stop_sequences)) {
+    stop = body.stop_sequences.filter((item): item is string => typeof item === 'string').slice(0, 4);
+    if (body.stop_sequences.length > 4) {
+      dropped.push(`stop_sequences: kept first 4 of ${body.stop_sequences.length}`);
+    }
+  }
+
+  let toolChoice: unknown;
+  let parallelToolCalls: unknown;
+  let tools: unknown[] | undefined;
+  if (body.tools !== undefined) {
+    tools = convertTools(body.tools, dropped);
+    toolChoice = convertToolChoice(body.tool_choice, dropped);
+    if (body.tool_choice && typeof body.tool_choice === 'object') {
+      if ((body.tool_choice as Record<string, unknown>).disable_parallel_tool_use === true) {
+        parallelToolCalls = false;
+      }
+    }
+  }
+
+  let user: unknown;
+  if (body.metadata && typeof body.metadata === 'object') {
+    const value = (body.metadata as Record<string, unknown>).user_id;
+    if (typeof value === 'string') user = value;
+    dropped.push('metadata');
+  }
+  if (body.cache_control !== undefined) dropped.push('cache_control');
+
+  let reasoningEffort: unknown;
+  const thinking = body.thinking as Record<string, unknown> | undefined;
+  if (thinking && typeof thinking === 'object') {
+    const budget = Number(thinking.budget_tokens ?? 0);
+    reasoningEffort = budget <= 4096 ? 'low' : budget <= 16384 ? 'medium' : 'high';
+  }
+
   return {
-    model: out.model,
-    messages: rest,
-    system: system.length > 0 ? (system.length === 1 ? system[0] : system) : undefined,
-    tools: Array.isArray(out.tools) ? out.tools : undefined,
-    toolChoice: out.tool_choice,
-    maxTokens: out.max_tokens,
-    temperature: out.temperature,
-    topP: out.top_p,
-    stop: Array.isArray(out.stop) ? out.stop : undefined,
-    stream: out.stream === true,
-    reasoningEffort: out.reasoning_effort,
-    parallelToolCalls: out.parallel_tool_calls,
-    user: out.user,
+    model: body.model,
+    messages,
+    system,
+    tools,
+    toolChoice,
+    maxTokens: body.max_tokens,
+    temperature: body.temperature,
+    topP: body.top_p,
+    stop,
+    stream: body.stream === true || opts?.stream === true,
+    reasoningEffort,
+    parallelToolCalls,
+    user,
+    topK: body.top_k,
     dropped,
   };
 }
@@ -105,20 +292,14 @@ export function decodeOpenaiRequest(body: Record<string, unknown>, opts?: Reques
   for (const key of [
     'logprobs',
     'top_logprobs',
-    'seed',
-    'n',
-    'presence_penalty',
-    'frequency_penalty',
-    'response_format',
     'modalities',
     'audio',
     'prediction',
     'store',
     'service_tier',
     'metadata',
-    'parallel_tool_calls',
   ]) {
-    if (body[key] !== undefined && key !== 'parallel_tool_calls') dropped.push(key);
+    if (body[key] !== undefined) dropped.push(key);
   }
   return {
     model: body.model,
@@ -134,6 +315,12 @@ export function decodeOpenaiRequest(body: Record<string, unknown>, opts?: Reques
     reasoningEffort: body.reasoning_effort,
     parallelToolCalls: body.parallel_tool_calls,
     user: body.user,
+    topK: body.top_k,
+    seed: body.seed,
+    presencePenalty: body.presence_penalty,
+    frequencyPenalty: body.frequency_penalty,
+    responseFormat: body.response_format,
+    candidateCount: body.n,
     dropped,
   };
 }
@@ -243,6 +430,34 @@ export function decodeGeminiRequest(body: Record<string, unknown>, opts?: Reques
     }
     if (functions.length) tools = functions;
   }
+
+  let toolChoice: unknown;
+  if (body.toolConfig !== undefined) {
+    const tc = asRecord(body.toolConfig);
+    for (const key of Object.keys(tc)) {
+      if (key !== 'functionCallingConfig') dropped.push(`gemini:toolConfig.${key}`);
+    }
+    const fcc = asRecord(tc.functionCallingConfig);
+    for (const key of Object.keys(fcc)) {
+      if (key !== 'mode' && key !== 'allowedFunctionNames') {
+        dropped.push(`gemini:toolConfig.functionCallingConfig.${key}`);
+      }
+    }
+    const mode = typeof fcc.mode === 'string' ? fcc.mode.toUpperCase() : '';
+    const names = Array.isArray(fcc.allowedFunctionNames)
+      ? fcc.allowedFunctionNames.filter((item): item is string => typeof item === 'string')
+      : [];
+    if (mode === 'ANY' || mode === 'VALIDATED') {
+      if (names.length === 1) toolChoice = { type: 'function', function: { name: names[0] } };
+      else {
+        toolChoice = mode === 'ANY' ? 'required' : 'auto';
+        if (names.length > 1) dropped.push('gemini:toolConfig.allowedFunctionNames (multiple)');
+      }
+    } else if (mode === 'NONE') toolChoice = 'none';
+    else if (mode === 'AUTO' || mode === '') toolChoice = 'auto';
+    else dropped.push(`gemini:toolConfig.mode=${mode}`);
+  }
+
   if (body.systemInstruction !== undefined) {
     const instruction = asRecord(body.systemInstruction);
     const parts = Array.isArray(instruction.parts) ? instruction.parts : [];
@@ -259,28 +474,58 @@ export function decodeGeminiRequest(body: Record<string, unknown>, opts?: Reques
     const match = /\/models\/(.+):(generateContent|streamGenerateContent)(?:$|\?)/.exec(opts.url);
     if (match?.[1]) model = decodeURIComponent(match[1]);
   }
+
   const config = asRecord(body.generationConfig);
   if (body.generationConfig && typeof body.generationConfig === 'object') {
     for (const key of Object.keys(config)) {
-      if (!['maxOutputTokens', 'temperature', 'topP', 'stopSequences'].includes(key)) {
+      if (
+        ![
+          'maxOutputTokens',
+          'temperature',
+          'topP',
+          'topK',
+          'stopSequences',
+          'candidateCount',
+          'seed',
+          'presencePenalty',
+          'frequencyPenalty',
+          'responseMimeType',
+          'responseSchema',
+        ].includes(key)
+      ) {
         dropped.push(`gemini:generationConfig.${key}`);
       }
     }
   }
-  for (const key of ['systemInstruction', 'toolConfig', 'cachedContent', 'safetySettings', 'labels']) {
-    if (body[key] !== undefined && key !== 'systemInstruction') dropped.push(`gemini:${key}`);
+  let responseFormat: unknown;
+  if (config.responseSchema !== undefined) {
+    responseFormat = { type: 'json_schema', json_schema: { schema: config.responseSchema } };
+  } else if (config.responseMimeType === 'application/json') {
+    responseFormat = { type: 'json_object' };
+  } else if (typeof config.responseMimeType === 'string' && config.responseMimeType !== 'text/plain') {
+    dropped.push(`gemini:generationConfig.responseMimeType=${config.responseMimeType}`);
   }
+  for (const key of ['cachedContent', 'safetySettings', 'labels']) {
+    if (body[key] !== undefined) dropped.push(`gemini:${key}`);
+  }
+
   return {
     model,
     messages,
     system: system?.length ? (system.length === 1 ? system[0] : system) : undefined,
     tools,
-
+    toolChoice,
     maxTokens: config.maxOutputTokens,
     temperature: config.temperature,
     topP: config.topP,
     stop: Array.isArray(config.stopSequences) ? config.stopSequences : undefined,
     stream: opts?.stream === true,
+    topK: config.topK,
+    seed: config.seed,
+    presencePenalty: config.presencePenalty,
+    frequencyPenalty: config.frequencyPenalty,
+    responseFormat,
+    candidateCount: config.candidateCount,
     dropped,
   };
 }
@@ -305,7 +550,7 @@ export function decodeRequest(
   }
 }
 
-function encodeOpenaiRequest(ir: CanonicalRequest): Record<string, unknown> {
+function encodeOpenaiRequest(ir: CanonicalRequest, dropped: string[]): Record<string, unknown> {
   const openaiMessages = ir.messages.map((raw) => {
     const msg = asRecord(raw);
     if (Array.isArray(msg.content)) {
@@ -344,6 +589,12 @@ function encodeOpenaiRequest(ir: CanonicalRequest): Record<string, unknown> {
   if (ir.temperature !== undefined) out.temperature = ir.temperature;
   if (ir.topP !== undefined) out.top_p = ir.topP;
   if (ir.stop?.length) out.stop = ir.stop.slice(0, 4);
+  if (ir.topK !== undefined) dropped.push('top_k');
+  if (ir.seed !== undefined) out.seed = ir.seed;
+  if (ir.presencePenalty !== undefined) out.presence_penalty = ir.presencePenalty;
+  if (ir.frequencyPenalty !== undefined) out.frequency_penalty = ir.frequencyPenalty;
+  if (ir.responseFormat !== undefined) out.response_format = ir.responseFormat;
+  if (ir.candidateCount !== undefined) out.n = ir.candidateCount;
   if (ir.tools !== undefined) out.tools = ir.tools;
   if (ir.toolChoice !== undefined) out.tool_choice = ir.toolChoice;
   if (ir.parallelToolCalls !== undefined) out.parallel_tool_calls = ir.parallelToolCalls;
@@ -371,8 +622,14 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
   }
   if (ir.temperature !== undefined) out.temperature = ir.temperature;
   if (ir.topP !== undefined) out.top_p = ir.topP;
+  if (ir.topK !== undefined) out.top_k = ir.topK;
   if (ir.stop?.length) out.stop_sequences = ir.stop;
   if (ir.stream) out.stream = true;
+  if (ir.responseFormat !== undefined) dropped.push('response_format');
+  if (ir.seed !== undefined) dropped.push('seed');
+  if (ir.presencePenalty !== undefined) dropped.push('presence_penalty');
+  if (ir.frequencyPenalty !== undefined) dropped.push('frequency_penalty');
+  if (ir.candidateCount !== undefined) dropped.push('n');
   let toolCallsFromOpenai = 0;
   const messages: unknown[] = [];
   for (const raw of ir.messages) {
@@ -622,7 +879,25 @@ function encodeGeminiRequest(ir: CanonicalRequest, dropped: string[]): Record<st
   if (ir.maxTokens !== undefined) generationConfig.maxOutputTokens = ir.maxTokens;
   if (ir.temperature !== undefined) generationConfig.temperature = ir.temperature;
   if (ir.topP !== undefined) generationConfig.topP = ir.topP;
+  if (ir.topK !== undefined) generationConfig.topK = ir.topK;
   if (ir.stop?.length) generationConfig.stopSequences = ir.stop;
+  if (ir.seed !== undefined) generationConfig.seed = ir.seed;
+  if (ir.presencePenalty !== undefined) generationConfig.presencePenalty = ir.presencePenalty;
+  if (ir.frequencyPenalty !== undefined) generationConfig.frequencyPenalty = ir.frequencyPenalty;
+  if (ir.candidateCount !== undefined) generationConfig.candidateCount = ir.candidateCount;
+  if (ir.responseFormat !== undefined) {
+    const format = asRecord(ir.responseFormat);
+    if (format.type === 'json_object') {
+      generationConfig.responseMimeType = 'application/json';
+    } else if (format.type === 'json_schema') {
+      generationConfig.responseMimeType = 'application/json';
+      const schema = asRecord(format.json_schema).schema;
+      if (schema && typeof schema === 'object') generationConfig.responseSchema = schema;
+      else dropped.push('response_format:json_schema without schema');
+    } else if (format.type !== 'text') {
+      dropped.push(`response_format:${String(format.type)}`);
+    }
+  }
   if (Object.keys(generationConfig).length) out.generationConfig = generationConfig;
   if (ir.tools?.length) {
     const declarations: unknown[] = [];
@@ -646,9 +921,18 @@ function encodeGeminiRequest(ir: CanonicalRequest, dropped: string[]): Record<st
   }
   if (ir.toolChoice !== undefined && ir.toolChoice !== 'auto') {
     const choice = ir.toolChoice;
-    if (choice === 'required' || (typeof choice === 'object' && asRecord(asRecord(choice).function).name)) {
-      dropped.push('gemini:tool_choice (toolConfig not mapped)');
-    } else if (choice !== 'none') {
+    if (choice === 'required') {
+      out.toolConfig = { functionCallingConfig: { mode: 'ANY' } };
+    } else if (choice === 'none') {
+      out.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
+    } else if (typeof choice === 'object') {
+      const named = asRecord(asRecord(choice).function).name;
+      if (typeof named === 'string' && named) {
+        out.toolConfig = { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [named] } };
+      } else {
+        dropped.push('gemini:tool_choice:object');
+      }
+    } else {
       dropped.push(`gemini:tool_choice:${String(choice)}`);
     }
   }
@@ -661,7 +945,7 @@ export function encodeRequest(format: FormatType, ir: CanonicalRequest): Request
   let body: Record<string, unknown>;
   switch (format) {
     case 'openai':
-      body = encodeOpenaiRequest(ir);
+      body = encodeOpenaiRequest(ir, dropped);
       break;
     case 'anthropic': {
       body = encodeAnthropicRequest(ir, dropped);

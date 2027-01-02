@@ -116,7 +116,8 @@ async function openDriver(): Promise<(file: string) => Database> {
     const { Database: BunDatabase } = await import('bun:sqlite');
     return (file: string) => new BunDatabase(file) as unknown as Database;
   }
-  const mod = (await import('node:sqlite')) as unknown as {
+  const nodeSqlite = 'node:sqlite';
+  const mod = (await import(nodeSqlite)) as unknown as {
     DatabaseSync: new (file: string) => NodeSqliteDb;
   };
   return (file: string) => {

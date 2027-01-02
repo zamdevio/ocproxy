@@ -1346,14 +1346,16 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
   for (const tc of cases) {
     test(tc.name, async () => {
       const upstream = streamingUpstream(tc.upstream);
+      const realType = tc.upstream === 'openai' ? 'openai' : tc.upstream === 'anthropic' ? 'anthropic' : 'google';
+      const baseUrl = tc.upstream === 'gemini' ? `${upstream.base}/v1beta` : `${upstream.base}/v1`;
       const { configPath, token } = setup({
         clients: {
           test: { token_hash: runtime.crypto.sha256('ocp_it_token_123'), upstreams: ['mock'], scopes: ['proxy'] },
         },
         upstreams: {
           mock: {
-            type: 'openai-compatible',
-            base_url: upstream.base,
+            type: realType,
+            base_url: baseUrl,
             api_key: 'sk-upstream',
             enabled: true,
             formats: [{ type: tc.upstream, probe: 'passed' }],
@@ -1368,6 +1370,32 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
       expect(sse).toContain('he');
       expect(sse).toContain('llo');
       expect(upstream.calls.length).toBe(1);
+      const call = upstream.calls[0]!;
+      const forwarded = JSON.parse(call.body || '{}') as Record<string, unknown>;
+      if (tc.upstream === 'openai') {
+        expect(call.path).toBe('/v1/chat/completions');
+        expect(call.headers.authorization).toBe('Bearer sk-upstream');
+        expect(call.headers['x-api-key']).toBeUndefined();
+        expect(forwarded.model).toBe('test-model');
+        expect(forwarded.max_tokens).toBe(16);
+        expect(forwarded.stream).toBe(true);
+        expect(forwarded.messages).toEqual([{ role: 'user', content: 'hi' }]);
+      } else if (tc.upstream === 'gemini') {
+        expect(call.path).toBe('/v1beta/models/test-model:streamGenerateContent');
+        expect(call.search).toBe('?alt=sse');
+        expect(call.headers['x-goog-api-key']).toBe('sk-upstream');
+        expect(call.headers.authorization).toBeUndefined();
+        expect(forwarded.model).toBeUndefined();
+        expect(forwarded.contents).toEqual([{ role: 'user', parts: [{ text: 'hi' }] }]);
+      } else {
+        expect(call.path).toBe('/v1/messages');
+        expect(call.headers['x-api-key']).toBe('sk-upstream');
+        expect(call.headers['anthropic-version']).toBe('2023-06-01');
+        expect(call.headers.authorization).toBeUndefined();
+        expect(forwarded.model).toBe('test-model');
+        expect(forwarded.stream).toBe(true);
+        expect(forwarded.messages).toEqual([{ role: 'user', content: 'hi' }]);
+      }
     });
   }
 
@@ -1721,6 +1749,9 @@ describe('cross-format URL and auth', () => {
     expect(upstream.calls[0]?.search ?? '').not.toContain('alt=sse');
     expect(upstream.calls[0]?.headers.authorization).toBeUndefined();
     expect(upstream.calls[0]?.headers['x-goog-api-key']).toBe('sk-upstream');
+    const geminiBody = JSON.parse(upstream.calls[0]?.body ?? '{}') as Record<string, unknown>;
+    expect(geminiBody.model).toBeUndefined();
+    expect(geminiBody.contents).toEqual([{ role: 'user', parts: [{ text: 'hi' }] }]);
   });
 
   test('OpenAI to Anthropic on a compatible provider sends Anthropic auth', async () => {
@@ -1764,6 +1795,10 @@ describe('cross-format URL and auth', () => {
     expect(upstream.calls[0]?.headers['anthropic-version']).toBe('2023-06-01');
     expect(upstream.calls[0]?.headers['x-api-key']).toBe('sk-upstream');
     expect(upstream.calls[0]?.headers.authorization).toBeUndefined();
+    const anthropicBody = JSON.parse(upstream.calls[0]?.body ?? '{}') as Record<string, unknown>;
+    expect(anthropicBody.model).toBe('real-model');
+    expect(anthropicBody.messages).toEqual([{ role: 'user', content: 'hi' }]);
+    expect(anthropicBody.max_tokens).toBe(8192);
   });
 
   test('streaming OpenAI on an Anthropic provider does not add ?stream=1', async () => {

@@ -540,28 +540,96 @@ describe('stream and parameter fidelity', () => {
     ).toEqual(['one', 'two', 'three']);
   });
 
-  test('unmapped provider parameters are recorded in dropped', () => {
+  test('chat sampling and format fields map across OpenAI/Gemini; truly unmapped fields are dropped', () => {
     const ir = decodeRequest('openai', {
       model: 'm',
       messages: [{ role: 'user', content: 'hi' }],
       response_format: { type: 'json_object' },
       seed: 42,
+      presence_penalty: 0.5,
+      frequency_penalty: 0.25,
+      n: 2,
+      logprobs: true,
     });
-    expect(ir.dropped).toContain('response_format');
-    expect(ir.dropped).toContain('seed');
-    const gemini = decodeRequest(
+    expect(ir.dropped).toEqual(['logprobs']);
+    const gemini = encodeRequest('gemini', ir);
+    expect(gemini.body.generationConfig).toEqual({
+      responseMimeType: 'application/json',
+      seed: 42,
+      presencePenalty: 0.5,
+      frequencyPenalty: 0.25,
+      candidateCount: 2,
+    });
+    const openai = encodeRequest('openai', ir);
+    expect(openai.body.response_format).toEqual({ type: 'json_object' });
+    expect(openai.body.seed).toBe(42);
+    expect(openai.body.presence_penalty).toBe(0.5);
+    expect(openai.body.frequency_penalty).toBe(0.25);
+    expect(openai.body.n).toBe(2);
+
+    const geminiReq = decodeRequest(
       'gemini',
       {
         contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
-        toolConfig: { functionCallingConfig: { mode: 'ANY' } },
+        generationConfig: {
+          topK: 4,
+          seed: 7,
+          candidateCount: 1,
+          presencePenalty: 0.1,
+          frequencyPenalty: 0.2,
+          responseMimeType: 'application/json',
+        },
+        toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['lookup'] } },
         cachedContent: 'caches/1',
       },
       { url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent' },
     );
-    expect(gemini.dropped).toContain('gemini:toolConfig');
-    expect(gemini.dropped).toContain('gemini:cachedContent');
-    expect(encodeRequest('gemini', gemini).dropped).toContain('gemini:toolConfig');
-    expect(encodeRequest('gemini', gemini).dropped).toContain('gemini:cachedContent');
+    expect(geminiReq.toolChoice).toEqual({ type: 'function', function: { name: 'lookup' } });
+    expect(geminiReq.topK).toBe(4);
+    expect(geminiReq.seed).toBe(7);
+    expect(geminiReq.candidateCount).toBe(1);
+    expect(geminiReq.presencePenalty).toBe(0.1);
+    expect(geminiReq.frequencyPenalty).toBe(0.2);
+    expect(geminiReq.responseFormat).toEqual({ type: 'json_object' });
+    expect(geminiReq.dropped).toContain('gemini:cachedContent');
+    expect(geminiReq.dropped).not.toContain('gemini:toolConfig');
+
+    const openaiOut = encodeRequest('openai', geminiReq);
+    expect(openaiOut.body.tool_choice).toEqual({ type: 'function', function: { name: 'lookup' } });
+    expect(openaiOut.body.response_format).toEqual({ type: 'json_object' });
+    expect(openaiOut.body.seed).toBe(7);
+    expect(openaiOut.body.n).toBe(1);
+    expect(openaiOut.dropped).toContain('top_k');
+    expect(openaiOut.dropped).toContain('gemini:cachedContent');
+
+    const geminiOut = encodeRequest('gemini', geminiReq);
+    expect(geminiOut.body.toolConfig).toEqual({
+      functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['lookup'] },
+    });
+    expect(geminiOut.body.generationConfig).toMatchObject({
+      topK: 4,
+      seed: 7,
+      candidateCount: 1,
+      presencePenalty: 0.1,
+      frequencyPenalty: 0.2,
+      responseMimeType: 'application/json',
+    });
+    expect(geminiOut.dropped).toContain('gemini:cachedContent');
+  });
+
+  test('Anthropic top_k survives to Gemini and is dropped only for OpenAI', () => {
+    const ir = decodeRequest('anthropic', {
+      model: 'm',
+      max_tokens: 16,
+      top_k: 5,
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(ir.topK).toBe(5);
+    expect(encodeRequest('anthropic', ir).body.top_k).toBe(5);
+    expect(encodeRequest('gemini', ir).body.generationConfig).toEqual({ maxOutputTokens: 16, topK: 5 });
+    const openai = encodeRequest('openai', ir);
+    expect(openai.body.top_k).toBeUndefined();
+    expect(openai.dropped).toContain('top_k');
   });
 });
 
