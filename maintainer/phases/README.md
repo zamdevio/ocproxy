@@ -5,8 +5,6 @@ Open work only. Shipped phase designs and receipts live in [`../shipped/README.m
 ## Running lists
 
 - [`bugs.md`](./bugs.md) — open defects. Blocker and high entries gate the next release.
-- [`checklist.md`](./checklist.md) — decisions, small features, tweaks, and cleanup,
-  including the provider rename.
 ## Open
 
 Work one track at a time. Do not start a proposed phase while the current track is
@@ -19,9 +17,9 @@ No proposed phase is open. All landed work has receipts in
 bind-coherence, non-chat passthrough, provider presets, session affinity,
 access-tiers, onboarding, polish, request normalization, tailnet-IP-only bind,
 and the deep-audit round. Remaining open material is the running backlog in
-[`bugs.md`](./bugs.md) (no open defects; next free ID BUG-075) and
-[`checklist.md`](./checklist.md) (cleanup, follow-up tweaks, and ideas; none
-gate v0.6.0).
+[`bugs.md`](./bugs.md) (no open defects; next free ID BUG-075). The old
+checklist completed and shipped; see
+[`../shipped/checklist.md`](../shipped/checklist.md).
 
 ## Gate between pieces of work
 
@@ -37,7 +35,7 @@ when its paths changed) are then checked; a red runner is fixed before the next 
 pushed.
 
 Before deploying docs for a release, rebuild/publish the generated demo assets:
-`bun maintainer/demo/scripts/rebuild.ts --publish` (see
+`bun maintainer/demo/scripts/rebuild.ts --yes --publish` (see
 [`../systems/demo.md`](../systems/demo.md)). The screenshots and video carry the
 current version and UI.
 

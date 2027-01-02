@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { findChrome } from './deps.ts';
 
 const DEMO_DIR = path.resolve(import.meta.dirname, '..');
 const REPO_ROOT = path.resolve(DEMO_DIR, '..', '..');
@@ -38,16 +39,6 @@ function freePort(): Promise<number> {
   });
 }
 
-export function findChrome(): string {
-  const explicit = process.env.CHROME_PATH || process.env.CHROME;
-  if (explicit) return explicit;
-  for (const candidate of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
-    const found = Bun.which(candidate);
-    if (found) return found;
-  }
-  throw new Error('Chrome/Chromium not found. Set CHROME_PATH to a headless-capable Chrome binary.');
-}
-
 async function waitFor(url: string, label: string, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let lastError = '';
@@ -79,6 +70,9 @@ function hashFile(file: string): string {
 export async function captureScreenshots(): Promise<{ dark: string; light: string }> {
   if (!fs.existsSync(CLI)) throw new Error(`Built CLI missing at ${CLI}. Run pnpm build first.`);
   const chrome = findChrome();
+  if (!chrome) {
+    throw new Error('Chrome/Chromium not found. Install it or set CHROME_PATH, or run setup.sh --yes.');
+  }
   const port = await freePort();
   const providerPort = await freePort();
   const home = path.join(WORK, 'demo-home');

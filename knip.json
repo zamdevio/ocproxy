@@ -6,6 +6,8 @@
     "maintainer/demo/scripts/seed.ts",
     "maintainer/demo/scripts/fake-provider.ts",
     "maintainer/demo/scripts/capture.ts",
-    "maintainer/demo/scripts/rebuild.ts"
+    "maintainer/demo/scripts/rebuild.ts",
+    "maintainer/demo/scripts/setup.ts",
+    "maintainer/demo/scripts/deps.ts"
   ]
 }

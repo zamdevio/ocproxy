@@ -1,33 +1,90 @@
 #!/usr/bin/env bun
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { captureScreenshots, findChrome } from './capture.ts';
+import { captureScreenshots } from './capture.ts';
+import {
+  DEMO_DIR,
+  OUT_DIR,
+  REPO_ROOT,
+  WORK_DIR,
+  ensurePythonEnv,
+  ensureToolPath,
+  findChrome,
+  spawnAny,
+} from './deps.ts';
 
-const DEMO_DIR = path.resolve(import.meta.dirname, '..');
-const REPO_ROOT = path.resolve(DEMO_DIR, '..', '..');
-const PROJECT = path.join(DEMO_DIR, '.work', 'project');
-const WORK = path.join(DEMO_DIR, '.work');
-const OUT = path.join(DEMO_DIR, 'out');
+const PROJECT = path.join(WORK_DIR, 'project');
+const WORK = WORK_DIR;
+const OUT = OUT_DIR;
 const TEMPLATE = path.join(DEMO_DIR, 'project/compositions/main/index.template.html');
 const SCREEN_NAMES = ['overview', 'providers', 'models', 'tokens', 'policies', 'playground', 'usage'];
 const TRANSITION_WORDS = ['Watch', 'Bring', 'Translate', 'Give', 'Enforce', 'Test', 'Track', 'Keep', 'Install'];
 
-const args = new Set(process.argv.slice(2));
-const skipBuild = args.has('--skip-build');
-const skipCapture = args.has('--skip-capture');
-const publish = args.has('--publish');
+const HELP = `ocproxy demo rebuild
+
+Captures fresh dark/light dashboard screenshots, regenerates the voiceover and
+audio, renders both 1080p masters, extracts posters, and optionally publishes
+them into the docs site.
+
+Usage:
+  bun maintainer/demo/scripts/rebuild.ts [options]
+
+Options:
+  -y, --yes        Auto-install missing demo dependencies (runs setup --yes)
+  --skip-build     Reuse the existing workspace build
+  --skip-capture   Reuse maintainer/demo/.work/screenshots
+  --publish        Copy outputs into apps/docs/public/demo
+  -h, --help       Show this help
+
+Outputs (gitignored until --publish):
+  maintainer/demo/.work/                  screenshots, Cuthol project, browser profiles
+  maintainer/demo/.work/.venv/            Python venv created with uv (system Python fallback)
+  maintainer/demo/out/ocproxy.dark.mp4    dark 1080p30 master
+  maintainer/demo/out/ocproxy.light.mp4   light 1080p30 master
+  maintainer/demo/out/ocproxy.{dark,light}.png
+
+Setup:
+  bash maintainer/demo/setup.sh --yes
+  powershell -ExecutionPolicy Bypass -File maintainer/demo/setup.ps1 -y
+
+Environment:
+  CHROME_PATH     Override the Chrome/Chromium executable
+  CUTHOL_HOME     Override ~/.cuthol
+`;
+
+function parseArgs(argv: string[]) {
+  const opts = { yes: false, skipBuild: false, skipCapture: false, publish: false, help: false };
+  for (const arg of argv) {
+    if (arg === '-h' || arg === '--help') opts.help = true;
+    else if (arg === '-y' || arg === '--yes') opts.yes = true;
+    else if (arg === '--skip-build') opts.skipBuild = true;
+    else if (arg === '--skip-capture') opts.skipCapture = true;
+    else if (arg === '--publish') opts.publish = true;
+    else {
+      console.error(`Unknown option: ${arg}\nRun with --help for usage.`);
+      process.exit(2);
+    }
+  }
+  return opts;
+}
+
+const opts = parseArgs(process.argv.slice(2));
+if (opts.help) {
+  console.log(HELP);
+  process.exit(0);
+}
+const { yes, skipBuild, skipCapture, publish } = opts;
 
 function run(
   cmd: string,
   cmdArgs: string[],
   options: { cwd?: string; env?: NodeJS.ProcessEnv; allowFail?: boolean } = {},
 ) {
-  const result = spawnSync(cmd, cmdArgs, {
+  const result = spawnAny(cmd, cmdArgs, {
     cwd: options.cwd ?? REPO_ROOT,
     env: options.env ?? process.env,
     encoding: 'utf8',
-    stdio: options.allowFail ? 'pipe' : ['ignore', 'pipe', 'pipe'],
+    stdio: 'pipe',
   });
   if (result.error) throw result.error;
   if (result.status !== 0 && !options.allowFail) {
@@ -37,10 +94,10 @@ function run(
 }
 
 function cuthol(cmdArgs: string[], options: { allowFail?: boolean } = {}) {
-  const result = spawnSync('cuthol', [...cmdArgs, '--dir', '.'], {
+  const result = spawnAny('cuthol', [...cmdArgs, '--dir', '.'], {
     cwd: PROJECT,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: 'pipe',
   });
   if (result.error) throw result.error;
   if (result.status !== 0 && !options.allowFail) {
@@ -51,14 +108,14 @@ function cuthol(cmdArgs: string[], options: { allowFail?: boolean } = {}) {
 
 function cutholJson(cmdArgs: string[]): Record<string, any> {
   const result = cuthol(cmdArgs);
-  const text = result.stdout.trim();
+  const text = String(result.stdout || '').trim();
   const start = text.indexOf('{');
   if (start === -1) throw new Error(`cuthol ${cmdArgs[0]} returned no JSON:\n${text}`);
   return JSON.parse(text.slice(start));
 }
 
 function runStreaming(cmd: string, cmdArgs: string[], env?: NodeJS.ProcessEnv) {
-  const result = spawnSync(cmd, cmdArgs, {
+  const result = spawnAny(cmd, cmdArgs, {
     cwd: PROJECT,
     env: env ?? process.env,
     encoding: 'utf8',
@@ -121,6 +178,7 @@ function adoptChanges() {
 function createChromeWrapper(): string | undefined {
   if (process.platform !== 'linux') return undefined;
   const chrome = findChrome();
+  if (!chrome) return undefined;
   const wrapper = path.join(WORK, 'chrome-no-gl');
   fs.writeFileSync(
     wrapper,
@@ -131,6 +189,19 @@ function createChromeWrapper(): string | undefined {
 }
 
 async function main() {
+  ensureToolPath();
+  const setup = spawnAny(
+    process.execPath,
+    [path.join(DEMO_DIR, 'scripts/setup.ts'), yes ? '--yes' : '--check', ...(skipCapture ? ['--skip-chrome'] : [])],
+    { cwd: REPO_ROOT, encoding: 'utf8', stdio: 'inherit' },
+  );
+  if (setup.error) throw setup.error;
+  if (setup.status !== 0) {
+    if (!yes) console.error('\nMissing demo dependencies. Re-run with --yes, or run setup.sh --yes.');
+    process.exit(1);
+  }
+  ensureToolPath();
+
   const version = (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string })
     .version;
   const narration = fs.readFileSync(path.join(DEMO_DIR, 'project/narration.txt'), 'utf8').trim().replace(/\s+/g, ' ');
@@ -243,8 +314,10 @@ async function main() {
   adoptChanges();
 
   console.log('building audio assets…');
+  const pythonEnv = ensurePythonEnv({ install: true });
+  console.log(`  python: ${pythonEnv.python} (${pythonEnv.via})`);
   const synthDir = path.join(PROJECT, 'assets/synth');
-  run('python3', [path.join(DEMO_DIR, 'scripts/synth_audio.py'), synthDir]);
+  run(pythonEnv.python, [path.join(DEMO_DIR, 'scripts/synth_audio.py'), synthDir]);
   fs.copyFileSync(path.join(DEMO_DIR, 'project/audio/air_swell.wav'), path.join(synthDir, 'air_swell.wav'));
   cuthol(['library', 'ingest', 'assets/synth/music_bed.wav', '--handle', 'mus_01']);
   cuthol(['library', 'ingest', 'assets/synth/chime.wav', '--handle', 'sfx_03']);

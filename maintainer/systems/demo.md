@@ -7,8 +7,12 @@ to rebuild it lives under `maintainer/demo/`:
 
 ```text
 maintainer/demo/
-  README.md                 runbook (prereqs, rebuild, publish)
+  README.md                 runbook (prereqs, setup, rebuild, publish)
+  setup.sh                  Unix/WSL/Git Bash setup wrapper (-y/--yes, -h/--help)
+  setup.ps1                 Windows PowerShell setup wrapper (-y, --help)
   scripts/
+    setup.ts                dependency check/installer + uv Python venv
+    deps.ts                 cross-platform tool detection and spawn helpers
     rebuild.ts              one-command pipeline
     capture.ts              isolated server + dashboard screenshots
     seed.ts                 throwaway demo home and tokens
@@ -20,14 +24,24 @@ maintainer/demo/
     assets/                 logo + Inter font
     compositions/main/
       index.template.html   dark/light composition template
-  .work/                    ignored: temp Cuthol project, screenshots, browser profiles
+  .work/                    ignored: temp Cuthol project, screenshots, .venv, browser profiles
   out/                      ignored: rendered MP4s and posters
 ```
 
-## Rebuild pipeline
+## Setup and rebuild pipeline
 
-`bun maintainer/demo/scripts/rebuild.ts` (flags: `--skip-build`,
-`--skip-capture`, `--publish`):
+`bash maintainer/demo/setup.sh --yes` (or `setup.ps1 -y` on Windows, or
+`rebuild.ts --yes`) runs `setup.ts`: it checks bun, pnpm, repo deps, cuthol, the
+persistent `tts-command` extension (copied from cuthol's examples when missing),
+uv/Python, ffmpeg/ffprobe and Chrome/Chromium. With `--yes` it installs what it
+safely can (pnpm/bun/cuthol global packages, uv installer, brew/winget/choco/apt
+system tools where available) and creates the Python venv at
+`maintainer/demo/.work/.venv` with `uv`. If uv is absent, Python 3 is used as a
+fallback. Without `--yes` setup only checks and exits non-zero if anything is
+missing. All scripts support `-h` / `--help`.
+
+`bun maintainer/demo/scripts/rebuild.ts` (flags: `-y`/`--yes`, `--skip-build`,
+`--skip-capture`, `--publish`, `-h`/`--help`):
 
 1. Runs `pnpm build` unless skipped.
 2. `capture.ts` seeds an isolated `OCPROXY_HOME` with `seed.ts`, starts the fake
@@ -75,16 +89,22 @@ a timeless “Watch the full promo with sound” button and theme-aware posters.
 ## Docs theme swap
 
 `apps/docs/.vitepress/theme/DemoVideo.vue` reads VitePress `useData().isDark`
-and switches `src`/`poster` between `/demo/ocproxy.dark.*` and
-`/demo/ocproxy.light.*`, preserving the playback position and play state when
-the theme toggles. `apps/docs/index.md` mounts `<DemoVideo />`. The repo README
-uses a `<picture>` with `prefers-color-scheme` for its poster and links the
-button/poster to the docs demo section.
+and keeps both theme videos loaded and playing in muted lockstep, toggling which
+one is visible with the active controls. Theme switches therefore continue at
+the same timestamp and playback state instead of restarting. `apps/docs/index.md`
+mounts `<DemoVideo />`. The repo README uses a `<picture>` with
+`prefers-color-scheme` for its poster and links the button/poster to the docs
+demo section.
 
 ## Environment notes
 
-- Requires `pnpm`/`bun`, Python 3, `ffmpeg`/`ffprobe`, `cuthol`, an
-  `ext:tts-command` provider backed by `edge-tts`, and Chrome/Chromium.
+- Requires `pnpm`/`bun`, `uv` (preferred) or Python 3, `ffmpeg`/`ffprobe`,
+  `cuthol` with its `tts-command` extension (edge-tts is invoked through
+  `uv --with edge-tts`, free/keyless/online), and Chrome/Chromium. `setup.sh
+  --yes` / `setup.ps1 -y` checks and installs these where possible; overrides
+  are `CHROME_PATH` and `CUTHOL_HOME`.
+- Works on Linux, macOS, WSL/Git Bash and Windows PowerShell; the Chrome
+  software-GL wrapper is only created on Linux.
 - On this Linux box HyperFrames' software-GL flags (`--use-gl=angle`,
   `--use-angle=swiftshader`, …) make Chrome's screenshot protocol hang. The
   rebuild script creates `.work/chrome-no-gl` (stripping those flags) and sets
@@ -98,7 +118,7 @@ Before deploying docs for a release:
 
 ```bash
 pnpm build   # if not already built
-bun maintainer/demo/scripts/rebuild.ts --publish
+bun maintainer/demo/scripts/rebuild.ts --yes --publish
 ```
 
 Review `out/ocproxy.dark.mp4`, `out/ocproxy.light.mp4`, and the posters, then
