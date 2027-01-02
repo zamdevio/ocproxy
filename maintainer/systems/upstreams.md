@@ -50,7 +50,7 @@ Secret-looking header values are redacted. They are static per-provider strings,
 not a per-conversation session identity mechanism.
 
 Three tiers govern where provider behavior lives (design in
-[`../phases/provider-presets.md`](../phases/provider-presets.md)): generic wire +
+[`../shipped/provider-presets.md`](../shipped/provider-presets.md)): generic wire +
 config fields (e.g. Venice), curated preset data (e.g. OpenCode Go/Console), and
 dedicated request-aware handlers (`opencode-free`, and future derived session
 affinity). A provider earns a handler only when it needs the request body, a derived
@@ -62,7 +62,7 @@ values are also preset `upstream_type`s).
 and prompt caching; `opencode-console` uses it for prompt caching. A static
 `--session` or `--header` sends one ID for every chat and loses cache affinity;
 derived per-conversation IDs are scoped in
-[`../phases/session-affinity.md`](../phases/session-affinity.md).
+[`../shipped/session-affinity.md`](../shipped/session-affinity.md).
 
 `opencode-free` lists only free models. When the catalog has no cost info,
 the filter keeps `big-pickle` and ids ending in `-free`.

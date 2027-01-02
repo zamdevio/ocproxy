@@ -4,24 +4,26 @@ This file is the live work-state handoff. When there is in-flight work, fill in
 the sections below. When the tree is clean and shipped, keep it short and point
 to the receipts and queues instead of repeating history.
 
-**Freshness anchor:** `10b9d87` (2027-01-02 UTC) — no in-flight work; v0.6.0 is
-prepared locally.
+**Freshness anchor:** `58551c2` (2027-01-02 UTC) — no in-flight work; v0.6.0 is
+released and docs are live.
 
 ## Where the work stands
 
-No active handoff. v0.6.0 is prepared on `main` (8 local commits ahead of
-`origin/main`, not pushed): versions are 0.6.0, `scripts/release/note.txt` is written, and the
-gate is green (945 tests plus biome, knip, madge, expgov,
-typecheck, docs build, build, smoke artifact, publish check). The checklist is
-closed (`maintainer/shipped/checklist.md`); no open bugs (next free ID BUG-075)
-or phases.
+No active handoff. v0.6.0 is released (tag `7fe1fcf`, GitHub release with
+binaries/installers and emoji section notes, npm `@zamdevio/ocproxy@0.6.0`
+published) and `main` is pushed through `58551c2`. The demo pipeline now lives
+under `maintainer/demo/` (`setup.sh` / `setup.ps1`, `rebuild.ts --yes --publish`,
+uv venv under `.work/.venv`); docs use theme-synced dark/light promo videos.
+The old phases checklist is retired (receipt `maintainer/shipped/checklist.md`);
+no open bugs (next free ID BUG-075) or phases.
 
 ## Work order from here
 
-1. Verify npm registry propagation (`npm view @zamdevio/ocproxy@0.6.0`).
+1. Next release: bump versions, run
+   `bun maintainer/demo/scripts/rebuild.ts --yes --publish` before deploying
+   docs, push `main`, then tag.
 2. Optional GitHub-only polish: upload `apps/docs/public/og.png` as the repo
    social preview if it is not set.
-3. Next release: bump versions, write release notes, push `main`, then tag.
 
 ## Session template
 
