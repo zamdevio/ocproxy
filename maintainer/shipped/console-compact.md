@@ -1,6 +1,6 @@
 # Compact console controls
 
-Shipped 2026-12-31. Design in [`../phases/console-compact.md`](../phases/console-compact.md).
+Shipped 2026-12-31.
 
 ## What changed
 

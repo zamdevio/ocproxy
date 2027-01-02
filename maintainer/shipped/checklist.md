@@ -1,7 +1,6 @@
 # Shipped — v0.6.0 checklist completion
 
-All remaining entries in [`../phases/checklist.md`](../phases/checklist.md) landed
-before v0.6.0.
+All remaining checklist entries landed before v0.6.0.
 
 ## Cleanup
 - Removed the retired `/api/clients` and `/api/policies/clients` aliases, hidden

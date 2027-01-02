@@ -77,7 +77,7 @@ Playground created and re-issued `playground`; a limit rule saved `{rpm: 30}` on
 
 Two renames, same approach: every label, command, page, and message a person reads
 uses the new word; config keys and JSON response keys stay so scripts keep working
-(decision D1 in [`../phases/checklist.md`](../phases/checklist.md)).
+(decision D1 in [`./checklist.md`](./checklist.md)).
 
 - **API token (2026-12-28).** The `token` group reads "Manage API tokens";
   `policy token` documented with `policy client` as a hidden alias. Routes

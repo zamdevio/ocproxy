@@ -4,7 +4,7 @@
 
 ## What is left
 
-1. **Open phases:** none. Landed work lives in [`shipped/README.md`](./shipped/README.md); open defects in [`phases/bugs.md`](./phases/bugs.md) (none open; next free BUG-075); [`phases/checklist.md`](./phases/checklist.md) has no unchecked items.
+1. **Open phases:** none. Landed work lives in [`shipped/README.md`](./shipped/README.md); open defects in [`phases/bugs.md`](./phases/bugs.md) (none open; next free BUG-075).
 2. **v0.6.0 is released** — tag `7fe1fcf`; GitHub release with binaries/installers and emoji section notes, npm publish workflow green, docs deployed to `https://theocproxy.pages.dev/`. Main CI green on Linux/macOS/Windows; gate green locally (946 tests). Manual checkout is recorded in `shipped/tweaks.md`; the latest UI/behavior change list is in `temp/ui.md`.
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 

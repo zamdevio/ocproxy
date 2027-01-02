@@ -1,5 +1,4 @@
 # Runtime state (never commit)
-data/
 logs/
 run/
 cache/

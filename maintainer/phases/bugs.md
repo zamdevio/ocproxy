@@ -1,7 +1,6 @@
 # Bugs
 
-Open defects in code that has already landed. Small features, tweaks, decisions, and
-cleanup live in [`checklist.md`](./checklist.md); multi-slice work lives in its own phase
+Open defects in code that has already landed. Multi-slice work lives in its own phase
 doc ([`README.md`](./README.md)).
 
 ## How to use

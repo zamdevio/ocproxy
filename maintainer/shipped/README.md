@@ -24,7 +24,7 @@ for open work live under [`../phases/`](../phases/README.md).
 | [secrets-tokens](./secrets-tokens.md) | Secrets split + token scopes/rotation |
 | [storage](./storage.md) | Disk hygiene, capture defaults, retention, SQLite state DB, backup + JSONL cleanup |
 | [backup](./backup.md) | `backup export\|import`, sealed archives, safety copy + rollback, Backup page |
-| [trace-cap](./trace-cap.md) | Inspector trace cap setting (storage.inspector.trace_cap, default 200; `null` disables count cap). Wired through trimInspectorRows, readTraces default limit, /api/inspector. |
+| trace-cap | Inspector trace cap setting (storage.inspector.trace_cap, default 200; `null` disables count cap). Wired through trimInspectorRows, readTraces default limit, /api/inspector. |
 | [session-affinity](./session-affinity.md) | Per-conversation x-opencode-session derivation for opencode-go/console (3-tier resolution: client hint → static override → content fingerprint; bounded LRU TTL map). |
 
 ## Data plane and providers

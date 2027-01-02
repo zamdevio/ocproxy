@@ -22,7 +22,7 @@ Durable maps: [`../systems/upstreams.md`](../systems/upstreams.md),
   read `json.messages`; an Anthropic client converts right after provider resolution,
   an OpenAI client bound for an Anthropic provider converts just before the send.
 - **Three tiers of provider** (formalized in
-  [`../phases/provider-presets.md`](../phases/provider-presets.md)): generic wire,
+  [`./provider-presets.md`](./provider-presets.md)): generic wire,
   curated data, dedicated handler.
 - **`wire` on adapters** (`openai | anthropic | google`) with one header builder
   (`forwardHeaders(req, wire)`) replacing all four ad-hoc header copies; strips

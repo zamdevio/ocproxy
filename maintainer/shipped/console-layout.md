@@ -1,7 +1,6 @@
 # Console layout — receipt
 
 **Status: SHIPPED 2026-12-31.** Small-screen adjustments for the dashboard.
-Phase plan: [`../phases/console-layout.md`](../phases/console-layout.md).
 
 ## What landed
 

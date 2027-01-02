@@ -1,6 +1,6 @@
 # Usage read for API tokens (v0.5.1)
 
-Shipped 2026-12-31. Design in [`../phases/usage-read.md`](../phases/usage-read.md).
+Shipped 2026-12-31.
 
 - New token scope `usage` alongside `proxy`; a token can hold either or both.
   `ocproxy token add NAME --scopes usage` mints a read-only usage token.

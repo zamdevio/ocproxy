@@ -1,7 +1,7 @@
 # Console tables — receipt
 
 **Status: SHIPPED 2026-12-31.** One shared table and pager for every dashboard
-list page. Phase plan: [`../phases/console-tables.md`](../phases/console-tables.md).
+list page.
 
 ## What landed
 
