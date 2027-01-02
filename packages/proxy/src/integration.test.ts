@@ -203,6 +203,46 @@ describe('integration: fake upstream', () => {
     expect(forwarded.messages?.[4]?.content).toEqual([{ type: 'text', text: 'visible' }]);
   });
 
+  test('truncated 200 stream gets a synthetic terminal frame', async () => {
+    const upstream = fakeUpstream(
+      () =>
+        new Response(
+          [
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"he"},"finish_reason":null}]}',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-trunc-'));
+    dirs.push(home);
+    const previousHome = process.env.OCPROXY_HOME;
+    process.env.OCPROXY_HOME = home;
+    try {
+      const { configPath, token } = setup({
+        storage: { inspector: { enabled: true } },
+        upstreams: { 'opencode-free': { type: 'openai', base_url: `${upstream.base}/v1`, api_key: 'sk-upstream', enabled: true } },
+      });
+      const res = await chat(
+        createProxyHandler({ configPath, runtime }),
+        'http://127.0.0.1:7410/openai/v1/chat/completions',
+        token,
+        { model: 'opencode-free:m', messages: [{ role: 'user', content: 'hi' }], stream: true },
+      );
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).toContain('upstream stream ended before a terminal event');
+      expect(text).toContain('data: [DONE]');
+      const auditLines = fs.readFileSync(path.join(home, 'logs', 'proxy.jsonl'), 'utf8');
+      expect(auditLines).toContain('stream ended before a terminal event');
+      const trace = readTraces(runtime, 20).find((row) => row.path === '/openai/v1/chat/completions');
+      expect(trace?.truncated).toBe(true);
+    } finally {
+      if (previousHome === undefined) Reflect.deleteProperty(process.env, 'OCPROXY_HOME');
+      else process.env.OCPROXY_HOME = previousHome;
+    }
+  });
+
   test('429: an upstream rate limit reaches the client as 429', async () => {
     const upstream = fakeUpstream(
       () =>

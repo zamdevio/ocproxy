@@ -56,6 +56,7 @@ import { normalizeChatRequest } from './normalize';
 import { forwardHeaders } from './probe/forward-headers';
 import { isChatEndpoint } from './routing';
 import { resolveSession } from './session-affinity';
+import { wrapTruncatedSse } from './stream-health';
 import {
   type FormatSelection,
   decodeRequest,
@@ -1308,6 +1309,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       );
 
       let upstreamRes: Response | null = null;
+      const streamTruncated = { truncated: false };
       let usedEgress = 'direct';
       let timedOut = false;
       let failoverFrom: string | undefined;
@@ -1625,6 +1627,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         media: inspect ? captureRequestMedia(runtime, id, json) : [],
         reason,
         tools: freeLaneTools,
+        truncated: streamTruncated.truncated,
       };
 
       if (upstreamType === 'opencode-free' && freeLaneAggregate && upstreamRes.ok && upstreamRes.body) {
@@ -1676,7 +1679,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         }
         const upstreamTypeHeader = upstreamRes.headers.get('content-type') ?? '';
         if (clientWantsStream && upstreamRes.body && upstreamTypeHeader.includes('text/event-stream')) {
-          const converted = translateSseStream(targetFormat, protocol, upstreamRes.body, { inputTokens });
+          const converted = translateSseStream(targetFormat, protocol, upstreamRes.body, {
+            inputTokens,
+            onTruncated: () => {
+              streamTruncated.truncated = true;
+              audit(runtime, {
+                id,
+                level: 'warn',
+                event: 'stream',
+                status: upstreamRes.status,
+                client: client.name,
+                upstream: upstreamName,
+                model: resolvedModel,
+                detail: 'upstream stream ended before a terminal event',
+              });
+            },
+          });
           if (!inspect) {
             return new Response(withRelease(converted, release), {
               status: upstreamRes.status,
@@ -1690,8 +1708,14 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             upstreamRes.status,
             ttfbMs,
             system.now() - startedAt,
+            () => streamTruncated.truncated,
           );
-          void capture.done.then((record) => remember(record)).catch(() => {});
+          void capture.done
+        .then((record) => {
+          record.truncated = streamTruncated.truncated || record.truncated;
+          remember(record);
+        })
+        .catch(() => {});
           const stream = withRelease(capture.body, release);
           return new Response(stream, {
             status: upstreamRes.status,
@@ -1721,8 +1745,26 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         });
       }
 
+      const upstreamContentType = upstreamRes.headers.get('content-type') ?? '';
+      let bodyToForward = upstreamRes.body;
+      const isSse = upstreamContentType.includes('text/event-stream');
+      if (upstreamRes.ok && isSse && bodyToForward) {
+        bodyToForward = wrapTruncatedSse(protocol, bodyToForward, streamTruncated, () => {
+          streamTruncated.truncated = true;
+          audit(runtime, {
+            id,
+            level: 'warn',
+            event: 'stream',
+            status: upstreamRes.status,
+            client: client.name,
+            upstream: upstreamName,
+            model: resolvedModel,
+            detail: 'upstream stream ended before a terminal event',
+          });
+        });
+      }
       if (!inspect) {
-        return new Response(withRelease(upstreamRes.body, release), {
+        return new Response(withRelease(bodyToForward, release), {
           status: upstreamRes.status,
           statusText: upstreamRes.statusText,
           headers: outHeaders,
@@ -1731,12 +1773,22 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const capture = captureUpstreamResponse(
         runtime,
         baseTrace,
-        upstreamRes,
+        new Response(bodyToForward, {
+          status: upstreamRes.status,
+          statusText: upstreamRes.statusText,
+          headers: upstreamRes.headers,
+        }),
         upstreamRes.status,
         ttfbMs,
         system.now() - startedAt,
+        () => streamTruncated.truncated,
       );
-      void capture.done.then((record) => remember(record)).catch(() => {});
+      void capture.done
+        .then((record) => {
+          record.truncated = streamTruncated.truncated || record.truncated;
+          remember(record);
+        })
+        .catch(() => {});
       const stream = withRelease(capture.body, release);
       return new Response(stream, {
         status: upstreamRes.status,

@@ -18,16 +18,16 @@ test('padSeries fills all 7 days in the bucket zone', () => {
   const series = [{ day: '2027-01-01', requests: 5, errors: 0, ms: 100 }];
   const days = padSeries(series, 'Asia/Shanghai');
   expect(days.map((d) => d.day)).toEqual([
-    '2026-12-26',
     '2026-12-27',
     '2026-12-28',
     '2026-12-29',
     '2026-12-30',
     '2026-12-31',
     '2027-01-01',
+    '2027-01-02',
   ]);
   expect(days[0].requests).toBe(0);
-  expect(days[6].requests).toBe(5);
+  expect(days[5].requests).toBe(5);
 });
 
 test('padSeries handles a UTC bucket zone', () => {

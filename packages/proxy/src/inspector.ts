@@ -57,6 +57,8 @@ export interface TraceRecord {
   reason?: string;
   /** Tools merged into a free-lane request: total roster and the client's own. */
   tools?: { total: number; client: number };
+  /** True when an SSE response ended without its terminal event. */
+  truncated?: boolean;
 }
 
 export const TEXT_PREVIEW_LIMIT = 32 * 1024;
@@ -196,8 +198,8 @@ function upsertTrace(db: Database, record: TraceRecord): void {
     `INSERT INTO inspector_traces (
       id, timestamp, client, model, upstream, protocol, method, path, status, status_text, egress,
       streaming, request_headers, request_body, response_headers, response_content_type, response_body,
-      media, bytes, latency_ms, ttfb_ms, prompt, reason, tools, media_path
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      media, bytes, latency_ms, ttfb_ms, prompt, reason, tools, media_path, truncated
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       timestamp = excluded.timestamp,
       client = excluded.client,
@@ -222,7 +224,8 @@ function upsertTrace(db: Database, record: TraceRecord): void {
       prompt = excluded.prompt,
       reason = excluded.reason,
       tools = excluded.tools,
-      media_path = excluded.media_path`,
+      media_path = excluded.media_path,
+      truncated = excluded.truncated`,
   ).run(
     record.id,
     record.timestamp,
@@ -249,6 +252,7 @@ function upsertTrace(db: Database, record: TraceRecord): void {
     record.reason ?? null,
     jsonText(record.tools),
     record.media?.length ? record.id : null,
+    record.truncated ? 1 : null,
   );
 }
 
@@ -283,6 +287,7 @@ function rowToTrace(row: Record<string, unknown>): TraceRecord {
   if (row.reason) trace.reason = String(row.reason);
   const tools = parseJson<{ total: number; client: number }>(row.tools as string | null);
   if (tools) trace.tools = tools;
+  if (row.truncated) trace.truncated = true;
   return trace;
 }
 
@@ -496,6 +501,8 @@ export interface BaseTrace {
   streaming?: boolean;
   media?: TraceMedia[];
   reason?: string;
+  /** True when an SSE response ended without its terminal event. */
+  truncated?: boolean;
   tools?: { total: number; client: number };
 }
 
@@ -512,6 +519,7 @@ export function captureUpstreamResponse(
   status: number,
   ttfbMs: number,
   totalMs: number,
+  streamTruncatedFn?: () => boolean,
 ): { body: ReadableStream<Uint8Array> | null; done: Promise<TraceRecord> } {
   const contentType = (res.headers.get('content-type') ?? 'application/octet-stream').toLowerCase();
   const response_headers = sanitizeHeaders(res.headers);
@@ -538,6 +546,7 @@ export function captureUpstreamResponse(
       finish({
         ...baseRecord,
         response_body: text || undefined,
+        truncated: streamTruncatedFn?.() || base.truncated || undefined,
       }),
     );
     return { body, done };
@@ -573,7 +582,11 @@ export function captureUpstreamResponse(
           /* capture must never break the response */
         }
       }
-      return finish({ ...baseRecord, media: media.length ? media : undefined });
+      return finish({
+        ...baseRecord,
+        media: media.length ? media : undefined,
+        truncated: streamTruncatedFn?.() || base.truncated || undefined,
+      });
     });
     return { body, done };
   }

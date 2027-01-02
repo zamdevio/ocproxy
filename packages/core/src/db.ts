@@ -3,7 +3,7 @@ import type { PathSet } from './paths';
 import type { RuntimeAdapters } from './runtime/contracts';
 
 /** SQLite schema version stored in `PRAGMA user_version`. Independent of config `schema_version`. */
-export const STATE_DB_VERSION = 2;
+export const STATE_DB_VERSION = 3;
 
 export function stateDbFile(runtime: RuntimeAdapters, paths: PathSet): string {
   return runtime.path.join(paths.state, 'ocproxy.db');
@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS inspector_traces (
   prompt TEXT,
   reason TEXT,
   tools TEXT,
-  media_path TEXT
+  media_path TEXT,
+  truncated INTEGER
 );
 CREATE INDEX IF NOT EXISTS inspector_traces_timestamp ON inspector_traces(timestamp);
 
@@ -82,6 +83,10 @@ export function migrateStateDb(db: Database): void {
   db.exec('PRAGMA journal_mode = WAL');
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(SCHEMA);
+  const inspectorColumns = db.query('PRAGMA table_info(inspector_traces)').all() as { name: string }[];
+  if (!inspectorColumns.some((column) => column.name === 'truncated')) {
+    db.exec('ALTER TABLE inspector_traces ADD COLUMN truncated INTEGER');
+  }
   db.exec(`PRAGMA user_version = ${STATE_DB_VERSION}`);
 }
 
