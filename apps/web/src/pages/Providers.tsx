@@ -43,12 +43,14 @@ export function ProvidersView() {
   const [type, setType] = useState('openai');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
+  const [defaultModel, setDefaultModel] = useState('');
   const [formats, setFormats] = useState<FormatEntry[]>([]);
   const [headers, setHeaders] = useState<Array<{ id: string; name: string; value: string }>>([
     { id: 'header-0', name: '', value: '' },
   ]);
 
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [probeOffer, setProbeOffer] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<string | null>(null);
   const [history, setHistory] = useState<{
     name: string;
@@ -115,6 +117,7 @@ export function ProvidersView() {
     setType('openai');
     setBaseUrl('');
     setApiKey('');
+    setDefaultModel('');
     setFormats([]);
     setHeaders([{ id: 'header-0', name: '', value: '' }]);
     setPickedPreset(null);
@@ -129,21 +132,24 @@ export function ProvidersView() {
       for (const header of headers) {
         if (header.name.trim()) custom[header.name.trim()] = header.value;
       }
+      const createdName = name.trim();
       await api.createUpstream({
-        name: name.trim(),
+        name: createdName,
         type,
         base_url: baseUrl.trim() || undefined,
         api_key: apiKey.trim() || undefined,
+        default_model: defaultModel.trim() || undefined,
         formats: formats.length ? formats : undefined,
         headers: Object.keys(custom).length ? custom : undefined,
       });
       setCreateOpen(false);
       resetCreateForm();
       loadUpstreams();
+      setProbeOffer(createdName);
       showToast(
         pickedPreset
-          ? `${name.trim()} created from the ${pickedPreset.display} preset — run a probe to verify the connection`
-          : 'Provider created successfully',
+          ? `${createdName} created from the ${pickedPreset.display} preset`
+          : `Provider ${createdName} created`,
         'success',
       );
     } catch (err: any) {
@@ -238,24 +244,33 @@ export function ProvidersView() {
     {
       key: 'formats',
       header: 'Formats',
-      render: (u: any) =>
-        formatChips(u.formats).length ? (
-          <span className="inline-flex flex-wrap gap-1">
-            {formatChips(u.formats).map((entry) => (
-              <span
-                key={entry.type}
-                title={`${entry.type}: ${entry.label}`}
-                className={`chip ${
-                  entry.probe === 'passed' ? 'chip-live' : entry.probe === 'failed' ? 'chip-danger' : 'chip-muted'
-                } font-mono-data`}
-              >
-                {entry.type}
+      render: (u: any) => {
+        const chips = formatChips(u.formats);
+        const declared = Array.isArray(u.formats) && u.formats.length > 0;
+        const usable = !declared || u.formats.some((entry: FormatEntry) => entry.probe === 'passed');
+        return (
+          <span className="inline-flex flex-wrap items-center gap-1">
+            {chips.length ? (
+              chips.map((entry) => (
+                <span
+                  key={entry.type}
+                  title={`${entry.type}: ${entry.label}`}
+                  className={`chip ${
+                    entry.probe === 'passed' ? 'chip-live' : entry.probe === 'failed' ? 'chip-danger' : 'chip-muted'
+                  } font-mono-data`}
+                >
+                  {entry.type}
+                </span>
+              ))
+            ) : (
+              <span className="text-[var(--muted)]" title="No declared formats; uses the provider type's native wire">
+                native
               </span>
-            ))}
+            )}
+            {!usable ? <StatusChip tone="danger">no usable format</StatusChip> : null}
           </span>
-        ) : (
-          <span className="text-[var(--muted)]">—</span>
-        ),
+        );
+      },
     },
     {
       key: 'status',
@@ -559,6 +574,22 @@ export function ProvidersView() {
               />
             </div>
             <div>
+              <label
+                htmlFor="Providers-field-default-model"
+                className="block text-[12px] font-medium text-[var(--muted)] mb-1"
+              >
+                Default probe model (optional)
+              </label>
+              <input
+                id="Providers-field-default-model"
+                type="text"
+                placeholder="model id used by format probes"
+                value={defaultModel}
+                onChange={(e) => setDefaultModel(e.target.value)}
+                className="w-full font-mono-data"
+              />
+            </div>
+            <div>
               <label htmlFor="Providers-field-3" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
                 API Key (password)
               </label>
@@ -642,6 +673,19 @@ export function ProvidersView() {
         message={`Are you sure you want to delete provider "${deleteTarget}"?`}
         confirmText="Delete Provider"
         isDanger
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(probeOffer)}
+        onClose={() => setProbeOffer(null)}
+        onConfirm={() => {
+          const target = probeOffer;
+          setProbeOffer(null);
+          if (target) setEditTarget(target);
+        }}
+        title="Provider created"
+        message={`Probe ${probeOffer ?? 'this provider'}'s wire formats now? A declared format is only usable after its probe passes.`}
+        confirmText="Probe now"
       />
 
       <Dialog

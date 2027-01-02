@@ -98,6 +98,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
       if (body.api_key !== undefined) cfg.api_key = body.api_key ?? undefined;
       if (body.session !== undefined) cfg.session = body.session ?? undefined;
       if (typeof body.session_mode === 'string') cfg.session_mode = body.session_mode;
+      if (body.default_model !== undefined) cfg.default_model = body.default_model ?? undefined;
       if (body.context_window !== undefined) cfg.context_window = body.context_window ?? undefined;
       if (body.rpm !== undefined) cfg.rate_limit = body.rpm ? { requests_per_minute: body.rpm } : undefined;
       if (body.concurrency !== undefined) cfg.concurrency = body.concurrency ?? undefined;
@@ -123,7 +124,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
   }
 
   if (path === '/api/upstreams' && method === 'POST') {
-    const { name, type, base_url, api_key } = body;
+    const { name, type, base_url, api_key, default_model, session_mode } = body;
     if (!name) throw new Error('Provider name required');
     if (!UPSTREAM_TYPES.includes(type)) throw new Error(`type must be one of ${UPSTREAM_TYPES.join(', ')}`);
     if (mockDb.config.upstreams.some((u) => u.name === name)) {
@@ -146,6 +147,8 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
         context_window: 128000,
         api_key,
         formats: mockFormats(body.formats),
+        ...(default_model ? { default_model } : {}),
+        ...(session_mode ? { session_mode } : {}),
       },
       builtin: false,
       default: false,

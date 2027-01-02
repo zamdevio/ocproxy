@@ -134,6 +134,7 @@ export interface UpstreamInfo {
   concurrency: number | null;
   formats: FormatEntry[];
   catalog_url: string | null;
+  default_model: string | null;
 }
 
 export interface UpstreamCreate {
@@ -143,6 +144,8 @@ export interface UpstreamCreate {
   api_key?: string;
   headers?: Record<string, string>;
   formats?: FormatEntry[];
+  session_mode?: 'auto' | 'static' | 'off';
+  default_model?: string | null;
 }
 
 /**
@@ -162,6 +165,7 @@ export interface UpstreamPatch {
   formats?: FormatEntry[] | null;
   enabled?: boolean;
   catalog_url?: string | null;
+  default_model?: string | null;
 }
 
 export interface UpstreamHealth {

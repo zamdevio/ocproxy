@@ -6,6 +6,7 @@ import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
+import { type ProviderChoice, ProviderPicker, providerChoices } from '../components/ProviderPicker';
 import { QrSvg } from '../components/QrSvg';
 import { useToast } from '../components/Toasts';
 import { formatDateTime, useTimeZone } from '../lib/time';
@@ -106,7 +107,10 @@ export function SessionsView() {
   const [linksLoading, setLinksLoading] = useState(false);
   const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
-  const [mintUpstreams, setMintUpstreams] = useState('opencode-free');
+  const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
+  const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
+  const [upstreamsLoading, setUpstreamsLoading] = useState(false);
+  const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
   const [mintExpires, setMintExpires] = useState('30d');
   const [mintBusy, setMintBusy] = useState(false);
   const [reveal, setReveal] = useState<RevealPayload | null>(null);
@@ -147,8 +151,20 @@ export function SessionsView() {
     void loadSessions();
   }, []);
 
+  const loadProviders = () => {
+    setUpstreamsLoading(true);
+    api
+      .getUpstreams()
+      .then((res) => setUpstreamOptions(providerChoices(res)))
+      .catch((err: any) => setUpstreamsError(err.message || 'Failed to load providers'))
+      .finally(() => setUpstreamsLoading(false));
+  };
+
   useEffect(() => {
-    if (tab === 'nodes') void loadLinks();
+    if (tab === 'nodes') {
+      void loadLinks();
+      if (upstreamOptions.length === 0) loadProviders();
+    }
   }, [tab]);
 
   useEffect(() => {
@@ -180,14 +196,10 @@ export function SessionsView() {
   const mintLink = async () => {
     try {
       setMintBusy(true);
-      const upstreams = mintUpstreams
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
       const res = await api.createNodeToken({
         name: mintName.trim() || undefined,
         url: mintUrl.trim() || undefined,
-        upstreams: upstreams.length ? upstreams : undefined,
+        upstreams: mintUpstreams.length ? mintUpstreams : undefined,
         expires: mintExpires.trim() || '30d',
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
@@ -526,18 +538,6 @@ export function SessionsView() {
                 />
               </div>
               <div>
-                <label htmlFor="sess-mint-up" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-                  Providers allowlist
-                </label>
-                <input
-                  id="sess-mint-up"
-                  className="w-full font-mono-data"
-                  value={mintUpstreams}
-                  onChange={(e) => setMintUpstreams(e.target.value)}
-                  placeholder="opencode-free"
-                />
-              </div>
-              <div>
                 <label htmlFor="sess-mint-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
                   Expiry
                 </label>
@@ -550,6 +550,14 @@ export function SessionsView() {
                 />
               </div>
             </div>
+            <ProviderPicker
+              options={upstreamOptions}
+              selected={mintUpstreams}
+              onChange={setMintUpstreams}
+              loading={upstreamsLoading}
+              error={upstreamsError}
+              emptyNote="Nothing selected: the default node allowlist is used (opencode-free when configured, else the default provider)."
+            />
             <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintLink()}>
               {mintBusy ? 'Minting…' : 'Mint token (show once)'}
             </button>

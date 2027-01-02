@@ -36,6 +36,7 @@ interface EditForm {
   concurrency: string;
   enabled: boolean;
   catalogUrl: string;
+  defaultModel: string;
   formats: FormatEntry[];
   headers: HeaderRow[];
 }
@@ -61,6 +62,7 @@ function formFor(info: UpstreamInfo): EditForm {
     concurrency: text(info.concurrency),
     enabled: info.enabled,
     catalogUrl: info.catalog_url ?? '',
+    defaultModel: info.default_model ?? '',
     formats: info.formats ?? [],
     headers: Object.entries(info.headers).map(([name, value], index) => ({
       id: `h-${index}`,
@@ -86,6 +88,7 @@ function patchFor(info: UpstreamInfo, form: EditForm): UpstreamPatch {
   const patch: UpstreamPatch = {};
   if (form.baseUrl.trim() !== before.baseUrl) patch.base_url = form.baseUrl.trim() || null;
   if (form.catalogUrl.trim() !== before.catalogUrl) patch.catalog_url = form.catalogUrl.trim() || null;
+  if (form.defaultModel.trim() !== before.defaultModel) patch.default_model = form.defaultModel.trim() || null;
   if (form.clearApiKey) patch.api_key = null;
   else if (form.apiKey) patch.api_key = form.apiKey;
   if (form.clearSession) patch.session = null;
@@ -237,6 +240,19 @@ export function ProviderEditDialog({
               className="w-full font-mono-data"
             />
           </div>
+          <div>
+            <label htmlFor="Providers-edit-default-model" className={FIELD_LABEL}>
+              Default probe model (optional)
+            </label>
+            <input
+              id="Providers-edit-default-model"
+              type="text"
+              value={form.defaultModel}
+              onChange={(e) => setField('defaultModel', e.target.value)}
+              placeholder="model id used by format probes"
+              className="w-full font-mono-data"
+            />
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="Providers-edit-key" className={FIELD_LABEL}>
@@ -367,6 +383,7 @@ export function ProviderEditDialog({
               disabled={saving}
               probeBlocked={
                 form.baseUrl.trim() !== (info.base_url ?? '') ||
+                form.defaultModel.trim() !== (info.default_model ?? '') ||
                 Boolean(form.apiKey) ||
                 form.clearApiKey ||
                 Boolean(form.session) ||

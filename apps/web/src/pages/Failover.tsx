@@ -65,7 +65,7 @@ export function FailoverView() {
     <div className="space-y-8 max-w-3xl">
       <PageHeader
         title="Failover"
-        description="Automatic retries across a client's same-type providers on 429, 5xx, timeouts, and network errors."
+        description="Automatic retries across a token's same-type providers before a response starts."
       />
 
       <form
@@ -78,7 +78,8 @@ export function FailoverView() {
           <div>
             <span className="font-semibold text-xs">Enable Automatic Failover</span>
             <p className="text-xs text-[var(--muted)]">
-              Route requests to secondary providers on timeout or rate limit
+              Route requests to the next same-type provider on 429, 5xx, timeout, network error, or an empty 200 stream
+              before the first byte.
             </p>
           </div>
           <Toggle checked={enabled} onChange={setEnabled} label="Enable Automatic Failover" />
@@ -106,6 +107,30 @@ export function FailoverView() {
           </button>
         </div>
       </form>
+
+      <section className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg p-6 space-y-3 text-xs text-[var(--muted)]">
+        <h2 className="text-sm font-semibold text-[var(--ink)]">What failover covers</h2>
+        <ul className="list-disc pl-5 space-y-1.5">
+          <li>
+            <span className="text-[var(--ink)]">Retried automatically:</span> 429, 5xx, timeouts, network errors, and
+            empty 200 streams before the first byte is sent.
+          </li>
+          <li>
+            <span className="text-[var(--ink)]">Truncated streams:</span> once bytes have reached the caller, a stream
+            that ends before its terminal event is not retried invisibly. ocproxy detects it, appends a
+            protocol-appropriate error frame, records an audit warning, and marks the trace in Inspector.
+          </li>
+          <li>
+            <span className="text-[var(--ink)]">Strict buffered retry:</span> not enabled by default. Buffering the
+            whole response would allow a retry after a dead stream, but only for callers that can accept the added
+            latency and replay semantics.
+          </li>
+        </ul>
+        <p>
+          Failover walks only the same token's remaining providers of the same type that speak the selected wire format.
+          A dead request is not guaranteed a second provider.
+        </p>
+      </section>
     </div>
   );
 }

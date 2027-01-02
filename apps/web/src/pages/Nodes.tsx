@@ -17,6 +17,7 @@ import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip } from '../components/PolicyChip';
+import { type ProviderChoice, ProviderPicker, providerChoices } from '../components/ProviderPicker';
 import { QrSvg } from '../components/QrSvg';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
@@ -88,7 +89,10 @@ export function NodesView() {
   >([]);
   const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
-  const [mintUpstreams, setMintUpstreams] = useState('opencode-free');
+  const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
+  const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
+  const [upstreamsLoading, setUpstreamsLoading] = useState(false);
+  const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
   const [mintBusy, setMintBusy] = useState(false);
   const [reveal, setReveal] = useState<{ name: string; token: string; enrollment: string; url: string } | null>(null);
   const [revokeMintTarget, setRevokeMintTarget] = useState<string | null>(null);
@@ -134,6 +138,12 @@ export function NodesView() {
   useEffect(() => {
     void loadNodes(false);
     void loadMinted();
+    setUpstreamsLoading(true);
+    api
+      .getUpstreams()
+      .then((res) => setUpstreamOptions(providerChoices(res)))
+      .catch((err: any) => setUpstreamsError(err.message || 'Failed to load providers'))
+      .finally(() => setUpstreamsLoading(false));
   }, []);
 
   usePageRefresh(() => {
@@ -144,14 +154,10 @@ export function NodesView() {
   const mintCredential = async () => {
     try {
       setMintBusy(true);
-      const upstreams = mintUpstreams
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
       const res = await api.createNodeToken({
         name: mintName.trim() || undefined,
         url: mintUrl.trim() || undefined,
-        upstreams: upstreams.length ? upstreams : undefined,
+        upstreams: mintUpstreams.length ? mintUpstreams : undefined,
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
       showToast(`Credential ${res.name} minted — copy or scan once`, 'success');
@@ -445,19 +451,15 @@ export function NodesView() {
               placeholder="https://this-host:7410"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="mint-providers" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Providers allowlist
-            </label>
-            <input
-              id="mint-providers"
-              className="w-full font-mono-data"
-              value={mintUpstreams}
-              onChange={(e) => setMintUpstreams(e.target.value)}
-              placeholder="opencode-free"
-            />
-          </div>
         </div>
+        <ProviderPicker
+          options={upstreamOptions}
+          selected={mintUpstreams}
+          onChange={setMintUpstreams}
+          loading={upstreamsLoading}
+          error={upstreamsError}
+          emptyNote="Nothing selected: the default node allowlist is used (opencode-free when configured, else the default provider)."
+        />
         <div className="flex flex-wrap gap-2 items-center">
           <button
             type="button"

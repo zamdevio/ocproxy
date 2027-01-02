@@ -9,7 +9,7 @@ import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
 import { ProviderIcon } from '../components/ProviderIcon';
-import { type ProviderChoice, ProviderPicker } from '../components/ProviderPicker';
+import { type ProviderChoice, ProviderPicker, providerChoices } from '../components/ProviderPicker';
 import { ProvidersCell } from '../components/ProvidersCell';
 import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
@@ -17,18 +17,6 @@ import { formatDate, formatDateTime, useTimeZone } from '../lib/time';
 import { useHashItem } from '../lib/useHashItem';
 import { useAccess } from '../useAccess';
 import { usePageRefresh } from '../usePageRefresh';
-
-function providerChoices(payload: any): ProviderChoice[] {
-  const list = Array.isArray(payload) ? payload : Array.isArray(payload?.upstreams) ? payload.upstreams : [];
-  return list
-    .map((item: any) => ({
-      name: String(item?.name ?? ''),
-      type: String(item?.type ?? 'upstream'),
-      enabled: item?.enabled !== false,
-      builtin: Boolean(item?.builtin),
-    }))
-    .filter((item: ProviderChoice) => item.name.length > 0);
-}
 
 function when(value: string | null): string {
   if (!value || value === 'never') return '—';

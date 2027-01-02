@@ -29,7 +29,7 @@ async function mockApi(): Promise<typeof import('./mock/handler')> {
   return import('./mock/handler');
 }
 
-let csrf = 'ocp_csrf_token_mock_99a8f';
+let csrf: string | null = USE_MOCK ? 'ocp_csrf_token_mock_99a8f' : null;
 
 /**
  * Thrown when the server says the dashboard is not exposed on this surface
@@ -55,24 +55,25 @@ export class CapabilityDeniedError extends Error {
   }
 }
 
+async function ensureCsrf(): Promise<string> {
+  if (csrf) return csrf;
+  try {
+    const session = await apiFetch<{ csrf: string }>('/api/session');
+    if (session?.csrf) csrf = session.csrf;
+  } catch {
+    // Fall through with an empty header; the server answers 403 and the UI shows the error.
+  }
+  return csrf ?? '';
+}
+
 /** Authenticated request with CSRF and error handling; the caller reads the body. */
-async function apiRequest(path: string, options?: RequestInit): Promise<Response> {
+async function apiRequest(path: string, options?: RequestInit, retried = false): Promise<Response> {
+  const mutating = Boolean(options?.method && options.method !== 'GET' && path !== '/api/session');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((options?.headers as Record<string, string>) || {}),
   };
-
-  if (options?.method && options.method !== 'GET' && path !== '/api/session') {
-    try {
-      const session = await apiFetch<{ csrf: string }>('/api/session');
-      if (session?.csrf) {
-        csrf = session.csrf;
-      }
-    } catch {
-      // fall back to cached token
-    }
-    headers['x-ocproxy-csrf'] = csrf;
-  }
+  if (mutating) headers['x-ocproxy-csrf'] = await ensureCsrf();
 
   let res: Response;
   try {
@@ -88,12 +89,17 @@ async function apiRequest(path: string, options?: RequestInit): Promise<Response
   }
 
   if (res.status === 401) {
+    csrf = null;
     window.location.href = '/login?expired=1';
     throw new Error('Unauthorized');
   }
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({ error: res.statusText }));
+    if (res.status === 403 && errBody.error === 'csrf' && mutating && !retried) {
+      csrf = null;
+      return apiRequest(path, options, true);
+    }
     const message = typeof errBody.error === 'string' ? errBody.error : JSON.stringify(errBody.error || res.statusText);
     if (res.status === 403 && errBody.code === 'capability_denied') {
       const capability = typeof errBody.capability === 'string' ? errBody.capability : 'manage-data';
@@ -124,7 +130,9 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
     await new Promise((r) => setTimeout(r, 150));
     return handleMockRequest<T>(path, options);
   }
-  return (await apiRequest(path, options)).json();
+  const data = await (await apiRequest(path, options)).json();
+  if (path === '/api/session' && data && typeof data.csrf === 'string') csrf = data.csrf;
+  return data;
 }
 
 export const api = {

@@ -8,6 +8,7 @@ import { Shell } from './components/Shell';
 import { ToastProvider } from './components/Toasts';
 import { ViewBoundary } from './components/ViewBoundary';
 import { queryClient } from './lib/cache';
+import { canonicalView, viewFromHash } from './lib/routing';
 import { currentSection } from './lib/sectionLink';
 import { setConfiguredTimeZone } from './lib/time';
 import { type AccessCapability, accessCopy } from './useAccess';
@@ -54,21 +55,6 @@ const VIEWS: Record<string, React.LazyExoticComponent<React.ComponentType>> = {
 };
 
 const REFRESH_MS = 30_000;
-
-/** Older hash routes, so saved links keep working. */
-const VIEW_ALIASES: Record<string, string> = {
-  upstreams: 'providers',
-};
-
-function canonicalView(view: string): string {
-  return VIEW_ALIASES[view] ?? view;
-}
-
-function viewFromHash(): string {
-  const raw = window.location.hash.replace(/^#\/?/, '');
-  const path = (raw.split('?')[0] ?? '').split('/')[0] ?? '';
-  return canonicalView(path || 'overview');
-}
 
 export default function App() {
   const [notImpl, setNotImpl] = useState<string | null>(null);

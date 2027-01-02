@@ -9,6 +9,19 @@ export interface ProviderChoice {
   builtin: boolean;
 }
 
+/** Normalize an `/api/providers` payload into picker options. */
+export function providerChoices(payload: any): ProviderChoice[] {
+  const list = Array.isArray(payload) ? payload : Array.isArray(payload?.upstreams) ? payload.upstreams : [];
+  return list
+    .map((item: any) => ({
+      name: String(item?.name ?? ''),
+      type: String(item?.type ?? 'upstream'),
+      enabled: item?.enabled !== false,
+      builtin: Boolean(item?.builtin),
+    }))
+    .filter((item: ProviderChoice) => item.name.length > 0);
+}
+
 export function ProviderPicker({
   options,
   selected,
