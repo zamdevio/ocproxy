@@ -4,14 +4,13 @@
 
 ## What is left
 
-1. **Open phases:** locked order in [`phases/README.md`](./phases/README.md). Lows 041, 044, 054 are still open. Next up: [`phases/session-affinity.md`](./phases/session-affinity.md) (**active**), then polish, access tiers, onboarding. Presets landed (receipt `shipped/provider-presets.md`). Lows 041, 044, 054 ride with Overview / inspector work.
-   Decisions and small changes: [`phases/checklist.md`](./phases/checklist.md).
-2. **Smoke-test before release** — nodes / mesh catalog / sessions / pair. See [`systems/nodes.md`](./systems/nodes.md).
+1. **Open phases:** none. Landed work lives in [`shipped/README.md`](./shipped/README.md); open defects in [`phases/bugs.md`](./phases/bugs.md) (none open; next free BUG-075). Decisions, small features, and cleanup continue in [`phases/checklist.md`](./phases/checklist.md) — none of the remaining cleanup/feature items gate v0.6.0.
+2. **Smoke-test before release** — release gate is green locally on the 43-commit batch; push `main`, watch CI, then tag `v0.6.0` when asked. Manual UI checkout notes are in `temp/manual-checkout.md`.
 3. A `v*` tag runs release (archives + npm). Keep package versions aligned with `pnpm versions:up` / `versions:verify` — do not hard-code the current version here.
 
 Recently landed: provider presets (registry + schema 7 + CLI/gallery), contract sweep (20 dispatch-level tests), bind-coherence (bind authority + upgrade hardening), non-chat passthrough (chat-only translation gate). Earlier (UI/policies wrap): shell light/dark + mobile icons, typed Policies, hyphen-free hex tokens, TanStack `usePageQuery` on Policies, topology lines + traffic caps, always-fresh web on `cli:build`.
 
-Shipped receipts: [`shipped/README.md`](./shipped/README.md). Systems: [`systems/`](./systems/).
+Shipped receipts: [`shipped/README.md`](./shipped/README.md). Systems: [`systems/`](./systems/). Direct tailnet-IP bind receipt: [`shipped/tailnet-bind.md`](./shipped/tailnet-bind.md).
 
 Service model: one persistent background service. `ocproxy service start` starts it once. `pair`, the dashboard, and the data plane use it while it runs. After a restart everything reconnects normally. The service is a detached process with a pid record, so the CLI stays cross-platform. `pair` mints links over the loopback control route `/api/pair/mint` without restarting the service. Registered nodes are backends behind `/v1` (provider-first mesh).
 

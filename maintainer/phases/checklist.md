@@ -198,8 +198,9 @@ Parity and UI work is tracked in [`console.md`](../shipped/console.md).
 
 ## Docs to refresh
 
-User-facing docs are covered by [`polish.md`](./polish.md).
+User-facing docs are covered by [`../shipped/polish.md`](../shipped/polish.md).
 
-- [ ] Update old module paths in `tailscale.md`.
-- [ ] `maintainer/phases/README.md`: drop the duplicate "Proposed" list and point the
+- [x] Update old module paths in `tailscale.md` (phase closed; receipt in
+      [`../shipped/tailnet-bind.md`](../shipped/tailnet-bind.md)).
+- [x] `maintainer/phases/README.md`: drop the duplicate "Proposed" list and point the
       architecture-review rows at the phase docs that now cover them.

@@ -14,37 +14,14 @@ open, and do not fold two proposed phases into one slice.
 
 **Now**
 
-Landed, receipts in [`../shipped/README.md`](../shipped/README.md) (phase docs
-removed 2026-12-31 — plans live in their receipts): storage, usage-read,
-console-tweaks, console-compact, console-tables, console-layout, dashboard-cache,
-console-sweep (route and page contract sweep, 20 dispatch-level contract tests
-through the unified handler), bind-coherence (config `host` is the single bind
-authority; upgrade hardening: orphan reap, retry, rollback; confirm-to-widen;
-one-click rebind), non-chat-passthrough (chat-only translation gate; raw byte
-pass-through for media/embeddings routes).
-
-Landed with provider-presets: curated registry (`packages/core/src/provider-presets.ts`),
-schema 7 (`openai-compatible` → `openai`), CLI `provider add --preset`, dashboard
-gallery (receipt `../shipped/provider-presets.md`; phase doc removed 2026-12-31).
-Landed session affinity: x-opencode-session derivation wired into candidate adapter
-and retry path for opencode-go/console (receipt `../shipped/session-affinity.md`;
-phase doc removed 2026-12-31).
-Landed UI/UX tweaks T1–T5 (`../shipped/ui-tweaks.md`) and request payload normalization
-(`../shipped/request-normalization.md`, BUG-041, BUG-054): `?section=` deep links,
-consolidated Inspector capture and Usage settings, Config section redirects, exposure-aware
-Pairing mint surface chooser.
-Deferred cosmetic bit: preset icons in `apps/web/src/assets/providers/` next to
-`assets/os/` — the gallery renders fine with text cards today.
-
-No proposed phase is open. Landed and shipped with receipts in
-[`../shipped/README.md`](../shipped/README.md): access-tiers, onboarding, and
-polish (demo, README/docs site, release-hosted installers, package metadata,
-and final bug-scan fixes). The CLI pairing/token link exposure tweak is done and
-covered by tests.
-
-Tailscale direct bind to the current tailnet IP only (never `0.0.0.0`) has shipped;
-receipt in [`../shipped/tailnet-bind.md`](../shipped/tailnet-bind.md). No proposed
-phase is open.
+No proposed phase is open. All landed work has receipts in
+[`../shipped/README.md`](../shipped/README.md): storage/usage, console tracks,
+bind-coherence, non-chat passthrough, provider presets, session affinity,
+access-tiers, onboarding, polish, request normalization, tailnet-IP-only bind,
+and the deep-audit round. Remaining open material is the running backlog in
+[`bugs.md`](./bugs.md) (no open defects; next free ID BUG-075) and
+[`checklist.md`](./checklist.md) (cleanup, follow-up tweaks, and ideas; none
+gate v0.6.0).
 
 ## Gate between pieces of work
 
@@ -68,7 +45,7 @@ is the first step when the review is picked up.
 
 | # | Initiative | Known state |
 |---|------------|-------------|
-| 1 | Provider ecosystem and upstream presets | Built-in registry exists ([`../shipped/upstreams-builtins.md`](../shipped/upstreams-builtins.md)); protocol translation widens which clients fit which upstreams |
+| 1 | Provider ecosystem and upstream presets | Built-in registry exists ([`../shipped/provider-presets.md`](../shipped/provider-presets.md), [`../shipped/upstreams-builtins.md`](../shipped/upstreams-builtins.md)); protocol translation exists ([`../shipped/protocol-translation.md`](../shipped/protocol-translation.md)) |
 | 2 | Routing and failover strategies | Same-type failover and egress walk exist; cross-type failover is out of scope for protocol translation |
 | 3 | Context management | Context budgeting exists ([`../shipped/context-upgrade-metrics.md`](../shipped/context-upgrade-metrics.md)) |
 | 4 | Policy expressiveness and explainability | Typed policies and per-client `tools_mode` exist |
@@ -76,6 +53,7 @@ is the first step when the review is picked up.
 | 6 | Provider health and diagnostics | Not reviewed |
 | 7 | Observability and request tracing | Inspector traces and audit exist; not reviewed beyond that |
 | 8 | Configuration backup and recovery | **Shipped** — [`../shipped/backup.md`](../shipped/backup.md) |
+| — | Tailscale direct bind / polish / access tiers / onboarding | **Shipped** — [`../shipped/tailnet-bind.md`](../shipped/tailnet-bind.md), [`../shipped/polish.md`](../shipped/polish.md), [`../shipped/access-tiers.md`](../shipped/access-tiers.md), [`../shipped/onboarding.md`](../shipped/onboarding.md) |
 | 9 | Notifications and alerts | Not reviewed |
 | 10 | Extensible provider architecture | Not reviewed; no plugin system unless the review justifies one |
 | 11 | SDK and developer integration | Not reviewed |

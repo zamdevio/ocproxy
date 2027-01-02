@@ -280,7 +280,7 @@ Core restyle merged `b7544e9`, then the final pass:
 2. `pair rotate` help said "no restart" while the rebind path restarts; reworded and
    the bind-widen warning added.
 3. Pair silently widened the bind to `0.0.0.0`; `service status` surfaces the drift
-   and `pair` now warns about existing links (see [`../phases/tailscale.md`](../phases/tailscale.md)).
+   and `pair` now warns about existing links (see [`tailnet-bind.md`](./tailnet-bind.md) and [`../shipped/exposure.md`](./exposure.md)).
 4. Favicon / apple-touch-icon / head tags — done (section 7).
 5. The separate inline-CSS login page — done (section 7).
 
