@@ -41,6 +41,7 @@ caps and usage reset stay separate from mint. See
 ### Highlights
 
 - Provider-first mesh on `/v1` (catalog merge, cooldown, failover) — no separate gateway listen port
+- Protocol translation between OpenAI, Anthropic, and Gemini clients and providers
 - Multi-token node sessions; Sessions is one page (dashboard + Node tokens)
 - Playground auto-mesh with optional backend pin
 - `@ocproxy/core` explicit barrels for [expgov](https://github.com/zamdevio/expgov) inventory
