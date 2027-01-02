@@ -78,10 +78,22 @@ function writeTab(tab: SessionTab) {
 
 function allowlistSummary(row: NodeTokenRow): string {
   const parts: string[] = [];
-  if (row.upstreams.length) parts.push(row.upstreams.join(', '));
-  else parts.push('all providers');
-  if (row.allowed_models?.length) parts.push(`models: ${row.allowed_models.join(', ')}`);
-  if (row.denied_models?.length) parts.push(`deny: ${row.denied_models.join(', ')}`);
+  parts.push(
+    row.upstreams.length ? `${row.upstreams.length} provider${row.upstreams.length === 1 ? '' : 's'}` : 'all providers',
+  );
+  if (row.allowed_models?.length)
+    parts.push(`${row.allowed_models.length} model${row.allowed_models.length === 1 ? '' : 's'} allowed`);
+  if (row.denied_models?.length)
+    parts.push(`${row.denied_models.length} model${row.denied_models.length === 1 ? '' : 's'} denied`);
+  if (row.rate_limit_rpm != null) parts.push(`${row.rate_limit_rpm} rpm`);
+  return parts.join(' · ');
+}
+
+function allowlistDetail(row: NodeTokenRow): string {
+  const parts: string[] = [];
+  parts.push(row.upstreams.length ? `providers: ${row.upstreams.join(', ')}` : 'providers: all');
+  if (row.allowed_models?.length) parts.push(`allowed: ${row.allowed_models.join(', ')}`);
+  if (row.denied_models?.length) parts.push(`denied: ${row.denied_models.join(', ')}`);
   if (row.rate_limit_rpm != null) parts.push(`${row.rate_limit_rpm} rpm`);
   return parts.join(' · ');
 }
@@ -341,7 +353,7 @@ export function SessionsView() {
       header: 'Allowlist',
       truncate: true,
       cellClass: 'text-[var(--muted)]',
-      title: (row: any) => allowlistSummary(row),
+      title: (row: any) => allowlistDetail(row),
       render: (row: any) => allowlistSummary(row),
     },
     {
@@ -567,6 +579,7 @@ export function SessionsView() {
                   onChange={(e) => setMintName(e.target.value)}
                   placeholder="leave blank to auto-generate"
                 />
+                <p className="text-[11px] text-[var(--muted)] mt-1">Shown in this list on this worker.</p>
               </div>
               <div>
                 <label htmlFor="sess-mint-url" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -579,6 +592,9 @@ export function SessionsView() {
                   onChange={(e) => setMintUrl(e.target.value)}
                   placeholder="https://worker.example.com:7410"
                 />
+                <p className="text-[11px] text-[var(--muted)] mt-1">
+                  How primaries reach this worker; blank uses this page's address.
+                </p>
               </div>
               <div>
                 <label htmlFor="sess-mint-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">

@@ -507,11 +507,21 @@ export function NodesView() {
         [
           row.upstreams.length ? `providers: ${row.upstreams.join(', ')}` : 'providers: all',
           row.allowed_models?.length ? `models: ${row.allowed_models.join(', ')}` : 'models: all',
-        ].join(' · '),
+          row.denied_models?.length ? `denied: ${row.denied_models.join(', ')}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
       render: (row: any) =>
         [
-          row.upstreams.length ? row.upstreams.join(', ') : 'all providers',
-          row.allowed_models?.length ? `models: ${row.allowed_models.join(', ')}` : null,
+          row.upstreams.length
+            ? `${row.upstreams.length} provider${row.upstreams.length === 1 ? '' : 's'}`
+            : 'all providers',
+          row.allowed_models?.length
+            ? `${row.allowed_models.length} model${row.allowed_models.length === 1 ? '' : 's'} allowed`
+            : null,
+          row.denied_models?.length
+            ? `${row.denied_models.length} model${row.denied_models.length === 1 ? '' : 's'} denied`
+            : null,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -622,7 +632,7 @@ export function NodesView() {
           <div className="text-sm font-semibold">This machine as worker</div>
           <p className="text-xs text-[var(--muted)] mt-1">
             Mint a node-session token (`nodes rotate`) for a primary to enroll. Plaintext is show-once (QR + copy).
-            Prefer Sessions → Node tokens for the full list (expiry, last used, mint new / revoke).
+            Prefer Sessions → Node tokens for the full list (expiry, last used, mint new / edit allowlist / revoke).
           </p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -996,7 +1006,7 @@ export function NodesView() {
               id="Nodes-field-1"
               type="text"
               required
-              placeholder="https://proxy-ap1.ocproxy.dev"
+              placeholder="https://worker.example.com:7410"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               className="w-full font-mono-data"

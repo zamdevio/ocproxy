@@ -20,7 +20,9 @@ are both complete and were removed from `temp/` before v0.6.0.
   model totals instead of listing every chip; node cards show live
   probing/waking/enabling/disabling/resetting/removing states, cooling countdown,
   unreachable state, and disabled styling, and refresh their node state directly
-  from each action response.
+  from each action response. Inputs use stronger contrast; credential name/URL
+  fields explain optional/blank behavior; allowlist cells show counts with full
+  lists on hover; single-node probe results now persist `lastProbe`/cooldown.
 
 ## Manual checkout (isolated sandbox, 2027-01-02)
 

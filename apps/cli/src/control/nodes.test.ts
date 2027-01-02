@@ -11,6 +11,7 @@ import {
   addNode,
   enrollNode,
   nodeCounts,
+  probeNodeHealth,
   publicNode,
   readNodes,
   removeNode,
@@ -111,6 +112,22 @@ describe('nodes control', () => {
     expect(readNodes(ctx)[0]?.usedToday).toBe(0);
     expect(removeNode(ctx, 'n1', 'cli')).toEqual({ remaining: 0 });
     expect(() => removeNode(ctx, 'n1', 'cli')).toThrow('not found');
+  });
+
+  test('single probe persists lastProbe and cooldown for the node card', async () => {
+    const ctx = home();
+    await addNode(ctx, { name: 'n2', url: 'http://127.0.0.1:7410', token: 'tok-2' }, 'cli');
+    ctx.runtime.network.fetch = async (input) => {
+      const pathname = new URL(String(input)).pathname;
+      if (pathname === '/health') return Response.json({ ok: true });
+      return Response.json({ host_id: 'host-n2', hostname: 'worker' });
+    };
+    const result = await probeNodeHealth(ctx, 'n2');
+    expect(result.reachable).toBe(true);
+    const stored = readNodes(ctx).find((node) => node.name === 'n2');
+    expect(stored?.lastProbe?.ok).toBe(true);
+    expect(stored?.lastProbe?.detail).toBe('HTTP 200');
+    expect(stored?.cooldownUntil).toBe(0);
   });
 
   test('API covers add, enroll, actions, patch, and delete', async () => {

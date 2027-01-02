@@ -335,7 +335,9 @@ export function resetNodes(ctx: CliContext, name?: string, actor: 'cli' | 'dashb
 export async function probeNodeHealth(ctx: CliContext, name: string): Promise<NodeProbeResult> {
   const nodes = readNodes(ctx);
   const node = find(nodes, name);
-  return probeOne(ctx, node, nodes);
+  const result = await probeOne(ctx, node, nodes);
+  writeNodes(ctx, nodes);
+  return result;
 }
 
 /** Health probe for all nodes, persisted once. */
