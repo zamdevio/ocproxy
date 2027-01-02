@@ -3,9 +3,10 @@
 
   <h1>ocproxy</h1>
 
-  [![Release](https://img.shields.io/github/v/release/zamdevio/ocproxy)](https://github.com/zamdevio/ocproxy/releases)
-  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/zamdevio/ocproxy/blob/main/LICENSE)
-  [![CI](https://img.shields.io/github/actions/workflow/status/zamdevio/ocproxy/ci.yml?branch=main)](https://github.com/zamdevio/ocproxy/actions/workflows/ci.yml)
+  [![Platform: Linux · macOS · Windows](https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-1f5fd6?style=flat-square&labelColor=0a0c11)](#install)
+  [![Providers: OpenAI · Anthropic · Gemini](https://img.shields.io/badge/providers-OpenAI%20%C2%B7%20Anthropic%20%C2%B7%20Gemini-1f5fd6?style=flat-square&labelColor=0a0c11)](#what-it-does)
+  [![Storage: local-first](https://img.shields.io/badge/storage-local--first-1f5fd6?style=flat-square&labelColor=0a0c11)](#what-it-does)
+  [![License: MIT](https://img.shields.io/badge/license-MIT-1f5fd6?style=flat-square&labelColor=0a0c11)](https://github.com/zamdevio/ocproxy/blob/main/LICENSE)
 
   <p><strong>Local proxy gateway for coding agents: one port, many providers, API tokens, policies, tunnels, and a dashboard.</strong></p>
   <p>
@@ -19,14 +20,19 @@
     <a href="https://github.com/zamdevio/ocproxy">GitHub</a> ·
     <a href="#quick-start">Quick start</a>
   </p>
+  <p>
+    <a href="https://theocproxy.pages.dev/#demo">
+      <img src="https://img.shields.io/badge/%E2%96%B6_Watch_the_full_promo_with_sound-034cff?style=for-the-badge" alt="Watch the full promo with sound" />
+    </a>
+  </p>
+  <a href="https://theocproxy.pages.dev/#demo">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://theocproxy.pages.dev/demo/ocproxy.dark.png" />
+      <source media="(prefers-color-scheme: light)" srcset="https://theocproxy.pages.dev/demo/ocproxy.light.png" />
+      <img src="https://theocproxy.pages.dev/demo/ocproxy.dark.png" alt="ocproxy demo video" width="920" />
+    </picture>
+  </a>
 </div>
-
-## Demo
-
-[![ocproxy demo](https://theocproxy.pages.dev/demo/poster.png)](https://theocproxy.pages.dev/#demo)
-
-Watch the 65-second walkthrough: add a provider, mint a token, send a request
-from the Playground, add a policy, and see traffic in Overview and Usage.
 
 ## What it does
 

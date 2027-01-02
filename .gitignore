@@ -36,4 +36,5 @@ apps/cli/README.md
 .release-artifacts/
 release-artifacts/
 maintainer/temp/
-maintainer/temp/
+maintainer/demo/.work/
+maintainer/demo/out/

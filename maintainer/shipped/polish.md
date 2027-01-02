@@ -3,13 +3,10 @@
 The public surface now matches what ships: README, docs site, installers,
 demo, and package metadata.
 
-- **Demo** — `scripts/demo/seed.ts` seeds a throwaway home with made-up tokens
-  (`demo-laptop`, `worker-1`, `ci-bot`), UTC clock, and a local fake provider
-  (`scripts/demo/fake-provider.ts`). `apps/docs/public/demo/demo.mp4` (65s,
-  muted) and `poster.png` are rendered from seeded dashboard data; the home
-  page plays it muted/looping with controls, a text caption, and a
-  reduced-motion guard. `scripts/demo/README.md` documents re-recording and the
-  privacy checklist.
+- **Demo** — Demo tooling lives under `maintainer/demo/` (seed/fake provider,
+  isolated screenshot capture, Cuthol rebuild, and README). The docs home uses
+  theme-aware dark/light video and posters; the README links the promo with a
+  theme-aware poster and timeless button. See `maintainer/systems/demo.md`.
 - **README** — rewritten around the new-user path: demo, features, install
   (npm/source/release binary with read-first commands), quick start ending in
   a working `/v1/models` request, connect-client table, dashboard, guides,

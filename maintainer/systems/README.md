@@ -16,3 +16,4 @@ Durable engineering maps.
 | [dashboard](./dashboard.md) | CLI → API → dashboard → control-module parity |
 | [nodes](./nodes.md) | Registered workers as `/v1` backends |
 | [provider-mesh](./provider-mesh.md) | Provider-first mesh design (locked; shipped) |
+| [demo](./demo.md) | Generated promo video, screenshots, audio, and docs theme swap |

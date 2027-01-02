@@ -1,19 +1,19 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createConfigStore, mintToken } from '../../packages/core/src/index.ts';
-import { createBunRuntimeAdapters } from '../../packages/core/src/runtime/exports/bun.ts';
+import { createConfigStore, mintToken } from '../../../packages/core/src/index.ts';
+import { createBunRuntimeAdapters } from '../../../packages/core/src/runtime/exports/bun.ts';
 
 /**
- * Seed a throwaway ocproxy home for the demo recording and docs screenshots.
+ * Seed a throwaway ocproxy home for the demo video and docs screenshots.
  *
  * Run with:
- *   OCPROXY_HOME=/tmp/ocproxy-demo-$$ bun scripts/demo/seed.ts
+ *   OCPROXY_HOME=/tmp/ocproxy-demo-$$ bun maintainer/demo/scripts/seed.ts
  *
- * It writes a config with a fake local provider endpoint, one API token, and
- * inspector capture on. Nothing touches a real ocproxy home or real provider
- * keys. The token printed here is for the recording only and is discarded with
- * the temporary home.
+ * It writes a fake local provider configuration, demo API tokens, a policy,
+ * and inspector capture. Nothing touches a real ocproxy home or real provider
+ * keys. The tokens printed here are for the recording only and are discarded
+ * with the temporary home.
  */
 
 function arg(name: string): string | undefined {
@@ -23,7 +23,7 @@ function arg(name: string): string | undefined {
 }
 
 const clean = process.argv.includes('--clean');
-const port = Number(arg('--port') ?? process.env.OCPROXY_DEMO_PORT ?? '7410');
+const port = Number(arg('--port') ?? process.env.OCPROXY_DEMO_PORT ?? '7440');
 const providerPort = Number(arg('--provider-port') ?? process.env.OCPROXY_DEMO_PROVIDER_PORT ?? '7421');
 const defaultHome = path.join(os.tmpdir(), `ocproxy-demo-${Date.now()}`);
 const home = path.resolve(process.env.OCPROXY_HOME || defaultHome);
@@ -74,23 +74,29 @@ const clients = Object.fromEntries(
   ]),
 );
 
+function provider(id: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    type: 'openai',
+    base_url: `http://127.0.0.1:${providerPort}/v1`,
+    api_key: 'demo-key',
+    formats: [{ type: 'openai', probe: 'passed' }],
+    ...extra,
+  };
+}
+
 store.write({
-  schema_version: 7,
+  schema_version: 9,
   port,
   host: '127.0.0.1',
   ui: { onboarded: true, timezone: 'UTC' },
   storage: { inspector: { enabled: true } },
   defaults: { upstream: providerName },
   upstreams: {
-    [providerName]: {
-      id: 'demoopenai',
-      type: 'openai',
-      base_url: `http://127.0.0.1:${providerPort}/v1`,
-      api_key: 'demo-key',
-      enabled: true,
-      formats: [{ type: 'openai', probe: 'passed' }],
-      default_model: 'demo-chat',
-    },
+    'demo-openai': provider('demoopenai', { enabled: true, default_model: 'demo-chat' }),
+    'fast-lane': provider('fastlane'),
+    'local-gateway': provider('localgateway'),
+    'backup-route': provider('backuproute', { enabled: false }),
   },
   clients,
   rules: [
@@ -118,8 +124,4 @@ fs.writeFileSync(path.join(home, 'demo-info.json'), `${JSON.stringify(info, null
 console.log(`Demo home ready: ${home}`);
 console.log(`Demo token: ${demoToken.token}`);
 console.log(`Provider: ${providerName} -> http://127.0.0.1:${providerPort}/v1`);
-console.log('Next steps:');
-console.log(`  1. Start the fake provider: DEMO_PROVIDER_PORT=${providerPort} bun scripts/demo/fake-provider.ts`);
-console.log(`  2. Start ocproxy: OCPROXY_HOME=${home} bun apps/cli/src/index.ts service start`);
-console.log(`  3. Open the dashboard: OCPROXY_HOME=${home} bun apps/cli/src/index.ts pair start --remote local`);
-console.log(`  4. Send traffic with the token above to http://127.0.0.1:${port}/v1`);
+console.log('Next: start the fake provider and ocproxy service from maintainer/demo/scripts/capture.ts');

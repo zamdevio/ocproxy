@@ -32,9 +32,14 @@ the work runs through the remaining console slices without waiting on GitHub run
 
 A push happens once per batch, at a natural stopping point (several slices done and
 locally green, or the end of a phase). The batch is pushed only when the local CI is clean
-on its head commit. The remote workflows for that push (ci, architecture, and Exports
+on its head commit. Remote workflows for that push (ci, architecture, and Exports
 when its paths changed) are then checked; a red runner is fixed before the next batch is
 pushed.
+
+Before deploying docs for a release, rebuild/publish the generated demo assets:
+`bun maintainer/demo/scripts/rebuild.ts --publish` (see
+[`../systems/demo.md`](../systems/demo.md)). The screenshots and video carry the
+current version and UI.
 
 ## Deferred: architecture review (not planned yet)
 

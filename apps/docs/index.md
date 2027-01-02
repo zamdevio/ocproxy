@@ -40,12 +40,9 @@ features:
 
 ## Demo
 
-<video class="ocproxy-demo" autoplay muted loop playsinline controls preload="metadata" poster="/demo/poster.png" aria-label="ocproxy demo: add a provider, mint a token, send a request from the Playground, inspect it, and view traffic in Overview">
-  <source src="/demo/demo.mp4" type="video/mp4" />
-  Your browser cannot play this video. <a href="/demo/demo.mp4">Download the ocproxy demo</a>.
-</video>
+<DemoVideo />
 
-<p class="ocproxy-demo-caption">Add a provider, mint a token, send a request from the Playground, inspect it, and see traffic in Overview.</p>
+<p class="ocproxy-demo-caption">One port for every provider: add providers, mint scoped tokens, test in the Playground, enforce policies, and track usage.</p>
 
 ## Start here
 

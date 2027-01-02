@@ -1,5 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignore": ["expgov.config.ts", "scripts/demo/seed.ts", "scripts/demo/fake-provider.ts"]
+  "ignore": [
+    "expgov.config.ts",
+    "maintainer/demo/scripts/seed.ts",
+    "maintainer/demo/scripts/fake-provider.ts",
+    "maintainer/demo/scripts/capture.ts",
+    "maintainer/demo/scripts/rebuild.ts"
+  ]
 }

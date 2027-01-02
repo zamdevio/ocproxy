@@ -29,7 +29,12 @@
   margin: 1.5rem auto 0.5rem;
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
-  background: #101010;
+  background: var(--vp-c-bg-soft);
+  aspect-ratio: 16 / 9;
+}
+
+.ocproxy-demo-placeholder {
+  min-height: 320px;
 }
 
 .ocproxy-demo-caption {
