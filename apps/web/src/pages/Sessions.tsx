@@ -189,6 +189,7 @@ export function SessionsView() {
       .then((res) => {
         const map: Record<string, string[]> = {};
         for (const upstream of res?.upstreams ?? []) {
+          if (upstream.enabled === false) continue;
           map[String(upstream.name)] = (upstream.models ?? [])
             .map((model: any) => String(model?.id ?? '').trim())
             .filter(Boolean);

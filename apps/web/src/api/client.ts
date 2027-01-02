@@ -281,6 +281,18 @@ export const api = {
   deleteNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   enableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/enable`, { method: 'POST' }),
   disableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/disable`, { method: 'POST' }),
+  testNodeConnection: (data: { url: string; token?: string }) =>
+    apiFetch<{
+      url: string;
+      ok: boolean;
+      detail: string;
+      host_id: string | null;
+      auto_label: string | null;
+      models_ok: boolean;
+      error: string | null;
+      model_count: number;
+      providers: Array<{ upstream: string; providerType: string; models: string[] }>;
+    }>('/api/nodes/test', { method: 'POST', body: JSON.stringify(data) }),
   getNodeCapabilities: (name: string, refresh = false) =>
     apiFetch<{
       name: string;

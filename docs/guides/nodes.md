@@ -54,7 +54,7 @@ Soft cap is a policy knob. Credential mint never clears `usedToday`.
 | Role | Page | Purpose |
 |------|------|---------|
 | **Worker** | **Sessions → Node tokens** | List every node-session token: provider/model allowlist, last used, expiry, mint new / edit allowlist / revoke |
-| **Primary** | **Nodes → Enroll** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
+| **Primary** | **Nodes → Enroll / Add Node** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); Add Node can test connectivity and preview the node's providers/models before saving |
 | **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage; edit dialog shows supported providers/models from the node's `/v1/models` |
 | **Primary** | **Models** | Merged catalog with `via local:…` / `via node:…` |
 

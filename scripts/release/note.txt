@@ -25,6 +25,6 @@ Tailscale direct bind, access tiers/onboarding, and a repo-wide hardening pass
 - **Checklist completion**: removed legacy client aliases and the unused token
   protocol field; replaced `requires_session` with `session_mode`
   `auto | static | off`; provider default probe model, post-create probe offer,
-  and "no usable format" list indicator; provider/model allowlist totals and editing for node tokens, live node card states, shared node capability view, and auto labels; cached CSRF token; collapsible toast stack; clearer Failover
+  and "no usable format" list indicator; provider/model allowlist totals and editing for node tokens, live node card states, shared node capability view, Add Node connection test, auto labels, and paged node/minted lists; cached CSRF token; collapsible toast stack; clearer Failover
   scope and stream-failure copy; direct Anthropic request IR decoding and
   additional chat field mappings; new web API-client and routing tests.

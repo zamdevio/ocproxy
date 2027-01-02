@@ -101,36 +101,19 @@ function catalogKey(providerType: string, modelId: string): string {
   return `${providerType}\0${modelId}`;
 }
 
-/** Probe worker /v1/models (fallback /openai/v1/models) with the stored node bearer. */
-export async function probeNodeModels(
+/** Fetch a worker's advertised models with explicit bearer(s); no cache read/write. */
+export async function probeAdvertisedModels(
   ctx: CliContext,
-  node: NodeRecord,
-  refresh = false,
-): Promise<{
-  ok: boolean;
-  error?: string;
-  at: number;
-  stale: boolean;
-  models: NodeModelsCache['models'];
-}> {
-  const cached = readNodeCache(ctx, node.name);
-  const now = ctx.runtime.system.now();
-  if (!refresh && cached && now - cached.at < MESH_CATALOG_TTL_MS) {
-    return { ok: true, at: cached.at, stale: false, models: cached.models };
-  }
-
-  const bearers = nodeBearerTokens(node);
-  if (bearers.length === 0) {
-    if (cached) return { ok: false, error: 'no token', at: cached.at, stale: true, models: cached.models };
-    return { ok: false, error: 'no token', at: now, stale: false, models: [] };
-  }
-
+  url: string,
+  bearers: string[],
+): Promise<{ ok: boolean; error?: string; models: NodeModelRow[] }> {
+  if (bearers.length === 0) return { ok: false, error: 'no token', models: [] };
   const paths = ['/v1/models', '/openai/v1/models'];
   let lastError = 'unreachable';
   for (const bearer of bearers) {
     for (const path of paths) {
       try {
-        const res = await ctx.runtime.network.fetch(new URL(path, node.url), {
+        const res = await ctx.runtime.network.fetch(new URL(path, url), {
           headers: { Authorization: `Bearer ${bearer}`, accept: 'application/json' },
           signal: AbortSignal.timeout(15_000),
         });
@@ -140,7 +123,7 @@ export async function probeNodeModels(
         }
         const payload = (await res.json()) as { data?: unknown[]; models?: unknown[] };
         const rows = Array.isArray(payload.data) ? payload.data : Array.isArray(payload.models) ? payload.models : [];
-        const models: NodeModelsCache['models'] = [];
+        const models: NodeModelRow[] = [];
         for (const row of rows) {
           if (!row || typeof row !== 'object') continue;
           const rec = row as Record<string, unknown>;
@@ -174,18 +157,42 @@ export async function probeNodeModels(
             },
           });
         }
-        writeNodeCache(ctx, node.name, models);
-        return { ok: true, at: now, stale: false, models };
+        return { ok: true, models };
       } catch (e) {
         lastError = String((e as Error).message);
       }
     }
   }
+  return { ok: false, error: lastError, models: [] };
+}
 
-  if (cached) {
-    return { ok: false, error: lastError, at: cached.at, stale: true, models: cached.models };
+/** Probe worker /v1/models (fallback /openai/v1/models) with the stored node bearer. */
+export async function probeNodeModels(
+  ctx: CliContext,
+  node: NodeRecord,
+  refresh = false,
+): Promise<{
+  ok: boolean;
+  error?: string;
+  at: number;
+  stale: boolean;
+  models: NodeModelRow[];
+}> {
+  const cached = readNodeCache(ctx, node.name);
+  const now = ctx.runtime.system.now();
+  if (!refresh && cached && now - cached.at < MESH_CATALOG_TTL_MS) {
+    return { ok: true, at: cached.at, stale: false, models: cached.models };
   }
-  return { ok: false, error: lastError, at: now, stale: false, models: [] };
+  const bearers = nodeBearerTokens(node);
+  const probed = await probeAdvertisedModels(ctx, node.url, bearers);
+  if (probed.ok) {
+    writeNodeCache(ctx, node.name, probed.models);
+    return { ok: true, at: now, stale: false, models: probed.models };
+  }
+  if (cached) {
+    return { ok: false, error: probed.error, at: cached.at, stale: true, models: cached.models };
+  }
+  return { ok: false, error: probed.error, at: now, stale: false, models: [] };
 }
 
 /**

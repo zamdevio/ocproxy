@@ -88,6 +88,64 @@ type MintedLink = {
   last_used_at?: number | null;
 };
 
+type CapabilityProvider = { upstream: string; providerType: string; models: string[] };
+
+type NodeTestResult = {
+  url: string;
+  ok: boolean;
+  detail: string;
+  host_id: string | null;
+  auto_label: string | null;
+  models_ok: boolean;
+  error: string | null;
+  model_count: number;
+  providers: CapabilityProvider[];
+};
+
+function NodeCapabilitiesSummary({
+  providers,
+  modelCount,
+  stale = false,
+}: {
+  providers: CapabilityProvider[];
+  modelCount: number;
+  stale?: boolean;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+        <span className="chip chip-muted font-mono-data">
+          {providers.length} provider{providers.length === 1 ? '' : 's'}
+        </span>
+        <span className="chip chip-muted font-mono-data">
+          {modelCount} model{modelCount === 1 ? '' : 's'}
+        </span>
+        {stale ? <span className="chip chip-warn">cached</span> : null}
+      </div>
+      {providers.length === 0 ? (
+        <p className="text-[11px] text-[var(--muted)]">This node advertises no models.</p>
+      ) : (
+        <div className="max-h-48 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
+          {providers.map((provider) => (
+            <div key={`${provider.upstream}:${provider.providerType}`} className="px-3 py-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-medium text-[var(--ink)]">{provider.upstream}</span>
+                <span className="text-[var(--muted)]">
+                  {provider.providerType} · {provider.models.length} model
+                  {provider.models.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="font-mono-data text-[11px] text-[var(--muted)] break-words mt-1">
+                {provider.models.join(', ')}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function NodesView() {
   useTimeZone();
   const [data, setData] = useState<{ nodes?: NodeRow[] } | null>(null);
@@ -128,6 +186,8 @@ export function NodesView() {
   } | null>(null);
   const [capsLoading, setCapsLoading] = useState(false);
   const [capsError, setCapsError] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<NodeTestResult | null>(null);
+  const [testing, setTesting] = useState(false);
   const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
@@ -200,6 +260,7 @@ export function NodesView() {
       .then((res) => {
         const map: Record<string, string[]> = {};
         for (const upstream of res?.upstreams ?? []) {
+          if (upstream.enabled === false) continue;
           map[String(upstream.name)] = (upstream.models ?? [])
             .map((model: any) => String(model?.id ?? '').trim())
             .filter(Boolean);
@@ -383,6 +444,24 @@ export function NodesView() {
     setLabel('');
     setToken('');
     setCap(DEFAULT_SOFT_CAP);
+    setTestResult(null);
+  };
+
+  const runTestConnection = async () => {
+    if (!url.trim()) {
+      showToast('Enter a node URL first', 'error');
+      return;
+    }
+    setTesting(true);
+    try {
+      const res = await api.testNodeConnection({ url: url.trim(), token: token.trim() || undefined });
+      setTestResult(res);
+    } catch (err: any) {
+      setTestResult(null);
+      showToast(err.message || 'Connection test failed', 'error');
+    } finally {
+      setTesting(false);
+    }
   };
 
   const handleCreate = async (e: FormEvent) => {
@@ -775,222 +854,246 @@ export function NodesView() {
           onAction={() => setCreateOpen(true)}
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {pageSlice(nodes, page, pageSize).map((n: any) => {
-            const activity = nodePending[n.name];
-            const cooling = typeof n.cooldownUntil === 'number' && n.cooldownUntil > now;
-            const coolingLeft = cooling ? Math.max(0, Math.ceil((n.cooldownUntil - now) / 1000)) : 0;
-            const probeFailed = Boolean(n.lastProbe && !n.lastProbe.ok);
-            const pct = usagePct(n);
-            const chipTone = activity
-              ? activity === 'enabling' || activity === 'waking' || activity === 'probing'
-                ? 'accent'
-                : activity === 'disabling' || activity === 'deleting'
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">Registered nodes</h2>
+              <p className="text-[11px] text-[var(--muted)]">
+                {nodes.length} node{nodes.length === 1 ? '' : 's'} ·{' '}
+                {nodes.filter((node) => node.enabled !== false).length} enabled ·{' '}
+                {nodes.filter((node) => node.enabled === false).length} disabled
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {pageSlice(nodes, page, pageSize).map((n: any) => {
+              const activity = nodePending[n.name];
+              const cooling = typeof n.cooldownUntil === 'number' && n.cooldownUntil > now;
+              const coolingLeft = cooling ? Math.max(0, Math.ceil((n.cooldownUntil - now) / 1000)) : 0;
+              const probeFailed = Boolean(n.lastProbe && !n.lastProbe.ok);
+              const pct = usagePct(n);
+              const chipTone = activity
+                ? activity === 'enabling' || activity === 'waking' || activity === 'probing'
+                  ? 'accent'
+                  : activity === 'disabling' || activity === 'deleting'
+                    ? 'muted'
+                    : 'warn'
+                : !n.enabled
                   ? 'muted'
-                  : 'warn'
-              : !n.enabled
-                ? 'muted'
-                : cooling
-                  ? 'warn'
-                  : probeFailed
-                    ? 'danger'
-                    : 'live';
-            const chipLabel = activity
-              ? ACTIVITY_LABEL[activity]
-              : !n.enabled
-                ? 'Disabled'
-                : cooling
-                  ? coolingLeft > 0
-                    ? `Cooling ${coolingLeft}s`
-                    : 'Cooling'
-                  : probeFailed
-                    ? 'Unreachable'
-                    : 'Active';
-            return (
-              <div
-                key={n.name}
-                aria-busy={Boolean(activity)}
-                className={`bg-[var(--surface)] border rounded-lg p-4 flex flex-col gap-3 transition-all ${
-                  activity
-                    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
-                    : !n.enabled
-                      ? 'border-dashed border-[var(--rule)] bg-[var(--bg)] opacity-80'
-                      : highlight === n.name
-                        ? 'border-[var(--accent)]'
-                        : 'border-[var(--rule)] hover:border-[var(--accent)]/60'
-                }`}
-              >
-                {/* Head: identity + live state */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div
-                      className={`font-semibold truncate ${n.enabled ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}`}
-                    >
-                      {n.name}
+                  : cooling
+                    ? 'warn'
+                    : probeFailed
+                      ? 'danger'
+                      : 'live';
+              const chipLabel = activity
+                ? ACTIVITY_LABEL[activity]
+                : !n.enabled
+                  ? 'Disabled'
+                  : cooling
+                    ? coolingLeft > 0
+                      ? `Cooling ${coolingLeft}s`
+                      : 'Cooling'
+                    : probeFailed
+                      ? 'Unreachable'
+                      : 'Active';
+              return (
+                <div
+                  key={n.name}
+                  aria-busy={Boolean(activity)}
+                  className={`bg-[var(--surface)] border rounded-lg p-4 flex flex-col gap-3 transition-all ${
+                    activity
+                      ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
+                      : !n.enabled
+                        ? 'border-dashed border-[var(--rule)] bg-[var(--bg)] opacity-80'
+                        : highlight === n.name
+                          ? 'border-[var(--accent)]'
+                          : 'border-[var(--rule)] hover:border-[var(--accent)]/60'
+                  }`}
+                >
+                  {/* Head: identity + live state */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div
+                        className={`font-semibold truncate ${n.enabled ? 'text-[var(--ink)]' : 'text-[var(--muted)]'}`}
+                      >
+                        {n.name}
+                      </div>
+                      <div className="text-[11px] text-[var(--muted)] truncate">
+                        {[n.label ?? n.display_label ?? n.auto_label, n.fingerprint?.hostname, n.fingerprint?.user]
+                          .filter(Boolean)
+                          .join(' · ') ||
+                          [n.fingerprint?.os, n.fingerprint?.arch].filter(Boolean).join('/') ||
+                          '—'}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-[var(--muted)] truncate">
-                      {[n.label ?? n.display_label ?? n.auto_label, n.fingerprint?.hostname, n.fingerprint?.user]
-                        .filter(Boolean)
-                        .join(' · ') ||
-                        [n.fingerprint?.os, n.fingerprint?.arch].filter(Boolean).join('/') ||
-                        '—'}
-                    </div>
+                    <StatusChip tone={chipTone}>
+                      <span className={activity ? 'inline-flex items-center gap-1.5 animate-pulse' : undefined}>
+                        {activity ? (
+                          <span
+                            aria-hidden="true"
+                            className="inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse"
+                          />
+                        ) : null}
+                        {chipLabel}
+                      </span>
+                    </StatusChip>
                   </div>
-                  <StatusChip tone={chipTone}>
-                    <span className={activity ? 'inline-flex items-center gap-1.5 animate-pulse' : undefined}>
-                      {activity ? (
-                        <span
-                          aria-hidden="true"
-                          className="inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse"
-                        />
-                      ) : null}
-                      {chipLabel}
-                    </span>
-                  </StatusChip>
-                </div>
 
-                {/* Endpoint */}
-                {n.url ? (
-                  <div className="text-[11px] font-mono-data text-[var(--muted)] truncate" title={n.url}>
-                    {n.url}
-                  </div>
-                ) : null}
-
-                {/* Usage meter */}
-                <div className="space-y-1.5">
-                  <div className="flex justify-between text-[11px] tabular-nums">
-                    <span className="text-[var(--muted)]">Today</span>
-                    <span className={pct > 85 ? 'text-[var(--danger)]' : ''}>
-                      {(Number(n.usedToday) || 0).toLocaleString()} / {(Number(n.softCap) || 150).toLocaleString()} (
-                      {pct}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${pct > 85 ? 'bg-[var(--danger)]' : pct > 60 ? 'bg-[var(--warn)]' : 'bg-[var(--accent)]'}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Meta: tokens + last probe */}
-                <div className="text-[10px] text-[var(--muted)] space-y-1 min-h-[1rem]">
-                  <div>
-                    {n.token_count && n.token_count > 0
-                      ? `${n.token_count} session token${n.token_count === 1 ? '' : 's'}`
-                      : n.has_token
-                        ? 'token set'
-                        : 'no token'}
-                    {' · '}
-                    cap {(Number(n.softCap) || 150).toLocaleString()}
-                  </div>
-                  {activity ? (
-                    <div className="truncate text-[var(--accent)]" title={ACTIVITY_DETAIL[activity]}>
-                      {ACTIVITY_DETAIL[activity]}
-                    </div>
-                  ) : !n.enabled ? (
-                    <div className="truncate">Disabled — routing skips this node</div>
-                  ) : n.lastProbe?.detail ? (
-                    <div className="truncate" title={n.lastProbe.detail}>
-                      {n.lastProbe.ok ? 'ok' : 'fail'}: {n.lastProbe.detail}
+                  {/* Endpoint */}
+                  {n.url ? (
+                    <div className="text-[11px] font-mono-data text-[var(--muted)] truncate" title={n.url}>
+                      {n.url}
                     </div>
                   ) : null}
-                </div>
 
-                {/* Actions */}
-                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--rule)] mt-auto">
-                  <button
-                    type="button"
-                    disabled={busy || Boolean(activity)}
-                    onClick={() => openEdit(n)}
-                    title={`Edit ${n.name}`}
-                    aria-label={`Edit ${n.name}`}
-                    className={ICON_BTN}
-                  >
-                    <IconEdit />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || Boolean(activity)}
-                    onClick={() =>
-                      void runNodeAction(
-                        n.name,
-                        n.enabled ? 'disabling' : 'enabling',
-                        () => (n.enabled ? api.disableNode(n.name) : api.enableNode(n.name)),
-                        () => showToast(`${n.enabled ? 'Disabled' : 'Enabled'} ${n.name}`, 'success'),
-                      )
-                    }
-                    title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
-                    aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
-                    className={`${ICON_BTN_GHOST} ${activity === 'enabling' || activity === 'disabling' ? 'text-[var(--accent)] animate-pulse' : ''}`}
-                  >
-                    <IconPower on={n.enabled} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || Boolean(activity)}
-                    onClick={() =>
-                      void runNodeAction(
-                        n.name,
-                        'probing',
-                        () => api.probeNode(n.name),
-                        (res) => {
-                          const ok = res?.reachable !== false;
-                          showToast(
-                            ok
-                              ? `Probed ${n.name}: ${res?.detail ?? 'ok'}`
-                              : `${n.name} unreachable: ${res?.detail ?? 'failed'}`,
-                            ok ? 'success' : 'error',
-                          );
-                        },
-                      )
-                    }
-                    title={`Probe ${n.name}`}
-                    aria-label={`Probe ${n.name}`}
-                    className={`${ICON_BTN_GHOST} ${activity === 'probing' ? 'text-[var(--accent)] animate-pulse' : ''}`}
-                  >
-                    <IconProbe />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || Boolean(activity)}
-                    onClick={() =>
-                      void runNodeAction(
-                        n.name,
-                        'waking',
-                        () => api.wakeNode(n.name),
-                        (res) => {
-                          const ok = res?.reachable !== false;
-                          showToast(
-                            ok
-                              ? `Woke ${n.name}: ${res?.detail ?? 'ok'}`
-                              : `${n.name} unreachable: ${res?.detail ?? 'failed'}`,
-                            ok ? 'success' : 'error',
-                          );
-                        },
-                      )
-                    }
-                    title={`Wake ${n.name}`}
-                    aria-label={`Wake ${n.name}`}
-                    className={`${ICON_BTN_GHOST} ${activity === 'waking' ? 'text-[var(--accent)] animate-pulse' : ''}`}
-                  >
-                    <IconWake />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || Boolean(activity)}
-                    onClick={() => setDeleteTarget(n.name)}
-                    title={`Remove ${n.name}`}
-                    aria-label={`Remove ${n.name}`}
-                    className={`${ICON_BTN_DANGER} ml-auto ${activity === 'deleting' ? 'animate-pulse' : ''}`}
-                  >
-                    <IconDelete />
-                  </button>
+                  {/* Usage meter */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-[11px] tabular-nums">
+                      <span className="text-[var(--muted)]">Today</span>
+                      <span className={pct > 85 ? 'text-[var(--danger)]' : ''}>
+                        {(Number(n.usedToday) || 0).toLocaleString()} / {(Number(n.softCap) || 150).toLocaleString()} (
+                        {pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-[var(--surface-2)] border border-[var(--rule)] rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${pct > 85 ? 'bg-[var(--danger)]' : pct > 60 ? 'bg-[var(--warn)]' : 'bg-[var(--accent)]'}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Meta: tokens + last probe */}
+                  <div className="text-[10px] text-[var(--muted)] space-y-1 min-h-[1rem]">
+                    <div>
+                      {n.token_count && n.token_count > 0
+                        ? `${n.token_count} session token${n.token_count === 1 ? '' : 's'}`
+                        : n.has_token
+                          ? 'token set'
+                          : 'no token'}
+                      {' · '}
+                      cap {(Number(n.softCap) || 150).toLocaleString()}
+                    </div>
+                    {activity ? (
+                      <div className="truncate text-[var(--accent)]" title={ACTIVITY_DETAIL[activity]}>
+                        {ACTIVITY_DETAIL[activity]}
+                      </div>
+                    ) : !n.enabled ? (
+                      <div className="truncate">Disabled — routing skips this node</div>
+                    ) : n.lastProbe?.detail ? (
+                      <div className="truncate" title={n.lastProbe.detail}>
+                        {n.lastProbe.ok ? 'ok' : 'fail'}: {n.lastProbe.detail}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--rule)] mt-auto">
+                    <button
+                      type="button"
+                      disabled={busy || Boolean(activity)}
+                      onClick={() => openEdit(n)}
+                      title={`Edit ${n.name}`}
+                      aria-label={`Edit ${n.name}`}
+                      className={ICON_BTN}
+                    >
+                      <IconEdit />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || Boolean(activity)}
+                      onClick={() =>
+                        void runNodeAction(
+                          n.name,
+                          n.enabled ? 'disabling' : 'enabling',
+                          () => (n.enabled ? api.disableNode(n.name) : api.enableNode(n.name)),
+                          () => showToast(`${n.enabled ? 'Disabled' : 'Enabled'} ${n.name}`, 'success'),
+                        )
+                      }
+                      title={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+                      aria-label={n.enabled ? `Disable ${n.name}` : `Enable ${n.name}`}
+                      className={`${ICON_BTN_GHOST} ${activity === 'enabling' || activity === 'disabling' ? 'text-[var(--accent)] animate-pulse' : ''}`}
+                    >
+                      <IconPower on={n.enabled} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || Boolean(activity)}
+                      onClick={() =>
+                        void runNodeAction(
+                          n.name,
+                          'probing',
+                          () => api.probeNode(n.name),
+                          (res) => {
+                            const ok = res?.reachable !== false;
+                            showToast(
+                              ok
+                                ? `Probed ${n.name}: ${res?.detail ?? 'ok'}`
+                                : `${n.name} unreachable: ${res?.detail ?? 'failed'}`,
+                              ok ? 'success' : 'error',
+                            );
+                          },
+                        )
+                      }
+                      title={`Probe ${n.name}`}
+                      aria-label={`Probe ${n.name}`}
+                      className={`${ICON_BTN_GHOST} ${activity === 'probing' ? 'text-[var(--accent)] animate-pulse' : ''}`}
+                    >
+                      <IconProbe />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || Boolean(activity)}
+                      onClick={() =>
+                        void runNodeAction(
+                          n.name,
+                          'waking',
+                          () => api.wakeNode(n.name),
+                          (res) => {
+                            const ok = res?.reachable !== false;
+                            showToast(
+                              ok
+                                ? `Woke ${n.name}: ${res?.detail ?? 'ok'}`
+                                : `${n.name} unreachable: ${res?.detail ?? 'failed'}`,
+                              ok ? 'success' : 'error',
+                            );
+                          },
+                        )
+                      }
+                      title={`Wake ${n.name}`}
+                      aria-label={`Wake ${n.name}`}
+                      className={`${ICON_BTN_GHOST} ${activity === 'waking' ? 'text-[var(--accent)] animate-pulse' : ''}`}
+                    >
+                      <IconWake />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || Boolean(activity)}
+                      onClick={() => setDeleteTarget(n.name)}
+                      title={`Remove ${n.name}`}
+                      aria-label={`Remove ${n.name}`}
+                      className={`${ICON_BTN_DANGER} ml-auto ${activity === 'deleting' ? 'animate-pulse' : ''}`}
+                    >
+                      <IconDelete />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+          <div className="bg-[var(--surface)] border border-[var(--rule)] rounded-lg overflow-hidden">
+            <Pager
+              page={page}
+              pageSize={pageSize}
+              total={nodes.length}
+              onPage={setPage}
+              onPageSize={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          </div>
+        </section>
       )}
 
       <Dialog
@@ -1066,7 +1169,10 @@ export function NodesView() {
               required
               placeholder="https://worker.example.com:7410"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setTestResult(null);
+              }}
               className="w-full font-mono-data"
             />
           </div>
@@ -1096,9 +1202,57 @@ export function NodesView() {
               autoComplete="off"
               placeholder="node capability token"
               value={token}
-              onChange={(e) => setToken(e.target.value)}
+              onChange={(e) => {
+                setToken(e.target.value);
+                setTestResult(null);
+              }}
               className="w-full font-mono-data"
             />
+          </div>
+          <div className="border-t border-[var(--rule)] pt-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn-secondary text-xs"
+                disabled={testing || !url.trim()}
+                onClick={() => void runTestConnection()}
+              >
+                {testing ? 'Testing…' : testResult ? 'Test again' : 'Test connection'}
+              </button>
+              {testResult ? (
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  disabled={testing || !url.trim()}
+                  onClick={() => void runTestConnection()}
+                >
+                  Refresh
+                </button>
+              ) : null}
+              <span className="text-[11px] text-[var(--muted)]">
+                Checks /health and lists supported providers/models using the token above.
+              </span>
+            </div>
+            {testResult ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className={`chip ${testResult.ok ? 'chip-live' : 'chip-danger'} font-mono-data`}>
+                    {testResult.ok ? `Reachable · ${testResult.detail}` : `Unreachable · ${testResult.detail}`}
+                  </span>
+                  {testResult.auto_label ? <span className="chip chip-muted">{testResult.auto_label}</span> : null}
+                  {testResult.models_ok ? (
+                    <span className="chip chip-muted font-mono-data">
+                      {testResult.providers.length} providers · {testResult.model_count} models
+                    </span>
+                  ) : (
+                    <span className="chip chip-warn">{testResult.error ?? 'models unavailable'}</span>
+                  )}
+                </div>
+                {testResult.providers.length > 0 ? (
+                  <NodeCapabilitiesSummary providers={testResult.providers} modelCount={testResult.model_count} />
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <div>
             <label htmlFor="Nodes-field-2" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -1212,37 +1366,11 @@ export function NodesView() {
               ) : null}
               {capsError ? <p className="text-[11px] text-[var(--danger)]">{capsError}</p> : null}
               {nodeCaps ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="chip chip-muted font-mono-data">
-                      {nodeCaps.providers.length} provider{nodeCaps.providers.length === 1 ? '' : 's'}
-                    </span>
-                    <span className="chip chip-muted font-mono-data">
-                      {nodeCaps.model_count} model{nodeCaps.model_count === 1 ? '' : 's'}
-                    </span>
-                    {nodeCaps.stale ? <span className="chip chip-warn">cached</span> : null}
-                  </div>
-                  {nodeCaps.providers.length === 0 ? (
-                    <p className="text-[11px] text-[var(--muted)]">This node advertises no models.</p>
-                  ) : (
-                    <div className="max-h-48 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
-                      {nodeCaps.providers.map((provider) => (
-                        <div key={`${provider.upstream}:${provider.providerType}`} className="px-3 py-2">
-                          <div className="flex items-center justify-between gap-2 text-[11px]">
-                            <span className="font-medium text-[var(--ink)]">{provider.upstream}</span>
-                            <span className="text-[var(--muted)]">
-                              {provider.providerType} · {provider.models.length} model
-                              {provider.models.length === 1 ? '' : 's'}
-                            </span>
-                          </div>
-                          <div className="font-mono-data text-[11px] text-[var(--muted)] break-words mt-1">
-                            {provider.models.join(', ')}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
+                <NodeCapabilitiesSummary
+                  providers={nodeCaps.providers}
+                  modelCount={nodeCaps.model_count}
+                  stale={nodeCaps.stale}
+                />
               ) : null}
             </div>
             <div className="flex items-center gap-2 text-[12px] text-[var(--muted)]">

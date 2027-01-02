@@ -14,7 +14,7 @@ export function modelsForProviders(modelsByProvider: Record<string, string[]>, p
 
 /** Toggle one model in an allowlist; empty allowlist means every available model is allowed. */
 export function toggleAllowedModel(selected: string[], available: string[], model: string): string[] {
-  const allAllowed = selected.length === 0;
+  const allAllowed = available.length > 0 && selected.length === 0;
   const current = allAllowed ? available : selected;
   const next = current.includes(model) ? current.filter((item) => item !== model) : [...current, model];
   const coversAll = available.length > 0 && available.every((item) => next.includes(item));
@@ -29,7 +29,6 @@ export function ModelAllowlistPicker({
   onChange,
   loading = false,
   error = null,
-  emptyNote = 'Leave empty to allow every model on the selected providers.',
 }: {
   providers: string[];
   modelsByProvider: Record<string, string[]>;
@@ -37,7 +36,6 @@ export function ModelAllowlistPicker({
   onChange: (next: string[]) => void;
   loading?: boolean;
   error?: string | null;
-  emptyNote?: string;
 }) {
   const [query, setQuery] = useState('');
   const available = useMemo(() => modelsForProviders(modelsByProvider, providers), [modelsByProvider, providers]);
@@ -45,7 +43,7 @@ export function ModelAllowlistPicker({
     const q = query.trim().toLowerCase();
     return !q || model.toLowerCase().includes(q);
   });
-  const allAllowed = selected.length === 0;
+  const allAllowed = available.length > 0 && selected.length === 0;
   const selectedSet = new Set(selected);
   const checkedSet = allAllowed ? new Set(available) : selectedSet;
   const toggle = (model: string) => onChange(toggleAllowedModel(selected, available, model));
@@ -105,11 +103,16 @@ export function ModelAllowlistPicker({
           </div>
         </>
       )}
-      {allAllowed ? (
+      {available.length === 0 ? (
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="chip chip-live font-mono-data">
-            {available.length > 0 ? `All ${available.length} models allowed` : 'All models allowed'}
-          </span>
+          <span className="chip chip-muted font-mono-data">No models available</span>
+          {selected.length > 0 ? (
+            <span className="text-[var(--muted)]">{selected.length} previously allowed</span>
+          ) : null}
+        </div>
+      ) : allAllowed ? (
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="chip chip-live font-mono-data">All {available.length} models allowed</span>
           <span className="text-[var(--muted)]">Toggle any model off to restrict the list.</span>
         </div>
       ) : (
@@ -117,11 +120,7 @@ export function ModelAllowlistPicker({
           <span className="chip chip-muted font-mono-data">
             {selected.length} model{selected.length === 1 ? '' : 's'} allowed
           </span>
-          {available.length > 0 ? (
-            <span className="text-[var(--muted)]">of {available.length} available</span>
-          ) : (
-            <span className="text-[var(--muted)]">{emptyNote}</span>
-          )}
+          <span className="text-[var(--muted)]">of {available.length} available</span>
         </div>
       )}
     </div>

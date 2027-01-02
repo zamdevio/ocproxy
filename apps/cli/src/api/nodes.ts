@@ -13,6 +13,7 @@ import {
   removeNode,
   resetNodes,
   setNodeEnabled,
+  testNodeConnection,
   updateNode,
 } from '../control/nodes';
 import type { CliContext } from '../types';
@@ -87,6 +88,20 @@ export async function handleNodesApi(ctx: CliContext, req: Request, url: URL): P
       });
     });
   }
+
+  if (path === '/api/nodes/test' && req.method === 'POST') {
+    const raw = await readBody(req);
+    return control(async () =>
+      json(
+        200,
+        await testNodeConnection(ctx, {
+          url: String(raw.url ?? ''),
+          token: typeof raw.token === 'string' ? raw.token : undefined,
+        }),
+      ),
+    );
+  }
+  if (path === '/api/nodes/test') return json(405, { error: 'method not allowed' });
 
   const bulk = path.match(/^\/api\/nodes\/(probe|wake|reset)$/);
   if (bulk && req.method === 'POST') {

@@ -73,6 +73,19 @@ export function mockNodes<T>({ path, method, body }: MockRequest): T {
     mockDb.config.nodes.push(created);
     return { ok: true, created: true, node: created, token_count: 1 } as unknown as T;
   }
+  if (path === '/api/nodes/test' && method === 'POST') {
+    return {
+      url: body?.url ?? '',
+      ok: true,
+      detail: 'HTTP 200',
+      host_id: 'mock-host',
+      auto_label: 'mock-host · user',
+      models_ok: false,
+      error: 'no token',
+      model_count: 0,
+      providers: [],
+    } as unknown as T;
+  }
   const capsMatch = path.match(/^\/api\/nodes\/([^/]+)\/capabilities$/);
   if (capsMatch && method === 'GET') {
     const name = decodeURIComponent(capsMatch[1] as string);

@@ -1,5 +1,5 @@
 import { ControlError } from '.';
-import { groupNodeModels, probeNodeModels } from '../models/mesh';
+import { groupNodeModels, probeAdvertisedModels, probeNodeModels } from '../models/mesh';
 import { type NodeFingerprint, parseNodeFingerprint } from '../nodes/info';
 import { type NodeEnrolledToken, type NodeRecord, addEnrolledToken, nodeBearerTokens } from '../nodes/record';
 import type { CliContext } from '../types';
@@ -342,6 +342,37 @@ export function resetNodes(ctx: CliContext, name?: string, actor: 'cli' | 'dashb
   }
   writeNodes(ctx, nodes);
   return { reset: targets.length };
+}
+
+/** Pre-save connection test: health, identity, and advertised providers/models. */
+export async function testNodeConnection(ctx: CliContext, input: { url: string; token?: string }) {
+  const url = checkUrl(input.url);
+  const token = typeof input.token === 'string' && input.token.trim() ? input.token.trim() : undefined;
+  let healthOk = false;
+  let detail = 'unreachable';
+  try {
+    const res = await ctx.runtime.network.fetch(new URL('/health', url), { signal: AbortSignal.timeout(5000) });
+    healthOk = res.ok;
+    detail = `HTTP ${res.status}`;
+  } catch (e) {
+    detail = String((e as Error).message);
+  }
+  const { host_id, fingerprint } = healthOk ? await probeHostId(ctx, url, token) : {};
+  let models: Awaited<ReturnType<typeof probeAdvertisedModels>> = { ok: false, error: 'no token', models: [] };
+  if (healthOk) models = await probeAdvertisedModels(ctx, url, token ? [token] : []);
+  return {
+    url,
+    ok: healthOk,
+    detail,
+    host_id: host_id ?? null,
+    fingerprint: fingerprint ?? null,
+    auto_label: fingerprint ? `${fingerprint.hostname}${fingerprint.user ? ` · ${fingerprint.user}` : ''}` : null,
+    models_ok: models.ok,
+    error: models.ok ? null : (models.error ?? null),
+    model_count: models.models.length,
+    providers: groupNodeModels(models.models),
+    models: models.models,
+  };
 }
 
 /** Providers and models a node advertises to the primary (shared by CLI/dashboard/mesh). */

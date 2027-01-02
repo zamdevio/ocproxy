@@ -26,8 +26,11 @@ are both complete and were removed from `temp/` before v0.6.0.
   The node edit dialog shows supported providers/models from the shared node
   capability probe (same control function and cache used by CLI
   `nodes capabilities`), drops the redundant clear-token toggle, and labels
-  fall back to the probed hostname/user. The worker minted-token table has its
-  own title and pagination.
+  fall back to the probed hostname/user. The Add Node dialog tests connectivity
+  and lists providers/models before saving (with Refresh), and the worker
+  minted-token and registered-node lists both have titles and pagination.
+  Model allow-all defaults on when models are available and switches off when
+  none are available.
 
 ## Manual checkout (isolated sandbox, 2027-01-02)
 

@@ -18,6 +18,7 @@ import {
   removeNode,
   resetNodes,
   setNodeEnabled,
+  testNodeConnection,
   updateNode,
 } from './nodes';
 
@@ -152,6 +153,30 @@ describe('nodes control', () => {
     expect(viaApi.status).toBe(200);
     expect(viaApi.body.model_count).toBe(3);
     expect((await api(ctx, 'GET', '/api/nodes/missing/capabilities')).status).toBe(404);
+  });
+
+  test('test connection checks health and advertises providers/models before adding', async () => {
+    const ctx = home();
+    ctx.runtime.network.fetch = async (input) => {
+      const pathname = new URL(String(input)).pathname;
+      if (pathname === '/health') return Response.json({ ok: true });
+      if (pathname === '/api/node-info') {
+        return Response.json({ os: 'linux', arch: 'x64', hostname: 'box', user: 'me', host_id: 'h-box' });
+      }
+      return Response.json({ data: [{ id: 'demo-chat', provider: 'openai', owned_by: 'main' }] });
+    };
+    const result = await testNodeConnection(ctx, { url: 'http://127.0.0.1:7410', token: 'tok-test' });
+    expect(result.ok).toBe(true);
+    expect(result.detail).toBe('HTTP 200');
+    expect(result.auto_label).toBe('box · me');
+    expect(result.models_ok).toBe(true);
+    expect(result.model_count).toBe(1);
+    expect(result.providers).toEqual([{ upstream: 'main', providerType: 'openai', models: ['demo-chat'] }]);
+
+    const viaApi = await api(ctx, 'POST', '/api/nodes/test', { url: 'http://127.0.0.1:7410', token: 'tok-test' });
+    expect(viaApi.status).toBe(200);
+    expect(viaApi.body.ok).toBe(true);
+    expect((await api(ctx, 'POST', '/api/nodes/test', { url: 'ftp://bad' })).status).toBe(400);
   });
 
   test('single probe persists lastProbe and cooldown for the node card', async () => {
