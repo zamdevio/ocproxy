@@ -9,8 +9,8 @@ prepared locally.
 
 ## Where the work stands
 
-No active handoff. v0.6.0 is prepared on `main` (1 local commits ahead of
-`origin/main`, not pushed): versions are 0.6.0, `scripts/release/note.txt` is
+No active handoff. v0.6.0 is prepared on `main` (ahead of `origin/main`, not
+pushed): versions are 0.6.0, `scripts/release/note.txt` is
 written, and the gate is green (925 tests plus biome, knip, madge, expgov,
 typecheck, docs build, build, smoke artifact, publish check). The checklist is
 closed (`maintainer/shipped/checklist.md`); no open bugs (next free ID BUG-075)
