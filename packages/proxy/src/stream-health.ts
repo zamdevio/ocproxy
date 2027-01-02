@@ -29,6 +29,45 @@ function hasTerminal(protocol: FormatType, buffer: string): boolean {
 }
 
 /**
+ * Hold an SSE response until its first chunk arrives (bounded timeout) so an
+ * empty/early-dying 200 can fail over before bytes are committed.
+ */
+export async function peekFirstSseChunk(res: Response, timeoutMs: number): Promise<Response | null> {
+  if (!res.body) return null;
+  const reader = res.body.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), timeoutMs);
+  });
+  let first: { done: boolean; value?: Uint8Array } | 'timeout';
+  try {
+    first = await Promise.race([reader.read(), timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  if (first === 'timeout') {
+    await reader.cancel().catch(() => {});
+    return null;
+  }
+  if (first.done || !first.value) return null;
+  const firstChunk = first.value;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(firstChunk);
+    },
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(stream, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
+/**
  * Wrap an SSE body so a stream that closes without its terminal event gets a
  * protocol-appropriate synthetic terminal/error frame and an audit warning.
  */

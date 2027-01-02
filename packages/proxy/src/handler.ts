@@ -56,7 +56,7 @@ import { normalizeChatRequest } from './normalize';
 import { forwardHeaders } from './probe/forward-headers';
 import { isChatEndpoint } from './routing';
 import { resolveSession } from './session-affinity';
-import { wrapTruncatedSse } from './stream-health';
+import { peekFirstSseChunk, wrapTruncatedSse } from './stream-health';
 import {
   type FormatSelection,
   decodeRequest,
@@ -1273,6 +1273,15 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             networkError = true;
             state.coolingUntil = system.now() + egressCooldownMs;
             state.lastErr = String((e as Error).message);
+          }
+        }
+        if (res?.ok && clientStream && (res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+          const peeked = await peekFirstSseChunk(res, Number(system.env('STREAM_FIRST_BYTE_TIMEOUT_MS') ?? 5000));
+          if (!peeked) {
+            networkError = true;
+            res = null;
+          } else {
+            res = peeked;
           }
         }
         return { res, usedEgress, timedOut, networkError, gateRejected, release: releaseCand };

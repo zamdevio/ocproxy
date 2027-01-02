@@ -245,6 +245,47 @@ describe('integration: fake upstream', () => {
     }
   });
 
+  test('empty 200 stream fails over to the next provider', async () => {
+    const empty = fakeUpstream(
+      () => new Response('', { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+    );
+    const good = fakeUpstream(
+      () =>
+        new Response(
+          [
+            'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}',
+            'data: [DONE]',
+            '',
+            '',
+          ].join('\n'),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const { configPath, token } = setup({
+      clients: {
+        test: {
+          token_hash: runtime.crypto.sha256('ocp_it_token_123'),
+          upstreams: ['a', 'b'],
+          scopes: ['proxy'],
+        },
+      },
+      upstreams: {
+        a: { type: 'openai', base_url: `${empty.base}/v1`, api_key: 'sk-a', enabled: true },
+        b: { type: 'openai', base_url: `${good.base}/v1`, api_key: 'sk-b', enabled: true },
+      },
+    });
+    const res = await chat(
+      createProxyHandler({ configPath, runtime }),
+      'http://127.0.0.1:7410/openai/v1/chat/completions',
+      token,
+      { model: 'a:m', messages: [{ role: 'user', content: 'hi' }], stream: true },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('"content":"ok"');
+    expect(empty.calls).toHaveLength(1);
+    expect(good.calls).toHaveLength(1);
+  });
+
   test('429: an upstream rate limit reaches the client as 429', async () => {
     const upstream = fakeUpstream(
       () =>

@@ -32,37 +32,4 @@ Next free ID: **BUG-058**
 
 ---
 
-## Routing and translation
-
-### BUG-057 — Truncated 200 streams pass through silently; no failover
-- **Found:** 2026-12-31 · `packages/proxy/src/handler.ts:1592-1608`, `packages/proxy/src/failover.ts:17`
-- **Severity:** medium
-- **Repro:** run a local mock provider (`Bun.serve` fake upstream, as in
-  `packages/proxy/src/integration.test.ts`) that answers `200 text/event-stream`
-  and ends the body before the terminal event (`finish_reason` / `data: [DONE]`
-  for OpenAI, `message_stop` for Anthropic, a final `finishReason` for Gemini)
-  or with an empty stream. Send the same-protocol request through `/v1` and
-  observe the client receive `200` with an incomplete stream while the proxy
-  logs only `event: request, status: 200` and never `failover`.
-- **Notes:** same-protocol traffic is a raw byte pass-through, so nothing checks
-  the stream reached a terminal event. `shouldFailOver` only walks on `429`,
-  `>=500`, network errors, and timeouts; a `200` that dies mid-body is terminal.
-  Options: **(a)** detect a missing terminal event on pass-through and translated
-  streams, emit a protocol-appropriate synthetic error/terminal frame ([DONE] +
-  error / `message_stop` / finishReason), audit a stream warning, and mark the
-  trace truncated; **(b)** hold a stream until the first content event/terminal
-  (bounded timeout) so an empty or early-dying `200` can still fail over before
-  bytes are committed — transparent retry after partial output is impossible;
-  **(c)** optional buffered strict retry at latency cost. Start with (a);
-  (b) covers empty-stream `200`s only.
-  Detection (a) landed in `packages/proxy/src/stream-health.ts` and
-  `translate/stream.ts`: missing terminals now emit a synthetic frame, audit
-  `stream ended before a terminal event`, and set `trace.truncated`. Pre-first-byte
-  failover (b) is still open.
-- **Related:** Failover UI note in [`checklist.md`](./checklist.md) (Dashboard).
-  Observed 2026-12-31 on `opencode-go` → `glm-5.3-flash` through the named
-  tunnel (fast `200`s, turns ended mid-batch).
-
-## Inspector
-
 
