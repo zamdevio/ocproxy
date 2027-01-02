@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the latest ocproxy release binary for this machine.
+# Install the latest or selected ocproxy release binary for this machine.
 # Downloads: GitHub release archive + SHA256SUMS for this OS/arch.
 # Writes: the ocproxy binary and dashboard web files into the chosen dirs.
 # PATH: adds the binary directory for later terminals when needed.
@@ -12,6 +12,9 @@ API="https://api.github.com/repos/${REPO}/releases/latest"
 NPM_HINT="pnpm add -g @zamdevio/ocproxy"
 UA="ocproxy-install"
 YES=0
+DRY_RUN=0
+RELEASE_TAG="${OCPROXY_RELEASE_TAG:-}"
+VERSION="${OCPROXY_VERSION:-}"
 BIN_DIR="${OCPROXY_BIN_DIR:-${OCPROXY_INSTALL_DIR:-}}"
 WEB_DIR="${OCPROXY_WEB_DIR:-}"
 BIN_SET=0
@@ -26,12 +29,15 @@ Install the latest ocproxy release binary.
 Options:
   --bin-dir DIR   Directory for the ocproxy binary (default: ~/.local/bin)
   --web-dir DIR   Directory for the dashboard files
+  --version VER   Release version to install (default: this script's release tag, else latest)
+  --dry-run       Print what would be downloaded and written, then exit
   --yes, -y       Use the defaults and skip the prompts
   --help, -h      Show this help
 
 Environment:
   OCPROXY_BIN_DIR, OCPROXY_INSTALL_DIR   Same as --bin-dir
   OCPROXY_WEB_DIR                       Same as --web-dir
+  OCPROXY_VERSION                       Same as --version
 
 When the installer can open a terminal, it asks where to put the binary and
 the dashboard files. Piped installs use the defaults unless --yes is passed
@@ -61,6 +67,19 @@ while [ $# -gt 0 ]; do
     --web-dir=*)
       WEB_DIR="${1#*=}"
       WEB_SET=1
+      shift
+      ;;
+    --version)
+      [ $# -ge 2 ] || { echo "--version needs a release version" >&2; exit 1; }
+      VERSION="$2"
+      shift 2
+      ;;
+    --version=*)
+      VERSION="${1#*=}"
+      shift
+      ;;
+    --dry-run)
+      DRY_RUN=1
       shift
       ;;
     --yes|-y)
@@ -206,7 +225,7 @@ case "$OS" in
   linux) os="linux" ;;
   darwin) os="darwin" ;;
   mingw*|msys*|cygwin*)
-    die "This installer is for Linux and macOS. On Windows, run: irm https://raw.githubusercontent.com/${REPO}/main/scripts/install.ps1 | iex"
+    die "This installer is for Linux and macOS. On Windows, download install.ps1 from the release page, read it, then run: powershell -ExecutionPolicy Bypass -File .\\install.ps1"
     ;;
   *) die "Unsupported OS: $OS. Install the npm package instead: ${NPM_HINT}" ;;
 esac
@@ -256,6 +275,50 @@ ask_dir() {
 
 DEFAULT_BIN="${HOME:-}/.local/bin"
 DEFAULT_WEB="$(default_web_dir)"
+
+normalize_tag() {
+  case "$1" in
+    v*) printf '%s' "$1" ;;
+    *) printf 'v%s' "$1" ;;
+  esac
+}
+
+if [ -n "$VERSION" ]; then
+  RELEASE_TAG="$(normalize_tag "$VERSION")"
+fi
+
+if [ "$DRY_RUN" = "1" ]; then
+  if [ -z "$RELEASE_TAG" ]; then
+    if dry_json="$(curl -sS -L -A "$UA" -H 'Accept: application/vnd.github+json' --connect-timeout 10 --max-time 30 "$API" 2>/dev/null)"; then
+      dry_tag="$(printf '%s' "$dry_json" | sed -n 's/.*"tag_name":[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' | head -n 1)"
+      if [ -n "$dry_tag" ]; then RELEASE_TAG="$(normalize_tag "$dry_tag")"; fi
+    fi
+  fi
+  dry_tag="${RELEASE_TAG:-latest}"
+  if [ "$dry_tag" = "latest" ]; then
+    dry_base="https://github.com/${REPO}/releases/latest/download"
+  else
+    dry_base="https://github.com/${REPO}/releases/download/${dry_tag}"
+  fi
+  dest_bin="${BIN_DIR:-$DEFAULT_BIN}"
+  dest_web="${WEB_DIR:-$DEFAULT_WEB}"
+  dest_bin="${dest_bin%/}"
+  dest_web="${dest_web%/}"
+  archive="ocproxy-${os}-${cpu}.tar.gz"
+  say "Dry run: nothing will be downloaded or written."
+  say "Platform: ${os}/${cpu}"
+  say "Release: ${dry_tag}"
+  say "Archive: ${dry_base}/${archive}"
+  say "Checksums: ${dry_base}/SHA256SUMS"
+  say "CLI: ${dest_bin}/ocproxy"
+  say "Dashboard: ${dest_web}"
+  if [ -d "$dest_bin" ] && path_has_dir "$dest_bin"; then
+    say "PATH: ${dest_bin} is already on PATH"
+  else
+    say "PATH: add ${dest_bin} for later terminals when needed"
+  fi
+  exit 0
+fi
 
 printf '%s%socproxy release installer%s\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
 say "Platform: ${os}/${cpu}"
@@ -313,7 +376,6 @@ writable_parent "$WEB"
 
 name="ocproxy-${os}-${cpu}"
 archive="${name}.tar.gz"
-base="https://github.com/${REPO}/releases/latest/download"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 trap 'echo "Install stopped unexpectedly. Run the installer again after checking the message above." >&2' ERR
@@ -475,14 +537,21 @@ newer_than() {
   return 1
 }
 
-step 1 "Checking the latest release"
-fetch "$API" "$tmp/latest.json" "the latest release" "GitHub has no published release yet (HTTP 404)."
-if ! grep -q '"tag_name"' "$tmp/latest.json"; then
-  die "GitHub returned an unexpected release response. Run this installer again later."
-fi
-latest="$(sed -n 's/.*"tag_name":[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' "$tmp/latest.json" | head -n 1)"
-if [ -z "$latest" ]; then
-  die "The latest GitHub release did not include a version tag."
+if [ -n "$RELEASE_TAG" ]; then
+  step 1 "Using release ${RELEASE_TAG}"
+  latest="${RELEASE_TAG#v}"
+  base="https://github.com/${REPO}/releases/download/${RELEASE_TAG}"
+else
+  step 1 "Checking the latest release"
+  fetch "$API" "$tmp/latest.json" "the latest release" "GitHub has no published release yet (HTTP 404)."
+  if ! grep -q '"tag_name"' "$tmp/latest.json"; then
+    die "GitHub returned an unexpected release response. Run this installer again later."
+  fi
+  latest="$(sed -n 's/.*"tag_name":[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' "$tmp/latest.json" | head -n 1)"
+  if [ -z "$latest" ]; then
+    die "The latest GitHub release did not include a version tag."
+  fi
+  base="https://github.com/${REPO}/releases/download/v${latest}"
 fi
 
 step 2 "Looking for existing installs"

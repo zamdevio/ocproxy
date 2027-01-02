@@ -1,11 +1,15 @@
-# Install the latest ocproxy release binary on Windows.
+# Install the latest or selected ocproxy release binary on Windows.
 # Downloads: GitHub release archive + SHA256SUMS for Windows x64.
+# Version: -Version VER selects a release; defaults to this script's release tag or latest.
 # Writes: ocproxy.exe and dashboard web files into the chosen dirs.
 # PATH: adds the binary directory to the user PATH when needed.
 param(
   [string]$BinDir = "",
   [string]$WebDir = "",
+  [string]$Version = "",
   [switch]$Yes,
+  [Alias("DryRun")]
+  [switch]$WhatIf,
   [switch]$Help
 )
 
@@ -15,6 +19,7 @@ $Repo = "zamdevio/ocproxy"
 $Archive = "ocproxy-windows-x64.zip"
 $Base = "https://github.com/$Repo/releases/latest/download"
 $Api = "https://api.github.com/repos/$Repo/releases/latest"
+$ReleaseTag = ""
 $NpmHint = "pnpm add -g @zamdevio/ocproxy"
 $Headers = @{ "User-Agent" = "ocproxy-install"; "Accept" = "application/vnd.github+json" }
 
@@ -23,10 +28,12 @@ if ($Help) {
   Write-Output ""
   Write-Output "  -BinDir DIR    Directory for ocproxy.exe"
   Write-Output "  -WebDir DIR    Directory for the dashboard files"
+  Write-Output "  -Version VER   Release version to install (default: this script's release tag, else latest)"
+  Write-Output "  -WhatIf        Print what would be downloaded and written, then exit"
   Write-Output "  -Yes           Use the defaults and skip the prompts"
   Write-Output "  -Help          Show this help"
   Write-Output ""
-  Write-Output "Environment: OCPROXY_BIN_DIR, OCPROXY_INSTALL_DIR, OCPROXY_WEB_DIR"
+  Write-Output "Environment: OCPROXY_BIN_DIR, OCPROXY_INSTALL_DIR, OCPROXY_WEB_DIR, OCPROXY_VERSION"
   return
 }
 
@@ -100,12 +107,34 @@ if (-not $BinDir) {
   elseif ($env:OCPROXY_INSTALL_DIR) { $BinDir = $env:OCPROXY_INSTALL_DIR }
 }
 if (-not $WebDir -and $env:OCPROXY_WEB_DIR) { $WebDir = $env:OCPROXY_WEB_DIR }
+if (-not $Version -and $env:OCPROXY_VERSION) { $Version = $env:OCPROXY_VERSION }
 
 $DefaultBin = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "ocproxy" } else { "" }
 if (-not $DefaultBin -and -not $BinDir) {
   Stop-Install "LOCALAPPDATA is not set. Pass -BinDir, then run this installer again."
 }
 $DefaultWeb = Get-DefaultWebDir
+
+if ($WhatIf) {
+  if (-not $BinDir) { $BinDir = $DefaultBin }
+  if (-not $WebDir) { $WebDir = $DefaultWeb }
+  $DryTag = if ($Version) { if ($Version.StartsWith("v")) { $Version } else { "v$Version" } } elseif ($ReleaseTag) { $ReleaseTag } else { "latest" }
+  if ($DryTag -eq "latest") {
+    $DryBase = "https://github.com/$Repo/releases/latest/download"
+    $DryVersion = "latest"
+  }
+  else {
+    $DryBase = "https://github.com/$Repo/releases/download/$DryTag"
+    $DryVersion = $DryTag
+  }
+  Write-Output "Dry run: nothing will be downloaded or written."
+  Write-Output "Release: $DryVersion"
+  Write-Output "Archive: $DryBase/$Archive"
+  Write-Output "Checksums: $DryBase/SHA256SUMS"
+  Write-Output "CLI: $(Join-Path $BinDir 'ocproxy.exe')"
+  Write-Output "Dashboard: $WebDir"
+  return
+}
 
 if ($env:NO_COLOR) { Write-Host "ocproxy release installer" }
 else { Write-Host "ocproxy release installer" -ForegroundColor Cyan }
@@ -294,17 +323,29 @@ function Compare-Version([string]$Left, [string]$Right) {
 }
 
 try {
-  Write-Step 1 "Checking the latest release"
-  $LatestFile = Join-Path $Tmp "latest.json"
-  Get-ReleaseFile $Api $LatestFile "the latest release" "GitHub has no published release yet (HTTP 404)."
-  $Raw = Get-Content $LatestFile -Raw
-  if (-not $Raw -or $Raw -notmatch '"tag_name"') {
-    throw "GitHub returned an unexpected release response. Run this installer again later."
+  $WantedTag = $ReleaseTag
+  if ($Version) {
+    $WantedTag = if ($Version.StartsWith("v")) { $Version } else { "v$Version" }
   }
-  $LatestJson = $Raw | ConvertFrom-Json
-  $Latest = ([string]$LatestJson.tag_name).TrimStart("v")
-  if (-not $Latest) {
-    throw "The latest GitHub release did not include a version tag."
+  if ($WantedTag) {
+    Write-Step 1 "Using release $WantedTag"
+    $Latest = $WantedTag.TrimStart("v")
+    $Base = "https://github.com/$Repo/releases/download/$WantedTag"
+  }
+  else {
+    Write-Step 1 "Checking the latest release"
+    $LatestFile = Join-Path $Tmp "latest.json"
+    Get-ReleaseFile $Api $LatestFile "the latest release" "GitHub has no published release yet (HTTP 404)."
+    $Raw = Get-Content $LatestFile -Raw
+    if (-not $Raw -or $Raw -notmatch '"tag_name"') {
+      throw "GitHub returned an unexpected release response. Run this installer again later."
+    }
+    $LatestJson = $Raw | ConvertFrom-Json
+    $Latest = ([string]$LatestJson.tag_name).TrimStart("v")
+    if (-not $Latest) {
+      throw "The latest GitHub release did not include a version tag."
+    }
+    $Base = "https://github.com/$Repo/releases/download/v$Latest"
   }
 
   Write-Step 2 "Looking for existing installs"

@@ -26,6 +26,7 @@ jobs:
       - run: pnpm knip
       - run: pnpm madge:circular
       - run: pnpm expgov
+      - run: pnpm docs:build
 
   check:
     name: check (${{ matrix.os }})
