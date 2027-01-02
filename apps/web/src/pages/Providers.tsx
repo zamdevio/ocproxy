@@ -59,6 +59,8 @@ export function ProvidersView() {
   const [defaultOpen, setDefaultOpen] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, UpstreamHealth>>({});
+  const [modelCounts, setModelCounts] = useState<Record<string, number>>({});
+  const [creating, setCreating] = useState(false);
   const { showToast } = useToast();
 
   const loadUpstreams = async (soft = false) => {
@@ -66,6 +68,16 @@ export function ProvidersView() {
       if (!soft) setLoading(true);
       const res = await api.getUpstreams();
       setData(res);
+      void api
+        .getModelsRich()
+        .then((rich) => {
+          const counts: Record<string, number> = {};
+          for (const upstream of rich?.upstreams ?? []) {
+            counts[String(upstream.name)] = Array.isArray(upstream.models) ? upstream.models.length : 0;
+          }
+          setModelCounts(counts);
+        })
+        .catch(() => {});
     } catch (err: any) {
       showToast(err.message || 'Failed to load providers', 'error');
     } finally {
@@ -109,7 +121,7 @@ export function ProvidersView() {
     // enterprise endpoints), and the type comes from the preset.
     setType(preset.upstream_type);
     setBaseUrl(preset.base_url);
-    setFormats(preset.formats.map((f) => ({ type: f, probe: 'untested' as const })));
+    setFormats([{ type: preset.formats[0] ?? 'openai', probe: 'untested' as const }]);
   };
 
   const resetCreateForm = () => {
@@ -126,7 +138,8 @@ export function ProvidersView() {
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || creating) return;
+    setCreating(true);
     try {
       const custom: Record<string, string> = {};
       for (const header of headers) {
@@ -154,6 +167,8 @@ export function ProvidersView() {
       );
     } catch (err: any) {
       showToast(err.message || 'Failed to create provider', 'error');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -234,6 +249,17 @@ export function ProvidersView() {
       render: (u: any) => u.type,
     },
     {
+      key: 'models',
+      header: 'Models',
+      align: 'right',
+      cellClass: 'tabular-nums text-[var(--muted)]',
+      title: (u: any) =>
+        modelCounts[u.name] === undefined
+          ? 'Model catalog not refreshed yet'
+          : `${modelCounts[u.name]} discovered models`,
+      render: (u: any) => (modelCounts[u.name] === undefined ? '—' : modelCounts[u.name].toLocaleString()),
+    },
+    {
       key: 'base_url',
       header: 'Base URL',
       truncate: true,
@@ -292,6 +318,14 @@ export function ProvidersView() {
                 {health.ok ? `${health.ms}ms` : 'unreachable'}
               </span>
             ) : null}
+            <button
+              type="button"
+              className="btn-secondary text-[10px] py-0.5 px-1.5"
+              disabled={testing === u.name}
+              onClick={() => void handleTest(u.name)}
+            >
+              {testing === u.name ? 'Testing…' : health ? 'Retest' : 'Test'}
+            </button>
           </span>
         );
       },
@@ -648,8 +682,8 @@ export function ProvidersView() {
               <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary">
                 Cancel
               </button>
-              <button type="submit" className="btn-primary">
-                Save Provider
+              <button type="submit" disabled={creating} className="btn-primary">
+                {creating ? 'Saving…' : 'Save Provider'}
               </button>
             </div>
           </form>

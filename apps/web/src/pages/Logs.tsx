@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, subscribeEvents } from '../api';
 import { ConfirmDialog } from '../components/Dialog';
 import { PageHeader } from '../components/PageHeader';
+import { QueryError } from '../components/QueryError';
 import { useToast } from '../components/Toasts';
 import { usePageQuery } from '../usePageQuery';
 
@@ -15,7 +16,9 @@ export function LogsView() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
 
-  const { data, isLoading, invalidate } = usePageQuery('logs', () => api.getLogs(serviceName, linesCount));
+  const { data, isLoading, error, invalidate, refetch } = usePageQuery('logs', () =>
+    api.getLogs(serviceName, linesCount),
+  );
   const fetched = data?.lines ?? [];
   const logs: string[] =
     liveLogs.length > 0 ? [...fetched, ...liveLogs.filter((line) => !fetched.includes(line))] : fetched;
@@ -143,7 +146,11 @@ export function LogsView() {
       {/* Monospace log viewer: one scroll container, wrapped lines (no
           horizontal scrollbar), sticky gutter so numbers stay aligned. */}
       <div className="flex-1 min-h-0 bg-[var(--surface)] border border-[var(--rule)] rounded-md font-mono-data text-[12px] overflow-y-auto select-text">
-        {loading && logs.length === 0 ? (
+        {error && !data ? (
+          <div className="p-4">
+            <QueryError error={error} onRetry={() => void refetch()} label="Could not load service logs" />
+          </div>
+        ) : loading && logs.length === 0 ? (
           <div className="p-4 text-[var(--muted)]">Connecting to log stream...</div>
         ) : logs.length === 0 ? (
           <div className="p-4 text-[var(--muted)]">No log entries found for {serviceName}.</div>

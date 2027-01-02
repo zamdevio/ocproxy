@@ -8,7 +8,13 @@ export const nodeServerRuntime: RuntimeServerPort = {
   serve({ port, host, fetch }) {
     const server = http.createServer(async (req, res) => {
       const controller = new AbortController();
-      req.on('close', () => controller.abort());
+      // `req` emits 'close' once its body has been fully read on Node, which
+      // would abort every upstream fetch before it starts. Abort only on a
+      // client abort or an incomplete response close instead.
+      req.on('aborted', () => controller.abort());
+      res.on('close', () => {
+        if (!res.writableEnded) controller.abort();
+      });
       try {
         const url = `http://${req.headers.host ?? `${host}:${port}`}${req.url ?? '/'}`;
         const headers = new Headers();

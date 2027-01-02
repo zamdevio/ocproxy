@@ -4,16 +4,25 @@ import { type Column, DataTable } from '../components/DataTable';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
 import { ProviderIcon } from '../components/ProviderIcon';
+import { QueryError } from '../components/QueryError';
 import { sectionHref } from '../lib/sectionLink';
 import { usePageQuery } from '../usePageQuery';
 import { rankUsage } from './overviewRank';
 
 export function UsageView() {
-  const { data, isLoading } = usePageQuery('usage', () => api.getUsage());
+  const { data, isLoading, error, refetch } = usePageQuery('usage', () => api.getUsage());
   const loading = isLoading && !data;
 
   if (loading) {
     return <LoadingBlock label="Loading usage analytics" />;
+  }
+  if (error && !data) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Usage & Quotas" description="7-day rolling window traffic analytics." />
+        <QueryError error={error} onRetry={() => void refetch()} label="Could not load usage analytics" />
+      </div>
+    );
   }
 
   const totals = data?.totals || { requests: 0, errors: 0, ms: 0, bytesIn: 0, bytesOut: 0 };

@@ -69,15 +69,87 @@ interface StoredSession extends Session {
   hash: string;
 }
 
+type ExposureGate = 'master' | 'tailscale' | 'cloudflared';
+
+/** Every exposure switch currently blocking this surface (master first, then surface gates). */
+function exposureGates(surface: 'tailscale' | 'cloudflared' | 'outside', config: Config): ExposureGate[] {
+  const gates: ExposureGate[] = [];
+  if (config.ui?.expose === false) gates.push('master');
+  if (surface === 'tailscale') {
+    if (config.ui?.expose_tailscale === false) gates.push('tailscale');
+  } else if (surface === 'cloudflared') {
+    if (config.ui?.expose_cloudflared === false) gates.push('cloudflared');
+  } else {
+    if (config.ui?.expose_tailscale === false) gates.push('tailscale');
+    if (config.ui?.expose_cloudflared === false) gates.push('cloudflared');
+  }
+  return gates;
+}
+
 function dashboardBlocked(req: Request, config: Config): boolean {
   const surface = remoteSurface(req);
   if (!surface) return false;
-  if (config.ui?.expose === false) return true;
-  if (surface === 'tailscale') return config.ui?.expose_tailscale === false;
+  return exposureGates(surface, config).length > 0;
+}
+
+const GATE_SETTING: Record<ExposureGate, string> = {
+  master: '“Allow dashboard on remote surfaces” (ui.expose)',
+  tailscale: '“Dashboard on tailscale” (ui.expose_tailscale)',
+  cloudflared: '“Dashboard on cloudflared” (ui.expose_cloudflared)',
+};
+
+function gateCommand(gate: ExposureGate): string {
+  if (gate === 'master') return 'ocproxy config set ui.expose true';
+  return gate === 'tailscale'
+    ? 'ocproxy config set ui.expose_tailscale true'
+    : 'ocproxy config set ui.expose_cloudflared true';
+}
+
+/** Human steps for a blocked surface, shared by the server page and mirrored client-side. */
+function blockedExposureCopy(
+  surface: 'tailscale' | 'cloudflared' | 'outside' | null,
+  gates: ExposureGate[],
+): { title: string; steps: string[]; commands: string[] } {
+  const title =
+    surface === 'cloudflared'
+      ? 'The dashboard is not exposed on this tunnel'
+      : surface === 'tailscale'
+        ? 'The dashboard is not exposed on the tailnet'
+        : 'The dashboard is not exposed on this surface';
+  const effective: ExposureGate[] =
+    gates.length > 0
+      ? gates
+      : [surface === 'cloudflared' ? 'cloudflared' : surface === 'tailscale' ? 'tailscale' : 'master'];
+  const commands = [...new Set(effective.map(gateCommand))];
+  const steps = ['From this machine, open http://127.0.0.1:7410 and sign in.'];
   if (surface === 'outside') {
-    return config.ui?.expose_tailscale === false || config.ui?.expose_cloudflared === false;
+    const needed = effective.filter((gate): gate is 'tailscale' | 'cloudflared' => gate !== 'master');
+    if (needed.length > 0) {
+      steps.push(
+        `This address is neither a tailnet nor a tunnel host, so the outside rule requires both surface switches on. Turn on ${needed.map((gate) => GATE_SETTING[gate]).join(' and ')}.`,
+      );
+    }
+    if (effective.includes('master')) {
+      steps.push(`Also turn on the master switch ${GATE_SETTING.master}.`);
+    }
+  } else if (effective.includes('master') && effective.some((gate) => gate !== 'master')) {
+    steps.push(
+      `Two switches are off: the master switch and the surface switch. Turn on ${effective.map((gate) => GATE_SETTING[gate]).join(' and ')} (turning a surface on also enables the master).`,
+    );
+  } else {
+    steps.push(`Turn on ${effective.map((gate) => GATE_SETTING[gate]).join(' and ')} in Settings.`);
   }
-  return config.ui?.expose_cloudflared === false;
+  steps.push(`Or run: ${commands.map((cmd) => `\`${cmd}\``).join(' && ')}.`);
+  const dataPlane =
+    surface === 'tailscale'
+      ? ' on the tailnet'
+      : surface === 'cloudflared'
+        ? ' on this tunnel'
+        : surface === 'outside'
+          ? ''
+          : '';
+  steps.push(`The data plane (/v1/…) still answers${dataPlane}.`);
+  return { title, steps, commands };
 }
 
 function cookieSecure(req: Request): boolean {
@@ -163,29 +235,23 @@ function escapeHtml(value: string): string {
  * The SPA never loads on a first visit here, so the server renders the same
  * surface-aware guidance the client recovery card would show.
  */
-function blockedPage(surface: 'tailscale' | 'cloudflared' | 'outside' | null, host: string): string {
-  const title =
-    surface === 'cloudflared'
-      ? 'The dashboard is not exposed on this tunnel'
-      : surface === 'tailscale'
-        ? 'The dashboard is not exposed on the tailnet'
-        : 'The dashboard is not exposed on this surface';
-  const setting =
-    surface === 'cloudflared'
-      ? '“Dashboard on public tunnels” and “Dashboard on cloudflared”'
-      : surface === 'tailscale'
-        ? '“Dashboard on tailscale”'
-        : 'the dashboard on this surface';
-  const cmd =
-    surface === 'cloudflared'
-      ? 'ocproxy config set ui.expose_cloudflared true'
-      : surface === 'tailscale'
-        ? 'ocproxy config set ui.expose_tailscale true'
-        : 'ocproxy config set ui.expose true';
-  const dataPlane = surface === 'tailscale' ? ' on the tailnet' : surface === 'cloudflared' ? ' on this tunnel' : '';
+function blockedPage(
+  surface: 'tailscale' | 'cloudflared' | 'outside' | null,
+  host: string,
+  gates: ExposureGate[],
+): string {
+  const copy = blockedExposureCopy(surface, gates);
+  const steps = copy.steps
+    .map((step) => {
+      const rendered = step.startsWith('Or run: ')
+        ? `Or run: <code>${escapeHtml(copy.commands.join(' && '))}</code>.`
+        : escapeHtml(step);
+      return `<li>${rendered}</li>`;
+    })
+    .join('\n');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(title)} — ocproxy</title>
+<title>${escapeHtml(copy.title)} — ocproxy</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f8">
@@ -212,13 +278,10 @@ a.btn{display:inline-block;text-align:center;text-decoration:none;padding:8px 12
 </head>
 <body><main>
 <div class="brand"><span class="mark"></span> ocproxy</div>
-<h1>${escapeHtml(title)}</h1>
+<h1>${escapeHtml(copy.title)}</h1>
 <p>This page is on <code class="host">${escapeHtml(host)}</code>. Dashboard exposure is turned off here, so the sign-in page is intentionally unavailable.</p>
 <ol>
-<li>From this machine, open <code>http://127.0.0.1:7410</code> and sign in.</li>
-<li>Go to Settings and turn on ${setting}.</li>
-<li>Or run <code>${escapeHtml(cmd)}</code>.</li>
-<li>The data plane (<code>/v1/…</code>) still answers${dataPlane}.</li>
+${steps}
 </ol>
 <a class="btn" href="/">Retry</a>
 </main></body></html>`;
@@ -412,398 +475,424 @@ export function createDashboardHandler(
   };
 
   return async function dashboardFetch(req: Request): Promise<Response> {
-    let config: Config;
-    try {
-      config = configLoader.load();
-    } catch {
-      return new Response(JSON.stringify({ error: 'Invalid configuration' }), {
-        status: 500,
-        headers: { 'content-type': 'application/json' },
-      });
-    }
-    const ttlMs = config.ui?.session_ttl_ms ?? 12 * 60 * 60 * 1000;
-
-    const cookie = (
-      req2: Request,
-      name: string,
-      value: string,
-      options: { httpOnly?: boolean; maxAge?: number } = {},
-    ) => {
-      const parts = [
-        `${name}=${encodeURIComponent(value)}`,
-        'Path=/',
-        'SameSite=Strict',
-        `Max-Age=${options.maxAge ?? Math.floor(ttlMs / 1000)}`,
-      ];
-      if (options.httpOnly !== false) parts.push('HttpOnly');
-      if (cookieSecure(req2)) parts.push('Secure');
-      return parts.join('; ');
-    };
-
-    function currentSession(req2: Request): { id: string; session: Session } | null {
-      const id = parseCookies(req2.headers.get('cookie')).ocproxy_session;
-      if (!id) return null;
-      const hash = ctx.runtime.crypto.sha256(id);
-      const session = sessions.get(hash);
-      if (!session) return null;
-      const now = ctx.runtime.system.now();
-      if (sessionExpired(session, now, config)) {
-        sessions.delete(hash);
-        persistSessions();
-        return null;
+    let refreshCookie: string | null = null;
+    const respond = async (): Promise<Response> => {
+      let config: Config;
+      try {
+        config = configLoader.load();
+      } catch {
+        return new Response(JSON.stringify({ error: 'Invalid configuration' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
       }
-      session.seen = now;
-      session.requests += 1;
-      persistSessions();
-      return { id: hash, session };
-    }
+      const ttlMs = config.ui?.session_ttl_ms ?? 12 * 60 * 60 * 1000;
 
-    function createSession(req2: Request): string {
-      const id = ctx.runtime.crypto.randomToken(24);
-      const now = ctx.runtime.system.now();
-      const agent = (req2.headers.get('user-agent') ?? 'browser').replace(/\s+/g, ' ').slice(0, 80);
-      const surface = remoteSurface(req2) ?? 'local';
-      sessions.set(ctx.runtime.crypto.sha256(id), {
-        csrf: ctx.runtime.crypto.randomToken(18),
-        created: now,
-        seen: now,
-        publicId: ctx.runtime.crypto.randomToken(8),
-        requests: 0,
-        label: agent,
-        surface,
-        host: requestHost(req2),
-      });
-      trimSessions(sessionMax(config));
-      persistSessions();
-      const maxAge = Math.floor(sessionLifetime(config, surface).slidingMs / 1000);
-      return cookie(req2, 'ocproxy_session', id, { httpOnly: true, maxAge });
-    }
+      const cookie = (
+        req2: Request,
+        name: string,
+        value: string,
+        options: { httpOnly?: boolean; maxAge?: number } = {},
+      ) => {
+        const parts = [
+          `${name}=${encodeURIComponent(value)}`,
+          'Path=/',
+          'SameSite=Strict',
+          `Max-Age=${options.maxAge ?? Math.floor(ttlMs / 1000)}`,
+        ];
+        if (options.httpOnly !== false) parts.push('HttpOnly');
+        if (cookieSecure(req2)) parts.push('Secure');
+        return parts.join('; ');
+      };
 
-    const url = new URL(req.url);
-
-    if (dashboardBlocked(req, config)) {
-      const dashboardPath =
-        url.pathname === '/' ||
-        url.pathname === '/login' ||
-        url.pathname === '/logout' ||
-        url.pathname === '/metrics' ||
-        url.pathname.startsWith('/api/') ||
-        url.pathname.startsWith('/assets/') ||
-        url.searchParams.has('pair') ||
-        url.searchParams.has('token');
-      if (dashboardPath) {
-        // Document navigations can't run the SPA to show the recovery card, so
-        // answer with a styled HTML page carrying the same instructions.
-        const wantsHtml = (req.headers.get('accept') ?? '').includes('text/html');
-        if (wantsHtml || url.pathname === '/' || url.pathname === '/login') {
-          const page = stampTheme(blockedPage(remoteSurface(req), requestHost(req)), req.headers.get('cookie'));
-          return html(page, 403);
+      function currentSession(req2: Request): { id: string; session: Session } | null {
+        const id = parseCookies(req2.headers.get('cookie')).ocproxy_session;
+        if (!id) return null;
+        const hash = ctx.runtime.crypto.sha256(id);
+        const session = sessions.get(hash);
+        if (!session) return null;
+        const now = ctx.runtime.system.now();
+        if (sessionExpired(session, now, config)) {
+          sessions.delete(hash);
+          persistSessions();
+          return null;
         }
-        return new Response(
-          JSON.stringify({ error: 'dashboard is not exposed on this surface', code: 'dashboard_not_exposed' }),
-          {
+        session.seen = now;
+        session.requests += 1;
+        persistSessions();
+        const lifetime = sessionLifetime(config, session.surface);
+        const remainingAbsolute = Math.max(1000, lifetime.maxAgeMs - (now - session.created));
+        const maxAge = Math.max(1, Math.floor(Math.min(lifetime.slidingMs, remainingAbsolute) / 1000));
+        refreshCookie = cookie(req2, 'ocproxy_session', id, { httpOnly: true, maxAge });
+        return { id: hash, session };
+      }
+
+      function createSession(req2: Request): string {
+        const id = ctx.runtime.crypto.randomToken(24);
+        const now = ctx.runtime.system.now();
+        const agent = (req2.headers.get('user-agent') ?? 'browser').replace(/\s+/g, ' ').slice(0, 80);
+        const surface = remoteSurface(req2) ?? 'local';
+        sessions.set(ctx.runtime.crypto.sha256(id), {
+          csrf: ctx.runtime.crypto.randomToken(18),
+          created: now,
+          seen: now,
+          publicId: ctx.runtime.crypto.randomToken(8),
+          requests: 0,
+          label: agent,
+          surface,
+          host: requestHost(req2),
+        });
+        trimSessions(sessionMax(config));
+        persistSessions();
+        const maxAge = Math.floor(sessionLifetime(config, surface).slidingMs / 1000);
+        return cookie(req2, 'ocproxy_session', id, { httpOnly: true, maxAge });
+      }
+
+      const url = new URL(req.url);
+
+      const requestSurface = remoteSurface(req);
+      const requestGates = requestSurface ? exposureGates(requestSurface, config) : [];
+      if (requestGates.length > 0) {
+        const dashboardPath =
+          url.pathname === '/' ||
+          url.pathname === '/login' ||
+          url.pathname === '/logout' ||
+          url.pathname === '/metrics' ||
+          url.pathname.startsWith('/api/') ||
+          url.pathname.startsWith('/assets/') ||
+          url.searchParams.has('pair') ||
+          url.searchParams.has('token');
+        if (dashboardPath) {
+          // Document navigations can't run the SPA to show the recovery card, so
+          // answer with a styled HTML page carrying the same instructions.
+          const wantsHtml = (req.headers.get('accept') ?? '').includes('text/html');
+          if (wantsHtml || url.pathname === '/' || url.pathname === '/login') {
+            const page = stampTheme(
+              blockedPage(requestSurface, requestHost(req), requestGates),
+              req.headers.get('cookie'),
+            );
+            return html(page, 403);
+          }
+          return new Response(
+            JSON.stringify({
+              error: 'dashboard is not exposed on this surface',
+              code: 'dashboard_not_exposed',
+              gates: requestGates,
+            }),
+            {
+              status: 403,
+              headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+            },
+          );
+        }
+      }
+
+      // `?token=` signs in on any path, including the login page itself, and is
+      // stripped from the URL so the secret never lingers in history.
+      if (url.searchParams.has('token') && req.method === 'GET') {
+        const now = ctx.runtime.system.now();
+        const peer = peerOf(req);
+        const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
+        if (now < entry.blockedUntil) {
+          return html(stampTheme(loginPage('too many attempts, wait a moment'), req.headers.get('cookie')), 429);
+        }
+        if (verifyAdminToken(ctx.runtime, config, url.searchParams.get('token') ?? '')) {
+          loginFailures.delete(peer);
+          url.searchParams.delete('token');
+          const target = url.pathname === '/login' ? '/' : `${url.pathname}${url.search}`;
+          return new Response(null, {
+            status: 302,
+            headers: { location: target, 'set-cookie': createSession(req) },
+          });
+        }
+        noteLoginFailure(peer, now);
+      }
+
+      if (url.pathname === '/login' && req.method === 'GET') {
+        const expired = url.searchParams.has('expired') ? 'your session expired; sign in again' : '';
+        return html(stampTheme(loginPage('', expired), req.headers.get('cookie')));
+      }
+
+      if ((req.method === 'GET' || req.method === 'HEAD') && LOGIN_PUBLIC.has(url.pathname)) {
+        const root = webDist(ctx);
+        if (root) {
+          const file = ctx.runtime.path.join(root, url.pathname.replace(/^\/+/, ''));
+          if (ctx.runtime.fs.statKind(file) === 'file') {
+            const ext = ctx.runtime.path.extname(file);
+            const headers: Record<string, string> = {
+              'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream',
+              'cache-control': 'no-cache',
+            };
+            if (req.method === 'HEAD') return new Response(null, { headers });
+            if (TEXT_ASSET_EXTS.has(ext)) return new Response(ctx.runtime.fs.readText(file), { headers });
+            return new Response(ctx.runtime.fs.readBinary(file), { headers });
+          }
+        }
+      }
+
+      if (url.pathname === '/api/sessions/revoke-all' && req.method === 'POST') {
+        if (!isLocalControl(req)) {
+          return new Response(JSON.stringify({ error: 'sessions can only be revoked from this machine' }), {
             status: 403,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        const active = currentSession(req);
+        if (!cliControl(req)) {
+          if (!active) {
+            return new Response(JSON.stringify({ error: 'unauthorized' }), {
+              status: 401,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          if (!(await csrfOk(req, active))) {
+            return new Response(JSON.stringify({ error: 'csrf' }), {
+              status: 403,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+        }
+        const revoked = sessions.size;
+        sessions.clear();
+        persistSessions();
+        return new Response(JSON.stringify({ ok: true, revoked }), { headers: { 'content-type': 'application/json' } });
+      }
+
+      // Local control route: `pair` mints fresh links through it without
+      // restarting the service. Loopback plus the local control secret, or a
+      // signed-in local dashboard session.
+      if (url.pathname === '/api/pair/mint' && req.method === 'POST') {
+        if (!isLocalControl(req)) {
+          return new Response(JSON.stringify({ error: 'pairing links can only be minted from this machine' }), {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        const active = currentSession(req);
+        if (!cliControl(req)) {
+          if (!active) {
+            return new Response(JSON.stringify({ error: 'unauthorized' }), {
+              status: 401,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          if (!(await csrfOk(req, active))) {
+            return new Response(JSON.stringify({ error: 'csrf' }), {
+              status: 403,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+        }
+        return new Response(JSON.stringify(mintPairing()), { headers: { 'content-type': 'application/json' } });
+      }
+
+      if (url.pathname === '/login' && req.method === 'POST') {
+        const now = ctx.runtime.system.now();
+        const peer = peerOf(req);
+        const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
+        if (now < entry.blockedUntil) {
+          return html(stampTheme(loginPage('too many attempts, wait a moment'), req.headers.get('cookie')), 429);
+        }
+        const form = new URLSearchParams(await req.text());
+        const candidate = form.get('token') ?? '';
+        if (!hasAdminToken(config) || !verifyAdminToken(ctx.runtime, config, candidate)) {
+          noteLoginFailure(peer, now);
+          return html(stampTheme(loginPage('invalid token'), req.headers.get('cookie')), 401);
+        }
+        loginFailures.delete(peer);
+        return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
+      }
+
+      // Pairing: ?pair=<nonce> is single-use and short-lived; it signs in,
+      // sets the session cookie and redirects to / so the secret leaves the
+      // URL and browser history.
+      if (url.searchParams.has('pair') && req.method === 'GET') {
+        const presented = url.searchParams.get('pair') ?? '';
+        const valid =
+          pairing !== null &&
+          !pairing.used &&
+          !isPairingExpired(ctx.runtime, pairing.record) &&
+          verifyPairingHash(ctx.runtime.crypto, presented, pairing.record);
+        if (valid && pairing) {
+          pairing.used = true;
+          return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
+        }
+        return new Response(null, { status: 302, headers: { location: '/login' } });
+      }
+
+      const active = currentSession(req);
+      // Local CLI may list/revoke dashboard sessions without a browser cookie.
+      // Remote surfaces still require a paired session (control plane).
+      const localSessionApi =
+        cliControl(req) &&
+        ((url.pathname === '/api/sessions' && req.method === 'GET') ||
+          (url.pathname === '/api/sessions/revoke-surface' && req.method === 'POST') ||
+          (url.pathname === '/api/sessions/revoke-host' && req.method === 'POST') ||
+          (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE'));
+      if (!active) {
+        if (!localSessionApi) {
+          if (url.pathname.startsWith('/api/')) {
+            if (!hasAdminToken(config) && !pairing) {
+              return new Response(
+                JSON.stringify({ error: 'dashboard not configured: run `ocproxy pair` to generate a link' }),
+                { status: 503, headers: { 'content-type': 'application/json' } },
+              );
+            }
+            return new Response(JSON.stringify({ error: 'unauthorized' }), {
+              status: 401,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          return new Response(null, { status: 302, headers: { location: '/login' } });
+        }
+      }
+
+      if (active && req.method !== 'GET' && req.method !== 'HEAD') {
+        const header = req.headers.get('x-ocproxy-csrf') ?? '';
+        let formCsrf = '';
+        if (!header) {
+          const clone = req.clone();
+          formCsrf = new URLSearchParams(await clone.text()).get('_csrf') ?? '';
+        }
+        if (!ctx.runtime.crypto.timingSafeEqual(header || formCsrf, active.session.csrf)) {
+          return new Response(JSON.stringify({ error: 'csrf' }), {
+            status: 403,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+      }
+
+      if (url.pathname === '/logout' && req.method === 'POST') {
+        if (!active) {
+          return new Response(JSON.stringify({ error: 'unauthorized' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        sessions.delete(active.id);
+        persistSessions();
+        return new Response(null, {
+          status: 302,
+          headers: { location: '/login', 'set-cookie': cookie(req, 'ocproxy_session', '', { maxAge: 0 }) },
+        });
+      }
+
+      if (url.pathname === '/api/session') {
+        if (!active) {
+          return new Response(JSON.stringify({ error: 'unauthorized' }), {
+            status: 401,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        const surface = remoteSurface(req) ?? 'local';
+        const access = Object.fromEntries(
+          ACCESS_CAPABILITIES.map((capability) => [capability, surfaceCapability(req, config, capability)]),
+        );
+        return new Response(
+          JSON.stringify({ csrf: active.session.csrf, local: isLocalControl(req), surface, access }),
+          {
             headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
           },
         );
       }
-    }
 
-    // `?token=` signs in on any path, including the login page itself, and is
-    // stripped from the URL so the secret never lingers in history.
-    if (url.searchParams.has('token') && req.method === 'GET') {
-      const now = ctx.runtime.system.now();
-      const peer = peerOf(req);
-      const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
-      if (now < entry.blockedUntil) {
-        return html(stampTheme(loginPage('too many attempts, wait a moment'), req.headers.get('cookie')), 429);
-      }
-      if (verifyAdminToken(ctx.runtime, config, url.searchParams.get('token') ?? '')) {
-        loginFailures.delete(peer);
-        url.searchParams.delete('token');
-        const target = url.pathname === '/login' ? '/' : `${url.pathname}${url.search}`;
-        return new Response(null, {
-          status: 302,
-          headers: { location: target, 'set-cookie': createSession(req) },
+      try {
+        // Rendered dashboard reads are subject to the `view` capability. The
+        // `/api/session` route above stays reachable so the SPA can explain a
+        // denial instead of showing an empty shell.
+        if (url.pathname.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
+          const denied = requireCapability(req, config, 'view');
+          if (denied) return denied;
+        }
+        // Session mutations (limit, revoke-others, delete) are writes; logout
+        // above stays available to every signed-in session.
+        if (url.pathname.startsWith('/api/sessions') && req.method !== 'GET' && req.method !== 'HEAD') {
+          const denied = requireCapability(req, config, 'manage-settings');
+          if (denied) return denied;
+        }
+        const sessionResponse = await handleSessionApi(ctx, req, url, {
+          entries: () => sessions.entries(),
+          max: () => sessionMax(config),
+          active: () => active,
+          persist: persistSessions,
+          trim: trimSessions,
+          revokeWhere,
+          revokeScope,
+          revokeHost,
         });
-      }
-      noteLoginFailure(peer, now);
-    }
+        if (sessionResponse) return sessionResponse;
 
-    if (url.pathname === '/login' && req.method === 'GET') {
-      const expired = url.searchParams.has('expired') ? 'your session expired; sign in again' : '';
-      return html(stampTheme(loginPage('', expired), req.headers.get('cookie')));
-    }
-
-    if ((req.method === 'GET' || req.method === 'HEAD') && LOGIN_PUBLIC.has(url.pathname)) {
-      const root = webDist(ctx);
-      if (root) {
-        const file = ctx.runtime.path.join(root, url.pathname.replace(/^\/+/, ''));
-        if (ctx.runtime.fs.statKind(file) === 'file') {
-          const ext = ctx.runtime.path.extname(file);
-          const headers: Record<string, string> = {
-            'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream',
-            'cache-control': 'no-cache',
-          };
-          if (req.method === 'HEAD') return new Response(null, { headers });
-          if (TEXT_ASSET_EXTS.has(ext)) return new Response(ctx.runtime.fs.readText(file), { headers });
-          return new Response(ctx.runtime.fs.readBinary(file), { headers });
+        // Live push channel (session-protected): logs, inspector traces, health.
+        if (url.pathname === '/api/events') {
+          return sseStream(events, ctx.runtime, ctx.paths);
         }
-      }
-    }
 
-    if (url.pathname === '/api/sessions/revoke-all' && req.method === 'POST') {
-      if (!isLocalControl(req)) {
-        return new Response(JSON.stringify({ error: 'sessions can only be revoked from this machine' }), {
-          status: 403,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      const active = currentSession(req);
-      if (!cliControl(req)) {
-        if (!active) {
-          return new Response(JSON.stringify({ error: 'unauthorized' }), {
-            status: 401,
-            headers: { 'content-type': 'application/json' },
-          });
+        if (url.pathname === '/metrics') {
+          if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
+          const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
+          const lines = [
+            '# HELP ocproxy_requests_total Upstream requests in the last 7 days.',
+            '# TYPE ocproxy_requests_total counter',
+            `ocproxy_requests_total ${usage.totals.requests}`,
+            '# TYPE ocproxy_errors_total counter',
+            `ocproxy_errors_total ${usage.totals.errors}`,
+            '# TYPE ocproxy_bytes_in_total counter',
+            `ocproxy_bytes_in_total ${usage.totals.bytesIn}`,
+            '# TYPE ocproxy_bytes_out_total counter',
+            `ocproxy_bytes_out_total ${usage.totals.bytesOut}`,
+            ...Object.entries(usage.byUpstream).map(
+              ([name, totals]) => `ocproxy_upstream_requests_total{upstream="${name}"} ${totals.requests}`,
+            ),
+            '',
+          ];
+          return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; version=0.0.4' } });
         }
-        if (!(await csrfOk(req, active))) {
-          return new Response(JSON.stringify({ error: 'csrf' }), {
-            status: 403,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-      }
-      const revoked = sessions.size;
-      sessions.clear();
-      persistSessions();
-      return new Response(JSON.stringify({ ok: true, revoked }), { headers: { 'content-type': 'application/json' } });
-    }
 
-    // Local control route: `pair` mints fresh links through it without
-    // restarting the service. Loopback plus the local control secret, or a
-    // signed-in local dashboard session.
-    if (url.pathname === '/api/pair/mint' && req.method === 'POST') {
-      if (!isLocalControl(req)) {
-        return new Response(JSON.stringify({ error: 'pairing links can only be minted from this machine' }), {
-          status: 403,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      const active = currentSession(req);
-      if (!cliControl(req)) {
-        if (!active) {
-          return new Response(JSON.stringify({ error: 'unauthorized' }), {
-            status: 401,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-        if (!(await csrfOk(req, active))) {
-          return new Response(JSON.stringify({ error: 'csrf' }), {
-            status: 403,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
-      }
-      return new Response(JSON.stringify(mintPairing()), { headers: { 'content-type': 'application/json' } });
-    }
-
-    if (url.pathname === '/login' && req.method === 'POST') {
-      const now = ctx.runtime.system.now();
-      const peer = peerOf(req);
-      const entry = loginFailures.get(peer) ?? { count: 0, blockedUntil: 0 };
-      if (now < entry.blockedUntil) {
-        return html(stampTheme(loginPage('too many attempts, wait a moment'), req.headers.get('cookie')), 429);
-      }
-      const form = new URLSearchParams(await req.text());
-      const candidate = form.get('token') ?? '';
-      if (!hasAdminToken(config) || !verifyAdminToken(ctx.runtime, config, candidate)) {
-        noteLoginFailure(peer, now);
-        return html(stampTheme(loginPage('invalid token'), req.headers.get('cookie')), 401);
-      }
-      loginFailures.delete(peer);
-      return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
-    }
-
-    // Pairing: ?pair=<nonce> is single-use and short-lived; it signs in,
-    // sets the session cookie and redirects to / so the secret leaves the
-    // URL and browser history.
-    if (url.searchParams.has('pair') && req.method === 'GET') {
-      const presented = url.searchParams.get('pair') ?? '';
-      const valid =
-        pairing !== null &&
-        !pairing.used &&
-        !isPairingExpired(ctx.runtime, pairing.record) &&
-        verifyPairingHash(ctx.runtime.crypto, presented, pairing.record);
-      if (valid && pairing) {
-        pairing.used = true;
-        return new Response(null, { status: 302, headers: { location: '/', 'set-cookie': createSession(req) } });
-      }
-      return new Response(null, { status: 302, headers: { location: '/login' } });
-    }
-
-    const active = currentSession(req);
-    // Local CLI may list/revoke dashboard sessions without a browser cookie.
-    // Remote surfaces still require a paired session (control plane).
-    const localSessionApi =
-      cliControl(req) &&
-      ((url.pathname === '/api/sessions' && req.method === 'GET') ||
-        (url.pathname === '/api/sessions/revoke-surface' && req.method === 'POST') ||
-        (url.pathname === '/api/sessions/revoke-host' && req.method === 'POST') ||
-        (url.pathname.startsWith('/api/sessions/') && req.method === 'DELETE'));
-    if (!active) {
-      if (!localSessionApi) {
         if (url.pathname.startsWith('/api/')) {
-          if (!hasAdminToken(config) && !pairing) {
-            return new Response(
-              JSON.stringify({ error: 'dashboard not configured: run `ocproxy pair` to generate a link' }),
-              { status: 503, headers: { 'content-type': 'application/json' } },
-            );
-          }
-          return new Response(JSON.stringify({ error: 'unauthorized' }), {
-            status: 401,
-            headers: { 'content-type': 'application/json' },
+          const handled = await handleSettingsApi(ctx, req, url, {
+            revokeAllSessions: () => revokeWhere(() => true),
+          });
+          if (handled) return handled;
+          return handleApi(ctx, req, url, {
+            reloadError: configLoader.error(),
+            lastGood: configLoader.lastGood(),
+            sessions: sessionHook,
+            surface: remoteSurface(req) ?? 'local',
           });
         }
-        return new Response(null, { status: 302, headers: { location: '/login' } });
-      }
-    }
-
-    if (active && req.method !== 'GET' && req.method !== 'HEAD') {
-      const header = req.headers.get('x-ocproxy-csrf') ?? '';
-      let formCsrf = '';
-      if (!header) {
-        const clone = req.clone();
-        formCsrf = new URLSearchParams(await clone.text()).get('_csrf') ?? '';
-      }
-      if (!ctx.runtime.crypto.timingSafeEqual(header || formCsrf, active.session.csrf)) {
-        return new Response(JSON.stringify({ error: 'csrf' }), {
-          status: 403,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-    }
-
-    if (url.pathname === '/logout' && req.method === 'POST') {
-      if (!active) {
-        return new Response(JSON.stringify({ error: 'unauthorized' }), {
-          status: 401,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      sessions.delete(active.id);
-      persistSessions();
-      return new Response(null, {
-        status: 302,
-        headers: { location: '/login', 'set-cookie': cookie(req, 'ocproxy_session', '', { maxAge: 0 }) },
-      });
-    }
-
-    if (url.pathname === '/api/session') {
-      if (!active) {
-        return new Response(JSON.stringify({ error: 'unauthorized' }), {
-          status: 401,
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-      const surface = remoteSurface(req) ?? 'local';
-      const access = Object.fromEntries(
-        ACCESS_CAPABILITIES.map((capability) => [capability, surfaceCapability(req, config, capability)]),
-      );
-      return new Response(JSON.stringify({ csrf: active.session.csrf, local: isLocalControl(req), surface, access }), {
-        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-      });
-    }
-
-    try {
-      // Rendered dashboard reads are subject to the `view` capability. The
-      // `/api/session` route above stays reachable so the SPA can explain a
-      // denial instead of showing an empty shell.
-      if (url.pathname.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
-        const denied = requireCapability(req, config, 'view');
-        if (denied) return denied;
-      }
-      // Session mutations (limit, revoke-others, delete) are writes; logout
-      // above stays available to every signed-in session.
-      if (url.pathname.startsWith('/api/sessions') && req.method !== 'GET' && req.method !== 'HEAD') {
-        const denied = requireCapability(req, config, 'manage-settings');
-        if (denied) return denied;
-      }
-      const sessionResponse = await handleSessionApi(ctx, req, url, {
-        entries: () => sessions.entries(),
-        max: () => sessionMax(config),
-        active: () => active,
-        persist: persistSessions,
-        trim: trimSessions,
-        revokeWhere,
-        revokeScope,
-        revokeHost,
-      });
-      if (sessionResponse) return sessionResponse;
-
-      // Live push channel (session-protected): logs, inspector traces, health.
-      if (url.pathname === '/api/events') {
-        return sseStream(events, ctx.runtime, ctx.paths);
+      } catch (e) {
+        const mapped = controlErrorResponse(e);
+        if (mapped) return mapped;
+        throw e;
       }
 
-      if (url.pathname === '/metrics') {
-        if (config.ui?.metrics !== true) return new Response('metrics disabled\n', { status: 404 });
-        const usage = readUsage(ctx.runtime, ctx.paths, 7 * 86_400_000);
-        const lines = [
-          '# HELP ocproxy_requests_total Upstream requests in the last 7 days.',
-          '# TYPE ocproxy_requests_total counter',
-          `ocproxy_requests_total ${usage.totals.requests}`,
-          '# TYPE ocproxy_errors_total counter',
-          `ocproxy_errors_total ${usage.totals.errors}`,
-          '# TYPE ocproxy_bytes_in_total counter',
-          `ocproxy_bytes_in_total ${usage.totals.bytesIn}`,
-          '# TYPE ocproxy_bytes_out_total counter',
-          `ocproxy_bytes_out_total ${usage.totals.bytesOut}`,
-          ...Object.entries(usage.byUpstream).map(
-            ([name, totals]) => `ocproxy_upstream_requests_total{upstream="${name}"} ${totals.requests}`,
-          ),
-          '',
-        ];
-        return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; version=0.0.4' } });
+      const root = webDist(ctx);
+      if (!root) return html(assetsMissingPage());
+      const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+      let file = ctx.runtime.path.join(root, rel);
+      if (ctx.runtime.fs.statKind(file) !== 'file') file = ctx.runtime.path.join(root, 'index.html');
+      const ext = ctx.runtime.path.extname(file);
+      // Vite assets are content-hashed: cache them forever; the SPA entry must
+      // revalidate so a new build is picked up.
+      const headers: Record<string, string> = {
+        'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream',
+        'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      };
+      if (ext === '.html') Object.assign(headers, SECURITY_HEADERS);
+      if (TEXT_ASSET_EXTS.has(ext)) {
+        let body = ctx.runtime.fs.readText(file);
+        if (ext === '.html') body = stampTheme(body, req.headers.get('cookie'));
+        return new Response(body, { headers });
       }
-
-      if (url.pathname.startsWith('/api/')) {
-        const handled = await handleSettingsApi(ctx, req, url, {
-          revokeAllSessions: () => revokeWhere(() => true),
-        });
-        if (handled) return handled;
-        return handleApi(ctx, req, url, {
-          reloadError: configLoader.error(),
-          lastGood: configLoader.lastGood(),
-          sessions: sessionHook,
-          surface: remoteSurface(req) ?? 'local',
-        });
-      }
-    } catch (e) {
-      const mapped = controlErrorResponse(e);
-      if (mapped) return mapped;
-      throw e;
-    }
-
-    const root = webDist(ctx);
-    if (!root) return html(assetsMissingPage());
-    const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
-    let file = ctx.runtime.path.join(root, rel);
-    if (ctx.runtime.fs.statKind(file) !== 'file') file = ctx.runtime.path.join(root, 'index.html');
-    const ext = ctx.runtime.path.extname(file);
-    // Vite assets are content-hashed: cache them forever; the SPA entry must
-    // revalidate so a new build is picked up.
-    const headers: Record<string, string> = {
-      'content-type': CONTENT_TYPES[ext] ?? 'application/octet-stream',
-      'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      return new Response(ctx.runtime.fs.readBinary(file), { headers });
     };
-    if (ext === '.html') Object.assign(headers, SECURITY_HEADERS);
-    if (TEXT_ASSET_EXTS.has(ext)) {
-      let body = ctx.runtime.fs.readText(file);
-      if (ext === '.html') body = stampTheme(body, req.headers.get('cookie'));
-      return new Response(body, { headers });
+    const res = await respond();
+    if (refreshCookie && !res.headers.has('set-cookie')) {
+      const headers = new Headers(res.headers);
+      headers.append('set-cookie', refreshCookie);
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
     }
-    return new Response(ctx.runtime.fs.readBinary(file), { headers });
+    return res;
   };
 }
 

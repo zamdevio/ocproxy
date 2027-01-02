@@ -4,6 +4,7 @@ import { ICON_BTN, IconCopy } from '../components/ActionIcons';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingBlock } from '../components/LoadingBlock';
 import { PageHeader } from '../components/PageHeader';
+import { QueryError } from '../components/QueryError';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
@@ -232,7 +233,7 @@ export function InspectorView() {
     showToast(`${label} copied`, 'success');
   };
 
-  const { data, isLoading } = usePageQuery('inspector', () => api.getInspectorTraces());
+  const { data, isLoading, error, refetch } = usePageQuery('inspector', () => api.getInspectorTraces());
   const captureEnabled = data?.enabled === true;
   const loading = isLoading && !data;
 
@@ -302,6 +303,17 @@ export function InspectorView() {
     a.click();
   };
 
+  if (error && !data) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="Request Inspector"
+          description="Full HTTP transactions: timing, headers, bodies, media captures."
+        />
+        <QueryError error={error} onRetry={() => void refetch()} label="Could not load inspection traces" />
+      </div>
+    );
+  }
   if (loading && traces.length === 0) {
     return <LoadingBlock label="Loading request inspector" />;
   }

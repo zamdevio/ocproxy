@@ -77,17 +77,28 @@ handlers. `tailscale reset` removes every serve handler on the machine.
 `tailscale status` reads state without changing it, including handlers that
 point at the wrong port or an old device name.
 
-A public tunnel URL reaches the data plane and, unless `ui.expose` is
-`false`, the dashboard login. Use API tokens on the data plane. Set
+A public tunnel URL reaches the data plane and, unless the dashboard is
+exposed, the dashboard login. Use API tokens on the data plane. Set
 `cors_origins` when browser callers have known origins. `ocproxy doctor check`
 warns when any origin is allowed while the proxy is reachable beyond
 loopback or a tunnel is running.
 
-`ui.expose_tailscale` and `ui.expose_cloudflared` default to allowing the
-dashboard. Set either to `false` to return 403 for the dashboard and its
-API on that surface, including tailnet IP access. The local dashboard and
-the token-protected data plane stay available. The same switches are on
-the dashboard Settings page.
+`ui.expose` is the master switch for every remote dashboard surface, and
+`ui.expose_tailscale` / `ui.expose_cloudflared` gate each surface below it.
+All three default to on. Turning on either surface switch also turns on
+`ui.expose` (unless the same settings patch explicitly sets `expose: false`);
+`ocproxy config set ui.expose_tailscale true` and
+`ocproxy config set ui.expose_cloudflared true` do the same, so the recovery
+command actually unblocks the surface. Turning a surface off, or turning the
+master off, returns 403 for the dashboard and its API on the affected
+surface(s), including tailnet IP access. For addresses that match neither a
+tailnet nor a tunnel host (`outside`), both surface switches must be on. The
+local dashboard and the token-protected data plane stay available. The same
+switches are on the dashboard Settings page: **Allow dashboard on remote
+surfaces** is the master, and the Tailscale / Cloudflared switches need it on.
+The blocked recovery page and dashboard banner name the actual closed
+gate(s): master, tailnet, tunnel, or the required combination, with the
+matching `ocproxy config set` command(s).
 
 The Cloudflared and Tailscale dashboard pages start, stop, and rotate those
 surfaces. Stopping the surface this browser is using asks for confirmation

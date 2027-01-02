@@ -33,6 +33,46 @@ export function mockData<T>({ path, method, body }: MockRequest): T {
     return { ok: true, dry_run: Boolean(body.dry_run), merged: !body.replace, changed, kept } as unknown as T;
   }
 
+  if (path.startsWith('/api/models') && method === 'GET') {
+    const urlObj = new URL(`http://localhost${path}`);
+    if (urlObj.searchParams.has('rich')) {
+      return {
+        upstreams: mockDb.config.upstreams.map((u: any) => ({
+          name: u.name,
+          type: u.cfg?.type ?? 'openai-compatible',
+          enabled: u.cfg?.enabled !== false,
+          source: 'cache',
+          models: (mockDb.config.models[u.name] ?? []).map((id: string) => ({ id })),
+        })),
+      } as unknown as T;
+    }
+    if (urlObj.searchParams.has('mesh')) {
+      const entries: Array<{
+        providerType: string;
+        modelId: string;
+        backends: Array<{ kind: 'local'; upstream: string }>;
+      }> = [];
+      for (const u of mockDb.config.upstreams as any[]) {
+        if (u.cfg?.enabled === false) continue;
+        for (const modelId of mockDb.config.models[u.name] ?? []) {
+          entries.push({
+            providerType: u.cfg?.type ?? 'openai-compatible',
+            modelId,
+            backends: [{ kind: 'local', upstream: u.name }],
+          });
+        }
+      }
+      return {
+        at: Date.now(),
+        stale: false,
+        entries,
+        nodes: [],
+        upstreams: mockDb.config.upstreams,
+      } as unknown as T;
+    }
+    return { models: mockDb.config.models } as unknown as T;
+  }
+
   const logMatch = path.match(/^\/api\/logs(?:\?name=([^&]+))?$/);
   if (logMatch && method === 'DELETE') {
     const name = logMatch[1] ? decodeURIComponent(logMatch[1]) : 'proxy';

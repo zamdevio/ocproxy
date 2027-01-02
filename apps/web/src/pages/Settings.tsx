@@ -105,18 +105,18 @@ function LocalOnlyAction({
  */
 const EXPOSE_TOGGLES = {
   expose: {
-    label: 'Dashboard on public tunnels',
-    hint: 'When off, public tunnel hosts serve the data plane only (`ui.expose`)',
+    label: 'Allow dashboard on remote surfaces',
+    hint: 'Master switch for every remote surface (`ui.expose`). Turning on a surface below also enables this.',
     key: 'expose' as const,
   },
   expose_tailscale: {
     label: 'Dashboard on tailscale',
-    hint: 'Allow the dashboard and its API on the tailnet',
+    hint: 'Allow the dashboard and its API on the tailnet (needs the master switch; turning it on enables it)',
     key: 'expose_tailscale' as const,
   },
   expose_cloudflared: {
     label: 'Dashboard on cloudflared',
-    hint: 'Allow the dashboard and its API through the tunnel',
+    hint: 'Allow the dashboard and its API through the tunnel (needs the master switch; turning it on enables it)',
     key: 'expose_cloudflared' as const,
   },
 } as const;
@@ -261,7 +261,10 @@ export function SettingsView() {
     apply(next);
     setPendingSwitch(key);
     void write()
-      .then(() => showToast('Setting saved', 'success'))
+      .then((res: any) => {
+        if (res?.settings || res?.expose !== undefined) applySettings(res);
+        showToast('Setting saved', 'success');
+      })
       .catch((err: any) => {
         apply(!next);
         showToast(err.message || 'Could not save setting', 'error');

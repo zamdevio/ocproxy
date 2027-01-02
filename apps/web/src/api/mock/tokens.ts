@@ -59,6 +59,8 @@ export function mockTokens<T>({ path, method, body }: MockRequest): T {
       scopes: ['proxy'],
       upstreams: body.upstreams?.length ? body.upstreams : ['anthropic', 'openai'],
       upstream: 'anthropic',
+      allowed_models: Array.isArray(body.allowed_models) ? body.allowed_models : undefined,
+      denied_models: Array.isArray(body.denied_models) ? body.denied_models : undefined,
       expires_at: expires,
       rate_limit: 60,
     };

@@ -122,6 +122,7 @@ export function SessionsView() {
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
   const [mintAllowedModels, setMintAllowedModels] = useState<string[]>([]);
+  const [mintDeniedModels, setMintDeniedModels] = useState<string[]>([]);
   const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
   const [upstreamsLoading, setUpstreamsLoading] = useState(false);
   const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
@@ -131,7 +132,10 @@ export function SessionsView() {
   const [editToken, setEditToken] = useState<NodeTokenRow | null>(null);
   const [editTokenUpstreams, setEditTokenUpstreams] = useState<string[]>([]);
   const [editTokenModels, setEditTokenModels] = useState<string[]>([]);
+  const [editTokenDenied, setEditTokenDenied] = useState<string[]>([]);
   const [editTokenExpires, setEditTokenExpires] = useState('');
+  const [linksPage, setLinksPage] = useState(1);
+  const [linksPageSize, setLinksPageSize] = useState(10);
   const [editTokenSaving, setEditTokenSaving] = useState(false);
   const [mintExpires, setMintExpires] = useState('30d');
   const [mintBusy, setMintBusy] = useState(false);
@@ -242,9 +246,13 @@ export function SessionsView() {
         url: mintUrl.trim() || undefined,
         upstreams: mintUpstreams.length ? mintUpstreams : undefined,
         allowed_models: mintAllowedModels.length ? mintAllowedModels : undefined,
+        denied_models: mintDeniedModels.length ? mintDeniedModels : undefined,
         expires: mintExpires.trim() || '30d',
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
+      setMintName('');
+      setMintAllowedModels([]);
+      setMintDeniedModels([]);
       showToast(`Node session ${res.name} minted — copy or scan once`, 'success');
       await loadLinks();
     } catch (err: any) {
@@ -256,10 +264,7 @@ export function SessionsView() {
 
   const rotateLink = async (name: string) => {
     try {
-      const res = await api.rotateNodeToken(name, {
-        url: mintUrl.trim() || undefined,
-        expires: mintExpires.trim() || '30d',
-      });
+      const res = await api.rotateNodeToken(name, { expires: '30d' });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
       showToast(`Minted new token ${res.name} (kept ${name}) — primary can enroll`, 'success');
       await loadLinks();
@@ -278,6 +283,8 @@ export function SessionsView() {
   if (loading && rows.length === 0 && tab === 'dashboard') {
     return <LoadingBlock label="Loading sessions" />;
   }
+
+  const singleCurrent = rows.length === 1 && rows[0]?.current === true;
 
   const sessionColumns: Array<Column<any>> = [
     {
@@ -329,7 +336,14 @@ export function SessionsView() {
         <button
           type="button"
           className="btn-danger text-[11px] py-1 px-2"
-          disabled={row.current}
+          disabled={!singleCurrent && row.current}
+          title={
+            !singleCurrent && row.current
+              ? 'This is your current session'
+              : singleCurrent && row.current
+                ? 'Revoke your only session and sign out'
+                : undefined
+          }
           onClick={() => setRevokeId(row.id)}
         >
           Revoke
@@ -385,6 +399,7 @@ export function SessionsView() {
               setEditToken(row);
               setEditTokenUpstreams(row.upstreams ?? []);
               setEditTokenModels(row.allowed_models ?? []);
+              setEditTokenDenied(row.denied_models ?? []);
               setEditTokenExpires(row.expires_at ?? '30d');
             }}
           >
@@ -492,15 +507,21 @@ export function SessionsView() {
                 <button
                   type="button"
                   className="btn-secondary text-[11px] py-1 px-2"
-                  disabled={!rows.some((row) => row.surface !== 'local')}
+                  disabled={singleCurrent || !rows.some((row) => row.surface !== 'local')}
                   onClick={() => setRevokeRemote(true)}
-                  title="Tunnel, tailnet, outside, and sessions from before surfaces were recorded"
+                  title={
+                    singleCurrent
+                      ? 'Only your current session is active — use Revoke in the row.'
+                      : 'Tunnel, tailnet, outside, and sessions from before surfaces were recorded'
+                  }
                 >
                   Revoke remote
                 </button>
                 <button
                   type="button"
                   className="btn-secondary text-[11px] py-1 px-2"
+                  disabled={singleCurrent}
+                  title={singleCurrent ? 'Only your current session is active — use Revoke in the row.' : undefined}
                   onClick={() => setRevokeHostOpen(true)}
                 >
                   Revoke host
@@ -508,22 +529,34 @@ export function SessionsView() {
                 <button
                   type="button"
                   className="btn-secondary text-[11px] py-1 px-2"
+                  disabled={singleCurrent}
                   onClick={() => setRevokeSurface('cloudflared')}
-                  title="End sessions created through the quick or named tunnel"
+                  title={
+                    singleCurrent
+                      ? 'Only your current session is active — use Revoke in the row.'
+                      : 'End sessions created through the quick or named tunnel'
+                  }
                 >
                   Revoke tunnel
                 </button>
                 <button
                   type="button"
                   className="btn-secondary text-[11px] py-1 px-2"
+                  disabled={singleCurrent}
                   onClick={() => setRevokeSurface('tailscale')}
-                  title="End sessions created on the tailnet"
+                  title={
+                    singleCurrent
+                      ? 'Only your current session is active — use Revoke in the row.'
+                      : 'End sessions created on the tailnet'
+                  }
                 >
                   Revoke tailnet
                 </button>
                 <button
                   type="button"
                   className="btn-secondary text-[11px] py-1 px-2"
+                  disabled={singleCurrent}
+                  title={singleCurrent ? 'Only your current session is active — use Revoke in the row.' : undefined}
                   onClick={() => setRevokeOthers(true)}
                 >
                   Revoke others
@@ -531,8 +564,14 @@ export function SessionsView() {
                 <button
                   type="button"
                   className="btn-danger text-[11px] py-1 px-2"
-                  disabled={!local}
-                  title={local ? undefined : LOCAL_ONLY_REASON}
+                  disabled={!local || singleCurrent}
+                  title={
+                    singleCurrent
+                      ? 'Only your current session is active — use Revoke in the row.'
+                      : local
+                        ? undefined
+                        : LOCAL_ONLY_REASON
+                  }
                   onClick={() => setRevokeAll(true)}
                 >
                   Revoke all
@@ -626,6 +665,15 @@ export function SessionsView() {
               loading={modelsLoading}
               error={modelsError}
             />
+            <ModelAllowlistPicker
+              providers={mintUpstreams}
+              modelsByProvider={modelsByProvider}
+              selected={mintDeniedModels}
+              onChange={setMintDeniedModels}
+              loading={modelsLoading}
+              error={modelsError}
+              mode="deny"
+            />
             <button type="button" className="btn-primary text-xs" disabled={mintBusy} onClick={() => void mintLink()}>
               {mintBusy ? 'Minting…' : 'Mint token (show once)'}
             </button>
@@ -646,8 +694,22 @@ export function SessionsView() {
                 {links.length} node session token{links.length === 1 ? '' : 's'} on this worker
               </div>
               <div className="overflow-hidden">
-                <DataTable columns={nodeSessionColumns} rows={links} rowKey={(row: any) => row.name} />
+                <DataTable
+                  columns={nodeSessionColumns}
+                  rows={pageSlice(links, linksPage, linksPageSize)}
+                  rowKey={(row: any) => row.name}
+                />
               </div>
+              <Pager
+                page={linksPage}
+                pageSize={linksPageSize}
+                total={links.length}
+                onPage={setLinksPage}
+                onPageSize={(size) => {
+                  setLinksPageSize(size);
+                  setLinksPage(1);
+                }}
+              />
             </div>
           )}
         </>
@@ -672,6 +734,7 @@ export function SessionsView() {
                 .updateNodeToken(editToken.name, {
                   upstreams: editTokenUpstreams,
                   allowed_models: editTokenModels,
+                  denied_models: editTokenDenied,
                   expires: editTokenExpires.trim() || '30d',
                 })
                 .then(() => {
@@ -704,6 +767,15 @@ export function SessionsView() {
               loading={modelsLoading}
               error={modelsError}
             />
+            <ModelAllowlistPicker
+              providers={editTokenUpstreams}
+              modelsByProvider={modelsByProvider}
+              selected={editTokenDenied}
+              onChange={setEditTokenDenied}
+              loading={modelsLoading}
+              error={modelsError}
+              mode="deny"
+            />
             <div>
               <label htmlFor="sess-edit-token-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
                 Expires: 30d / 12h / never or an ISO date
@@ -734,13 +806,24 @@ export function SessionsView() {
         onConfirm={() => {
           const id = revokeId;
           if (!id) return;
+          const target = rows.find((row) => row.id === id);
           void api
             .revokeSession(id)
-            .then(() => loadSessions())
+            .then(() => {
+              if (target?.current) {
+                window.location.href = '/login';
+                return;
+              }
+              return loadSessions();
+            })
             .catch((err: Error) => showToast(err.message || 'Could not revoke session', 'error'));
         }}
         title="Revoke session"
-        message="That browser will need to sign in again."
+        message={
+          singleCurrent
+            ? 'This is your only active session. Revoking it signs you out and takes you to the login page.'
+            : 'That browser will need to sign in again.'
+        }
         confirmText="Revoke"
         isDanger
       />

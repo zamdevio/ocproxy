@@ -16,6 +16,11 @@ test('expose lockout confirmation shows the blocked recovery card immediately', 
   expect(confirm).toContain("window.dispatchEvent(new Event('ocp:blocked'))");
 });
 
+test('autosaved switches apply the server settings view (master flips when a surface enables it)', () => {
+  const saveSwitch = source.slice(source.indexOf('const saveSwitch'), source.indexOf('const saveExpose'));
+  expect(saveSwitch).toContain('applySettings(res)');
+});
+
 test('Settings sections have anchor ids for deep links', () => {
   for (const id of ['network-session', 'general', 'inspector-capture', 'usage-settings', 'disk-usage', 'retention']) {
     expect(source).toContain(`id="${id}"`);

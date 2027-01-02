@@ -8,8 +8,9 @@ const source = await Bun.file(new URL('./client.ts', import.meta.url)).text();
 describe('apiRequest blocked-surface handling', () => {
   test('403 dashboard_not_exposed raises the typed error and fires ocp:blocked', () => {
     expect(source).toContain("code === 'dashboard_not_exposed'");
-    expect(source).toContain("new Event('ocp:blocked')");
-    expect(source).toContain('throw new DashboardBlockedError(message)');
+    expect(source).toContain("new CustomEvent('ocp:blocked'");
+    expect(source).toContain('detail: { gates, message }');
+    expect(source).toContain('throw new DashboardBlockedError(message, gates)');
   });
 
   test('capability denials open the disabled-reason dialog', () => {
@@ -26,9 +27,10 @@ describe('apiRequest blocked-surface handling', () => {
 
 describe('DashboardBlockedError', () => {
   test('is an Error named DashboardBlockedError', () => {
-    const err = new DashboardBlockedError('dashboard is not exposed on this surface');
+    const err = new DashboardBlockedError('dashboard is not exposed on this surface', ['master']);
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('DashboardBlockedError');
     expect(err.message).toBe('dashboard is not exposed on this surface');
+    expect(err.gates).toEqual(['master']);
   });
 });

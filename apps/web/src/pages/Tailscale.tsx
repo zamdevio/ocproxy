@@ -276,7 +276,13 @@ export function TailscaleView() {
           />
         ) : null}
         {rebindSuggested && (
-          <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => requestRun('rebind')}>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy !== null || !canExposure}
+            title={canExposure ? undefined : exposureCopy.reason}
+            onClick={() => requestRun('rebind')}
+          >
             {busy === 'rebind'
               ? 'Restarting…'
               : proxy.tailnet_stale
@@ -288,12 +294,14 @@ export function TailscaleView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null || !running || !data?.ip}
+            disabled={busy !== null || !running || !data?.ip || !canExposure}
             onClick={() => void setBind('widen')}
             title={
-              !running || !data?.ip
-                ? 'Tailscale must be connected with an IPv4 address before binding the tailnet IP'
-                : `Writes host: ${data.ip} in config and restarts the proxy — the direct tailnet-IP link answers without exposing LAN interfaces; loopback stays available`
+              !canExposure
+                ? exposureCopy.reason
+                : !running || !data?.ip
+                  ? 'Tailscale must be connected with an IPv4 address before binding the tailnet IP'
+                  : `Writes host: ${data.ip} in config and restarts the proxy — the direct tailnet-IP link answers without exposing LAN interfaces; loopback stays available`
             }
           >
             {busy === 'widen' ? 'Binding…' : 'Bind tailnet IP (direct tailnet link)'}
@@ -303,9 +311,13 @@ export function TailscaleView() {
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null}
+            disabled={busy !== null || !canExposure}
             onClick={() => void setBind('narrow')}
-            title="Writes host: 127.0.0.1 in config and restarts the proxy — tailscale serve keeps working; only the direct tailnet-IP link goes away"
+            title={
+              canExposure
+                ? 'Writes host: 127.0.0.1 in config and restarts the proxy — tailscale serve keeps working; only the direct tailnet-IP link goes away'
+                : exposureCopy.reason
+            }
           >
             {busy === 'narrow' ? 'Narrowing…' : 'Bind 127.0.0.1 (loopback)'}
           </button>
@@ -313,7 +325,8 @@ export function TailscaleView() {
         <button
           type="button"
           className="btn-secondary"
-          disabled={busy !== null || !running || !data?.serve}
+          disabled={busy !== null || !running || !data?.serve || !canExposure}
+          title={canExposure ? undefined : exposureCopy.reason}
           onClick={() => requestRun('reset')}
         >
           {busy === 'reset' ? 'Resetting…' : 'Reset all serve'}

@@ -39,4 +39,9 @@ describe('settings layout and autosave (console-tweaks)', () => {
     expect(source).toContain('Turn the dashboard off on this surface?');
     expect(source).toContain('lock you out');
   });
+
+  test('ui.expose is labelled as the master remote-surface switch', () => {
+    expect(source).toContain('Allow dashboard on remote surfaces');
+    expect(source).toContain('Turning on a surface below also enables this');
+  });
 });

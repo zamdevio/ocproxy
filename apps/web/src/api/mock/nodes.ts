@@ -9,7 +9,107 @@ export interface MockRequest {
   body: any;
 }
 
+type MockNodeLink = {
+  name: string;
+  prefix: string;
+  upstreams: string[];
+  scopes: string[];
+  allowed_models?: string[];
+  denied_models?: string[];
+  rate_limit_rpm?: number;
+  last_used_at: number | null;
+  issued_at: string | null;
+  expires_at: string | null;
+};
+
+function nodeLinks(): MockNodeLink[] {
+  const store = mockDb as unknown as { nodeLinks?: MockNodeLink[] };
+  if (!store.nodeLinks) {
+    store.nodeLinks = [
+      {
+        name: 'ns_mock_worker',
+        prefix: 'ocp_mocklink',
+        upstreams: ['anthropic'],
+        scopes: ['proxy'],
+        allowed_models: ['claude-3-5-haiku-20241022'],
+        last_used_at: null,
+        issued_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      },
+    ];
+  }
+  return store.nodeLinks;
+}
+
+const minted = (body: any) => ({
+  name: body.name || `ns_mock_${Math.random().toString(36).slice(2, 6)}`,
+  token: `ocp_${Math.random().toString(36).slice(2, 12)}`,
+  enrollment: JSON.stringify({
+    v: 1,
+    kind: 'ocproxy-node-link',
+    url: body.url || 'http://127.0.0.1:7410',
+    token: 'ocp_mock',
+  }),
+  url: body.url || 'http://127.0.0.1:7410',
+  prefix: 'ocp_mock',
+  issued_at: new Date().toISOString(),
+  expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+  host_id: 'mock-host',
+});
+
 export function mockNodes<T>({ path, method, body }: MockRequest): T {
+  if (path === '/api/node-links' && method === 'GET') {
+    return { links: nodeLinks() } as unknown as T;
+  }
+  if (path === '/api/node-links' && method === 'POST') {
+    const info = minted(body ?? {});
+    nodeLinks().unshift({
+      name: info.name,
+      prefix: info.prefix,
+      upstreams: body?.upstreams?.length ? body.upstreams : ['anthropic'],
+      scopes: ['proxy'],
+      allowed_models: body?.allowed_models,
+      denied_models: body?.denied_models,
+      last_used_at: null,
+      issued_at: info.issued_at,
+      expires_at: info.expires_at,
+    });
+    return info as unknown as T;
+  }
+  const rotateLink = path.match(/^\/api\/node-links\/([^/]+)\/rotate$/);
+  if (rotateLink && method === 'POST') {
+    const from = decodeURIComponent(rotateLink[1] as string);
+    const existing = nodeLinks().find((row) => row.name === from);
+    if (!existing) throw new Error(`enrollment client '${from}' not found`);
+    const info = minted({ ...body, name: `${from}_2` });
+    nodeLinks().unshift({
+      ...existing,
+      name: info.name,
+      prefix: info.prefix,
+      issued_at: info.issued_at,
+      expires_at: info.expires_at,
+      last_used_at: null,
+    });
+    return { ...info, from } as unknown as T;
+  }
+  const linkItem = path.match(/^\/api\/node-links\/([^/]+)$/);
+  if (linkItem && method === 'PATCH') {
+    const name = decodeURIComponent(linkItem[1] as string);
+    const row = nodeLinks().find((item) => item.name === name);
+    if (!row) throw new Error(`enrollment client '${name}' not found`);
+    if (Array.isArray(body?.upstreams)) row.upstreams = body.upstreams;
+    if (Array.isArray(body?.allowed_models)) row.allowed_models = body.allowed_models;
+    if (Array.isArray(body?.denied_models)) row.denied_models = body.denied_models;
+    if (typeof body?.expires === 'string') row.expires_at = body.expires;
+    return { ok: true, link: row } as unknown as T;
+  }
+  if (linkItem && method === 'DELETE') {
+    const name = decodeURIComponent(linkItem[1] as string);
+    const store = mockDb as unknown as { nodeLinks?: MockNodeLink[] };
+    store.nodeLinks = nodeLinks().filter((row) => row.name !== name);
+    return { ok: true } as unknown as T;
+  }
+
   if (path === '/api/nodes' && method === 'GET') {
     return {
       nodes: mockDb.config.nodes.map((n: any) => ({

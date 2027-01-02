@@ -25,9 +25,9 @@ keys live in `secrets.json` beside the config.
 Useful keys:
 
 - `port`, `host` — listen address. Default `127.0.0.1:7410`. `--port` and `--host` override the saved values for one start. A busy port fails instead of moving to the next one. The error names another ocproxy and whether it is on Windows or WSL when `/health` identifies it. `--yes` stops an ocproxy process on this OS that already holds the port. A `host` in the Tailscale range (`100.64.0.0/10`) is treated as a dynamic tailnet bind: it follows re-auth IP changes and also listens on loopback for local control.
-- `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. The data plane stays up.
+- `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. Turning either one on also opens the `ui.expose` master gate (unless the same settings patch explicitly sets `expose: false`), including through `ocproxy config set ui.expose_tailscale true` / `ui.expose_cloudflared true`. The data plane stays up.
 - `cors_origins` — browser origins for the data plane, `/health`, and `/api/node-info`. Empty allows any origin. Dashboard routes do not send CORS headers. Set an explicit list when a tunnel or non-loopback bind is in use. `ocproxy cors` edits this list.
-- `ui.expose` — set `false` to hide the dashboard on public tunnel hosts. Pairing from a phone needs the dashboard, so the default keeps it available behind the login and pairing checks.
+- `ui.expose` — master switch for every remote dashboard surface (tailnet, tunnel, and outside). Set `false` to block the dashboard and its API on all remote surfaces while leaving the local dashboard and the data plane up. Per-surface switches above only work when this is on; turning a surface on enables it automatically. Pairing from a phone needs the dashboard, so the default keeps it available behind the login and pairing checks.
 - `ui.session_ttl_ms` — dashboard session sliding lifetime. Default 12 hours.
 - `ui.session_ttl_remote_ms` — sliding lifetime for sessions created through a tunnel, the tailnet, or another machine. Defaults to `ui.session_ttl_ms`.
 - `ui.session_max_age_ms` — absolute session cap. Default 8 × the sliding lifetime.
@@ -48,6 +48,10 @@ Useful keys:
 - `upstreams.<name>.session_mode` — `auto` (hint, static override, or derived ID; default for OpenCode Go/Console), `static` (require a configured session or client `x-opencode-session`; 403 otherwise), or `off`.
 - `provider presets` — curated provider starting points (`openai`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `venice`, `opencode-console`, `opencode-go`). `ocproxy provider add NAME --preset ID` bakes in the preset's base URL and auth shape; the dashboard Providers page offers the same gallery. Every creation still runs the live format probe — a preset is convenience, never trust. Config schema 7 renamed the `openai-compatible` upstream type to `openai` (existing base URLs preserved; the old spelling keeps working); schema 8 dropped the unused token `protocol` field; schema 9 replaced `requires_session` with `session_mode`.
 - `clients`, `upstreams`, `rules`, `context` — API tokens, providers, policies, and context budgets. The config keys keep the historical `upstreams` and `clients` names.
+
+`ocproxy config list` prints a readable nested tree with colored keys and
+values (redacted secrets stay `***`). `--json` keeps the structured payload and
+`--quiet` stays silent.
 
 ```bash
 ocproxy config list

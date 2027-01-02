@@ -673,17 +673,28 @@ handlers. `tailscale reset` removes every serve handler on the machine.
 `tailscale status` reads state without changing it, including handlers that
 point at the wrong port or an old device name.
 
-A public tunnel URL reaches the data plane and, unless `ui.expose` is
-`false`, the dashboard login. Use API tokens on the data plane. Set
+A public tunnel URL reaches the data plane and, unless the dashboard is
+exposed, the dashboard login. Use API tokens on the data plane. Set
 `cors_origins` when browser callers have known origins. `ocproxy doctor check`
 warns when any origin is allowed while the proxy is reachable beyond
 loopback or a tunnel is running.
 
-`ui.expose_tailscale` and `ui.expose_cloudflared` default to allowing the
-dashboard. Set either to `false` to return 403 for the dashboard and its
-API on that surface, including tailnet IP access. The local dashboard and
-the token-protected data plane stay available. The same switches are on
-the dashboard Settings page.
+`ui.expose` is the master switch for every remote dashboard surface, and
+`ui.expose_tailscale` / `ui.expose_cloudflared` gate each surface below it.
+All three default to on. Turning on either surface switch also turns on
+`ui.expose` (unless the same settings patch explicitly sets `expose: false`);
+`ocproxy config set ui.expose_tailscale true` and
+`ocproxy config set ui.expose_cloudflared true` do the same, so the recovery
+command actually unblocks the surface. Turning a surface off, or turning the
+master off, returns 403 for the dashboard and its API on the affected
+surface(s), including tailnet IP access. For addresses that match neither a
+tailnet nor a tunnel host (`outside`), both surface switches must be on. The
+local dashboard and the token-protected data plane stay available. The same
+switches are on the dashboard Settings page: **Allow dashboard on remote
+surfaces** is the master, and the Tailscale / Cloudflared switches need it on.
+The blocked recovery page and dashboard banner name the actual closed
+gate(s): master, tailnet, tunnel, or the required combination, with the
+matching `ocproxy config set` command(s).
 
 The Cloudflared and Tailscale dashboard pages start, stop, and rotate those
 surfaces. Stopping the surface this browser is using asks for confirmation
@@ -1313,9 +1324,9 @@ keys live in `secrets.json` beside the config.
 Useful keys:
 
 - `port`, `host` — listen address. Default `127.0.0.1:7410`. `--port` and `--host` override the saved values for one start. A busy port fails instead of moving to the next one. The error names another ocproxy and whether it is on Windows or WSL when `/health` identifies it. `--yes` stops an ocproxy process on this OS that already holds the port. A `host` in the Tailscale range (`100.64.0.0/10`) is treated as a dynamic tailnet bind: it follows re-auth IP changes and also listens on loopback for local control.
-- `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. The data plane stays up.
+- `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. Turning either one on also opens the `ui.expose` master gate (unless the same settings patch explicitly sets `expose: false`), including through `ocproxy config set ui.expose_tailscale true` / `ui.expose_cloudflared true`. The data plane stays up.
 - `cors_origins` — browser origins for the data plane, `/health`, and `/api/node-info`. Empty allows any origin. Dashboard routes do not send CORS headers. Set an explicit list when a tunnel or non-loopback bind is in use. `ocproxy cors` edits this list.
-- `ui.expose` — set `false` to hide the dashboard on public tunnel hosts. Pairing from a phone needs the dashboard, so the default keeps it available behind the login and pairing checks.
+- `ui.expose` — master switch for every remote dashboard surface (tailnet, tunnel, and outside). Set `false` to block the dashboard and its API on all remote surfaces while leaving the local dashboard and the data plane up. Per-surface switches above only work when this is on; turning a surface on enables it automatically. Pairing from a phone needs the dashboard, so the default keeps it available behind the login and pairing checks.
 - `ui.session_ttl_ms` — dashboard session sliding lifetime. Default 12 hours.
 - `ui.session_ttl_remote_ms` — sliding lifetime for sessions created through a tunnel, the tailnet, or another machine. Defaults to `ui.session_ttl_ms`.
 - `ui.session_max_age_ms` — absolute session cap. Default 8 × the sliding lifetime.
@@ -1336,6 +1347,10 @@ Useful keys:
 - `upstreams.<name>.session_mode` — `auto` (hint, static override, or derived ID; default for OpenCode Go/Console), `static` (require a configured session or client `x-opencode-session`; 403 otherwise), or `off`.
 - `provider presets` — curated provider starting points (`openai`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `venice`, `opencode-console`, `opencode-go`). `ocproxy provider add NAME --preset ID` bakes in the preset's base URL and auth shape; the dashboard Providers page offers the same gallery. Every creation still runs the live format probe — a preset is convenience, never trust. Config schema 7 renamed the `openai-compatible` upstream type to `openai` (existing base URLs preserved; the old spelling keeps working); schema 8 dropped the unused token `protocol` field; schema 9 replaced `requires_session` with `session_mode`.
 - `clients`, `upstreams`, `rules`, `context` — API tokens, providers, policies, and context budgets. The config keys keep the historical `upstreams` and `clients` names.
+
+`ocproxy config list` prints a readable nested tree with colored keys and
+values (redacted secrets stay `***`). `--json` keeps the structured payload and
+`--quiet` stays silent.
 
 ```bash
 ocproxy config list
@@ -1376,8 +1391,8 @@ cookie. Later visits use that cookie until the session expires or is revoked.
 | Providers | Add, edit (base URL, per-format endpoint overrides, API key replace or remove, session, context window, rpm, concurrency, enabled, custom headers, custom icon upload), test, and remove providers; the Default button next to Add Provider picks the default provider or none (`ocproxy provider`). Presets bake in brand icons; custom providers fall back to a two-letter monogram until an icon is uploaded. Built-ins (`opencode-free`) cannot be created, only toggled. Old `#/upstreams` links still open it. Stored keys and secret headers never come back to the browser. Add and edit dialogs use the same screen fit and scroll as the token dialogs. |
 | Tunnel | `ocproxy tunnel` in the browser. Start the configured tunnel, start a quick one instead, stop, and rotate quick tunnels, plus named-tunnel actions including create-and-use and a local-only cloudflared install check. A stopped tunnel hides its previous URL. Stopping asks for confirmation, warns when this browser is using that tunnel, and can end tunnel sessions. Preview route shows the zone, the existing record, and what Route DNS would do. Switching to another tunnel or hostname asks first, because sessions on the old hostname are signed out. |
 | Tailscale | Tailnet state, serve URL and target, dormant or stale handlers, and the proxy bind. Start or stop serve, turn the tailnet on or off (off removes serve first), move the proxy back to the configured host, switch the bind between loopback and the current tailnet IP (each writes `host` in config and restarts the proxy; loopback stays a companion listener, so LAN interfaces are not exposed), and reset all serve. A changed tailnet IP is flagged for refresh. Stopping asks for confirmation and warns when this browser is using the serve address. |
-| Sessions | **Dashboard** tab: browser sessions with the surface each was created on (limit presets 3/5/10/20 or custom 1–50), revoke one, others, all remote, or all (local-only). | **Node tokens** tab (worker): node-session tokens — allowlist, last used, expiry, mint new / revoke. Distinct from sidebar **Nodes** inventory. |
-| Settings | Port, host, metrics, dashboard exposure (`ui.expose`, tailscale, cloudflared), session limits, timezone, CORS origins, disk usage, retention with local-only controls, and a Public surface access matrix (`ui.access.<surface>.<capability>`) for tailnet, cloudflared, and outside surfaces. Section quick-nav and `?section=` deep links jump to Network & Session, Inspector capture, Usage, Retention, and Public surface access. Boolean switches and timezone save on change and stay disabled until the server answers. Port, host, and session limits keep Save Settings. Global tools mode carries an OpenCode free-lane badge and defaults to `client`; `free_lane.harness_prompt` (off by default) adds the OpenCode harness system prompt; off, the free lane behaves like a clean model. **Inspector capture** consolidates the capture switch, `storage.inspector.trace_cap` (blank disables the count cap), inspector retention, and a confirmed Clear traces action. **Usage** holds `storage.retention.usage` and a confirmed Clear usage action; general Retention covers logs and audit with one Clear data dialog (store and window) and per-store dropdowns. Sweep orphans removes inspector media folders whose traces are gone. |
+| Sessions | **Dashboard** tab: browser sessions with the surface each was created on (limit presets 3/5/10/20 or custom 1–50), revoke one, others, all remote, or all (local-only). When the only active session is your own, the bulk revoke buttons are disabled and the row Revoke is enabled; revoking it confirms, signs you out, and redirects to `/login`. | **Node tokens** tab (worker): node-session tokens — allowlist, last used, expiry, mint new / revoke. Distinct from sidebar **Nodes** inventory. |
+| Settings | Port, host, metrics, dashboard exposure (master **Allow dashboard on remote surfaces** `ui.expose` plus tailscale and cloudflared surface switches; enabling a surface also opens the master), session limits, timezone, CORS origins, disk usage, retention with local-only controls, and a Public surface access matrix (`ui.access.<surface>.<capability>`) for tailnet, cloudflared, and outside surfaces. Section quick-nav and `?section=` deep links jump to Network & Session, Inspector capture, Usage, Retention, and Public surface access. Boolean switches and timezone save on change and stay disabled until the server answers. Port, host, and session limits keep Save Settings. Global tools mode carries an OpenCode free-lane badge and defaults to `client`; `free_lane.harness_prompt` (off by default) adds the OpenCode harness system prompt; off, the free lane behaves like a clean model. **Inspector capture** consolidates the capture switch, `storage.inspector.trace_cap` (blank disables the count cap), inspector retention, and a confirmed Clear traces action. **Usage** holds `storage.retention.usage` and a confirmed Clear usage action; general Retention covers logs and audit with one Clear data dialog (store and window) and per-store dropdowns. Sweep orphans removes inspector media folders whose traces are gone. |
 | Pairing | Pairing links and the dashboard token (`ocproxy pair start`). Minting a pairing link is local-only; setting and clearing the dashboard token require `manage-tokens`. The mint dialog sits bottom-left and offers Local / Tailnet / Tunnel buttons from one `?pair=` nonce; surfaces whose dashboard exposure is off (or whose URL is unavailable) are disabled, and the generated QR codes are cached while the dialog is open. Manage exposure opens `#/settings?section=general`. |
 | Backup | Download a backup of chosen bundles and restore one after a dry run. Restore shows a file plan (overwrite/create/unchanged, sizes) before it writes, keeps replaced files, and rolls back if the config does not load. Secrets and nodes only from the local dashboard. |
 | Nodes | Primary remote inventory rendered as device cards: status chip, host fingerprint, endpoint, today-vs-cap usage meter, and per-card probe / wake / power / edit / remove. Enroll by scan or paste (multi-token per `host_id`), add/edit, soft caps (**150** default), one **Reset** header button with a node chooser for usage counters (not credentials). Worker dual-role: mint node sessions (show once + QR). Stored tokens are write-only (`has_token` / `token_count`). Ongoing worker list lives under **Sessions → Node tokens**. |

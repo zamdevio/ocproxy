@@ -38,7 +38,10 @@ let csrf: string | null = USE_MOCK ? 'ocp_csrf_token_mock_99a8f' : null;
  * shows regardless of which page ran the request.
  */
 export class DashboardBlockedError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly gates: string[] = [],
+  ) {
     super(message);
     this.name = 'DashboardBlockedError';
   }
@@ -112,8 +115,9 @@ async function apiRequest(path: string, options?: RequestInit, retried = false):
       throw new CapabilityDeniedError(message, capability, surface);
     }
     if (res.status === 403 && errBody.code === 'dashboard_not_exposed') {
-      window.dispatchEvent(new Event('ocp:blocked'));
-      throw new DashboardBlockedError(message);
+      const gates = Array.isArray(errBody.gates) ? errBody.gates.map(String) : [];
+      window.dispatchEvent(new CustomEvent('ocp:blocked', { detail: { gates, message } }));
+      throw new DashboardBlockedError(message, gates);
     }
     if (res.status === 404 && (message === 'not found' || message === 'Not Found' || message === res.statusText)) {
       notifyNotImplemented(path);
@@ -189,7 +193,13 @@ export const api = {
     }>(`/api/tokens${qs ? `?${qs}` : ''}`);
   },
   getToken: (name: string) => apiFetch<TokenView>(`/api/tokens/${encodeURIComponent(name)}`),
-  createToken: (data: { name: string; upstreams?: string[]; expires?: string }) =>
+  createToken: (data: {
+    name: string;
+    upstreams?: string[];
+    allowed_models?: string[];
+    denied_models?: string[];
+    expires?: string;
+  }) =>
     apiFetch<{ name: string; token: string; expires: string; upstreams: string[]; upstreams_defaulted: boolean }>(
       '/api/tokens',
       { method: 'POST', body: JSON.stringify(data) },

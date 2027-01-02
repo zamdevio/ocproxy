@@ -111,7 +111,7 @@ export async function handleSettingsApi(
     // First-run onboarding must be completable from the remote surface the
     // user just paired from; limit the bootstrap exception to exposure and
     // the onboarded flag, and only while ui.onboarded is still false.
-    const onboardingKeys = new Set(['expose', 'expose_tailscale', 'expose_cloudflared', 'access', 'onboarded']);
+    const onboardingKeys = new Set(['expose', 'expose_tailscale', 'expose_cloudflared', 'onboarded']);
     const onboardingWrite =
       onboardingOpen &&
       path === '/api/settings' &&

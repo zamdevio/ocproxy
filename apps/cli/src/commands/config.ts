@@ -11,6 +11,7 @@ import { importConfig } from '../config/import';
 import { controlOrFail } from '../control';
 import { getConfigKey, setConfigKey, unsetConfigKey } from '../control/settings';
 import { fail, print, show, showTable } from '../output';
+import { style } from '../style';
 import type { CliContext } from '../types';
 
 function summarize(value: unknown): string {
@@ -18,6 +19,61 @@ function summarize(value: unknown): string {
   if (value && typeof value === 'object') return `{${Object.keys(value as Record<string, unknown>).length} keys}`;
   if (typeof value === 'string' && value.length > 60) return `${value.slice(0, 57)}...`;
   return String(value);
+}
+
+type ConfigTreeLine =
+  | { kind: 'branch'; depth: number; key: string }
+  | { kind: 'leaf'; depth: number; key: string; value: unknown };
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function formatConfigScalar(value: unknown): string {
+  if (value === '***') return style.magenta(style.dim('***'));
+  if (value === null) return style.dim('null');
+  if (value === undefined) return style.dim('undefined');
+  if (typeof value === 'boolean') return value ? style.green('true') : style.red(style.dim('false'));
+  if (typeof value === 'number') return style.yellow(String(value));
+  if (typeof value === 'string') return style.cyan(value.replace(/\n/g, '\\n'));
+  if (Array.isArray(value)) {
+    if (value.length === 0) return style.dim('[]');
+    return `[${value.map((item) => (isPlainObject(item) ? style.dim(JSON.stringify(item)) : formatConfigScalar(item))).join(', ')}]`;
+  }
+  return style.dim(JSON.stringify(value) ?? String(value));
+}
+
+function collectConfigLines(source: Record<string, unknown>, depth: number, out: ConfigTreeLine[]): void {
+  for (const [key, value] of Object.entries(source)) {
+    if (isPlainObject(value) && Object.keys(value).length > 0) {
+      out.push({ kind: 'branch', depth, key });
+      collectConfigLines(value, depth + 1, out);
+    } else {
+      out.push({ kind: 'leaf', depth, key, value });
+    }
+  }
+}
+
+/** Human `config list` view: a nested colored tree with leaf keys + values. */
+export function formatConfigTree(value: Record<string, unknown>): string {
+  const lines: ConfigTreeLine[] = [];
+  collectConfigLines(value, 1, lines);
+  if (lines.length === 0) return style.dim('config is empty');
+  const leafLefts = lines
+    .filter((line): line is Extract<ConfigTreeLine, { kind: 'leaf' }> => line.kind === 'leaf')
+    .map((line) => `${'  '.repeat(line.depth)}${line.key}`);
+  const width = leafLefts.reduce((max, left) => Math.max(max, left.length), 0);
+  const out = [style.bold('config list')];
+  for (const line of lines) {
+    const indent = '  '.repeat(line.depth);
+    if (line.kind === 'branch') {
+      out.push(`${indent}${style.bold(line.key)}`);
+    } else {
+      const pad = ' '.repeat(Math.max(2, width + 2 - (indent.length + line.key.length)));
+      out.push(`${indent}${style.dim(line.key)}${pad}${formatConfigScalar(line.value)}`);
+    }
+  }
+  return out.join('\n');
 }
 
 function readKey(source: unknown, key: string): unknown {
@@ -60,15 +116,13 @@ export async function configCommand(ctx: CliContext, args: string[]): Promise<vo
     case 'list': {
       try {
         const redacted = redact(store.read()) as Record<string, unknown>;
-        showTable(
-          'config list',
-          ['key', 'value'],
-          Object.entries(redacted).map(([key, value]) => [key, summarize(value)]),
-          ctx.opts,
-          { file: ctx.configFile, config: redacted },
-          'config is empty',
-        );
-        if (!ctx.opts.json && !ctx.opts.quiet) print(`  file: ${ctx.configFile}`, ctx.opts);
+        if (ctx.opts.silent) return;
+        if (ctx.opts.json) {
+          print({ file: ctx.configFile, config: redacted }, ctx.opts);
+          return;
+        }
+        if (ctx.opts.quiet) return;
+        process.stdout.write(`${formatConfigTree(redacted)}\n`);
       } catch (e) {
         fail(String((e as Error).message), ctx.opts);
       }

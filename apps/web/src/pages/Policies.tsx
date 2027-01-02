@@ -5,11 +5,15 @@ import { Dialog } from '../components/Dialog';
 import { EmptyState } from '../components/EmptyState';
 import { EntityPicker, isPickedEntity } from '../components/EntityPicker';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { ModelAllowlistPicker } from '../components/ModelAllowlistPicker';
 import { PageHeader } from '../components/PageHeader';
 import { ProviderIcon } from '../components/ProviderIcon';
+import { ProviderPicker } from '../components/ProviderPicker';
+import { QueryError } from '../components/QueryError';
 import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
+import { useModelCatalog } from '../lib/useModelCatalog';
 import { usePageQuery } from '../usePageQuery';
 import { RulesPanel } from './PolicyRules';
 
@@ -44,13 +48,6 @@ function writeDeepLink(tab: PolicyTab, name?: string) {
   if (window.location.hash !== next) window.location.hash = next;
 }
 
-function csvList(value: string): string[] {
-  return value
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
 async function fetchPoliciesBundle() {
   const [res, modelRes] = await Promise.all([api.getPolicies(), api.getModels()]);
   const raw = modelRes?.models ?? {};
@@ -82,7 +79,7 @@ function pickEntityName(preferred: string, names: string[]): string {
 
 export function PoliciesView() {
   const initial = parseDeepLink();
-  const { data: bundle, isLoading, invalidate } = usePageQuery('policies', fetchPoliciesBundle);
+  const { data: bundle, isLoading, error, invalidate, refetch } = usePageQuery('policies', fetchPoliciesBundle);
   const data = bundle?.policies;
   const models = bundle?.models ?? [];
   const [tab, setTab] = useState<PolicyTab>(initial.tab);
@@ -97,12 +94,13 @@ export function PoliciesView() {
 
   const [clientName, setClientName] = useState('');
   const [clientRpm, setClientRpm] = useState('');
-  const [clientAllow, setClientAllow] = useState('');
-  const [clientDeny, setClientDeny] = useState('');
+  const [clientAllow, setClientAllow] = useState<string[]>([]);
+  const [clientDeny, setClientDeny] = useState<string[]>([]);
   const [clientMaxBody, setClientMaxBody] = useState('');
   const [clientExpires, setClientExpires] = useState('');
-  const [clientUpstreams, setClientUpstreams] = useState('');
+  const [clientUpstreams, setClientUpstreams] = useState<string[]>([]);
   const [clientToolsMode, setClientToolsMode] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const [upstreamName, setUpstreamName] = useState('');
   const [upstreamRpm, setUpstreamRpm] = useState('');
@@ -114,6 +112,7 @@ export function PoliciesView() {
   const [nodeEnabled, setNodeEnabled] = useState(true);
 
   const { showToast } = useToast();
+  const modelCatalog = useModelCatalog(tab === 'tokens');
 
   const reload = () => invalidate();
 
@@ -186,11 +185,11 @@ export function PoliciesView() {
       const names = (data?.clients ?? []).map((c: any) => String(c.name));
       const name = pickEntityName(focusName, names);
       setClientRpm('');
-      setClientAllow('');
-      setClientDeny('');
+      setClientAllow([]);
+      setClientDeny([]);
       setClientMaxBody('');
       setClientExpires('');
-      setClientUpstreams('');
+      setClientUpstreams([]);
       setClientToolsMode('');
       const existing = (data?.clients ?? []).find((c: any) => c.name === name);
       if (existing) fillClientForm(existing);
@@ -219,12 +218,30 @@ export function PoliciesView() {
   const fillClientForm = (client: any) => {
     setClientName(client.name);
     setClientRpm(client.rpm != null ? String(client.rpm) : '');
-    setClientAllow((client.allowed_models ?? []).join(', '));
-    setClientDeny((client.denied_models ?? []).join(', '));
+    setClientAllow([...(client.allowed_models ?? [])].map(String));
+    setClientDeny([...(client.denied_models ?? [])].map(String));
     setClientMaxBody(client.max_body_bytes != null ? String(client.max_body_bytes) : '');
     setClientExpires(client.expires_at && client.expires_at !== 'never' ? String(client.expires_at) : '');
-    setClientUpstreams((client.upstreams ?? []).join(', '));
+    setClientUpstreams([...(client.upstreams ?? [])].map(String));
     setClientToolsMode(client.tools_mode ?? '');
+  };
+
+  const selectClient = (name: string) => {
+    setClientName(name);
+    const existing = (data?.clients ?? []).find((c: any) => c.name === name);
+    if (existing) fillClientForm(existing);
+  };
+
+  const selectProvider = (name: string) => {
+    setUpstreamName(name);
+    const existing = (data?.upstreams ?? []).find((u: any) => u.name === name);
+    if (existing) fillUpstreamForm(existing);
+  };
+
+  const selectNode = (name: string) => {
+    setNodeName(name);
+    const existing = (data?.nodes ?? []).find((n: any) => n.name === name);
+    if (existing) fillNodeForm(existing);
   };
 
   const fillUpstreamForm = (upstream: any) => {
@@ -242,18 +259,20 @@ export function PoliciesView() {
 
   const handleSaveClient = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!isPickedEntity(clientName, clientOptions)) {
       showToast('Pick an existing token', 'error');
       return;
     }
+    setSaving(true);
     try {
       await api.setTokenPolicy(clientName, {
         rpm: clientRpm.trim() ? Number(clientRpm) : null,
-        allowed_models: csvList(clientAllow),
-        denied_models: csvList(clientDeny),
+        allowed_models: clientAllow,
+        denied_models: clientDeny,
         max_body_bytes: clientMaxBody.trim() ? Number(clientMaxBody) : null,
         expires_at: clientExpires.trim() || 'never',
-        upstreams: csvList(clientUpstreams),
+        upstreams: clientUpstreams,
         tools_mode: clientToolsMode || null,
       });
       setCreateOpen(false);
@@ -264,15 +283,19 @@ export function PoliciesView() {
       showToast(`Token policy updated for ${clientName}`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to update token policy', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSaveUpstream = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!isPickedEntity(upstreamName, upstreamOptions)) {
       showToast('Pick an existing provider', 'error');
       return;
     }
+    setSaving(true);
     try {
       await api.setUpstreamPolicy(upstreamName, {
         rpm: upstreamRpm.trim() ? Number(upstreamRpm) : null,
@@ -287,15 +310,19 @@ export function PoliciesView() {
       showToast(`Provider policy updated for ${upstreamName}`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to update provider policy', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSaveNode = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!isPickedEntity(nodeName, nodeOptions)) {
       showToast('Pick an existing node', 'error');
       return;
     }
+    setSaving(true);
     try {
       await api.setNodePolicy(nodeName, {
         softCap: Math.max(1, Number(nodeCap) || 150),
@@ -309,9 +336,19 @@ export function PoliciesView() {
       showToast(`Node soft cap updated for ${nodeName}`, 'success');
     } catch (err: any) {
       showToast(err.message || 'Failed to update node policy', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
+  if (error && !data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Policies" description="Token, provider, node, and rule policy." />
+        <QueryError error={error} onRetry={() => void refetch()} label="Could not load policies" />
+      </div>
+    );
+  }
   if (isLoading && !data) {
     return <LoadingBlock label="Loading policies" />;
   }
@@ -698,7 +735,7 @@ export function PoliciesView() {
         title={editClient ? `Edit token policy · ${editClient.name}` : 'Edit token policy'}
       >
         <form onSubmit={handleSaveClient} className="space-y-4">
-          <EntityPicker label="Token" options={clientOptions} value={clientName} onChange={setClientName} />
+          <EntityPicker label="Token" options={clientOptions} value={clientName} onChange={selectClient} />
           <div>
             <label htmlFor="Policies-client-rpm" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               RPM (blank clears)
@@ -711,30 +748,23 @@ export function PoliciesView() {
               className="w-full font-mono-data"
             />
           </div>
-          <div>
-            <label htmlFor="Policies-client-allow" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Allowed models (comma-separated)
-            </label>
-            <input
-              id="Policies-client-allow"
-              type="text"
-              value={clientAllow}
-              onChange={(e) => setClientAllow(e.target.value)}
-              className="w-full font-mono-data"
-            />
-          </div>
-          <div>
-            <label htmlFor="Policies-client-deny" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Denied models (comma-separated)
-            </label>
-            <input
-              id="Policies-client-deny"
-              type="text"
-              value={clientDeny}
-              onChange={(e) => setClientDeny(e.target.value)}
-              className="w-full font-mono-data"
-            />
-          </div>
+          <ModelAllowlistPicker
+            providers={clientUpstreams}
+            modelsByProvider={modelCatalog.modelsByProvider}
+            selected={clientAllow}
+            onChange={setClientAllow}
+            loading={modelCatalog.modelsLoading}
+            error={modelCatalog.modelsError}
+          />
+          <ModelAllowlistPicker
+            providers={clientUpstreams}
+            modelsByProvider={modelCatalog.modelsByProvider}
+            selected={clientDeny}
+            onChange={setClientDeny}
+            loading={modelCatalog.modelsLoading}
+            error={modelCatalog.modelsError}
+            mode="deny"
+          />
           <div>
             <label htmlFor="Policies-client-body" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               Max body bytes
@@ -779,19 +809,14 @@ export function PoliciesView() {
               className="w-full font-mono-data"
             />
           </div>
-          <div>
-            <label htmlFor="Policies-client-up" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-              Providers (comma-separated names)
-            </label>
-            <input
-              id="Policies-client-up"
-              type="text"
-              value={clientUpstreams}
-              onChange={(e) => setClientUpstreams(e.target.value)}
-              className="w-full font-mono-data"
-              placeholder={upstreamOptions.map((u: { value: string }) => u.value).join(', ')}
-            />
-          </div>
+          <ProviderPicker
+            options={modelCatalog.options}
+            selected={clientUpstreams}
+            onChange={setClientUpstreams}
+            loading={modelCatalog.upstreamsLoading}
+            error={modelCatalog.upstreamsError}
+            emptyNote="Pick at least one provider; a token with none fails every request."
+          />
           <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"
@@ -803,8 +828,8 @@ export function PoliciesView() {
             >
               Cancel
             </button>
-            <button type="submit" className="btn-primary">
-              Save
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
         </form>
@@ -819,7 +844,7 @@ export function PoliciesView() {
         title={editUpstream ? `Edit provider policy · ${editUpstream.name}` : 'Edit provider policy'}
       >
         <form onSubmit={handleSaveUpstream} className="space-y-4">
-          <EntityPicker label="Provider" options={upstreamOptions} value={upstreamName} onChange={setUpstreamName} />
+          <EntityPicker label="Provider" options={upstreamOptions} value={upstreamName} onChange={selectProvider} />
           <div>
             <label htmlFor="Policies-up-rpm" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
               RPM
@@ -859,8 +884,8 @@ export function PoliciesView() {
             >
               Cancel
             </button>
-            <button type="submit" className="btn-primary">
-              Save
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
         </form>
@@ -911,8 +936,8 @@ export function PoliciesView() {
             >
               Cancel
             </button>
-            <button type="submit" className="btn-primary">
-              Save
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Saving…' : 'Save'}
             </button>
           </div>
         </form>

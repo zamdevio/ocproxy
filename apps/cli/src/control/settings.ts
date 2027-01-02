@@ -142,6 +142,7 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
   const origins = parseOrigins(body.cors_origins);
 
   const store = createConfigStore(ctx.configFile, ctx.runtime);
+  const surfaceEnabled = body.expose_tailscale === true || body.expose_cloudflared === true;
   store.update((draft) => {
     if (typeof body.port === 'number') draft.port = body.port;
     if (typeof body.host === 'string') draft.host = body.host;
@@ -154,6 +155,12 @@ export function updateSettings(ctx: CliContext, body: SettingsPatch): SettingsVi
     }
     if (typeof body.expose_cloudflared === 'boolean') {
       draft.ui = { ...(draft.ui ?? {}), expose_cloudflared: body.expose_cloudflared };
+    }
+    // `ui.expose` is the master gate for every remote surface: turning a
+    // surface on must also open the master unless the same patch explicitly
+    // turns the master off.
+    if (surfaceEnabled && body.expose !== false) {
+      draft.ui = { ...(draft.ui ?? {}), expose: true };
     }
     if (typeof body.onboarded === 'boolean') {
       draft.ui = { ...(draft.ui ?? {}), onboarded: body.onboarded };
@@ -301,6 +308,15 @@ export function setConfigKey(ctx: CliContext, key: string, value: unknown): Conf
   }
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   try {
+    // The raw recovery/CLI command for a surface must actually unblock it:
+    // setting `ui.expose_tailscale` or `ui.expose_cloudflared` true also
+    // opens the hidden master gate `ui.expose`.
+    if ((key === 'ui.expose_tailscale' || key === 'ui.expose_cloudflared') && value === true) {
+      store.update((draft) => {
+        draft.ui = { ...(draft.ui ?? {}), expose: true, [key.slice(3)]: true } as Config['ui'];
+      });
+      return { key, value: store.get(key) };
+    }
     store.set(key, value);
   } catch (e) {
     throw new ControlError(String((e as Error).message));

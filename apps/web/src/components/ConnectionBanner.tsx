@@ -35,39 +35,59 @@ function surfaceCopy(): { title: string; steps: string[] } {
 }
 
 /** Surface-aware copy for "dashboard is not exposed on this surface" (403 + code). */
-function blockedCopy(): { title: string; steps: string[] } {
+type ExposureGate = 'master' | 'tailscale' | 'cloudflared';
+
+const GATE_SETTING: Record<ExposureGate, string> = {
+  master: '“Allow dashboard on remote surfaces” (ui.expose)',
+  tailscale: '“Dashboard on tailscale” (ui.expose_tailscale)',
+  cloudflared: '“Dashboard on cloudflared” (ui.expose_cloudflared)',
+};
+
+function gateCommand(gate: ExposureGate): string {
+  if (gate === 'master') return 'ocproxy config set ui.expose true';
+  return gate === 'tailscale'
+    ? 'ocproxy config set ui.expose_tailscale true'
+    : 'ocproxy config set ui.expose_cloudflared true';
+}
+
+function blockedCopy(gates?: string[] | null): { title: string; steps: string[] } {
   const host = window.location.hostname;
-  if (host.endsWith('trycloudflare.com')) {
-    return {
-      title: 'The dashboard is not exposed on this tunnel',
-      steps: [
-        'From this machine, open http://127.0.0.1:7410 and sign in.',
-        'Go to Settings and turn on “Dashboard on public tunnels” and “Dashboard on cloudflared”.',
-        'Or run: `ocproxy config set ui.expose_cloudflared true`.',
-        'The data plane (/v1/…) still answers on this tunnel.',
-      ],
-    };
+  const isTunnel = host.endsWith('trycloudflare.com');
+  const isTailnet = host.endsWith('.ts.net') || /^100\./.test(host);
+  const surface = isTunnel ? 'cloudflared' : isTailnet ? 'tailscale' : 'outside';
+  const title =
+    surface === 'cloudflared'
+      ? 'The dashboard is not exposed on this tunnel'
+      : surface === 'tailscale'
+        ? 'The dashboard is not exposed on the tailnet'
+        : 'The dashboard is not exposed on this surface';
+  const supplied = (gates ?? []).filter(
+    (gate): gate is ExposureGate => gate === 'master' || gate === 'tailscale' || gate === 'cloudflared',
+  );
+  const effective: ExposureGate[] =
+    supplied.length > 0 ? supplied : surface === 'outside' ? ['tailscale', 'cloudflared'] : [surface];
+  const commands = [...new Set(effective.map(gateCommand))];
+  const steps = ['From this machine, open http://127.0.0.1:7410 and sign in.'];
+  if (surface === 'outside') {
+    const needed = effective.filter((gate): gate is 'tailscale' | 'cloudflared' => gate !== 'master');
+    if (needed.length > 0) {
+      steps.push(
+        `This address is neither a tailnet nor a tunnel host, so the outside rule requires both surface switches on. Turn on ${needed.map((gate) => GATE_SETTING[gate]).join(' and ')}.`,
+      );
+    }
+    if (effective.includes('master')) steps.push(`Also turn on the master switch ${GATE_SETTING.master}.`);
+  } else if (effective.includes('master') && effective.some((gate) => gate !== 'master')) {
+    steps.push(
+      `Two switches are off: the master switch and the surface switch. Turn on ${effective.map((gate) => GATE_SETTING[gate]).join(' and ')} (turning a surface on also enables the master).`,
+    );
+  } else {
+    steps.push(`Turn on ${effective.map((gate) => GATE_SETTING[gate]).join(' and ')} in Settings.`);
   }
-  if (host.endsWith('.ts.net') || /^100\./.test(host)) {
-    return {
-      title: 'The dashboard is not exposed on the tailnet',
-      steps: [
-        'From this machine, open http://127.0.0.1:7410 and sign in.',
-        'Go to Settings and turn on “Dashboard on tailscale”.',
-        'Or run: `ocproxy config set ui.expose_tailscale true`.',
-        'The data plane (/v1/…) still answers on the tailnet.',
-      ],
-    };
-  }
-  return {
-    title: 'The dashboard is not exposed on this surface',
-    steps: [
-      'From this machine, open http://127.0.0.1:7410 and sign in.',
-      'Go to Settings and enable the dashboard on this surface.',
-      'Or run: `ocproxy config set ui.expose true`.',
-      'The data plane (/v1/…) still answers.',
-    ],
-  };
+  steps.push(`Or run: ${commands.join(' && ')}.`);
+  steps.push(
+    `The data plane (/v1/…) still answers${surface === 'tailscale' ? ' on the tailnet' : surface === 'cloudflared' ? ' on this tunnel' : ''}.`,
+  );
+  return { title, steps };
 }
 
 function recoveryCard(title: string, steps: string[], detail: string, checking: boolean, onCheck: () => void) {
@@ -95,6 +115,7 @@ function recoveryCard(title: string, steps: string[], detail: string, checking: 
 export function ConnectionBanner() {
   const [offline, setOffline] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [blockedGates, setBlockedGates] = useState<string[] | null>(null);
   const [checking, setChecking] = useState(false);
   const [detail, setDetail] = useState('');
 
@@ -108,26 +129,30 @@ export function ConnectionBanner() {
         window.dispatchEvent(new CustomEvent('ocp:refresh', { detail: { soft: true } }));
         setOffline(false);
         setBlocked(false);
+        setBlockedGates(null);
         setDetail('');
         return;
       }
       if (res.status === 401) {
         setOffline(false);
         setBlocked(false);
+        setBlockedGates(null);
         setDetail('The server is up, but this session needs a new sign-in.');
         window.location.href = '/login?expired=1';
         return;
       }
       if (res.status === 403) {
-        const body = (await res.json().catch(() => ({}))) as { code?: string };
+        const body = (await res.json().catch(() => ({}))) as { code?: string; gates?: unknown };
         if (body.code === 'dashboard_not_exposed') {
           setOffline(false);
           setBlocked(true);
+          setBlockedGates(Array.isArray(body.gates) ? body.gates.map(String) : null);
           setDetail('');
           return;
         }
       }
       setBlocked(false);
+      setBlockedGates(null);
       setOffline(true);
       setDetail(`The server answered with HTTP ${res.status}.`);
     } catch {
@@ -142,10 +167,13 @@ export function ConnectionBanner() {
   useEffect(() => {
     const onOffline = () => {
       setBlocked(false);
+      setBlockedGates(null);
       setOffline(true);
     };
     const onOnline = () => setOffline(false);
-    const onBlocked = () => {
+    const onBlocked = (e: Event) => {
+      const gates = (e as CustomEvent).detail?.gates;
+      setBlockedGates(Array.isArray(gates) ? gates.map(String) : null);
       setOffline(false);
       setBlocked(true);
     };
@@ -170,7 +198,7 @@ export function ConnectionBanner() {
   if (!offline && !blocked) return null;
 
   if (blocked) {
-    const copy = blockedCopy();
+    const copy = blockedCopy(blockedGates);
     return recoveryCard(copy.title, copy.steps, detail, checking, () => void check());
   }
   const copy = surfaceCopy();

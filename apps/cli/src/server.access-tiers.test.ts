@@ -260,6 +260,29 @@ describe('access-tiers-0 server boundary', () => {
     expect(await denied.json()).toMatchObject({ code: 'capability_denied', capability: 'manage-settings' });
   });
 
+  test('onboarding cannot grant itself access capabilities remotely', async () => {
+    const { handle } = setup({ onboarded: false });
+    const auth = await signedIn(handle);
+    const res = await handle(
+      remoteRequest(auth, 'https://demo.trycloudflare.com/api/settings', 'POST', {
+        access: { cloudflared: { 'manage-settings': true, 'manage-tokens': true } },
+        onboarded: true,
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'capability_denied', capability: 'manage-settings' });
+  });
+
+  test('authenticated requests refresh the sliding session cookie', async () => {
+    const { handle } = setup();
+    const auth = await signedIn(handle);
+    const res = await handle(new Request('http://127.0.0.1:7410/api/settings', { headers: { cookie: auth.cookie } }));
+    expect(res.status).toBe(200);
+    const setCookie = res.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain('ocproxy_session=');
+    expect(setCookie).toContain('Max-Age=');
+  });
+
   test('onboarding may save usage retention remotely before setup finishes', async () => {
     const { handle } = setup({ onboarded: false });
     const auth = await signedIn(handle);

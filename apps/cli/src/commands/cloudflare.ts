@@ -68,13 +68,6 @@ export async function cloudflareCommand(ctx: CliContext, args: string[]): Promis
           /* best effort */
         }
       }
-      if (backup) {
-        try {
-          ctx.runtime.fs.rename(backup, cert);
-        } catch {
-          /* best effort */
-        }
-      }
       fail(String((e as Error).message), ctx.opts);
     }
     if (code !== 0 || ctx.runtime.fs.statKind(cert) !== 'file') {

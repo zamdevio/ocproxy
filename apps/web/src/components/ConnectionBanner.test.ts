@@ -11,3 +11,13 @@ test('blocked surface recovery card listens for the 403 code', () => {
 test('reconnect refreshes current page data', () => {
   expect(source).toContain("new CustomEvent('ocp:refresh'");
 });
+
+test('blocked recovery copy names the actual exposure gate(s) and commands', () => {
+  expect(source).toContain('blockedCopy(blockedGates)');
+  expect(source).toContain("'master'");
+  expect(source).toContain('Allow dashboard on remote surfaces');
+  expect(source).toContain('ocproxy config set ui.expose true');
+  expect(source).toContain('ocproxy config set ui.expose_tailscale true');
+  expect(source).toContain('ocproxy config set ui.expose_cloudflared true');
+  expect(source).toContain('body.gates');
+});

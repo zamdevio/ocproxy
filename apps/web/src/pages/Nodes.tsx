@@ -192,6 +192,7 @@ export function NodesView() {
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
   const [mintAllowedModels, setMintAllowedModels] = useState<string[]>([]);
+  const [mintDeniedModels, setMintDeniedModels] = useState<string[]>([]);
   const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
   const [upstreamsLoading, setUpstreamsLoading] = useState(false);
   const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
@@ -202,6 +203,7 @@ export function NodesView() {
   const [editMintTarget, setEditMintTarget] = useState<MintedLink | null>(null);
   const [editMintUpstreams, setEditMintUpstreams] = useState<string[]>([]);
   const [editMintModels, setEditMintModels] = useState<string[]>([]);
+  const [editMintDenied, setEditMintDenied] = useState<string[]>([]);
   const [editMintExpires, setEditMintExpires] = useState('');
   const [editMintSaving, setEditMintSaving] = useState(false);
   const [reveal, setReveal] = useState<{ name: string; token: string; enrollment: string; url: string } | null>(null);
@@ -289,8 +291,12 @@ export function NodesView() {
         url: mintUrl.trim() || undefined,
         upstreams: mintUpstreams.length ? mintUpstreams : undefined,
         allowed_models: mintAllowedModels.length ? mintAllowedModels : undefined,
+        denied_models: mintDeniedModels.length ? mintDeniedModels : undefined,
       });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
+      setMintName('');
+      setMintAllowedModels([]);
+      setMintDeniedModels([]);
       showToast(`Credential ${res.name} minted — copy or scan once`, 'success');
       await loadMinted();
     } catch (err: any) {
@@ -302,7 +308,7 @@ export function NodesView() {
 
   const rotateMinted = async (clientName: string) => {
     try {
-      const res = await api.rotateNodeToken(clientName, { url: mintUrl.trim() || undefined });
+      const res = await api.rotateNodeToken(clientName, { expires: '30d' });
       setReveal({ name: res.name, token: res.token, enrollment: res.enrollment, url: res.url });
       showToast(`Minted new token (kept ${clientName}) — primary can enroll`, 'success');
       await loadMinted();
@@ -660,6 +666,7 @@ export function NodesView() {
               setEditMintTarget(row);
               setEditMintUpstreams(row.upstreams ?? []);
               setEditMintModels(row.allowed_models ?? []);
+              setEditMintDenied(row.denied_models ?? []);
               setEditMintExpires(row.expires_at ?? '30d');
             }}
           >
@@ -793,6 +800,15 @@ export function NodesView() {
           onChange={setMintAllowedModels}
           loading={modelsLoading}
           error={modelsError}
+        />
+        <ModelAllowlistPicker
+          providers={mintUpstreams}
+          modelsByProvider={modelsByProvider}
+          selected={mintDeniedModels}
+          onChange={setMintDeniedModels}
+          loading={modelsLoading}
+          error={modelsError}
+          mode="deny"
         />
         <div className="flex flex-wrap gap-2 items-center">
           <button
@@ -1412,6 +1428,7 @@ export function NodesView() {
                 .updateNodeToken(editMintTarget.name, {
                   upstreams: editMintUpstreams,
                   allowed_models: editMintModels,
+                  denied_models: editMintDenied,
                   expires: editMintExpires.trim() || '30d',
                 })
                 .then(() => {
@@ -1443,6 +1460,15 @@ export function NodesView() {
               onChange={setEditMintModels}
               loading={modelsLoading}
               error={modelsError}
+            />
+            <ModelAllowlistPicker
+              providers={editMintUpstreams}
+              modelsByProvider={modelsByProvider}
+              selected={editMintDenied}
+              onChange={setEditMintDenied}
+              loading={modelsLoading}
+              error={modelsError}
+              mode="deny"
             />
             <div>
               <label htmlFor="Nodes-edit-mint-exp" className="block text-[12px] font-medium text-[var(--muted)] mb-1">

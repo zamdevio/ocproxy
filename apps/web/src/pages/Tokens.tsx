@@ -6,15 +6,17 @@ import { DisabledReason } from '../components/DisabledReason';
 import { EmptyState } from '../components/EmptyState';
 import { FormatGlyph } from '../components/FormatGlyph';
 import { LoadingBlock } from '../components/LoadingBlock';
+import { ModelAllowlistPicker } from '../components/ModelAllowlistPicker';
 import { PageHeader } from '../components/PageHeader';
 import { PolicyChip, tokenPolicySummary } from '../components/PolicyChip';
 import { ProviderIcon } from '../components/ProviderIcon';
-import { type ProviderChoice, ProviderPicker, providerChoices } from '../components/ProviderPicker';
+import { ProviderPicker } from '../components/ProviderPicker';
 import { ProvidersCell } from '../components/ProvidersCell';
 import { RowMenu } from '../components/RowMenu';
 import { useToast } from '../components/Toasts';
 import { formatDate, formatDateTime, useTimeZone } from '../lib/time';
 import { useHashItem } from '../lib/useHashItem';
+import { useModelCatalog } from '../lib/useModelCatalog';
 import { useAccess } from '../useAccess';
 import { usePageRefresh } from '../usePageRefresh';
 
@@ -34,13 +36,6 @@ function lastUsedLabel(ms: number | null): string {
   return formatDate(ms);
 }
 
-function csv(value: string): string[] {
-  return value
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
-}
-
 function optionalNumber(value: string): number | null {
   return value.trim() ? Number(value) : null;
 }
@@ -51,8 +46,8 @@ interface EditForm {
   expires: string;
   rpm: string;
   maxBody: string;
-  allow: string;
-  deny: string;
+  allowedModels: string[];
+  deniedModels: string[];
   toolsMode: string;
 }
 
@@ -63,8 +58,8 @@ function formFor(view: TokenView): EditForm {
     expires: view.expires_at,
     rpm: view.rpm === null ? '' : String(view.rpm),
     maxBody: view.max_body_bytes === null ? '' : String(view.max_body_bytes),
-    allow: view.allowed_models.join(', '),
-    deny: view.denied_models.join(', '),
+    allowedModels: view.allowed_models ?? [],
+    deniedModels: view.denied_models ?? [],
     toolsMode: view.tools_mode ?? '',
   };
 }
@@ -77,8 +72,8 @@ function patchFor(view: TokenView, form: EditForm): TokenPatch {
   if (form.expires.trim() !== before.expires) patch.expires = form.expires.trim() || 'never';
   if (form.rpm.trim() !== before.rpm) patch.rpm = optionalNumber(form.rpm);
   if (form.maxBody.trim() !== before.maxBody) patch.max_body_bytes = optionalNumber(form.maxBody);
-  if (csv(form.allow).join(',') !== view.allowed_models.join(',')) patch.allowed_models = csv(form.allow);
-  if (csv(form.deny).join(',') !== view.denied_models.join(',')) patch.denied_models = csv(form.deny);
+  if (form.allowedModels.join(',') !== before.allowedModels.join(',')) patch.allowed_models = form.allowedModels;
+  if (form.deniedModels.join(',') !== before.deniedModels.join(',')) patch.denied_models = form.deniedModels;
   if (form.toolsMode !== before.toolsMode) patch.tools_mode = form.toolsMode || null;
   return patch;
 }
@@ -98,9 +93,8 @@ export function TokensView() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUpstreams, setNewUpstreams] = useState<string[]>([]);
-  const [upstreamOptions, setUpstreamOptions] = useState<ProviderChoice[]>([]);
-  const [upstreamsLoading, setUpstreamsLoading] = useState(false);
-  const [upstreamsError, setUpstreamsError] = useState<string | null>(null);
+  const [newAllowedModels, setNewAllowedModels] = useState<string[]>([]);
+  const [newDeniedModels, setNewDeniedModels] = useState<string[]>([]);
   const [newExpires, setNewExpires] = useState('');
 
   const [editTarget, setEditTarget] = useState<TokenView | null>(null);
@@ -109,11 +103,13 @@ export function TokensView() {
   const [history, setHistory] = useState<{ name: string | null; rows: AuditRow[] | null } | null>(null);
 
   const [tokenModalData, setTokenModalData] = useState<{ name: string; token: string } | null>(null);
+  const [tokenModalTitle, setTokenModalTitle] = useState('API Token Created');
   const [copied, setCopied] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
 
   const { showToast } = useToast();
+  const catalog = useModelCatalog(createOpen || Boolean(editTarget));
   useTimeZone();
 
   const loadTokens = async (soft = false) => {
@@ -143,28 +139,6 @@ export function TokensView() {
 
   usePageRefresh(() => loadTokens(true), 'tokens');
 
-  const needUpstreams = createOpen || Boolean(editTarget);
-  useEffect(() => {
-    if (!needUpstreams) return;
-    let cancelled = false;
-    setUpstreamsLoading(true);
-    setUpstreamsError(null);
-    api
-      .getUpstreams()
-      .then((res) => {
-        if (!cancelled) setUpstreamOptions(providerChoices(res));
-      })
-      .catch((err: any) => {
-        if (!cancelled) setUpstreamsError(err.message || 'Failed to load providers');
-      })
-      .finally(() => {
-        if (!cancelled) setUpstreamsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [needUpstreams]);
-
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
@@ -172,12 +146,17 @@ export function TokensView() {
       const res = await api.createToken({
         name: newName.trim(),
         upstreams: newUpstreams.length > 0 ? newUpstreams : undefined,
+        allowed_models: newAllowedModels.length > 0 ? newAllowedModels : undefined,
+        denied_models: newDeniedModels.length > 0 ? newDeniedModels : undefined,
         expires: newExpires || undefined,
       });
+      setTokenModalTitle('API Token Created');
       setTokenModalData({ name: res.name, token: res.token });
       setCreateOpen(false);
       setNewName('');
       setNewUpstreams([]);
+      setNewAllowedModels([]);
+      setNewDeniedModels([]);
       setNewExpires('');
       void loadTokens(true);
       showToast(
@@ -251,6 +230,7 @@ export function TokensView() {
   const handleRotate = async (name: string) => {
     try {
       const res = await api.rotateToken(name);
+      setTokenModalTitle('API Token Rotated');
       setTokenModalData({ name: res.name, token: res.token });
       const until = res.grace_expires_at ? formatDateTime(res.grace_expires_at) : null;
       showToast(
@@ -435,11 +415,32 @@ export function TokensView() {
             />
           </div>
           <ProviderPicker
-            options={upstreamOptions}
+            options={catalog.options}
             selected={newUpstreams}
-            onChange={setNewUpstreams}
-            loading={upstreamsLoading}
-            error={upstreamsError}
+            onChange={(next) => {
+              setNewUpstreams(next);
+              setNewAllowedModels([]);
+              setNewDeniedModels([]);
+            }}
+            loading={catalog.upstreamsLoading}
+            error={catalog.upstreamsError}
+          />
+          <ModelAllowlistPicker
+            providers={newUpstreams}
+            modelsByProvider={catalog.modelsByProvider}
+            selected={newAllowedModels}
+            onChange={setNewAllowedModels}
+            loading={catalog.modelsLoading}
+            error={catalog.modelsError}
+          />
+          <ModelAllowlistPicker
+            providers={newUpstreams}
+            modelsByProvider={catalog.modelsByProvider}
+            selected={newDeniedModels}
+            onChange={setNewDeniedModels}
+            loading={catalog.modelsLoading}
+            error={catalog.modelsError}
+            mode="deny"
           />
           <div>
             <label htmlFor="Tokens-field-2" className={FIELD_LABEL}>
@@ -491,12 +492,29 @@ export function TokensView() {
               />
             </div>
             <ProviderPicker
-              options={upstreamOptions}
+              options={catalog.options}
               selected={editForm.upstreams}
               onChange={(next) => setField('upstreams', next)}
-              loading={upstreamsLoading}
-              error={upstreamsError}
+              loading={catalog.upstreamsLoading}
+              error={catalog.upstreamsError}
               emptyNote="Pick at least one provider; a token with none fails every request."
+            />
+            <ModelAllowlistPicker
+              providers={editForm.upstreams}
+              modelsByProvider={catalog.modelsByProvider}
+              selected={editForm.allowedModels}
+              onChange={(next) => setField('allowedModels', next)}
+              loading={catalog.modelsLoading}
+              error={catalog.modelsError}
+            />
+            <ModelAllowlistPicker
+              providers={editForm.upstreams}
+              modelsByProvider={catalog.modelsByProvider}
+              selected={editForm.deniedModels}
+              onChange={(next) => setField('deniedModels', next)}
+              loading={catalog.modelsLoading}
+              error={catalog.modelsError}
+              mode="deny"
             />
             <div>
               <label htmlFor="Tokens-edit-expires" className={FIELD_LABEL}>
@@ -536,34 +554,6 @@ export function TokensView() {
                   placeholder="no cap"
                   value={editForm.maxBody}
                   onChange={(e) => setField('maxBody', e.target.value)}
-                  className="w-full font-mono-data"
-                />
-              </div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="Tokens-edit-allow" className={FIELD_LABEL}>
-                  Allowed models (globs, comma-separated)
-                </label>
-                <input
-                  id="Tokens-edit-allow"
-                  type="text"
-                  placeholder="all"
-                  value={editForm.allow}
-                  onChange={(e) => setField('allow', e.target.value)}
-                  className="w-full font-mono-data"
-                />
-              </div>
-              <div>
-                <label htmlFor="Tokens-edit-deny" className={FIELD_LABEL}>
-                  Denied models
-                </label>
-                <input
-                  id="Tokens-edit-deny"
-                  type="text"
-                  placeholder="none"
-                  value={editForm.deny}
-                  onChange={(e) => setField('deny', e.target.value)}
                   className="w-full font-mono-data"
                 />
               </div>
@@ -633,7 +623,7 @@ export function TokensView() {
       </Dialog>
 
       {/* One-Time Token Reveal Modal */}
-      <Dialog isOpen={Boolean(tokenModalData)} onClose={() => setTokenModalData(null)} title="API Token Created">
+      <Dialog isOpen={Boolean(tokenModalData)} onClose={() => setTokenModalData(null)} title={tokenModalTitle}>
         <div className="space-y-4">
           <p className="text-xs text-[var(--danger)] font-medium">Copy this token now. It will never be shown again!</p>
           <div className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded font-mono-data text-xs break-all select-all">

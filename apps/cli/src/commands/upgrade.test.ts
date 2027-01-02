@@ -200,6 +200,30 @@ describe('windows upgrade apply (hidden consoles)', () => {
     expect(WINDOWS_UPGRADE_TRAMPOLINE_RUN.stdio).toBe('ignore');
   });
 
+  test('finish helper preserves proxy bind/config flags and restarts the tunnel', () => {
+    const script = buildWindowsUpgradeFinishScript({
+      waitPid: 9,
+      stagedPath: 'C:\\ocproxy\\ocproxy.exe.new',
+      targetPath: 'C:\\ocproxy\\ocproxy.exe',
+      startProxyAfter: true,
+      startTunnelAfter: true,
+      configPath: 'C:\\Users\\me\\.config\\ocproxy\\config.json',
+      host: '127.0.0.1',
+      port: 7444,
+      tunnelMode: 'named',
+      logPath: 'C:\\ocproxy\\upgrade.log',
+    });
+    expect(script).toContain(
+      'service start -q --config "C:\\Users\\me\\.config\\ocproxy\\config.json" --host "127.0.0.1" --port 7444',
+    );
+    expect(script).toContain(
+      'tunnel start -q --config "C:\\Users\\me\\.config\\ocproxy\\config.json" --proxy-port 7444',
+    );
+    expect(script).not.toContain(
+      'tunnel start -q --config "C:\\Users\\me\\.config\\ocproxy\\config.json" --proxy-port 7444 --quick',
+    );
+  });
+
   test('finish script without restart still deletes itself after the move', () => {
     const script = buildWindowsUpgradeFinishScript({
       waitPid: 7,

@@ -74,6 +74,31 @@ describe('settings control', () => {
     expect(view.cors_origins).toEqual(['https://app.example']);
   });
 
+  test('enabling a surface also opens the master ui.expose gate; explicit expose:false wins', () => {
+    const c = ctx({ ui: { expose: false, expose_tailscale: false, expose_cloudflared: false } });
+    const tailnet = updateSettings(c, { expose_tailscale: true });
+    expect(tailnet.expose).toBe(true);
+    expect(tailnet.expose_tailscale).toBe(true);
+    expect(loadConfig(c.configFile, c.runtime).ui?.expose).toBe(true);
+
+    updateSettings(c, { expose: false });
+    const explicitOff = updateSettings(c, { expose_cloudflared: true, expose: false });
+    expect(explicitOff.expose).toBe(false);
+    expect(explicitOff.expose_cloudflared).toBe(true);
+    expect(loadConfig(c.configFile, c.runtime).ui?.expose).toBe(false);
+
+    updateSettings(c, { expose: false, expose_tailscale: false, expose_cloudflared: false });
+    setConfigKey(c, 'ui.expose_tailscale', true);
+    expect(getSettings(c).expose).toBe(true);
+    expect(getSettings(c).expose_tailscale).toBe(true);
+    expect(loadConfig(c.configFile, c.runtime).ui?.expose).toBe(true);
+
+    updateSettings(c, { expose: false, expose_tailscale: false });
+    setConfigKey(c, 'ui.expose_cloudflared', true);
+    expect(getSettings(c).expose).toBe(true);
+    expect(getSettings(c).expose_cloudflared).toBe(true);
+  });
+
   test('updates ui fields and clears optional ms values with null', () => {
     const c = ctx({ ui: { session_ttl_remote_ms: 1_800_000 } });
     const view = updateSettings(c, {

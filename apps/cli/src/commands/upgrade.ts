@@ -551,6 +551,13 @@ export function buildWindowsUpgradeFinishScript(opts: {
   targetPath: string;
   /** Restart supervised proxy after the swap (quiet; no interactive console). */
   startProxyAfter?: boolean;
+  /** Restart supervised tunnel after the swap. */
+  startTunnelAfter?: boolean;
+  /** Preserve the config path/bind/port the service ran with. */
+  configPath?: string;
+  host?: string;
+  port?: number;
+  tunnelMode?: 'quick' | 'named' | null;
   /** Optional log path (defaults next to the target as upgrade.log). */
   logPath?: string;
 }): string {
@@ -590,8 +597,21 @@ export function buildWindowsUpgradeFinishScript(opts: {
   ];
   if (opts.startProxyAfter) {
     lines.push('call :log starting service');
+    const serviceArgs = ['service', 'start', '-q'];
+    if (opts.configPath) serviceArgs.push('--config', cmdQuote(opts.configPath));
+    if (opts.host) serviceArgs.push('--host', cmdQuote(opts.host));
+    if (typeof opts.port === 'number' && Number.isInteger(opts.port)) serviceArgs.push('--port', String(opts.port));
     // /b = same hidden console; do not open a new window.
-    lines.push(`start "" /b ${target} service start -q >>${log} 2>&1`);
+    lines.push(`start "" /b ${target} ${serviceArgs.join(' ')} >>${log} 2>&1`);
+  }
+  if (opts.startTunnelAfter) {
+    lines.push('call :log starting tunnel');
+    const tunnelArgs = ['tunnel', 'start', '-q'];
+    if (opts.configPath) tunnelArgs.push('--config', cmdQuote(opts.configPath));
+    if (typeof opts.port === 'number' && Number.isInteger(opts.port))
+      tunnelArgs.push('--proxy-port', String(opts.port));
+    if (opts.tunnelMode === 'quick') tunnelArgs.push('--quick');
+    lines.push(`start "" /b ${target} ${tunnelArgs.join(' ')} >>${log} 2>&1`);
   }
   lines.push('del /F /Q "%~f0" >nul 2>&1');
   lines.push('exit /b 0');
@@ -675,6 +695,7 @@ async function applyBinary(
     installWeb(ctx, path.join(dir, 'web'), destDir);
     const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.cmd`);
     const startProxyAfter = Boolean(servicePlan?.proxy);
+    const startTunnelAfter = Boolean(servicePlan?.tunnel);
     const logFile = path.join(destDir, 'upgrade.log');
     fs.writeFileSync(
       helper,
@@ -683,6 +704,11 @@ async function applyBinary(
         stagedPath: staged,
         targetPath: target,
         startProxyAfter,
+        startTunnelAfter,
+        configPath: ctx.configFile,
+        host: servicePlan?.host,
+        port: servicePlan?.port,
+        tunnelMode: servicePlan?.tunnelMode,
         logPath: logFile,
       }),
       'utf8',

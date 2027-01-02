@@ -3,6 +3,7 @@ import { api } from '../api';
 import { type Column, DataTable } from '../components/DataTable';
 import { ConfirmDialog } from '../components/Dialog';
 import { PageHeader } from '../components/PageHeader';
+import { QueryError } from '../components/QueryError';
 import { StatusChip } from '../components/StatusChip';
 import { useToast } from '../components/Toasts';
 import { padSeries } from '../lib/dayBucket';
@@ -32,7 +33,7 @@ export function OverviewView() {
   const local = useLocalControl();
   const timeZone = useTimeZone();
 
-  const { data, isLoading, invalidate } = usePageQuery('overview', async () => {
+  const { data, isLoading, error, invalidate, refetch } = usePageQuery('overview', async () => {
     const [s, tokens, u, up] = await Promise.all([
       api.getStatus(),
       api.listTokens(),
@@ -110,6 +111,15 @@ export function OverviewView() {
       setPendingService(null);
     }
   };
+
+  if (error && !data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Overview" description="Live traffic, routing, and service health." />
+        <QueryError error={error} onRetry={() => void refetch()} label="Could not load overview" />
+      </div>
+    );
+  }
 
   if (loading && !status) {
     return (

@@ -76,6 +76,45 @@ describe('dashboard exposure gating', () => {
     expect(body.code).toBe('dashboard_not_exposed');
   });
 
+  test('master gate off with surface flag on still blocks and names the master gate', async () => {
+    const { handle } = setup({ expose: false, expose_tailscale: true });
+    const res = await handle(
+      new Request('https://host.ts.net/?pair=ocpair_test', {
+        headers: { host: 'host.ts.net', 'x-forwarded-for': '203.0.113.9', accept: 'text/html' },
+      }),
+    );
+    expect(res.status).toBe(403);
+    const body = await res.text();
+    expect(body).toContain('The dashboard is not exposed on the tailnet');
+    expect(body).toContain('Allow dashboard on remote surfaces');
+    expect(body).toContain('ocproxy config set ui.expose true');
+    expect(body).not.toContain('Two switches are off');
+  });
+
+  test('surface+master blocked page reports both gates and the JSON 403 carries them', async () => {
+    const { handle } = setup({ expose: false, expose_cloudflared: false });
+    const json = await handle(
+      new Request('https://tunnel.example.com/api/status', {
+        headers: { host: 'tunnel.example.com', 'x-forwarded-for': '203.0.113.9' },
+      }),
+    );
+    expect(json.status).toBe(403);
+    expect(await json.json()).toMatchObject({
+      code: 'dashboard_not_exposed',
+      gates: ['master', 'cloudflared'],
+    });
+    const page = await handle(
+      new Request('https://tunnel.example.com/', {
+        headers: { host: 'tunnel.example.com', 'x-forwarded-for': '203.0.113.9', accept: 'text/html' },
+      }),
+    );
+    const body = await page.text();
+    expect(body).toContain('Allow dashboard on remote surfaces');
+    expect(body).toContain('Dashboard on cloudflared');
+    expect(body).toContain('ocproxy config set ui.expose true');
+    expect(body).toContain('ocproxy config set ui.expose_cloudflared true');
+  });
+
   test('blocked surface still serves the data plane', async () => {
     const { handle } = setup({ expose_cloudflared: false });
     const res = await handle(
