@@ -174,6 +174,8 @@ export default defineConfig({
         'secretsFileFor',
         'SecretsRecord',
         'ServerHandle',
+        'SESSION_MODES',
+        'SessionMode',
         'serviceLogFile',
         'serviceStateFile',
         'splitSecrets',

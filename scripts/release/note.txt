@@ -1,37 +1,31 @@
-version: 0.5.0
+version: 0.6.0
 
-Storage, console, and exposure milestone (still pre-1.0).
+Tailscale direct bind, access tiers/onboarding, and a repo-wide hardening pass
+(still pre-1.0).
 
-- **Storage & usage**: seven retention/clear slices shipped, with a single
-  Clear data dialog (pick store and window, 7d–6mo), per-store dropdowns,
-  inspector Clear traces, Sweep orphans, and BUG-056 closed after a real
-  oversized-trace replay.
-- **Console**: blocked-surface recovery card replaces the 403 toast;
-  styled HTML recovery page on first load of a blocked surface instead of
-  raw JSON; expose-toggle lockout safety on public surfaces; Save Settings
-  scoped to Network & Session and disabled until dirty; tools mode and
-  harness prompt in an autosaving Free lane card; toast hover now pauses
-  instead of dismissing; disconnect/reconnect auto-refreshes page data;
-  section anchors (`#/settings#retention`) and info dialogs explaining
-  disabled host-level controls.
-- **Tables & pagination**: shared `DataTable` + `Pager` across every list
-  page (tokens, providers, nodes, policies, egress, sessions, usage,
-  overrides, rules) — no more page-level horizontal scroll; token listing
-  is server-paged (`limit`/`offset`/`total`) with mesh-worker links counted
-  separately; compact icon row actions replace wrapped text buttons.
-- **Small screens**: shell paddings, toast stack (above the mobile nav bar,
-  capped at 3), settings cards, and multi-column grids reflow to a single
-  column on phones and tablets.
-- **Page cache**: navigating away and back no longer flickers a skeleton —
-  the last payload serves instantly, and Refresh (plus the 30 s timer)
-  still refetches.
-- **Contract sweep**: 20 dispatch-level route contract tests pin every
-  dashboard API path's response shape through the unified handler,
-  including the token paging contract and legacy alias mapping.
-- **Free lane**: `free_lane.harness_prompt` now defaults to `false` (clean
-  model); `tools_mode` stays `client`. Set `harness_prompt: true` to restore
-  the OpenCode harness persona.
-- **Exposure**: pairing links and the Pairing mint-surface chooser honor
-  `ui.expose`, `ui.expose_tailscale`, and `ui.expose_cloudflared`; the data
-  plane (`/v1/*`) stays reachable on blocked surfaces.
-- **Docs**: shipped receipts consolidated into one clean file per area.
+- **Tailscale**: direct tailnet access binds only the current tailnet IPv4
+  (never 0.0.0.0) with an automatic loopback companion listener; stale-IP
+  refresh on re-auth; `pair start --widen` / `pair start --remote tailscale`
+  publish serve; dashboard/API parity.
+- **Access tiers and onboarding**: per-surface capability matrix with a
+  server-side 403 boundary and dashboard dialogs; first-pair setup wizard with
+  presets and custom retention; pairing links honor `ui.expose*`; blocked
+  surface recovery page.
+- **Polish**: README and docs rebuild, release-hosted readable installers with
+  version/dry-run, demo seed + fake provider + demo video/poster, package
+  metadata and community files.
+- **Deep audit fixes**: proxy/core (request abort handling, provider allowlist
+  on forced paths, mesh rules/context/token expiry, SSRF normalization, secret
+  headers split, cache invalidation, concurrency 429, context truncation,
+  Gemini/SSE translation, fail-closed expiry, fd cleanup), CLI/service
+  (upgrade ordering/rollback, tunnel restart, session revoke-all, flags,
+  backup validation/rollback, logs, autostart, check semantics), and dashboard
+  (CSRF provider icons, format overrides, confirmations, local-only gating,
+  deep links, tables, mocks).
+- **Checklist completion**: removed legacy client aliases and the unused token
+  protocol field; replaced `requires_session` with `session_mode`
+  `auto | static | off`; provider default probe model, post-create probe offer,
+  and "no usable format" list indicator; provider picker for node-token
+  allowlists; cached CSRF token; collapsible toast stack; clearer Failover
+  scope and stream-failure copy; direct Anthropic request IR decoding and
+  additional chat field mappings; new web API-client and routing tests.

@@ -8,11 +8,6 @@ import { decode, encode } from './registry';
 export type ClientProtocol = FormatType;
 export type Wire = FormatType;
 
-export type TranslationPlan =
-  | { kind: 'native'; format: FormatType }
-  | { kind: 'translate'; from: FormatType; to: FormatType }
-  | { kind: 'mismatch'; client: FormatType; upstream: FormatType | null };
-
 export type TranslationResult = {
   body: string;
   contentType: string;

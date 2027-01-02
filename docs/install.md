@@ -39,7 +39,7 @@ bash install.sh --yes
 
 ```bash
 bash install.sh --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
-bash install.sh --version 0.5.0
+bash install.sh --version 0.6.0
 bash install.sh --dry-run
 ```
 
@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version 0.5.0
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version 0.6.0
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf
 ```
 

@@ -1370,7 +1370,8 @@ describe('streaming mock upstream: client-format SSE out (Bug D)', () => {
       expect(sse).toContain('he');
       expect(sse).toContain('llo');
       expect(upstream.calls.length).toBe(1);
-      const call = upstream.calls[0]!;
+      const call = upstream.calls[0];
+      if (!call) throw new Error('missing upstream call');
       const forwarded = JSON.parse(call.body || '{}') as Record<string, unknown>;
       if (tc.upstream === 'openai') {
         expect(call.path).toBe('/v1/chat/completions');
