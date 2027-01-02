@@ -19,7 +19,7 @@ doc ([`README.md`](./README.md)).
 Entries marked **reproduced** were observed running against an isolated home or a fake
 upstream. The rest were confirmed by reading the code.
 
-Next free ID: **BUG-058**
+Next free ID: **BUG-075**
 
 ```markdown
 ### BUG-NNN — short title

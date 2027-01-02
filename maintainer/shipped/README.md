@@ -80,6 +80,7 @@ pairing links/QR surface.
 | [ui-tweaks](./ui-tweaks.md) | T1–T5: `?section=` deep links, consolidated Inspector capture block, Usage settings block, Config section redirects, exposure-aware Pairing mint surface chooser |
 | [access-tiers](./access-tiers.md) | Per-surface capability matrix (`ui.access.<surface>.<capability>`), server 403 boundary, disabled-with-reason UI, Settings matrix, tailnet/cloudflared opt-in |
 | [onboarding](./onboarding.md) | First-pair setup wizard (`ui.onboarded`, presets, custom exposure/access/retention, rerun entry) |
+| [polish](./polish.md) | README/docs-site refresh, generated llms files, release-hosted installers with version/dry-run, demo seed + video/poster, package metadata and community files, final bug-scan fixes |
 
 ## Bugs fixed (closed defects)
 
@@ -142,6 +143,22 @@ pairing links/QR surface.
 | BUG-053 | Overview Traffic over time bars get a used track height, so daily request columns paint. |
 | BUG-055 | Inspector Total on streams is measured when the response body ends, so it can exceed TTFB. |
 | BUG-056 | Replay of an oversized capture works: JSON request bodies up to 256 KB are stored whole (`REPLAY_BODY_LIMIT`); bigger ones keep the preview and replay reports "too large to store whole". Verified 2026-12-31 on a real 216 KB free-lane trace replayed with a 200 response. |
+| BUG-059 | Remote dashboard mutations without a capability map (`/api/failover`, `DELETE /api/logs`, session limit/revoke, backup export/import) now require their capability; config-import restores also require `manage-settings`. |
+| BUG-060 | `view: false` on a remote surface now blocks every authenticated `/api/*` read, including `/api/events` and inspector media, not only storage/inspector. |
+| BUG-061 | Remote backup import that touches the `config` bundle requires `manage-settings`, so a read-only tunnel session cannot replace config and access rules. |
+| BUG-062 | Provider concurrency slots are released on network failures, empty streams, and tool-shape retries, so one failed attempt no longer blocks the provider at `concurrency: 1`. |
+| BUG-063 | Egress network/timeout flags reset per attempt; a successful direct egress after a dead egress no longer triggers a false failover. |
+| BUG-064 | A reader rejection before the first SSE chunk is caught and fails over instead of escaping as a 500 and leaking a concurrency slot. |
+| BUG-065 | Pairing text/QR links follow the selected remote surface and exposure gates; explicit `pair --port` restarts a running service on the requested port. |
+| BUG-066 | Model policy checks only strip a `<provider>:` prefix when it matches a configured provider name/id; colon-bearing IDs like `llama3:8b` stay intact. |
+| BUG-067 | Failover slices usable candidates before applying `max_retries`, URL guards cover failover candidates, and the free-lane template retry uses the guarded egress/concurrency/peek path. |
+| BUG-068 | Truncated SSE wrapping stops retaining terminal stream buffers and separates a synthetic error frame from an unterminated partial event. |
+| BUG-069 | Onboarding saves through `/api/settings` with explicit preset flags, works from a paired remote surface while `ui.onboarded` is false, and removes the duplicate skip write. |
+| BUG-070 | `pair start/rotate` only resets onboarding when setup was never completed; a completed `ui.onboarded: true` is preserved, and `--no-onboarding` is a declared flag. |
+| BUG-071 | Recent-day padding and usage day buckets step calendar dates instead of fixed 24h spans, so DST transitions neither skip nor duplicate days. |
+| BUG-072 | A malformed cookie value (`theme=%`) no longer throws `URIError` in the dashboard handler. |
+| BUG-073 | State DB migration serializes the `truncated` column add and version bump in `BEGIN IMMEDIATE`, avoiding duplicate-column races between processes. |
+| BUG-074 | `@ocproxy/core` opens SQLite through Bun in Bun and `node:sqlite` under Node, so importing the core root no longer fails on `bun:sqlite` in the Node runtime. |
 
 The BUG-041/044/054 entries in `maintainer/phases/bugs.md` were verified as
-duplicates/no-ops when their ranges closed; BUG-057 is the next free id.
+duplicates/no-ops when their ranges closed; the latest closed id is BUG-074.

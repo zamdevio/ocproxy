@@ -36,27 +36,11 @@ Pairing mint surface chooser.
 Deferred cosmetic bit: preset icons in `apps/web/src/assets/providers/` next to
 `assets/os/` — the gallery renders fine with text cards today.
 
-Canonical order for the remaining proposed phases below: **access-tiers** → **onboarding**
-→ **polish** (demo and public-surface docs last, after the console and permissions settle).
-
-1. [`access-tiers.md`](./access-tiers.md) — **proposed.** Permission matrix per
-   surface: local full access, public surfaces read-only by default with per-
-   capability opt-in (`ui.access.<surface>.<capability>`), disabled-with-reason
-   dialogs, server-side 403s as the boundary. Agreed 2026-12-31, no code yet.
-2. [`onboarding.md`](./onboarding.md) — **proposed.** First-pair setup page
-   (`ui.onboarded` flag, presets: local only / tailnet / public tunnel / custom),
-   posting through the normal settings API. Sits after `access-tiers` — its
-   Custom preset reuses the access matrix. Agreed 2026-12-31, no code yet.
-
-Remaining exposure & pairing tweak (decided 2026-12-31, tracked in the checklist):
-
-- CLI pairing/token links (`pair url`, `pair start`, `pair rotate`,
-  `printTokenLinks`) must honor `ui.expose`, `ui.expose_tailscale`, and
-  `ui.expose_cloudflared` — disabled surfaces are omitted or marked blocked;
-  data-plane `/v1/*` stays reachable.
-
-Done with T1–T5 (`../shipped/ui-tweaks.md`): the Pairing page mint-surface chooser
-disables exposed-off surfaces, and Settings sections use `?section=` deep links.
+No proposed phase is open. Landed and shipped with receipts in
+[`../shipped/README.md`](../shipped/README.md): access-tiers, onboarding, and
+polish (demo, README/docs site, release-hosted installers, package metadata,
+and final bug-scan fixes). The CLI pairing/token link exposure tweak is done and
+covered by tests.
 
 [`tailscale.md`](./tailscale.md) stays an open follow-up: bind to the tailnet IP only.
 Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
