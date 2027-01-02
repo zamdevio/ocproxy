@@ -19,7 +19,7 @@ one shared ID across unrelated chats.
 
 ## How ocproxy resolves the session
 
-For upstreams of type `opencode-go` or `opencode-console`, the proxy resolves
+For providers of type `opencode-go` or `opencode-console`, the proxy resolves
 one ID per request in this order:
 
 1. **Client hint.** If the request already carries an `x-opencode-session`
@@ -39,7 +39,7 @@ one ID per request in this order:
   expires entries after **30 minutes** of silence. Restarting ocproxy simply
   lets the next request re-derive the same ID (same content → same hash), so
   restarts do not break ongoing conversations.
-- Derivation only fires for `opencode-go` and `opencode-console` upstreams.
+- Derivation only fires for `opencode-go` and `opencode-console` providers.
   OpenAI, Anthropic, Gemini, and free-lane traffic is untouched.
 - If a request has neither a client hint, a static override, nor parseable
   messages, no header is injected and the provider behaves as before.

@@ -32,8 +32,8 @@ Runtime failures exit 1. Usage failures exit 2.
 those commands under `--json` still uses the envelope. Completion scripts
 for bash, zsh, fish, and PowerShell stay raw text. `config export` prints a **redacted** config (no secrets) to stdout, or
 writes it with `--save-to PATH`. Pass `--json` when the CLI envelope is
-wanted instead. Full migrate with secrets/nodes/state is a future
-`backup` command — see maintainer `shipped/backup.md`.
+wanted instead. Full backup and restore with secrets, nodes, and state is available through
+`ocproxy backup` — see [Backup and restore](./guides/backup.md).
 
 A newly minted token is shown once, including in `data.token`.
 
@@ -56,7 +56,7 @@ A newly minted token is shown once, including in `data.token`.
 | `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
 | `failover show\|set` | Failover settings in `config.json` (`--enabled true\|false`, `--max-retries N`); legacy `data/failover.json` migrates on load |
 | `inspector replay <id>` | Re-send a captured trace to its provider with the provider's own credentials. The client path prefix is stripped, a converted trace is sent in the provider format, and configured egress is used |
-| `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Scan/paste (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
+| `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Enroll (scan or paste) (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
 | `egress add\|set\|remove\|list\|probe\|reset` | Exit rotation targets. **`set --from URL --to URL`** replaces one target |
 | `sessions list\|revoke` | Dashboard auth sessions (`revoke all`, `remote`, `cloudflared`, `tailscale`, `outside`, or `<id>`). `pair logout` is revoke-all |
 | `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
@@ -70,7 +70,7 @@ A newly minted token is shown once, including in `data.token`.
 | `upgrade` | Check for a newer release |
 | `upgrade --apply` | Install that release (recommended for release binaries; package installs prefer the matching pnpm/npm/bun line); silent service stop/start; TTY download progress; refused on source builds; Windows helper runs hidden |
 
-Reachability is chosen by `pair --remote auto|tailscale|cloudflared|local`,
+Reachability is chosen by `pair start --remote auto|tailscale|cloudflared|local`,
 plus `--tunnel` and `--serve`.
 
 `pair start --tunnel`, `pair rotate --tunnel`, `pair restart --tunnel`, and

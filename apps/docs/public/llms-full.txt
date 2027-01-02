@@ -1,122 +1,1628 @@
 # ocproxy (full)
 
-> Local multi-provider proxy for coding agents. One process serves the OpenAI/Anthropic/Gemini-style data plane, admin API, and dashboard (default `127.0.0.1:7410`). Registered worker nodes are provider-first mesh backends on the same `/v1` path (catalog merge, cooldown, failover)—no separate gateway listen port.
+> Full documentation generated from docs/ in the ocproxy repository.
 
 Site: https://theocproxy.pages.dev/
 Repo: https://github.com/zamdevio/ocproxy
 
-This file is a longer digest for LLMs. Prefer the linked pages for authoritative detail.
+# Install
 
-## What it is
+Source: https://theocproxy.pages.dev/install
 
-Coding agents send an API token to the local proxy. ocproxy checks the token, applies that client's provider list and policies, then forwards the request—or, on a primary with enrolled nodes, may hop to a worker backend for the same model. The built-in OpenCode free lane is optional; when enabled its catalog lists only free models. Tailscale serve and cloudflared tunnels expose pairing/dashboard URLs without a separate listen port for those tools.
+# Install
 
-## Install
+ocproxy runs on Linux, macOS, and Windows. Release binaries do not need Bun.
+The npm package and source builds need **Bun 1.1 or newer**.
 
-Requires Bun 1.1+ for source/npm workflows. Release binaries do not need Bun.
-
-npm:
+## From npm
 
 ```bash
 pnpm add -g @zamdevio/ocproxy
 ocproxy doctor check
 ```
 
-Source:
+## From source
 
 ```bash
 git clone https://github.com/zamdevio/ocproxy.git
-cd ocproxy && pnpm install && pnpm cli:build
+cd ocproxy
+pnpm install
+pnpm cli:build
 cd apps/cli && pnpm add -g .
 ocproxy doctor check
 ```
 
-Release (Linux/macOS):
+## Release binary
+
+Download the installer first, read it, then run it.
+
+Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
+curl -fsSLO https://github.com/zamdevio/ocproxy/releases/latest/download/install.sh
+less install.sh
+bash install.sh
 ```
 
-Windows PowerShell: `irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex`
-
-Docs: https://theocproxy.pages.dev/install
-
-## Pairing
-
-`ocproxy pair` starts the service if needed and prints a single-use link that expires after five minutes. A pairing link signs the browser in once (HttpOnly session cookie) and drops the nonce from the address bar.
+```bash
+bash install.sh --yes
+```
 
 ```bash
-ocproxy pair
+bash install.sh --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
+bash install.sh --version 0.5.0
+bash install.sh --dry-run
+```
+
+Windows PowerShell:
+
+```powershell
+Invoke-WebRequest https://github.com/zamdevio/ocproxy/releases/latest/download/install.ps1 -OutFile install.ps1
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version 0.5.0
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf
+```
+
+The installer checks for the tools it needs, reports whether cloudflared and
+Tailscale are present, and lists any ocproxy install it finds on this machine.
+An existing install can be replaced. It then downloads the matching GitHub
+release archive and checks `SHA256SUMS`. `--version` / `-Version` selects a
+release tag; without it the installer uses the latest release. `--dry-run` /
+`-WhatIf` prints the download URLs and destination paths without writing
+anything.
+
+The binary goes in `~/.local/bin` on Linux and macOS, and in
+`%LOCALAPPDATA%\ocproxy` on Windows. Dashboard files go in the platform data
+directory: `~/.local/share/ocproxy/web` on Linux,
+`~/Library/Application Support/ocproxy/web` on macOS, and
+`%LOCALAPPDATA%\ocproxy\web` on Windows. When a terminal is available, the
+installer asks for those two directories. `--bin-dir` and `--web-dir` set them,
+and `--yes` keeps the defaults. On Windows the same choices are `-BinDir`,
+`-WebDir`, and `-Yes`. Missing dashboard files can be restored with
+`ocproxy pair assets --install`.
+
+If ocproxy is already installed, the installer prints those paths and
+versions. When a terminal is available and `--yes` is not set, it asks before
+reinstalling. A piped install, or `--yes`, continues and replaces the files.
+A missing release, a missing archive, a checksum failure, an unwritable
+destination, or a network error prints the reason. Network failures are
+retried with backoff. The installer prints the current version and the
+requested release, and it shows each install step. If the install directory is
+not on `PATH`, it adds that directory for later terminals and prints the
+command that updates the current one. It also prints the full path of the
+installed binary, so `doctor check` can run before `ocproxy` is on `PATH`.
+
+The release archive contains the compiled binary and a `web/` directory. The
+dashboard files are not stored inside the binary. The installer copies `web/`
+into the dashboard directory. If those files are later missing and the binary
+is still present, `ocproxy pair assets --install` copies a local dashboard
+build when one exists, or downloads the matching release archive and restores
+`web/`. If the binary itself is missing, run the installer again.
+
+### Manual install from the release archive
+
+Download the archive for your platform, `SHA256SUMS`, and the installer script
+from the release page. Verify the checksum before extracting:
+
+```bash
+grep 'ocproxy-linux-x64.tar.gz' SHA256SUMS | sha256sum -c -
+```
+
+On macOS use `shasum -a 256 -c` with the matching line, or compare the printed
+hash by hand. Then extract the archive, copy the binary to a directory on
+`PATH`, and copy `web/` to the dashboard directory. On Windows, run
+`Get-FileHash ocproxy-windows-x64.zip -Algorithm SHA256` and compare it with the
+line in `SHA256SUMS`. When you download the script with `Invoke-WebRequest`,
+use `-UseBasicParsing` on older PowerShell and run it with
+`powershell -ExecutionPolicy Bypass -File .\install.ps1`; if Windows marks the
+file as downloaded, `Unblock-File .\install.ps1` clears it.
+
+## Quick start
+
+```bash
+ocproxy provider add go --type opencode-go --api-key oc_sk_...
+ocproxy token add cursor --provider go
+ocproxy service start
+ocproxy doctor check
+```
+
+`token add` prints the API token once when no value is given. Point your app at
+`http://127.0.0.1:7410/v1` and use the printed token as the API key.
+
+Verify the token and reachable models:
+
+```bash
+curl -sS http://127.0.0.1:7410/v1/models \
+  -H "Authorization: Bearer $OCPROXY_TOKEN"
+```
+
+The response is an OpenAI-style model list:
+
+```json
+{"object":"list","data":[{"id":"...","object":"model","owned_by":"go","provider":"opencode-go"}]}
+```
+
+Protocol translation is automatic when a provider has a passed format probe:
+OpenAI, Anthropic, and Gemini clients can use providers that speak another
+format. Run `ocproxy provider probe go` to record which formats work.
+
+## Uninstall
+
+Stop the service and remove the login hook:
+
+```bash
+ocproxy service stop
+ocproxy service disable
+```
+
+Delete the binary and dashboard directories printed by the installer, then
+remove any `PATH` line the installer added to your shell profile. For a package
+install, run `pnpm remove -g @zamdevio/ocproxy`. Remove the platform config,
+data, and state directories listed in the
+[README](https://github.com/zamdevio/ocproxy#update-and-uninstall) if you no
+longer need your tokens and settings.
+
+# Quick start
+
+Source: https://theocproxy.pages.dev/quick-start
+
+# Quick start
+
+This gets ocproxy running locally, creates a client token, and sends a real
+request through the proxy.
+
+## 1. Install
+
+Install with npm/pnpm, the release installer, or from source. See
+[Install](https://theocproxy.pages.dev/install). Then confirm the environment:
+
+```bash
+ocproxy doctor check
+```
+
+## 2. Add a provider
+
+Use a curated preset or an explicit provider type:
+
+```bash
+ocproxy provider presets
+ocproxy provider add go --type opencode-go --api-key oc_sk_...
+```
+
+Providers can also be added in the dashboard under **Providers**. Credentials
+stay in `secrets.json` with owner-only permissions.
+
+## 3. Create an API token
+
+```bash
+ocproxy token add cursor --provider go
+```
+
+The command mints a secret and shows it once. Limit it to chosen providers,
+model globs, or a rate limit later with `ocproxy token update cursor ...` or on
+the **API Tokens** page.
+
+## 4. Start the service
+
+```bash
+ocproxy service start
+```
+
+The unified service listens on `http://127.0.0.1:7410` by default. The data
+plane, dashboard, and admin API share that port.
+
+## 5. Send a request
+
+Use the token printed in step 3:
+
+```bash
+export OCPROXY_TOKEN='paste-the-token-here'
+curl -sS http://127.0.0.1:7410/v1/models \
+  -H "Authorization: Bearer $OCPROXY_TOKEN"
+```
+
+Expected shape:
+
+```json
+{"object":"list","data":[{"id":"...","object":"model","owned_by":"go","provider":"opencode-go"}]}
+```
+
+Send a chat completion with the same token:
+
+```bash
+curl -sS http://127.0.0.1:7410/v1/chat/completions \
+  -H "Authorization: Bearer $OCPROXY_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"<model-id>","messages":[{"role":"user","content":"Say hi"}]}'
+```
+
+## 6. Open the dashboard
+
+```bash
+ocproxy pair start --remote local
+```
+
+Open the printed one-time link. See [Pairing](https://theocproxy.pages.dev/guides/pairing) and
+[Dashboard](https://theocproxy.pages.dev/dashboard).
+
+## Next steps
+
+- [Providers](https://theocproxy.pages.dev/guides/providers) and [protocol translation](https://theocproxy.pages.dev/guides/protocol-translation)
+- [Connect a client](https://theocproxy.pages.dev/guides/clients)
+- [Tokens and policies](https://theocproxy.pages.dev/guides/tokens)
+- [Nodes and provider mesh](https://theocproxy.pages.dev/guides/nodes)
+- [Exposure](https://theocproxy.pages.dev/guides/exposure)
+
+# Providers
+
+Source: https://theocproxy.pages.dev/guides/providers
+
+# Providers
+
+A provider is one upstream service ocproxy can send requests to. Provider
+credentials and custom headers stay on this machine; clients only receive an
+ocproxy API token.
+
+## Add and inspect
+
+Use a preset when one matches, or give a type and endpoint explicitly:
+
+```bash
+ocproxy provider presets
+ocproxy provider add go --type opencode-go --api-key oc_sk_...
+ocproxy provider add local --type openai --base-url http://127.0.0.1:9000/v1 --api-key local
+ocproxy provider list
+ocproxy provider get go
+```
+
+`ocproxy provider add NAME --preset ID` bakes in the preset's base URL and
+auth shape. Explicit `--base-url` and `--format` flags win. Every provider still
+gets a live probe when a format is declared, and `provider probe` records the
+format verdicts.
+
+Other useful commands:
+
+```bash
+ocproxy provider probe go
+ocproxy provider test go
+ocproxy provider set go --header "X-Team: demo"
+ocproxy provider set go --default-model gpt-4o-mini
+ocproxy provider enable go
+ocproxy provider disable go
+ocproxy provider default go
+ocproxy provider remove local
+```
+
+Custom headers repeat with `--header "Name: value"`. Set a header to `none`
+to clear it, or use `--header none` to replace the whole set.
+
+## Built-in free lane
+
+`opencode-free` is built in and optional. It lists only free models, cannot be
+removed, and can be disabled. It is never the default provider.
+
+## Model prefixes
+
+Each provider gets a lowercase alphanumeric `id`. When two providers expose
+the same model name, send `id:model` in the request to choose one explicitly.
+
+## Providers and policies
+
+Per-provider rate limits, concurrency, enabled state, and default status are
+available from the CLI and the **Providers** and **Policies** dashboard pages.
+See [Tokens and policies](https://theocproxy.pages.dev/guides/tokens).
+
+# Protocol translation
+
+Source: https://theocproxy.pages.dev/guides/protocol-translation
+
+# Protocol translation
+
+ocproxy translates between OpenAI Chat Completions, Anthropic Messages, and Gemini
+`generateContent` on the fly. A client and a provider do not need to speak the same
+wire format.
+
+## How it works
+
+- The client format comes from the route: `/openai/v1/*`, `/anthropic/v1/*`,
+  `/gemini/v1beta/*`, or `/google/v1beta/*`.
+- Each provider declares which formats it has passed in `formats[]`. A format that
+  passed routes native; otherwise ocproxy converts to the provider's native wire
+  or the first passed format in `openai → anthropic → gemini` order.
+- Requests are decoded to a provider-neutral request IR, then encoded for the
+  upstream format. Responses and SSE streams are translated back in the same way.
+
+## Examples
+
+- OpenAI SDK client → Anthropic provider: request and response are converted.
+- Anthropic SDK client → OpenAI-compatible provider: request and response are
+  converted.
+- Gemini SDK client → OpenAI or Anthropic provider: request and response are
+  converted.
+
+## Notes
+
+- Converted fields that have no equivalent on the target wire are dropped and
+  recorded as a bounded `translation` audit event.
+- Converted SSE is translated as chunks arrive.
+- Provider errors are translated into the client protocol's error shape.
+- Native same-protocol traffic passes through bytes unchanged, except for
+  normalizing empty message content and applying context budgeting.
+
+# Connect a client
+
+Source: https://theocproxy.pages.dev/guides/clients
+
+# Connect a client
+
+Create an API token first (`ocproxy token add NAME --provider NAME`), then use
+that token as the client's API key. Do not give clients provider keys.
+
+## OpenAI-compatible clients
+
+Base URL: `http://127.0.0.1:7410/v1`
+
+Works with the OpenAI SDK, Cursor, Continue, and other OpenAI-compatible tools.
+Client format is OpenAI Chat Completions.
+
+```bash
+curl -sS http://127.0.0.1:7410/v1/chat/completions \
+  -H "Authorization: Bearer $OCPROXY_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"<model-id>","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+## Anthropic clients
+
+Base URL: `http://127.0.0.1:7410/anthropic`
+
+Use an ocproxy token as the Anthropic API key. Requests arrive at
+`/anthropic/v1/messages` and are translated when the chosen provider does not
+speak Anthropic natively.
+
+```bash
+curl -sS http://127.0.0.1:7410/anthropic/v1/messages \
+  -H "x-api-key: $OCPROXY_TOKEN" \
+  -H 'anthropic-version: 2023-06-01' \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"<model-id>","max_tokens":64,"messages":[{"role":"user","content":"Hello"}]}'
+```
+
+## Gemini clients
+
+Base URL: `http://127.0.0.1:7410/gemini`
+
+Use an ocproxy token as the Gemini API key. Gemini routes live under
+`/gemini/v1beta/*` and are translated when needed.
+
+## OpenCode Go and Console
+
+Point OpenCode at the OpenAI-compatible endpoint with an ocproxy token. ocproxy
+derives a stable `x-opencode-session` automatically for Go and Console
+providers, so conversations keep prompt-cache affinity without client changes.
+See [Session affinity](https://theocproxy.pages.dev/guides/session-affinity).
+
+## Protocol translation
+
+A client and provider do not need the same wire format. ocproxy translates
+OpenAI, Anthropic, and Gemini requests and streamed responses when a provider
+has a passed probe for another format. See
+[Protocol translation](https://theocproxy.pages.dev/guides/protocol-translation).
+
+## Verify a token
+
+```bash
+curl -sS http://127.0.0.1:7410/v1/models \
+  -H "Authorization: Bearer $OCPROXY_TOKEN"
+```
+
+The model list only includes providers and models that token can reach. Limits
+and model rules apply immediately; see [Tokens and policies](https://theocproxy.pages.dev/guides/tokens).
+
+# Tokens and policies
+
+Source: https://theocproxy.pages.dev/guides/tokens
+
+# Tokens and policies
+
+## API tokens (apps / playground)
+
+API tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
+only. The plaintext is shown once; stored credentials are hashes.
+
+```bash
+ocproxy token add cursor --provider go --protocol openai
+ocproxy token add ci --providers go,console
+ocproxy token list
+ocproxy token list --json
+ocproxy token rotate cursor --grace 24
+ocproxy token update cursor --rpm 60 --expires 30d
+ocproxy token rename cursor cursor-laptop
+ocproxy token audit cursor
+```
+
+Without `--providers`, `token add` gives the token the default provider, or
+every enabled one when no default is set (leaving out `opencode-free` when
+others exist). The dashboard's Create Token follows the same rule and says
+which providers it picked.
+
+`token update` changes any of providers, expiry, protocol, rpm, allow/deny
+lists, body cap, and tools mode in one call; `--rpm none` and `--max-body none`
+clear a limit, `--tools-mode default` clears the mode, and a bare `--allow` or
+`--deny` clears that list. `token audit [name]` shows who changed what and
+when, following a token through renames. The CLI and the dashboard (Edit,
+History, Audit log) go through the same code, so they accept and refuse the
+same values.
+
+`token rotate` mints a new token; the old one keeps working for the grace
+window (`--grace` hours, default 24; `--no-grace` cuts it off now). `token
+list` shows `grace` while both work. The dashboard's Rotate uses the same
+24-hour window.
+
+`--expires` takes `never`, an ISO date, or a span such as `30d`, `12h`, or
+`30m`, here, in `policy token`, and in the dashboard.
+
+`--scopes` takes a comma list from `proxy` and `usage`. A `proxy` token
+calls the data plane; a `usage` token reads only its own usage rollup via
+`GET /v1/usage?since=7d` (totals, by-client, by-provider, by-day; no bodies,
+no inspector traces). The scopes are separate: a `proxy` token cannot read
+usage, and a `usage` token cannot call the proxy. `token list` prints name,
+prefix, scopes, expiry, status, providers, and the formats inherited from
+those providers. `--json` returns those same fields in `data.tokens`.
+`token get` includes the same `formats` list.
+
+`--providers` limits a token to those providers. An unknown name is dropped
+when at least one requested name exists, and a close typo gets a suggestion.
+If every name is unknown, the command fails.
+
+A token sees models only for the providers it can use. `/v1/models` and the
+playground model list follow that access. `--allow` and `--deny` take model
+globs (`*` matches anything); a denied glob wins, and `/v1/models` hides
+models the token cannot call.
+
+## Enrollment tokens (mesh)
+
+Worker node-session tokens are a different product surface: mint with
+**`nodes rotate`** (new token each time; default 30d expiry), store on the
+primary with **`nodes enroll`** (same `host_id` keeps one node with multiple
+tokens). The browser never holds them. See [Nodes and mesh](https://theocproxy.pages.dev/guides/nodes).
+
+The built-in `opencode-free` provider lists only free models: `big-pickle`
+and ids that end in `-free`.
+
+The free gate can reject a request because of the tools it carries. With
+`tools_mode: merge` the caller's tools are added to the OpenCode roster, and a
+roster shaped like another agent's (Cursor, for example) gets
+`429 FreeUsageLimitError` even when the quota is fine. ocproxy labels these
+responses `x-ocproxy-reason: free-gate-tools`, does not retry them on other
+egress routes or nodes, and marks them "gate" in the inspector and
+`ocproxy usage`. Chat-only clients can use the template roster:
+
+```bash
+ocproxy policy token set cursor --tools-mode template
+```
+
+The global default is `client`: only the caller's tools go out. `merge`
+adds the caller's tools to the OpenCode roster; `template` sends the OpenCode
+roster only. `free_lane.harness_prompt: true` adds the OpenCode harness (default is off, a clean model)
+system prompt so the free lane answers as a clean model, but the gate may
+reject those requests.
+
+Clients that need their own tools to work should use a paid provider.
+
+Policies can set rate limits, body caps, model allow/deny lists, and ordered
+rules:
+
+```bash
+ocproxy policy token set cursor --rpm 60
+ocproxy policy rule add --id deny-demo --action deny --model demo
+ocproxy policy rule add --action limit --token 'ci-*' --rpm 30
+```
+
+`ocproxy policy rule set deny-demo --model 'demo-*'` edits a rule in place,
+`policy rule move deny-demo --to 0` changes its place, and the dashboard's
+Policies page does the same.
+
+`--token` and `--model` take globs (`*` matches anything); leaving one out
+matches every token or model. The first matching rule wins. `policy client`
+and `--client` still work as older names for `policy token` and `--token`.
+
+Failed token checks are throttled per caller after repeated failures.
+
+# Pairing
+
+Source: https://theocproxy.pages.dev/guides/pairing
+
+# Pairing
+
+`ocproxy pair start` starts the service if needed and prints a single-use link that
+expires after five minutes. Before pairing, it checks that the dashboard files
+are present. If they are missing and a local copy exists, it restores them.
+Otherwise it stops and asks for `ocproxy pair assets --install`.
+`ocproxy pair assets` prints where those files are.
+
+```bash
+ocproxy pair start
 ocproxy pair rotate
 ocproxy pair url
 ocproxy pair logout
 ```
 
-`--tunnel` rotates a quick-tunnel URL before printing. `--serve` points Tailscale serve at the current port. Named tunnels keep their hostname; clear with `ocproxy tunnel clear` before rotating identity. Missing dashboard assets: `ocproxy pair assets --install`.
+`pair logout` revokes dashboard sessions and leaves the proxy running.
+`pair url` prints the local, tailnet, and tunnel addresses. `pair start`
+and `pair rotate` print those links plus the expiry. `--json` returns the
+same fields.
 
-Docs: https://theocproxy.pages.dev/guides/pairing
+`pair start --tunnel`, `pair rotate --tunnel`, `pair restart --tunnel`, and
+`pair url --tunnel` use the configured tunnel. With a named tunnel the running
+tunnel is kept (or started) and the link uses its hostname. Without one they
+issue a new quick-tunnel URL. `--quick` forces a quick tunnel. The command
+waits for the URL and, in human mode, prints progress with the elapsed
+seconds. After the URL appears, DNS and health checks stop after 15 seconds
+and the command prints its result. `--json` waits the same way and returns
+`tunnel_wait_ms`.
 
-## Service, reboot, updates
+`pair start --serve`, `pair rotate --serve`, and `pair restart --serve` point
+Tailscale serve at the current port and print that HTTPS URL. The serve
+hostname stays the same; the command refreshes the target so it matches the
+running port. `pair start`, `pair rotate`, and `pair restart` also print the
+live tunnel from the same source as `pair url`. If Tailscale serve is already
+on and still points at a different port, those commands point it at the
+current port before printing the HTTPS URL.
 
-`ocproxy service start` runs one detached background process for dashboard + data plane. `service status` reports pid, URL, health, tunnel/tailscale, and log path.
+A pairing link signs the browser in once, sets an HttpOnly session cookie, and
+drops the nonce from the address bar.
 
-After reboot/logout the process does not auto-return unless login hooks are enabled:
+Sessions slide: each visit extends them by `ui.session_ttl_ms` (12 hours by
+default) up to `ui.session_max_age_ms` (8 × the sliding lifetime by default).
+`ui.session_ttl_remote_ms` sets a separate sliding lifetime for sessions created
+through a tunnel, the tailnet, or another machine. Sessions survive service and
+tunnel restarts; see [Exposure](https://theocproxy.pages.dev/guides/exposure#sessions-outlive-exposure).
+
+# Exposure
+
+Source: https://theocproxy.pages.dev/guides/exposure
+
+# Exposure
+
+The service listens on loopback by default.
+
+- `pair start --remote local` keeps it local.
+- `pair start --remote tailscale` keeps the configured bind; the tailnet reaches the proxy over `tailscale serve` (HTTPS, targeting loopback). Widening the bind to `0.0.0.0` is a separate, confirmed choice.
+- `pair start --remote cloudflared` uses the configured tunnel: the named tunnel when one is
+  set up, otherwise a quick tunnel. It prints the public URL.
+- `pair start --remote auto` prefers Tailscale when it is available, otherwise a quick tunnel.
 
 ```bash
-ocproxy service enable   # Linux user unit / macOS LaunchAgent / Windows Startup
-ocproxy service disable
-ocproxy upgrade          # check; marks the matching install path as (recommended)
-ocproxy upgrade --apply  # pin exact version for packages; binary swap (Windows deferred)
+ocproxy pair start --remote local
+ocproxy pair rotate --tunnel
+ocproxy pair rotate --serve
+ocproxy tunnel start
+ocproxy tunnel url
+ocproxy tunnel rotate
+ocproxy tunnel stop
+ocproxy tailscale status
+ocproxy tailscale serve
+ocproxy tailscale serve-stop
+ocproxy tailscale off
+ocproxy tailscale on
 ```
 
-Docs: https://theocproxy.pages.dev/guides/service
+`--tunnel` issues a new `*.trycloudflare.com` URL. `--serve` points Tailscale
+serve at the current port. A stopped quick tunnel no longer advertises its
+previous URL.
 
-## Nodes and mesh
+Named tunnels keep their hostname. `tunnel rotate` refuses them until
+`ocproxy tunnel clear`. Named tunnel commands are `login`, `check`, `list`,
+`use`, `create`, `set`, `clear`, `status`, `dns`, and `route`. `tunnel start`
+starts the configured mode; `--quick` runs a quick tunnel instead. If the new
+tunnel fails to start, the one it replaced is started again. Quick tunnels that
+Cloudflare rate-limits are retried twice before the command fails.
 
-A **node** is another machine's ocproxy on **7410**. The **primary** merges catalogs and picks a backend on **`/v1`**. Capability is whatever that node's enrolled bearer token allows (providers/models), not a hard-coded free-only lane.
+While the service runs, it restarts a tunnel that exits on its own, in the same
+mode, up to three times in ten minutes. A quick tunnel comes back with a new
+URL. `tunnel stop` is never undone, and a tunnel is not started on boot.
+`ocproxy doctor check` and the Tunnel page's Run checks verify login,
+credentials, DNS, connectors, and that the public URL answers.
+
+## Named tunnel hostnames
+
+`cloudflared tunnel login` ties the login to one Cloudflare zone. `tunnel use
+--hostname` checks the hostname against that zone through the Cloudflare API,
+using the token in `cert.pem`, and refuses one outside it. Otherwise cloudflared
+would route `proxy.other.org.example.com`. When another zone in the account
+holds the hostname, the error names it. Without an API token in `cert.pem` the
+check is skipped and reported as not checked.
+
+`tunnel route --dry-run` shows the zone, the records at the hostname today,
+and the action: `create`, `unchanged` (already routes to this tunnel),
+`overwrite`, or `blocked` (outside the zone). `tunnel route` skips a route
+that is already in place, and replaces an A, AAAA, or CNAME record pointing
+elsewhere only with `--force`. The Tunnel page has the same Preview route
+button and an overwrite checkbox.
+
+## Turning Tailscale off and on
+
+`tailscale off` removes ocproxy's serve handler, then disconnects the tailnet.
+Serve config lives in tailscaled and comes back on the next `tailscale up`, so
+disconnecting alone would re-publish the HTTPS URL later. If the tailnet is
+already down but a handler is still configured, `off` reconnects for a second
+or two to remove it. `--keep-tailnet` removes serve and stays connected.
+
+On versions before 0.6.0, `pair start --remote tailscale` could move the proxy to all
+interfaces; `off` restarts it on the configured `host` when a record like that
+is still around. `--keep-bind` skips that. A bind chosen with an explicit
+`--host` (or a confirmed widen) is left alone.
+
+`tailscale on` connects the tailnet only. It does not publish serve; run
+`tailscale serve` for that. `tailscale serve-stop` removes only ocproxy's
+handlers. `tailscale reset` removes every serve handler on the machine.
+`tailscale status` reads state without changing it, including handlers that
+point at the wrong port or an old device name.
+
+A public tunnel URL reaches the data plane and, unless `ui.expose` is
+`false`, the dashboard login. Use API tokens on the data plane. Set
+`cors_origins` when browser callers have known origins. `ocproxy doctor check`
+warns when any origin is allowed while the proxy is reachable beyond
+loopback or a tunnel is running.
+
+`ui.expose_tailscale` and `ui.expose_cloudflared` default to allowing the
+dashboard. Set either to `false` to return 403 for the dashboard and its
+API on that surface, including tailnet IP access. The local dashboard and
+the token-protected data plane stay available. The same switches are on
+the dashboard Settings page.
+
+The Cloudflared and Tailscale dashboard pages start, stop, and rotate those
+surfaces. Stopping the surface this browser is using asks for confirmation
+first.
+
+Dashboard session cookies are `Secure` on HTTPS tunnel and Tailscale serve
+surfaces.
+
+## Sessions outlive exposure
+
+Stopping a surface does not sign browsers out. A named tunnel keeps its
+hostname, so a browser that signed in through it is still signed in after
+`tunnel stop` and `tunnel start`. Each session records the surface it was
+created on (`ocproxy sessions list`).
+
+Switching tunnels does sign browsers out of the old one. When `tunnel use`,
+`tunnel set`, or `tunnel clear` changes the tunnel or its hostname, sessions
+created on the previous hostname are revoked; leaving quick tunnels revokes
+sessions on `*.trycloudflare.com`. Local and tailnet sessions stay. This works
+while the service is stopped too.
+
+`tunnel stop` and `tailscale off` print how many sessions from that surface are
+still valid. `--revoke-sessions` ends them; `ui.revoke_on_unexpose: true` makes
+that the default. `ocproxy sessions revoke remote` ends every tunnel, tailnet,
+and outside session and keeps local ones. Sessions from older versions have no
+surface; they show as `unknown` and are included in every remote revoke.
+
+# Nodes and mesh
+
+Source: https://theocproxy.pages.dev/guides/nodes
+
+# Nodes and mesh
+
+A **node** is another machine’s ocproxy service that the **primary** can use as
+a **backend** for a model. The primary owns a merged catalog and picks a
+backend on **`/v1`**. Capability is whatever the worker’s stored enrollment
+token allows (providers and models)—not a hard-coded free-only lane.
+
+## Primary vs worker
 
 | Role | Runs | Owns |
 |------|------|------|
-| Primary | service | nodes.json, merged catalog, `/v1` mesh pick |
-| Worker | service only | its own 7410; enrollment tokens minted for primaries |
+| **Primary** | `service` | `nodes.json`, merged catalog, `/v1` mesh pick |
+| **Worker** | `service` only | Proxy on **7410**; enrollment tokens minted for primaries |
+
+Register a worker on the primary by URL to that worker’s **7410**. Prefer a
+**dedicated enrollment** credential (show-once + QR), not a shared daily proxy
+token.
+
+## Enrollment commands
+
+Node tokens are **session tokens** on the worker: each mint is a new credential
+with its own allowlist, issued-at, and expiry (default **30 days**; `--expires never`
+for long-lived service credentials). Multiple tokens coexist until revoked.
+
+| Where | Command | What it does |
+|-------|---------|----------------|
+| **Worker** | `ocproxy nodes rotate [FROM]` | Mint a **new** node-session token (optional `FROM` copies allowlist). Prints plaintext **once** + QR. Does **not** replace or revoke older tokens. Does **not** change soft caps. |
+| **Primary** | `ocproxy nodes enroll '<json>'` | Add that token under one node entry in `nodes.json` (same as Nodes → Enroll). Same `host_id` merges into the existing node (“already exists as X”); does not create a duplicate. |
 
 ```bash
-# On worker — mint a new coexisting node-session token (show-once + QR)
+# Worker: mint new session token + QR (default expiry 30d; providers: opencode-free)
 ocproxy nodes rotate --url https://worker.example.com:7410 --providers opencode-free
+ocproxy nodes rotate --expires never --providers opencode-free
 
-# On primary — enroll (same host_id merges into one node entry)
+# Primary: enroll (same host_id appends another token to the same node)
 ocproxy nodes enroll '<enrollment-json>'
-ocproxy nodes probe
-ocproxy nodes wake <name>
 ```
 
-Node URL is anything that hits the worker's 7410 (Tailscale, Cloudflare tunnel, private host). cloudflared/Tailscale are ingress to 7410, not a third ocproxy port. There is no separate gateway process or `/gateway` listen path.
+Revoke a specific worker token via Sessions → Nodes or by deleting that
+node-session client. Soft-cap counters are separate (`nodes reset`).
 
-Docs: https://theocproxy.pages.dev/guides/nodes
+### Soft cap vs rotate
 
-## Endpoints (summary)
+| Concern | Command / UI |
+|---------|----------------|
+| Soft daily **cap** (policy) | `nodes set --cap` / Policies / Nodes edit |
+| Clear **today’s usage** + cooldown | `nodes reset [NAME]` / Nodes → **Reset** |
+| Node-session lifecycle | `nodes rotate` / Sessions → Node tokens · Mint new · Revoke |
 
-Unified server (`ocproxy service start`, default 7410):
+Soft cap is a policy knob. Credential mint never clears `usedToday`.
 
-| Path | Role |
-|------|------|
-| `GET /health` | `{"ok":true}` |
-| `/v1/*`, `/openai/v1/*`, `/anthropic/v1/*`, `/gemini/v1beta/*`, … | Data plane (Bearer API token; mesh hops use enrolled node tokens) |
-| `GET /?pair=<nonce>` | One-time pairing → session cookie |
-| `/`, SPA | Dashboard (session-protected) |
-| `/api/*` | Dashboard admin API (session + CSRF on mutations) |
-| `GET /metrics` | Prometheus when `ui.metrics` is true |
+## Dashboard map
 
-Notable admin routes: `/api/status`, `/api/config`, `/api/providers`, `/api/tokens`, `/api/nodes` (+ probe/wake/rotate/enroll), `/api/sessions`, `/api/tunnel`, `/api/tailscale`, `/api/egress`, `/api/failover`, `/api/inspector`, `/api/events` (SSE).
+| Role | Page | Purpose |
+|------|------|---------|
+| **Worker** | **Sessions → Node tokens** | List every node-session token: allowlist, last used, expiry, mint new / revoke |
+| **Primary** | **Nodes → Enroll** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
+| **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage |
+| **Primary** | **Models** | Merged catalog with `via local:…` / `via node:…` |
 
-Docs: https://theocproxy.pages.dev/endpoints
+The primary never sees the worker’s full token list—only the secrets it enrolled
+into `nodes.json` (possibly several per host).
 
-## Other canonical pages
+Free-only is a mint-time choice (`--providers opencode-free`). Omit or widen
+providers when the node should use more of them.
 
-- Overview: https://theocproxy.pages.dev/
-- CLI: https://theocproxy.pages.dev/cli
-- Configuration: https://theocproxy.pages.dev/configuration
-- Dashboard: https://theocproxy.pages.dev/dashboard
-- Tokens and policies: https://theocproxy.pages.dev/guides/tokens
-- Exposure: https://theocproxy.pages.dev/guides/exposure
-- Short map: https://theocproxy.pages.dev/llms.txt
+## Routing on `/v1`
+
+1. Client calls the **primary** with a normal `proxy`-scoped token.
+2. Primary merges catalogs by `(providerType, modelId)` (TTL ~10 minutes;
+   probe on add/wake; manual refresh on Models/Nodes).
+3. Trust = advertised models ∩ token allowlist on the worker.
+4. Primary tries local providers, then node backends; instance cooldown on
+   **429/5xx**; whole-node cooldown on **unreachable / auth**.
+5. Hop presents the **stored** node token to the worker’s `/v1`; the worker
+   enforces its own client policy.
+
+Playground uses the same path; optional debug pin is documented in
+[Playground and auto mesh](https://theocproxy.pages.dev/guides/playground).
+
+## Reachability
+
+A node URL is anything that hits the worker’s proxy on **7410**:
+
+- Tailscale: `http://WORKER_HOST:7410` or a MagicDNS / serve HTTPS URL
+- Cloudflare: quick or named tunnel aimed at that worker’s **7410**
+- Other private or public hosts that can reach the worker service
+
+cloudflared and Tailscale are ingress to **7410**. They are not a third
+ocproxy listen port. The primary only needs the URL reachable and `/health` OK.
+
+```bash
+ocproxy nodes probe
+ocproxy nodes wake worker
+```
+
+After a successful probe the node record stores the stable **`host_id`** from
+the worker’s `GET /api/node-info`. Hostname and user are included only when the
+probe sends an enrolled node-session token. The same probe refreshes the mesh
+model cache under that token.
+
+## One port
+
+| Surface | Location |
+|---------|----------|
+| Proxy + dashboard + mesh | **7410** (`/v1`, `/api`, SPA) |
+
+```bash
+ocproxy service start
+```
+
+## CLI reference (nodes)
+
+Matches `ocproxy nodes` / `ocproxy help nodes`:
+
+| Subcommand | Role |
+|------------|------|
+| `list` / `status` | Inventory and ready/cooling/capped state |
+| `add` | Add by URL + token (manual); prefer `enroll` when you have QR/JSON |
+| `enroll` | Primary: from enrollment JSON (same `host_id` merges tokens) |
+| `rotate` | Worker: mint new node-session token (show-once + QR; `--expires`) |
+| `reset` | Clear soft-cap **usage** + cooldown |
+| `set` | Change url / token / label / `--cap` |
+| `rm` / `remove` | Delete a node |
+| `enable` / `disable` | Toggle |
+| `probe` / `wake` | Reachability + warm; refreshes mesh model cache |
+
+```bash
+ocproxy nodes set worker --url https://worker.example.com:7410 --token TOKEN --label vps --cap 150
+ocproxy nodes probe worker
+ocproxy nodes enable worker
+ocproxy nodes reset worker
+```
+
+API, CLI, and dashboard share one model.
+
+## Host fingerprint
+
+Compact fields on the node list after probe: `os`, `arch`, `hostname`, and
+`user` (not a full `uname -a`).
+
+# Playground and auto mesh
+
+Source: https://theocproxy.pages.dev/guides/playground
+
+# Playground and auto mesh
+
+The dashboard **Playground** talks only to **this machine’s** `/v1` (OpenAI-compatible
+chat completions) with a **primary** API token (`proxy` scope). You never paste a
+worker enrollment token into the browser. Mesh hops happen on the primary using
+secrets already stored in `nodes.json`.
+
+## Auto mesh (default)
+
+When the primary has registered nodes and a merged catalog:
+
+1. You pick a model and send a completion with a primary API token.
+2. The primary resolves a local provider if it can serve that model.
+3. If needed, it hops to a **node backend** that still advertises the same
+   `(providerType, modelId)`, using the **stored** node token server-side.
+4. Instance cooldown applies on 429/5xx; whole-node cooldown on unreachable/auth.
+5. There is no separate gateway path — everything stays on the unified `/v1`
+   surface.
+
+The Playground model list comes from that token’s `/v1/models` view. Mesh
+catalog provenance (via local | via node:…) lives on the **Models** page
+(`GET /api/models?mesh=1`). Opening Playground prepares a hidden `playground`
+token with every configured provider, or rotates it after a week. The token is
+not listed by `ocproxy token list` or the API Tokens page. Try in Playground
+opens `#/playground?playground=true&provider=&model=` and the page selects that model. Other
+tokens are left alone.
+
+## Optional pin (debug)
+
+The Playground **Backend pin** control is for debugging routing — not day-to-day use.
+
+| Pin | Behavior |
+|-----|----------|
+| **Auto mesh** (default) | Primary picks local or node backends as usual |
+| **Local providers only** | Skips node hops (`x-ocproxy-pin-node: local`) |
+| **Prefer node: *name*** | Only hops to that registered node when mesh is used |
+
+Pin is sent as the request header `x-ocproxy-pin-node`. Apps can send the same
+header against primary `/v1` for the same debug behavior.
+
+## Related
+
+- [Nodes and mesh](https://theocproxy.pages.dev/guides/nodes)
+- [Dashboard](https://theocproxy.pages.dev/dashboard)
+- [Endpoints](https://theocproxy.pages.dev/endpoints)
+
+# Backup and restore
+
+Source: https://theocproxy.pages.dev/guides/backup
+
+# Backup and restore
+
+`ocproxy backup` writes selected parts of an install to one archive and
+restores them on the same or another machine.
+
+```bash
+ocproxy backup bundles
+ocproxy backup export
+ocproxy backup export --all --save-to ~/ocproxy.ocbackup
+ocproxy backup import ~/ocproxy.ocbackup --dry-run
+ocproxy backup import ~/ocproxy.ocbackup --only config,secrets --yes
+```
+
+## Bundles
+
+| Bundle | Contents | Password |
+|--------|----------|----------|
+| `config` | `config.json`: settings, clients (token hashes), policies | optional |
+| `secrets` | `secrets.json`: provider keys and the free-lane identity | required |
+| `nodes` | `nodes.json`: mesh nodes and their tokens | required |
+| `state` | `state/ocproxy.db`, leftover usage JSONL, dashboard sessions, tunnel timing | optional |
+| `logs` | service logs, leftover audit and inspector JSONL, inspector media | optional |
+
+Usage, audit, and inspector live in `state/ocproxy.db`. A backup that includes that
+file restores those rows. An older backup that only has the JSONL files is imported
+on the next read.
+
+`export` writes `config` and `state` by default. `--include` picks bundles
+(`--include config,secrets,nodes`), and `--all` takes every bundle.
+
+## Passwords
+
+Bundles that hold credentials need a password. The whole archive is then
+encrypted (scrypt and AES-256-GCM) and saved as `.ocbackup`. Without
+credentials it is a plain `.zip`, unless `--encrypt` asks for a password anyway.
+`--plaintext` writes credentials without a password and prints a warning.
+
+The password comes from `--password-file`, then `OCPROXY_BACKUP_PASSWORD`,
+then a hidden prompt in a terminal. Archives are written with owner-only
+permissions. A lost password cannot be recovered.
+
+## Restore
+
+`import` overwrites only the bundles it restores: every bundle in the archive,
+or the ones named with `--only`. `--dry-run` lists each file as `create`,
+`overwrite`, or `unchanged`. Without `--yes` the command asks in a terminal and
+refuses otherwise.
+
+Before writing, files that will be replaced are saved to
+`state/backups/pre-import-<time>.zip`. If the restored config does not load,
+every change is rolled back. Only files that belong to a known bundle are
+restored, so an archive cannot write elsewhere on disk.
+
+A running service picks up a restored config on its next request. Run
+`ocproxy service restart` to load restored secrets, nodes, and sessions.
+
+## Dashboard
+
+The Backup page offers the same bundles, passwords, dry run, and restore.
+Secrets and nodes can only be backed up or restored from the local dashboard
+(127.0.0.1). Over a tunnel or the tailnet those bundles are not offered, and
+the API refuses them.
+
+`ocproxy config export` still prints a redacted config for scripts and diffs.
+`ocproxy config import FILE` (and Settings → Import in the dashboard) reads it
+back: every `***` keeps the value this config already has at that path, so
+token hashes and provider keys survive the round trip. A `***` for a token or
+provider this config doesn't have is refused. The CLI replaces the whole
+config unless you pass `--merge`; the dashboard merges unless you tick
+"Replace the whole config".
+
+# Service, reboot, and updates
+
+Source: https://theocproxy.pages.dev/guides/service
+
+# Service, reboot, and updates
+
+`ocproxy service start` runs one detached background process. The dashboard
+and the data plane share that process. A pid record lives in the runtime
+directory.
+
+`service status` prints state, pid, host, port, URL, health, uptime, the
+configured address, autostart, tailscale, tunnel state, dashboard exposure,
+and the log path. `service status --json` returns those fields in `data`.
+
+## Reboot
+
+A reboot or logout stops the process. It does not come back by itself.
+
+```bash
+ocproxy service start
+```
+
+To start it again at login:
+
+```bash
+ocproxy service enable
+ocproxy service disable
+```
+
+`service enable` writes a login hook for the current platform:
+
+- Linux: a systemd user unit, or an autostart entry when a user systemd
+  session is unavailable
+- macOS: a LaunchAgent
+- Windows: a Startup shortcut
+
+WSL follows the Linux path. If the WSL instance has no user systemd session,
+the autostart entry is written, and `service start` remains the reliable way
+to bring the proxy back after the VM restarts.
+
+## Windows and WSL on the same PC
+
+Windows and WSL can both want port 7410. A busy port fails; ocproxy does not
+move to another port. Pick a different port on one side:
+`ocproxy config set port 7411`.
+
+On WSL2 NAT, each side has its own stack, so both can bind 7410. Windows
+`localhost:7410` still reaches the WSL listener when localhost forwarding is
+on, through `wslrelay`. A Windows browser can therefore open the WSL
+instance even when a Windows install is also running. On WSL1, or WSL2
+mirrored mode, the two sides share ports and the second start fails. The
+error names the other ocproxy and the side when `/health` identifies it.
+`--yes` only stops an ocproxy on the same OS.
+
+## Updates
+
+```bash
+ocproxy upgrade
+ocproxy upgrade --apply
+```
+
+`upgrade` checks npm for a package install, and GitHub releases for a binary
+install. Without `--apply`, one update line is marked `(recommended)`: the
+`--apply` line for a release binary, or the matching package-manager line
+(pnpm / npm / bun) for a global package install. Package-manager lines pin the
+exact version (`@0.x.y`), not `@latest`, so release-age gates and registry lag
+do not leave you on an older build. Source checkouts get no recommended
+marker. `--apply` updates a global package with that pinned version via pnpm,
+bun, or npm (preferring the manager that owns the install), or downloads the
+matching archive (with a TTY progress bar), verifies `SHA256SUMS`, and swaps
+the install.
+
+If the service was running, apply stops it first and starts it again after the
+swap. Those steps print only clean status lines (`stopping service: ok`,
+`starting service: ok`) — not the full `service stop` / `service start`
+tables. Login hooks are rewritten so they still point at the installed
+command. A missing release or package, and a network failure, print the
+reason.
+
+Source / workspace checkouts refuse `--apply`. The CLI prints an error, a
+one-line `git pull && pnpm install && pnpm cli:build` hint, then the usual
+package-manager lines. Rebuild from the repo and restart the service instead
+of using apply.
+
+On Windows, a running executable cannot be replaced in place. Apply stages the
+new binary, then launches a quiet `.cmd` finish helper through
+`cmd /c start "" /b` (so it outlives the Bun-compiled CLI; the trampoline is
+awaited with ignored stdio so `start /b` cannot deadlock on inherited pipes),
+retries moving the file into place after this process exits (with a short
+`.old` backup dance), logs to `upgrade.log` next to the binary, and restarts
+the proxy when it was running. `ocproxy version` may still show the previous
+build for a moment until that swap finishes — check `upgrade.log` if it
+never moves.
+
+# Session affinity
+
+Source: https://theocproxy.pages.dev/guides/session-affinity
+
+# Session affinity
+
+Some clients send `x-opencode-session` themselves; OpenCode **Go** and the
+web **Console** cannot send custom headers. ocproxy fills the gap so both
+clients get a stable per-conversation session ID without any client changes.
+
+## Why it matters
+
+OpenCode Go rejects requests without `x-opencode-session` (`MissingSessionID`).
+Both Go and Console use the header for two things:
+
+- **Routing** — subsequent requests of one conversation can stick to the same
+  backend instead of hopping between providers mid-chat.
+- **Prompt-cache affinity** — the provider's prompt cache is keyed per session;
+  a stable ID turns resend-full-history traffic into cheap cache hits.
+
+One stable ID per conversation is the goal: not a new ID per request, and not
+one shared ID across unrelated chats.
+
+## How ocproxy resolves the session
+
+For providers of type `opencode-go` or `opencode-console`, the proxy resolves
+one ID per request in this order:
+
+1. **Client hint.** If the request already carries an `x-opencode-session`
+   header (any client that *can* set headers), it is reused as-is.
+2. **Static override.** If the provider is configured with an explicit
+   `session` value or a custom `x-opencode-session` header, that wins and
+   nothing is derived.
+3. **Content fingerprint.** Otherwise ocproxy hashes the request's system
+   prompt plus the first user message (`sha256`, first 16 hex chars) into a
+   `ses_…` ID. Clients that resend full history every turn produce the same
+   first turn within a conversation, so the derived ID stays stable for the
+   life of the chat — and differs between chats.
+
+## Limits and behavior
+
+- The derived-ID table lives in memory, holds at most **1024** entries, and
+  expires entries after **30 minutes** of silence. Restarting ocproxy simply
+  lets the next request re-derive the same ID (same content → same hash), so
+  restarts do not break ongoing conversations.
+- Derivation only fires for `opencode-go` and `opencode-console` providers.
+  OpenAI, Anthropic, Gemini, and free-lane traffic is untouched.
+- If a request has neither a client hint, a static override, nor parseable
+  messages, no header is injected and the provider behaves as before.
+- Explicit `session` overrides in the provider config keep their existing
+  meaning; affinity never replaces them.
+
+## Configuration
+
+No configuration is required. Providers created with `--type opencode-go` or
+`--type opencode-console` get affinity automatically. To pin a whole provider
+to one session (the pre-affinity behavior), set the provider's `session`
+override:
+
+```bash
+ocproxy provider add go --type opencode-go --api-key oc_sk_... \
+  --session ses_my_static_override
+```
+
+# CLI
+
+Source: https://theocproxy.pages.dev/cli
+
+# CLI
+
+`ocproxy help` lists every command. `ocproxy help <command>` shows one group.
+`--quiet` hides success lines. `NO_COLOR=1` disables colour.
+
+Human output uses labeled rows and tables. Success and warning lines that
+are not a report still use a short prefix:
+
+```text
+[ocproxy] [ok] proxy started
+[ocproxy] [warn] unknown flag
+[ocproxy] [error] config is invalid
+```
+
+`--json` prints the same facts as the human output, wrapped in one envelope:
+
+```json
+{
+  "ok": true,
+  "kind": "service.status",
+  "data": {},
+  "issues": [],
+  "meta": { "command": "service status", "version": "<cli-version>" }
+}
+```
+
+`kind` is the command path with dots. `data` holds the result. A failure
+sets `ok` to false, leaves `data` null, and writes the envelope to stderr.
+Runtime failures exit 1. Usage failures exit 2.
+
+`version`, `upgrade`, and `help` stay plain text on success. A failure from
+those commands under `--json` still uses the envelope. Completion scripts
+for bash, zsh, fish, and PowerShell stay raw text. `config export` prints a **redacted** config (no secrets) to stdout, or
+writes it with `--save-to PATH`. Pass `--json` when the CLI envelope is
+wanted instead. Full backup and restore with secrets, nodes, and state is available through
+`ocproxy backup` — see [Backup and restore](https://theocproxy.pages.dev/guides/backup).
+
+A newly minted token is shown once, including in `data.token`.
+
+## Common commands
+
+| Command | Purpose |
+|---------|---------|
+| `service start\|stop\|restart\|status\|logs` | Background service. Start and status always show the local URL |
+| `service enable\|disable` | Start the service at login, or stop doing that |
+| `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | API tokens, optionally limited with `--providers` |
+| `provider presets` | List curated provider presets (base URL + auth baked in) |
+| `provider add\|set\|get\|presets\|list\|enable\|disable\|default\|probe\|test\|remove` | Providers. `upstream` is the older name. `--header "Name: value"` can be repeated (`set` replaces the set); `none` clears a value (`--rpm none`, `--api-key none`, `--base-url none` for the adapter default, `--default-model none`); `default --clear` drops the default; `--id <id>` sets a lowercase alphanumeric model-prefix ID (derived from the name when omitted). `probe NAME` uses `--format openai` when omitted; `probe --all` re-probes stale formats. `--requires-session` refuses requests until a session is set or the client sends `x-opencode-session`. `add --preset <id>` bakes the preset's base URL and type (`provider presets` for the list); explicit `--base-url`/`--format` override it, and the live probe still decides the format verdict |
+| `context show\|set\|reset` | Context budget and trimming. `--token NAME` on any subcommand works on that token's own settings instead of the global ones; a field set to `inherit` drops the token's value, and `reset --token` drops all of them |
+| `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
+| `policy token\|provider\|rule` | Limits and rules. `policy token set` / `policy provider set` edit in place (`policy client` and `policy upstream` are older names). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
+| `settings show\|set` | Port, host, metrics, dashboard exposure, session settings, and timezone (`/api/settings`) |
+| `storage status\|sweep\|clear` | Byte counts for config, usage, inspector, media, logs, audit, and `state/ocproxy.db`. `sweep` removes inspector media folders whose traces are gone. `clear <store> --older-than 30d` drops records older than that window; `--all` empties the store |
+| `config set storage.inspector.enabled true\|false` | Turn inspector capture on or off. Default is off. Local-only, like other raw config writes |
+| `config set schema_version 6` | Refused in normal use. Restores this CLI's schema only when the file was hand-edited to a newer number and can no longer load. `config import` also refuses a different `schema_version` |
+| `cors list\|get\|set\|add\|remove\|reset` | Browser origins |
+| `failover show\|set` | Failover settings in `config.json` (`--enabled true\|false`, `--max-retries N`); legacy `data/failover.json` migrates on load |
+| `inspector replay <id>` | Re-send a captured trace to its provider with the provider's own credentials. The client path prefix is stripped, a converted trace is sent in the provider format, and configured egress is used |
+| `nodes add\|rm\|set\|list\|probe\|wake\|status\|enable\|disable\|rotate\|enroll\|reset` | Mesh nodes. **`rotate`** = worker mint **new** node-session token (coexists; QR; `--expires` default 30d / `never`); **`enroll`** = primary Enroll (scan or paste) (same `host_id` merges tokens); **`reset`** = soft-cap usage + cooldown. Field changes via `set` |
+| `egress add\|set\|remove\|list\|probe\|reset` | Exit rotation targets. **`set --from URL --to URL`** replaces one target |
+| `sessions list\|revoke` | Dashboard auth sessions (`revoke all`, `remote`, `cloudflared`, `tailscale`, `outside`, or `<id>`). `pair logout` is revoke-all |
+| `pair start\|rotate\|restart\|url\|logout\|assets` | Dashboard pairing, session revoke, and dashboard files |
+| `tunnel start\|stop\|url\|rotate` | cloudflared tunnels |
+| `tunnel use\|create\|clear\|route --dry-run` | Named tunnels. `use --hostname` is checked against the login zone; `route --dry-run` shows the existing record and the action; `route --force` replaces a record pointing elsewhere. Switching tunnels revokes dashboard sessions on the old hostname. See [Exposure](https://theocproxy.pages.dev/guides/exposure) |
+| `tailscale status\|serve\|serve-start\|serve-stop` | Tailnet access and HTTPS serve |
+| `backup bundles\|export\|import` | Archive config, secrets, nodes, state, and logs; restore selected bundles with `--dry-run` and a safety copy. See [Backup and restore](https://theocproxy.pages.dev/guides/backup) |
+| `completions auto` | Detect the shell, then install completions and the man page |
+| `doctor check` | Environment checks; creates missing directories on first run. Warns when the proxy bind drifted from config, and runs the tunnel checklist (login, credentials, DNS, process, connectors, `/health`) when cloudflared is installed |
+| `doctor install` | Create the platform directories explicitly |
+| `upgrade` | Check for a newer release |
+| `upgrade --apply` | Install that release (recommended for release binaries; package installs prefer the matching pnpm/npm/bun line); silent service stop/start; TTY download progress; refused on source builds; Windows helper runs hidden |
+
+Reachability is chosen by `pair start --remote auto|tailscale|cloudflared|local`,
+plus `--tunnel` and `--serve`.
+
+`pair start --tunnel`, `pair rotate --tunnel`, `pair restart --tunnel`, and
+`pair url --tunnel` issue a new quick-tunnel URL. Human mode prints progress.
+After the URL appears, DNS and health checks wait at most 15 seconds, then
+the command prints its result. The URL may already answer before that check
+finishes.
+
+`pair start --serve`, `pair rotate --serve`, and `pair restart --serve` point
+Tailscale serve at the current port. The serve hostname stays the same.
+
+The service listens on one port. The default is `7410`, unless `port` is set
+in the config or `--port` is passed. `--host` and `host` choose the bind
+address. The default is `127.0.0.1`, and the service follows the config:
+pairing never widens it silently. Tailscale reachability comes from
+`tailscale serve`, which targets loopback; widening to `0.0.0.0` (for the
+direct tailnet-IP link) is an explicit, confirmed choice that sets `host`.
+cloudflared connects to the loopback address of that port.
+`service start` and `service status` always print the local URL
+`http://{host}:{port}`.
+
+Registered nodes are backends behind `/v1` (provider-first mesh). See
+[Nodes and mesh](https://theocproxy.pages.dev/guides/nodes).
+
+If the port is busy, start fails and names the process that holds it. It
+does not move to another port. `--yes` or `-y` stops the holder only when
+it is ocproxy. Any other process is left running, and the error prints the
+stop command for this system. On Linux and macOS that is `kill <pid>`, then
+`kill -9 <pid>` if it stays up. On Windows it is `taskkill /PID <pid>`, then
+`taskkill /F /PID <pid>`.
+
+A missing Tailscale binary is treated as unavailable, so local pairing still
+works on a machine without Tailscale.
+
+`completions guide` prints per-shell Tab notes, load examples, and a
+capability table (fish is richest; bash/zsh/PowerShell are Tab-functional).
+`completions auto` checks that the detected shell exists before writing
+files, then reminds you to press Tab in a new shell. `completions bash`,
+`zsh`, `fish`, and `powershell` print a script for manual setup. Fish
+completions include command descriptions and flags; the right arrow accepts
+a unique completion or the shared prefix. `completions man` installs the man
+page on Linux and macOS so `man ocproxy` can find it. Redirect the command to
+print the page instead. Windows has no man reader, and the command says so.
+
+# Configuration
+
+Source: https://theocproxy.pages.dev/configuration
+
+# Configuration
+
+Config lives in the platform config directory:
+
+| Platform | Config directory |
+|----------|------------------|
+| Linux | `~/.config/ocproxy` or `$XDG_CONFIG_HOME/ocproxy` |
+| macOS | `~/Library/Application Support/ocproxy` |
+| Windows | `%APPDATA%\\ocproxy` |
+
+`OCPROXY_HOME` puts every directory under one root. `--config` selects a
+specific file.
+
+`OCPROXY_PORT`, `OCPROXY_HOST`, `OCPROXY_TOOLS_MODE`, `OCPROXY_SESSION_TTL_MS`,
+and `OCPROXY_EGRESS` override those keys at runtime. They are not written back
+to `config.json`. Generic names such as `PORT` are ignored.
+
+`config.json` is written with owner-only permissions. On macOS and Linux the
+CLI refuses to read `config.json` or `secrets.json` when group or other users
+can read them, and prints the `chmod 600` fix. Secrets such as provider API
+keys live in `secrets.json` beside the config.
+
+`schema_version` is owned by `ocproxy config migrate`. The Config page, `ocproxy config set`, and `ocproxy config import` refuse to change or unset it. If the file was hand-edited to a newer number, the dashboard keeps the last good config and `ocproxy config set schema_version 6` restores the version this CLI supports, but only when the file cannot load for that reason.
+
+Useful keys:
+
+- `port`, `host` — listen address. Default `127.0.0.1:7410`. `--port` and `--host` override the saved values for one start. A busy port fails instead of moving to the next one. The error names another ocproxy and whether it is on Windows or WSL when `/health` identifies it. `--yes` stops an ocproxy process on this OS that already holds the port.
+- `ui.expose_tailscale`, `ui.expose_cloudflared` — set `false` to block the dashboard and its API on that remote surface. Both stay available by default. The data plane stays up.
+- `cors_origins` — browser origins for the data plane, `/health`, and `/api/node-info`. Empty allows any origin. Dashboard routes do not send CORS headers. Set an explicit list when a tunnel or non-loopback bind is in use. `ocproxy cors` edits this list.
+- `ui.expose` — set `false` to hide the dashboard on public tunnel hosts. Pairing from a phone needs the dashboard, so the default keeps it available behind the login and pairing checks.
+- `ui.session_ttl_ms` — dashboard session sliding lifetime. Default 12 hours.
+- `ui.session_ttl_remote_ms` — sliding lifetime for sessions created through a tunnel, the tailnet, or another machine. Defaults to `ui.session_ttl_ms`.
+- `ui.session_max_age_ms` — absolute session cap. Default 8 × the sliding lifetime.
+- `ui.revoke_on_unexpose` — `true` makes `tunnel stop` and `tailscale off` end that surface's sessions. Default `false`.
+- `tools_mode`, `clients.<name>.tools_mode` — how free-lane requests combine the OpenCode tool roster with the caller's tools: `client` (default), `merge`, or `template`. `client` sends only the caller's tools — the safest default because the free-lane roster tools usually do not exist on the caller. A client value overrides the global one.
+- `free_lane.harness_prompt` — add the OpenCode harness system prompt to free-lane requests. Default `false`: requests go out as a clean model. `true` restores the harness persona; the free provider's gate may reject clean bodies, so turn it on if free-lane calls start failing.
+- `ui.timezone` — IANA zone for dashboard clocks. Unset follows the browser's local zone. `ocproxy settings set --timezone UTC` or `--timezone local`.
+- `ui.session_max` — maximum active dashboard sessions, from 1 to 50. The default is 5. A new session over the limit revokes the oldest idle sessions.
+- `failover.enabled`, `failover.max_retries` — automatic same-type provider failover on `429`/`5xx`/network error/timeout. Defaults to `true` and `3` (max `20`). Legacy `data/failover.json` is migrated into `config.json` on load. `ocproxy failover show|set` edits these values.
+- `ui.metrics` — expose `/metrics` on the daemon port.
+- `storage.inspector.enabled` — record inspector traces, bodies, and media. Default `false`. A home that has never set the key does not write new traces. Usage, service logs, and audit stay on. Change it with `ocproxy config set storage.inspector.enabled true` or the Settings switch. Both are local-only.
+- `storage.retention.usage`, `storage.retention.logs`, `storage.retention.audit`, `storage.retention.inspector` — how long each store keeps records: `never`, `7d`, `14d`, `30d`, `90d`, or `6mo`. Defaults are usage `30d`, logs `14d`, audit `30d`, inspector `7d`. `never` skips the age prune. Inspector traces still stop at 200. The service applies the windows at start, and writes prune the store they touch.
+- `upstreams.<name>.catalog_url` — model catalog URL for that provider only. The old global `catalog_url` is ignored and can be cleared.
+- `upstreams.<name>.formats` — declared wire formats. A format that stays declared keeps its probe verdict. Changing `base_url`, `api_key`, or `type` resets verdicts to `untested`. `passed` can only come from a real probe. Converted requests use the target format's path and auth; native paths such as `/v1/messages/count_tokens` are kept.
+- `upstreams.<name>.id` — lowercase alphanumeric model-prefix ID auto-derived from the provider name on load (e.g. `My OpenAI` → `myopenai`), unique across providers. Send `id:model` in the model field to target that provider when several expose the same model name. Auto-filled for legacy configs without requiring re-entry.
+- `upstreams.<name>.headers` — custom headers sent with that provider's requests and model fetches. Secret-looking values are redacted in output.
+- `upstreams.<name>.default_model` — model id used by format probes when `--model` is omitted.
+- `upstreams.<name>.requires_session` — when true, chat requests get 403 until `session` is set or the client sends `x-opencode-session`.
+- `provider presets` — curated provider starting points (`openai`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `venice`, `opencode-console`, `opencode-go`). `ocproxy provider add NAME --preset ID` bakes in the preset's base URL and auth shape; the dashboard Providers page offers the same gallery. Every creation still runs the live format probe — a preset is convenience, never trust. Config schema 7 renamed the `openai-compatible` upstream type to `openai` (existing base URLs preserved; the old spelling keeps working).
+- `clients`, `upstreams`, `rules`, `context` — API tokens, providers, policies, and context budgets. The config keys keep the historical `upstreams` and `clients` names.
+
+```bash
+ocproxy config list
+ocproxy config get port
+ocproxy config set cors_origins '["https://app.example"]'
+ocproxy cors add https://app.example
+ocproxy config validate
+ocproxy failover show
+ocproxy failover set --enabled false --max-retries 5
+ocproxy config export
+ocproxy config export --save-to ./ocproxy-config.json
+```
+
+`config export` always omits secrets (same as the Settings export on the
+dashboard). Use `ocproxy backup export` when you need secrets, nodes, or
+state; see [Backup and restore](https://theocproxy.pages.dev/guides/backup).
+
+# Dashboard
+
+Source: https://theocproxy.pages.dev/dashboard
+
+# Dashboard
+
+`ocproxy pair start` prints a single-use link. It checks the dashboard files first.
+`ocproxy pair assets --install` reinstalls them when they are missing. Opening it sets an HttpOnly session
+cookie. Later visits use that cookie until the session expires or is revoked.
+
+## Pages
+
+| Page | What it does |
+|------|----------------|
+| Overview | Traffic, provider share, traffic by token, managed services, and busiest token errors. Provider share and traffic by token sort by request count and link to Usage. Managed services reports the proxy that is serving this dashboard as running, even when it was started in the foreground. Stopping the proxy asks for confirmation because the dashboard stays offline until `ocproxy service start`. Restart also asks, then the dashboard comes back. Start is CLI-only. |
+| Inspector | Recent requests, timing, headers, and bodies, once capture is on. Capture is off until `storage.inspector.enabled` is set. The empty page says how to turn it on. Timeline shows first byte (TTFB) and Total, which is measured when the response body ends. Copy the request JSON or headers. Copy a response as JSON, and as markdown when a model reply can be extracted. Replay re-sends the trace on the provider path and format; JSON bodies up to 256 KB are stored whole so replay always works, bigger ones are preview-only and replay says so. The header Manage opens `#/settings?section=inspector` where capture and traces are managed. Gate-rejected traces can be filtered from the captured-traces list. |
+| Config | Raw `config.json` keys, validation, and an import dry-run. Local-only. Secret values stay hidden; blank or `***` secret writes are refused. Keys that have their own page are read-only. Edit opens that page: tokens and providers use `#/tokens?item=` or `#/providers?item=`, and tunnel, settings, pairing, policies, context, failover, and egress keys open those pages with a `?section=` deep link when a dedicated section owns the key. A missing token or provider name is skipped and the query is cleared. Clicking a key opens a dialog editor with Set and confirmed Unset. Import dry-run renders a git-style diff (hunks, +/-, gap markers) and lists unknown keys the schema will drop. |
+| Models | **Merged** catalog: local providers plus probed node backends, keyed by `(providerType, modelId)`. Cards show `via local:…` / `via node:…`. Refresh re-probes; stale node lists are kept when a probe fails. |
+| Playground | Talks only to this machine’s `/v1` with a **primary** API token (`proxy` scope). Mesh is automatic: the primary picks local or node backends; you do not paste a worker token here. Optional **Backend pin** (debug) forces local-only or a named node via `x-ocproxy-pin-node`. Model list comes from that token’s `/v1/models` view. The page prepares a hidden playground token. Try in Playground opens `#/playground?playground=true&provider=&model=`. That token is omitted from `ocproxy token list` and the API Tokens page. See [Playground and auto mesh](https://theocproxy.pages.dev/guides/playground). |
+| API Tokens | Create, edit (rename, protocol, providers, expiry, limits, tools mode), rotate, and remove API tokens (`ocproxy token`). The name cell shows the token prefix and wire-format glyphs; the providers cell stacks up to three provider icons with a `+N` chip whose dialog deep-links to each provider's edit dialog. Rows show last used and expiry ("No expiry" when unbounded). Status was removed — expiry and the grace note live in the edit dialog. History shows one token's changes; Audit log shows all of them. Create with no providers picked uses the default, like the CLI. Rotate asks for confirmation. Old `#/clients` links still open it. Create and edit dialogs stay inside the screen and scroll; on a narrow screen they sit above the bottom bar so Save and Generate stay reachable. |
+| Providers | Add, edit (base URL, per-format endpoint overrides, API key replace or remove, session, context window, rpm, concurrency, enabled, custom headers, custom icon upload), test, and remove providers; the Default button next to Add Provider picks the default provider or none (`ocproxy provider`). Presets bake in brand icons; custom providers fall back to a two-letter monogram until an icon is uploaded. Built-ins (`opencode-free`) cannot be created, only toggled. Old `#/upstreams` links still open it. Stored keys and secret headers never come back to the browser. Add and edit dialogs use the same screen fit and scroll as the token dialogs. |
+| Tunnel | `ocproxy tunnel` in the browser (old `#/cloudflared` links still open it). Start the configured tunnel, start a quick one instead, stop, and rotate quick tunnels, plus named-tunnel actions including create-and-use and a local-only cloudflared install check. A stopped tunnel hides its previous URL. Stopping asks for confirmation, warns when this browser is using that tunnel, and can end tunnel sessions. Preview route shows the zone, the existing record, and what Route DNS would do. Switching to another tunnel or hostname asks first, because sessions on the old hostname are signed out. |
+| Tailscale | Tailnet state, serve URL and target, dormant or stale handlers, and the proxy bind. Start or stop serve, turn the tailnet on or off (off removes serve first), move the proxy back to the configured host, switch the bind between loopback and `0.0.0.0` (each writes `host` in config and restarts the proxy), and reset all serve. Stopping asks for confirmation and warns when this browser is using the serve address. |
+| Sessions | **Dashboard** tab: browser sessions with the surface each was created on (limit presets 3/5/10/20 or custom 1–50), revoke one, others, all remote, or all (local-only). | **Node tokens** tab (worker): node-session tokens — allowlist, last used, expiry, mint new / revoke. Distinct from sidebar **Nodes** inventory. |
+| Settings | Port, host, metrics, dashboard exposure (`ui.expose`, tailscale, cloudflared), session limits, timezone, CORS origins, disk usage, retention with local-only controls, and a Public surface access matrix (`ui.access.<surface>.<capability>`) for tailnet, cloudflared, and outside surfaces. Section quick-nav and `?section=` deep links jump to Network & Session, Inspector capture, Usage, Retention, and Public surface access. Boolean switches and timezone save on change and stay disabled until the server answers. Port, host, and session limits keep Save Settings. Global tools mode carries an OpenCode free-lane badge and defaults to `client`; `free_lane.harness_prompt` (off by default) adds the OpenCode harness system prompt; off, the free lane behaves like a clean model. **Inspector capture** consolidates the capture switch, `storage.inspector.trace_cap` (blank disables the count cap), inspector retention, and a confirmed Clear traces action. **Usage** holds `storage.retention.usage` and a confirmed Clear usage action; general Retention covers logs and audit with one Clear data dialog (store and window) and per-store dropdowns. Sweep orphans removes inspector media folders whose traces are gone. |
+| Pairing | Pairing links and the dashboard token (`ocproxy pair start`). Minting, setting, and clearing the token are local-only. The mint dialog sits bottom-left and offers Local / Tailnet / Tunnel buttons from one `?pair=` nonce; surfaces whose dashboard exposure is off (or whose URL is unavailable) are disabled, and the generated QR codes are cached while the dialog is open. Manage exposure opens `#/settings?section=general`. |
+| Backup | Download a backup of chosen bundles and restore one after a dry run. Restore shows a file plan (overwrite/create/unchanged, sizes) before it writes, keeps replaced files, and rolls back if the config does not load. Secrets and nodes only from the local dashboard. |
+| Nodes | Primary remote inventory rendered as device cards: status chip, host fingerprint, endpoint, today-vs-cap usage meter, and per-card probe / wake / power / edit / remove. Enroll by scan or paste (multi-token per `host_id`), add/edit, soft caps (**150** default), one **Reset** header button with a node chooser for usage counters (not credentials). Worker dual-role: mint node sessions (show once + QR). Stored tokens are write-only (`has_token` / `token_count`). Ongoing worker list lives under **Sessions → Node tokens**. |
+| Egress Endpoints | Card grid of allowed outbound destinations with scheme badges (https/http/socks5), inline probe verdicts (HTTP status + latency), per-card probe/edit/remove menu, a mode banner (direct vs allowlist enforced), and reset to direct. Same store as `ocproxy egress`. |
+| Policies | Rules tab: add, edit (id, action, token and model globs, limits), reorder (one Reorder button opens the order), and remove, first match wins (`ocproxy policy rule`). Token, provider, and node limits on the other tabs; provider rows carry brand icons, token rows stack their allowed providers as icons, and node rows show a today/cap usage meter. |
+| Context | Budget and trimming, with "use provider window" for no fixed budget, plus per-token overrides: each field either follows the global settings or has its own value (`ocproxy context --token`). |
+| Failover, usage, logs | Same controls as the matching CLI. Usage shows Avg TTFB (time to first provider response) and a Manage button to `#/settings?section=usage`. |
+
+Visited pages keep their last state while the dashboard stays open. Refresh
+reloads the current page. The current page also refreshes 30 seconds after
+its last refresh.
+
+If the service, Tailscale serve, or the tunnel goes away, the dashboard keeps
+the session and shows how to start that surface again. Check connection
+retries the current page.
+
+Each sidebar page has its own icon. Search sits in the header next to Refresh
+and shrinks to an icon on a narrow screen. Ctrl+K still opens it. Collapsed,
+the collapse button stays icon-sized, and the nav scrollbar does not take a
+column.
+Sign out, Settings, and Theme live in the header profile menu, which also shows
+the machine hostname, OS icon, version, bind, and port. Theme is a side menu with
+`system`, `light`, and `dark`. The OS icon uses a known Linux distro mark when
+`/api/status` reports one, otherwise a generic Linux, Windows, macOS, Android, or
+iOS mark. An undetected host keeps the letter avatar. Theme is stored as `system`, `light`,
+or `dark` in the `theme` cookie, with `theme_resolved` so a dark reload
+paints the dark background before the page loads. The login page uses the same
+tokens, Inter, favicon, and apple-touch icon. `/favicon.svg`,
+`/apple-touch-icon.png`, `/inter.woff2`, and `/theme.js` are served without a
+session so the login page can render them. Hashed dashboard assets still need a
+session.
+
+# Endpoints
+
+Source: https://theocproxy.pages.dev/endpoints
+
+# Endpoints
+
+One unified server (default `127.0.0.1:7410`, `ocproxy service start` or
+`ocproxy pair start`). Clients hit **`/v1`**. Registered workers are **backends** the
+primary may hop to under a stored enrollment token (provider-first mesh). There
+is no separate pool path.
+
+All JSON errors look like `{ "error": string }`.
+
+## Unified server (`ocproxy service start`, one port)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/health` | `{"ok":true}` only |
+| GET | `/api/node-info` | Public callers get `{ host_id }` only. A node-session bearer token also returns `{ os, arch, hostname, user }` for `nodes probe` |
+| POST | `/api/pair/mint` | Loopback only. CLI callers send the local control secret; a signed-in local dashboard session can mint too |
+| GET | `/v1/usage` | Usage rollup for the calling API token (`usage` scope; `?since=7d`). Own rows only — totals, by-client, by-provider, by-day. A `proxy` token is refused with 403, a `usage`-only token cannot call the proxy |
+| * | `/openai/v1/*`, `/v1/*` | OpenAI-style data plane; may hop to a registered node under the stored node token |
+| * | `/anthropic/v1/*` | Anthropic data plane |
+| * | `/gemini/v1beta/*`, `/google/v1beta/*` | Google data plane |
+| * | `/<provider>/v1/*`, `/<provider>/<format>/*` | Force a provider by path (e.g. `/opencode-free/v1/...`) |
+| GET | `/?pair=<nonce>` | One-time pairing link: session cookie + redirect to `/`; second use redirects to `/login` |
+| GET | `?token=<dashboard token>` | Signs in on any path (including `/login`), sets the session cookie, redirects, and strips the token from the URL |
+| GET | `/`, SPA assets | Dashboard (session-protected; login page otherwise) |
+| GET/POST | `/login` | Login form / sets the session cookie. Accepts `?token=`; the page explains both sign-in paths (`ocproxy pair rotate`, `ocproxy pair token --new`) |
+| GET | `/favicon.svg`, `/apple-touch-icon.png`, `/inter.woff2`, `/theme.js` | Login chrome. Served without a session. Other SPA assets stay session-protected |
+| POST | `/logout` | Drops the session |
+| GET | `/metrics` | Prometheus text, only when `ui.metrics` is true |
+
+### Data plane
+
+Auth: `Authorization: Bearer <API token>`. Scope is **`proxy`** (the only
+scope). Expiry, allow/deny lists, and rules apply on the machine that receives
+the request.
+
+Optional debug header on primary `/v1`:
+
+| Header | Values |
+|--------|--------|
+| `x-ocproxy-pin-node` | omit / empty = **auto mesh**; `local` = local providers only; `<nodeName>` = prefer that worker when hopping |
+
+CORS applies to the data plane, `/health`, and `/api/node-info`.
+`OPTIONS` preflight returns `204` without authentication and sets
+`Access-Control-Allow-Methods`, `Access-Control-Allow-Headers`, and
+`Access-Control-Max-Age: 86400`. Allow-Headers includes `X-Goog-Api-Key`,
+`Anthropic-Version`, and `Anthropic-Beta`. Expose-Headers includes
+`x-ocproxy-reason`. An empty `cors_origins` list (the default)
+reflects the request `Origin`, or `*` when the request has no origin.
+`OC_PROXY_CORS_ORIGINS` adds comma-separated origins. A non-empty list sets
+`Access-Control-Allow-Origin` only when the request origin matches, or when
+the list contains `*`. Reflected origins also set `Vary: Origin`. Credentials
+are not allowed cross-origin.
+
+Every provider has a lowercase alphanumeric `id` auto-derived from its name
+(`My OpenAI` → `myopenai`), unique across providers. A model field of
+`<id>:<model>` routes to that provider directly, so clients can distinguish two
+providers offering the same model name when a token can access both. Legacy
+configs get IDs automatically on load; `ocproxy provider add|set --id <id>`
+overrides the derived value and `provider list|get` shows it.
+
+`POST /api/tokens` accepts `{ name, upstreams?, expires?, protocol? }`. With
+no providers the token gets the default provider, else every enabled one
+(leaving out `opencode-free` when others exist), the same rule as `token add`;
+the response says so with `upstreams_defaulted: true`. Names are
+matched case-insensitively to configured providers. An unknown name returns
+`400` with the available providers and a close-match suggestion when the
+value looks like a typo. `expires` takes `never`, an ISO date, or `30d` /
+`12h` / `30m`; anything else is a `400`.
+
+- Status: `400` no provider/model, `401` bad or expired token, `403` model or
+  rule denied, disabled provider, or missing scope, `413` body over the cap,
+  `429` rate/concurrency limit (with `Retry-After`), `500` bad config/provider,
+  `502` provider failure, `508` loop detected.
+- Disabled providers return a clear 403 naming the provider and the enable
+  command; a client whose providers are all disabled gets the same on `/models`.
+- Streaming responses are passed through unchanged.
+- **Local failover:** on `429`, `5xx`, network error or timeout, the request walks the
+  client's remaining same-type providers (`failover.enabled` and
+  `failover.max_retries` in `config.json`; legacy `data/failover.json` is
+  migrated on load); the provider's own error response reaches the
+  client when every candidate fails.
+- **Mesh failover:** after local candidates are exhausted (or none apply), the
+  primary may hop to node backends that still advertise the model. Instance
+  cooldown on 429/5xx; whole-node cooldown on unreachable/auth. See
+  [Nodes and mesh](https://theocproxy.pages.dev/guides/nodes).
+- Free-lane shaping normalizes tool results to plain strings on both
+  `content` and `output`, so agent clients that wrap tool output in an
+  envelope stay valid for the gate.
+
+### Dashboard session routes
+
+HttpOnly cookie; mutations need `x-ocproxy-csrf`.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/api/session` | `{ "csrf": string, "local": boolean }` |
+| GET | `/api/status` | version, hostname, platform, `os` (`family`, `distro`, `label`), paths, port, services, and `reload_error` when the live config failed to reload. The proxy service is running whenever this route answers. `os.family` is `windows`, `macos`, `linux`, `android`, `ios`, or null. Linux `distro` is a known id such as `ubuntu`, otherwise null |
+| GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
+| GET | `/api/providers` | Provider views (`/api/upstreams` is the older path): `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
+| POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `default_model`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
+| GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `catalog_url` is that provider's model list; `formats` keeps a stored probe verdict for formats that stay declared; `enabled` toggles. Built-ins refuse DELETE |
+| POST/DELETE | `/api/providers/:name/default` | Set the default provider / clear it (DELETE refuses when `:name` is not the default) |
+| POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, custom headers, and configured egress, like `provider test`: `{ ok, status, ms, error? }` |
+| GET/PUT/DELETE | `/api/providers/:name/icon` | Custom provider avatar. PUT stores ≤256 KiB of PNG/JPEG/WebP/SVG (magic-byte sniffed) under `data/provider-icons/`; GET serves it (SVG scriptless; 404s cache 60s); DELETE removes it. Custom providers only |
+| GET/POST | `/api/nodes` | List / create nodes. Soft-cap default **150**. Responses use `has_token`; the token secret is never returned |
+| PATCH | `/api/nodes/:name` | Change URL, label, soft cap, enabled, or replace/clear token |
+| POST | `/api/nodes/:name/enable`, `/disable`, `/probe`, `/wake`, `/reset` | Enable/disable, health probe/wake, reset **usage** counters + cooldown (not enrollment) |
+| POST | `/api/nodes/probe`, `/wake`, `/reset` | Same actions for every registered node |
+| POST | `/api/nodes/enroll` | Primary: add/refresh a node from enrollment JSON (Enroll / scan or paste: `nodes enroll`) |
+| DELETE | `/api/nodes/:name` | Remove a node |
+| GET/POST/DELETE | `/api/node-links` | Worker: node-session credentials (`nodes rotate`). POST mints a show-once token + enrollment JSON (default expiry 30d). URL path is legacy; product vocabulary is rotate / enroll / Node tokens. |
+| POST | `/api/node-links/:name/rotate` | Worker: mint a **new** coexisting node-session token (copies allowlist from `:name`; does not replace older tokens) |
+| GET | `/api/sessions` | Dashboard browser sessions: public id, created, last seen, request count, label, current flag, and the session limit |
+| POST | `/api/sessions/limit` | `{ max }` from 1 to 50. Saves `ui.session_max` and revokes oldest idle sessions over the limit |
+| POST | `/api/sessions/revoke-others` | Revoke every dashboard session except the current one |
+| DELETE | `/api/sessions/:id` | Revoke one dashboard session |
+| POST | `/api/sessions/revoke-all` | Loopback only: revoke every dashboard session. CLI callers send the local control secret; a signed-in local session can do this too |
+| POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
+| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. `/api/clients` is the older path and still works |
+| POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
+| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
+| POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
+| GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log from `state/ocproxy.db`, newest last; with `name`, follows the token through renames |
+| POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
+| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode); `/api/policies/clients/:name` still works |
+| PATCH | `/api/policies/providers/:name` | Provider policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/providers/:name`. `/api/policies/upstreams/:name` is the older path |
+| GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = provider window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
+| GET/POST | `/api/rules` | Ordered rules: list / add (`id`, `action`, `token`, `model`, `rpm`, `max_output_tokens`); a bad or duplicate id is a 400 |
+| PATCH/DELETE | `/api/rules/:id` | Edit a rule in place (any add field, `id` renames; `null` clears a limit or a match; only changed fields are audited) / remove it |
+| POST | `/api/rules/:id/move` | `{ to }` — move a rule to a position (0 = checked first; clamped to the end) |
+| GET/POST | `/api/policies` | Policy board (rules, tokens, providers, nodes) / add a rule (older path; `POST /api/rules` is the current one) |
+| DELETE | `/api/policies/:id` | Remove a rule (older path; `DELETE /api/rules/:id` is the current one) |
+| GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `create` with `use` or `hostname` selects the new tunnel. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
+| POST | `/api/tunnel/install` | Local-only cloudflared presence check. Missing binary returns the install hint |
+| GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
+| GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
+| GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `timezone`, `tools_mode`. Global `catalog_url` is ignored; set it per provider |
+| GET | `/api/storage` | Byte counts for config, usage, inspector traces, media, logs, audit, and `state/ocproxy.db`, plus `inspector_enabled` and `retention` |
+| POST | `/api/storage/sweep` | Local-only. Removes inspector media folders whose traces are gone |
+| POST | `/api/storage/clear` | Local-only. `{ store, older_than }` or `{ store, all: true }` |
+| GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
+| POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
+| POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |
+| GET | `/api/usage` | 7-day rollups from `state/ocproxy.db` |
+| GET | `/api/logs?name=&lines=` | Log tail (`proxy`, `cloudflared`) |
+| POST | `/api/service` | `{ name: "proxy", action: "stop"\|"restart" }`. The reply is sent first; stop then ends the process, restart schedules `ocproxy service restart`. Start is CLI-only because the dashboard is unreachable while the service is down |
+| GET | `/api/events` | Server-Sent Events (`text/event-stream`): `{ type: "log"\|"request"\|"health" }` frames; recent snapshot first, 20s heartbeat |
+| GET | `/api/models?rich=1[&refresh=1]` | Normalized per-provider model catalog (name, description, pricing, context, capabilities) with cache |
+| GET | `/api/models?mesh=1[&refresh=1]` | Merged catalog: `(providerType, modelId)` → local + node backends; probes workers with stored tokens (TTL ~10m; stale keeps last-known) |
+| GET/POST/DELETE | `/api/egress` | Egress allowlist (same store as `ocproxy egress`). Empty allowlist = direct. `POST { reset: true }` clears to direct; `POST { replace: { from, to } }` edits one URL |
+| POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
+| GET | `/api/tokens` | Paged token list (`limit`/`offset`, `total`); node-link tokens are excluded and counted separately. Each view carries inherited `formats` and `last_used` |
+| GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
+| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) and `enabled` for capture. `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (local-only) |
+| POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response. JSON request bodies up to 256 KB are stored whole; larger captures cannot be replayed and the error says so |
+| GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
+| GET | `/api/export` | Redacted config as JSON |
+| GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset. GET redacts secrets unless `reveal=1` |
+| GET | `/api/config/validate` | Validate `config.json` |
+| GET | `/api/pair/status` | Dashboard URLs, admin token prefix, local-control flag |
+| POST/DELETE | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once). Custom tokens need 16 characters and store no prefix. Pass `revoke_sessions: true` to end existing dashboard sessions. DELETE clears the token |
+| GET/POST | `/api/service/autostart` | Local-only autostart toggle |
+| GET/POST | `/api/logs?name=` | Log tail; `DELETE` clears the named log |
+| POST | `/api/sessions/revoke-surface` | `{ surface: "remote"\|"cloudflared"\|"tailscale"\|"outside" }` — revoke sessions by surface |
+| POST | `/api/sessions/revoke-host` | `{ host }` — revoke sessions by hostname or wildcard suffix |
+| POST | `/api/import` | `{ config, replace?, dry_run? }` — merge (default) or replace the config; `***` values keep the current secret at that path. Returns `{ changed, kept, unknown }` where `unknown` lists schema-unknown keys that are dropped; a `***` with nothing to keep is a 400 |
+
+`POST /api/pair/mint` returns `{ nonce, expires_at }` on loopback when the
+caller presents the local control secret stored next to the service record, or
+when a signed-in local dashboard session is present. `pair` uses it to print
+fresh links without restarting the service. CORS applies to the data plane,
+`/health`, and `/api/node-info` only.
+
+`ocproxy tunnel rotate` and the dashboard rotate action restart a quick
+tunnel and return the new URL. Named tunnels keep their hostname.
+`ocproxy pair start`, `pair rotate`, `pair restart`, and `pair url` accept
+`--tunnel` to rotate before printing, and `--serve` to point Tailscale serve
+at the current port.
+
+## Conventions
+
+- API tokens: `Authorization: Bearer …`.
+- JSON in, JSON out for the management API; form posts only for login/logout.
+- Secrets are never returned: config output is redacted, tokens are shown once,
+  provider views strip credentials. Node enrollment secrets are write-only on
+  the primary (`has_token`).
+
+# ocproxy
+
+Source: https://theocproxy.pages.dev/
+
+# ocproxy
+
+A local proxy that lets coding agents use several providers through
+one port. API tokens, policies, model catalogs, registered **nodes** as
+provider-first mesh backends on `/v1`, Tailscale, cloudflared tunnels, and a
+dashboard share that service. There is no separate gateway listen port.
+
+The built-in OpenCode free lane is optional. When it is enabled, its catalog
+lists only the free models.
+
+## Start here
+
+- [Install](https://theocproxy.pages.dev/install)
+- [Quick start](https://theocproxy.pages.dev/quick-start)
+- [Configuration](https://theocproxy.pages.dev/configuration)
+- [CLI](https://theocproxy.pages.dev/cli)
+- [Endpoints](https://theocproxy.pages.dev/endpoints)
+- [Dashboard](https://theocproxy.pages.dev/dashboard)
+- [Pairing](https://theocproxy.pages.dev/guides/pairing)
+- [Providers](https://theocproxy.pages.dev/guides/providers)
+- [Protocol translation](https://theocproxy.pages.dev/guides/protocol-translation)
+- [Connect a client](https://theocproxy.pages.dev/guides/clients)
+- [Tokens and policies](https://theocproxy.pages.dev/guides/tokens)
+- [Session affinity](https://theocproxy.pages.dev/guides/session-affinity)
+- [Nodes and mesh](https://theocproxy.pages.dev/guides/nodes)
+- [Playground and auto mesh](https://theocproxy.pages.dev/guides/playground)
+- [Exposure](https://theocproxy.pages.dev/guides/exposure)
+- [Backup and restore](https://theocproxy.pages.dev/guides/backup)
+- [Service, reboot, and updates](https://theocproxy.pages.dev/guides/service)
+
+## Local request path
+
+A client sends its token to `http://127.0.0.1:7410` (OpenAI-compatible
+`/v1`, or Anthropic / Google paths). The proxy checks the token (`proxy`
+scope), applies that client's provider list and policies, then forwards—or,
+on a **primary** with registered nodes, may hop to a worker backend for the
+same model. The dashboard and the admin API use the same port after pairing.
+
+Enrollment for workers is separate: **`nodes rotate`** on the worker mints a
+new node-session token (show-once + QR; default 30d), **`nodes enroll`** on the
+primary merges by `host_id` (host fingerprint from `GET /api/node-info`). Soft
+caps and usage reset stay separate from mint. See
+[Nodes and mesh](https://theocproxy.pages.dev/guides/nodes).
+
+### Highlights
+
+- Provider-first mesh on `/v1` (catalog merge, cooldown, failover) — no separate gateway listen port
+- Protocol translation between OpenAI, Anthropic, and Gemini clients and providers
+- Multi-token node sessions; Sessions is one page (dashboard + Node tokens)
+- Playground auto-mesh with optional backend pin

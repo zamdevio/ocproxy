@@ -13,7 +13,7 @@
     "prepack": "bun run scripts/build.ts",
     "pack:check": "pnpm pack --dry-run"
   },
-  "description": "Local proxy gateway for coding agents: many model providers, per-token policies, OpenCode free lane, tunnels, and a unified dashboard.",
+  "description": "Local-first proxy gateway for coding agents: route OpenAI, Anthropic, and Gemini clients to many providers with API tokens, policies, protocol translation, and a dashboard.",
   "keywords": [
     "llm",
     "proxy",
@@ -25,7 +25,15 @@
     "cloudflare",
     "tokens",
     "rate-limits",
-    "provider-mesh"
+    "provider-mesh",
+    "llm-proxy",
+    "api-gateway",
+    "local-first",
+    "openai-compatible",
+    "opencode",
+    "cloudflared",
+    "mesh",
+    "inspector"
   ],
   "license": "MIT",
   "repository": {

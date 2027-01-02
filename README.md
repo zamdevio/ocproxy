@@ -1,30 +1,18 @@
 <div align="center">
-  <img src="https://theocproxy.pages.dev/opencode.svg" width="72" height="72" alt="ocproxy mark" />
+  <img src="https://theocproxy.pages.dev/ocproxy.svg" width="72" height="72" alt="ocproxy mark" />
 
   <h1>ocproxy</h1>
 
-  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-  [![Bun](https://img.shields.io/badge/runtime-Bun-f9f1e1?logo=bun)](https://bun.sh)
-  [![TypeScript](https://img.shields.io/badge/lang-TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-  [![pnpm](https://img.shields.io/badge/workspace-pnpm-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/)
-  [![React](https://img.shields.io/badge/dashboard-React-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-  [![Vite](https://img.shields.io/badge/build-Vite-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
-  [![Tailscale](https://img.shields.io/badge/tailnet-Tailscale-242424?logo=tailscale&logoColor=white)](https://tailscale.com/)
-  [![cloudflared](https://img.shields.io/badge/tunnel-cloudflared-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-  [![OpenAI](https://img.shields.io/badge/API-OpenAI-412991?logo=openai&logoColor=white)](https://platform.openai.com/docs/api-reference)
-  [![Anthropic](https://img.shields.io/badge/API-Anthropic-D4A27F)](https://docs.anthropic.com/)
-  [![Gemini](https://img.shields.io/badge/API-Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
+  [![Release](https://img.shields.io/github/v/release/zamdevio/ocproxy)](https://github.com/zamdevio/ocproxy/releases)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/zamdevio/ocproxy/blob/main/LICENSE)
+  [![CI](https://img.shields.io/github/actions/workflow/status/zamdevio/ocproxy/ci.yml?branch=main)](https://github.com/zamdevio/ocproxy/actions/workflows/ci.yml)
 
-  <p><strong>Multi-provider proxy · provider mesh · API tokens · policies · OpenCode free models · tunnels · dashboard</strong></p>
+  <p><strong>Local proxy gateway for coding agents: one port, many providers, API tokens, policies, tunnels, and a dashboard.</strong></p>
   <p>
-    One local CLI puts coding agents behind hashed API tokens and routes
-    them to OpenCode Go, OpenCode Console, or any OpenAI, Anthropic, or
-    Gemini-compatible provider. Each token can be limited to chosen providers,
-    rate limits, and model rules. Registered worker nodes join the same
-    <code>/v1</code> path as mesh backends (catalog merge, cooldown, failover)—no
-    separate gateway port. The optional OpenCode free lane lists only the free
-    models. Tailscale and cloudflared expose the same port when a phone or
-    another machine needs it, and the dashboard shows the traffic.
+    Point Cursor, Claude Code, OpenCode, or any OpenAI, Anthropic, or Gemini SDK at
+    one local endpoint. ocproxy keeps provider keys on your machine, gives each
+    client its own API token and limits, can translate between wire formats, and
+    exposes the same port over Tailscale or Cloudflare when you need it remotely.
   </p>
   <p>
     <a href="https://theocproxy.pages.dev/">Docs</a> ·
@@ -33,218 +21,252 @@
   </p>
 </div>
 
-## Features
+## Demo
 
-| Area | What you get |
-|------|----------------|
-| **One port** | Proxy, dashboard, and mesh all on **7410** — OpenAI `/v1`, Anthropic, and Google paths. No separate gateway listen port. |
-| **Provider-first mesh** | Registered workers are `/v1` backends. Catalog merges by `(providerType, modelId)`. Local first, then node hops with instance cooldown on 429/5xx and whole-node cooldown on unreachable/auth. |
-| **Multi-token node sessions** | `nodes rotate` mints a **new** coexisting worker token (show-once + QR). `nodes enroll` on the primary merges by host fingerprint (`host_id`). Soft caps stay separate from mint. |
-| **Sessions (single page)** | Dashboard browser sessions plus a **Node tokens** tab on workers (list / mint / revoke). Sidebar **Nodes** stays inventory + enroll. |
-| **Playground auto-mesh** | Completions use a primary API token; the primary picks local or node backends. Optional **Backend pin** (`x-ocproxy-pin-node`) for debug. |
-| **Client tokens & policies** | Hashed secrets, expiry, rotation, provider allowlists, rate limits, ordered rules. |
-| **OpenCode free lane** | Optional built-in provider that lists only free model ids. |
-| **Exposure** | Tailscale serve and cloudflared quick/named tunnels on the same port. |
-| **SDK governance** | `@ocproxy/core` uses inventoriable named + namespace barrels; [expgov](https://github.com/zamdevio/expgov) validates the public surface. |
+[![ocproxy demo](https://theocproxy.pages.dev/demo/poster.png)](https://theocproxy.pages.dev/#demo)
 
-| Surface | URL | Role |
-|---------|-----|------|
-| Documentation | [theocproxy.pages.dev](https://theocproxy.pages.dev/) | Install, CLI, config, mesh, pairing, exposure |
-| GitHub | [github.com/zamdevio/ocproxy](https://github.com/zamdevio/ocproxy) | Source and issues |
+Watch the 65-second walkthrough: add a provider, mint a token, send a request
+from the Playground, add a policy, and see traffic in Overview and Usage.
+
+## What it does
+
+- **One local port** — data plane (`/v1`, OpenAI, Anthropic, and Gemini routes),
+  dashboard, and mesh share port `7410`.
+- **Bring your own providers** — OpenCode Go, OpenCode Console, OpenCode free
+  models, or any OpenAI-, Anthropic-, or Gemini-compatible endpoint.
+- **Protocol translation** — OpenAI clients can talk to Anthropic or Gemini
+  providers and the reverse, including streamed responses.
+- **API tokens and policies** — hashed secrets, expiry, rotation, provider
+  allowlists, model rules, rate limits, body caps, and usage.
+- **Provider mesh** — register worker nodes as extra backends; the primary merges
+  catalogs and fails over without a second gateway port.
+- **Exposure when you need it** — loopback by default; Tailscale serve and
+  Cloudflare quick or named tunnels on demand.
+- **Dashboard** — request inspector, Playground, models, usage, tokens, policies,
+  nodes, backups, logs, and a first-run setup wizard.
+- **Local-first storage** — config and secrets stay on disk with owner-only
+  permissions; the release binary does not need Bun at runtime.
 
 ## Install
 
-Requires **Bun >= 1.1**. The CLI runs on Linux, macOS, and Windows. Paths
-follow each platform: XDG, `~/Library`, or AppData.
+### npm or pnpm (requires Bun 1.1+)
 
 ```bash
 pnpm add -g @zamdevio/ocproxy
-```
-
-```bash
 ocproxy doctor check
 ```
 
-From source:
+npm and source installs need Bun. The release binary does not.
+
+### Release binary (Linux, macOS, Windows)
+
+Download the installer, read it, then run it.
+
+Linux and macOS:
 
 ```bash
-git clone https://github.com/zamdevio/ocproxy.git ~/Tools/ocproxy
-cd ~/Tools/ocproxy
+curl -fsSLO https://github.com/zamdevio/ocproxy/releases/latest/download/install.sh
+less install.sh
+bash install.sh
+```
+
+Windows PowerShell:
+
+```powershell
+Invoke-WebRequest https://github.com/zamdevio/ocproxy/releases/latest/download/install.ps1 -OutFile install.ps1
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+The installer checks the tools it needs, lists any existing ocproxy install,
+verifies `SHA256SUMS`, asks where to install when a terminal is available, and
+adds the binary directory to `PATH` when needed. Use `--bin-dir`, `--web-dir`,
+and `--yes` on Linux/macOS, or `-BinDir`, `-WebDir`, and `-Yes` on Windows.
+`--version VERSION` / `-Version VERSION` selects a release, and `--dry-run` /
+`-WhatIf` prints what would be downloaded and written without changing anything.
+
+### From source
+
+```bash
+git clone https://github.com/zamdevio/ocproxy.git
+cd ocproxy
 pnpm install
 pnpm cli:build
 cd apps/cli && pnpm add -g .
 ocproxy doctor check
 ```
 
-Release binaries. The installer checks the tools it needs, reports optional
-dependencies, lists any ocproxy install already on the machine, and asks where
-to put the binary and the dashboard files when a terminal is available. An
-existing install can be replaced. It prints the current and latest versions,
-and it adds the install directory to PATH when that directory is missing.
-Dashboard files go in the platform data directory.
-`--bin-dir` and `--web-dir` choose those directories, and `--yes` keeps the
-defaults. A missing release or a network failure prints the reason:
-
-Download the installer first, read it, then run it.
-
-Linux and macOS:
-
-```bash
-curl -fsSLO https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh
-less install.sh
-bash install.sh
-```
-
-```bash
-bash install.sh --yes
-```
-
-```bash
-bash install.sh --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
-```
-
-Windows PowerShell:
-
-```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 -OutFile install.ps1
-notepad install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
-```
-
-If the dashboard files are missing, `ocproxy pair assets` reports that, and
-`ocproxy pair assets --install` puts them back.
-
-`ocproxy service enable` starts the service at login. After a reboot the
-service otherwise stays stopped until `ocproxy service start`.
-`ocproxy upgrade` checks for a newer release and marks the matching install
-path as `(recommended)` (binary → `--apply`, package → pnpm / npm / bun).
-Package-manager lines pin the exact version (not `@latest`).
-`ocproxy upgrade --apply` installs that release, shows download progress on a
-TTY, stops and restarts a running service with quiet status lines, refuses
-source checkouts (with a git-pull-and-build hint), and on Windows finishes the
-binary swap in a hidden helper so no console popups appear.
-
-For development, `pnpm dev` runs the CLI from source, `pnpm cli:build`
-rebuilds the dashboard and the CLI bundle, and `pnpm docs:dev` serves the
-documentation site.
+If the dashboard files go missing, `ocproxy pair assets --install` restores them.
 
 ## Quick start
 
-### Single machine
-
 ```bash
 ocproxy provider add go --type opencode-go --api-key oc_sk_...
-ocproxy token add cursor my-cursor-secret --provider go --protocol openai
+ocproxy token add cursor --provider go
 ocproxy service start
-ocproxy completions auto
+ocproxy pair start --remote local
 ```
 
-Point your app at `http://127.0.0.1:7410/v1` and use the API token as
-the API key.
-
-`ocproxy token add NAME --providers a,b` limits a token to those providers.
-Unknown names are ignored when at least one name is real. The command prints
-the available providers and suggests a close match for a typo. If every name
-is unknown, the command fails.
-
-`ocproxy provider add NAME --header "Name: value"` stores custom headers.
-Repeat `--header` for more than one.
-
-`ocproxy models --refresh` asks each provider for its catalog again. A failed
-refresh keeps the last successful list.
-
-### Connecting OpenCode Go and Console
-
-OpenCode Go and the web Console cannot send custom headers, so ocproxy derives
-a stable `x-opencode-session` for them automatically (client hint → static
-override → content fingerprint). One ID per conversation, prompt-cache friendly,
-no client changes. See
-[`docs/guides/session-affinity.md`](./docs/guides/session-affinity.md).
-
-### Mesh (primary + worker)
-
-On the **worker** (service already running on 7410):
+`token add` prints the new token once; copy it. Point a client at
+`http://127.0.0.1:7410/v1` and use that token as the API key. To check the
+connection and list models the token can reach:
 
 ```bash
-ocproxy nodes rotate --url https://worker.example.com:7410 --providers opencode-free
-# optional: --expires never for a long-lived service credential
+curl -sS http://127.0.0.1:7410/v1/models \
+  -H "Authorization: Bearer $OCPROXY_TOKEN"
 ```
 
-On the **primary**:
+The response is a normal OpenAI-style list:
 
-```bash
-ocproxy nodes enroll '<enrollment-json-from-rotate>'
-ocproxy nodes probe
+```json
+{"object":"list","data":[{"id":"...","object":"model","owned_by":"go","provider":"opencode-go"}]}
 ```
 
-Clients still call the **primary** `/v1` with a normal proxy token. The primary
-hops to enrolled workers when needed. Dashboard **Models** shows the merged
-catalog (`via local` / `via node`); **Playground** auto-meshes. Enroll via
-**Nodes → Scan/paste**; mint/revoke on the worker under **Sessions → Node
-tokens**. See [`docs/guides/nodes.md`](./docs/guides/nodes.md) and
-[`docs/guides/playground.md`](./docs/guides/playground.md).
+`ocproxy pair start` opens pairing for the dashboard and prints a single-use
+link. `ocproxy service enable` starts the service automatically at login.
+`ocproxy completions auto` installs shell completions.
 
-## Service
+Need a different provider wire format? Run `ocproxy provider probe NAME` after
+adding the provider so ocproxy knows which formats passed; see
+[protocol translation](https://theocproxy.pages.dev/guides/protocol-translation).
 
-The service listens on one port. The default is `7410`, unless `port` is set
-or `--port` is passed. `--host` and `host` choose the bind address. The
-default is `127.0.0.1`.
+## Connect a client
 
-If the port is busy, start fails and names the process that holds it.
-`--yes` stops that holder only when it is ocproxy.
+| Client | Setup |
+|--------|-------|
+| **Cursor / OpenAI SDK** | Base URL `http://127.0.0.1:7410/v1`, API key = your ocproxy token. |
+| **Claude Code / Anthropic SDK** | Base URL `http://127.0.0.1:7410/anthropic`, API key = your ocproxy token. |
+| **Gemini SDK** | Base URL `http://127.0.0.1:7410/gemini`, API key = your ocproxy token. |
+| **OpenCode Go / Console** | Use the OpenAI-compatible endpoint; ocproxy derives a stable session header automatically. |
 
-`ocproxy pair start --remote local` keeps the service on loopback.
-`--remote tailscale` binds all interfaces. `--remote cloudflared` starts a
-quick tunnel. `--remote auto` prefers Tailscale when it is available.
-
-`pair start --tunnel`, `pair rotate --tunnel`, and `pair restart --tunnel`
-issue a new quick-tunnel URL and print progress while it comes up.
-`pair start --serve`, `pair rotate --serve`, and `pair restart --serve`
-point Tailscale serve at the current port.
+More in [connecting clients](https://theocproxy.pages.dev/guides/clients),
+[providers](https://theocproxy.pages.dev/guides/providers), and
+[session affinity](https://theocproxy.pages.dev/guides/session-affinity).
 
 ## Dashboard
 
-`ocproxy pair` prints a single-use pairing link that expires after five
-minutes. `pair rotate` mints a fresh link without restarting the service.
-`pair logout` revokes dashboard sessions and leaves the proxy running.
+`ocproxy pair start` prints a one-time pairing link that expires after five
+minutes. `ocproxy pair rotate` mints a fresh link without restarting the
+service. `ocproxy pair logout` revokes dashboard sessions.
 
 The dashboard includes:
 
 - Overview with service controls, traffic, and confirmation before stop or restart
-- Request inspector with copy actions and parsed stream views
-- Models catalog with refresh, model-id copy, and a side panel
-- Playground that lists models for the token in use, including a default token
-- API tokens, providers with custom headers, policies, nodes, usage, and logs
-- Cloudflared and Tailscale pages for tunnel and serve controls
-- Sessions (single page): dashboard browser sessions plus a Node tokens tab on workers
-- Models catalog merged across local + node backends; playground auto-mesh with optional pin
-- CORS settings, and a recovery screen when the current surface goes offline
+- Request Inspector with capture controls, timing, headers, bodies, copy actions, and replay
+- Models catalog with refresh and merged local and node backends
+- Playground with automatic mesh routing and an optional debug backend pin
+- API Tokens, Providers, Policies, Nodes, Egress Endpoints, Context, Failover, Usage, and Logs
+- Tunnel and Tailscale pages for exposure controls
+- Sessions for dashboard logins and worker Node tokens
+- Settings with a per-surface public access matrix, retention, and CORS controls
+- Pairing for links, QR codes, and the dashboard token
+- Backup and restore with dry-run plans and passwords
 
-Browser callers get CORS headers on the data plane, `/health`, and dashboard
-responses. An empty `cors_origins` list allows any origin.
-`ocproxy cors list|get|set|add|remove|reset` edits that list.
+Browser callers get CORS headers on the data plane, `/health`, and
+`/api/node-info` only; dashboard routes stay same-origin. Set `cors_origins`
+when callers have known origins.
 
-See [`docs/endpoints.md`](./docs/endpoints.md) for every route, and
-[`docs/index.md`](./docs/index.md) for the rest of the guides.
+See the [dashboard guide](https://theocproxy.pages.dev/dashboard).
+
+## Guides
+
+- [Providers](https://theocproxy.pages.dev/guides/providers)
+- [Protocol translation](https://theocproxy.pages.dev/guides/protocol-translation)
+- [Connect a client](https://theocproxy.pages.dev/guides/clients)
+- [Tokens and policies](https://theocproxy.pages.dev/guides/tokens)
+- [Nodes and provider mesh](https://theocproxy.pages.dev/guides/nodes)
+- [Playground and auto mesh](https://theocproxy.pages.dev/guides/playground)
+- [Exposure with Tailscale and Cloudflare](https://theocproxy.pages.dev/guides/exposure)
+- [Pairing](https://theocproxy.pages.dev/guides/pairing)
+- [Backup and restore](https://theocproxy.pages.dev/guides/backup)
+- [Service, reboot, and updates](https://theocproxy.pages.dev/guides/service)
+- [CLI reference](https://theocproxy.pages.dev/cli)
+- [Configuration](https://theocproxy.pages.dev/configuration)
+- [Endpoints](https://theocproxy.pages.dev/endpoints)
+
+## Update and uninstall
+
+```bash
+ocproxy upgrade
+ocproxy upgrade --apply
+```
+
+`upgrade` checks for a newer release and marks the matching install path. For a
+release binary, `--apply` verifies the archive checksum and swaps the binary;
+for a package install, use the pinned pnpm, npm, or bun command it prints.
+
+To uninstall a release binary, first stop the service and remove any login hook:
+
+```bash
+ocproxy service stop
+ocproxy service disable
+```
+
+Then delete the installed binary and dashboard files. The installer prints both
+paths (`cli` and `dashboard`); on Linux the defaults are `~/.local/bin/ocproxy`
+and `~/.local/share/ocproxy/web`. Remove any `PATH` line the installer added to
+your shell profile.
+
+To uninstall a package install, remove the global package:
+
+```bash
+pnpm remove -g @zamdevio/ocproxy
+```
+
+Your data is not removed automatically. Delete the platform config, data, and
+state directories when you no longer need it:
+
+- Linux: `~/.config/ocproxy`, `~/.local/share/ocproxy`, `~/.local/state/ocproxy`, `~/.cache/ocproxy`
+- macOS: `~/Library/Application Support/ocproxy` and `~/Library/Caches/ocproxy`
+- Windows: `%APPDATA%\ocproxy` and `%LOCALAPPDATA%\ocproxy`
+
+If you set `OCPROXY_HOME`, everything for that install is under that directory.
+
+## Troubleshooting
+
+- **Port already in use** — stop the other ocproxy with `ocproxy service stop`, or
+  `ocproxy service start --yes` when the holder is another ocproxy. For a
+  different process, the error prints the command to stop it.
+- **Dashboard files missing** — run `ocproxy pair assets --install`.
+- **Provider fails** — run `ocproxy provider test NAME` or inspect the error in
+  the dashboard. Run `ocproxy doctor check` for environment checks.
+- **Token rejected** — confirm it is an API token (`proxy` scope) for the
+  provider, and check expiry on the API Tokens page or with `ocproxy token get`.
+- **Remote surface returns 403** — the public surface access matrix may deny
+  that capability. Change it in Settings → Public surface access or with
+  `ocproxy config set ui.access.<surface>.<capability> true`.
+- **Free lane fails** — OpenCode's free tier is unofficial and may change or be
+  rate-limited. Prefer Go, Console, or your own API key for reliable use.
+
+If nothing helps, open an issue with the output of `ocproxy doctor check --json`
+and the relevant log from `ocproxy service logs`.
+
+## Development
+
+Requires Bun 1.1+ and pnpm.
+
+```bash
+pnpm install
+pnpm dev
+pnpm build
+pnpm test
+pnpm docs:dev
+```
+
+The repository is a pnpm workspace: `packages/core`, `packages/proxy`,
+`apps/cli`, `apps/web`, and `apps/docs`. See
+[CONTRIBUTING.md](https://github.com/zamdevio/ocproxy/blob/main/CONTRIBUTING.md)
+and the [maintainer notes](https://github.com/zamdevio/ocproxy/tree/main/maintainer).
 
 ## Disclaimer
 
-OpenCode's free tier is not a supported third-party API. The optional free
-lane impersonates the official OpenCode CLI wire fingerprint to reach those
-models. It may break on any OpenCode release, may be restricted or revoked
-by OpenCode at any time, and using it may not comply with OpenCode's terms.
-It is provided as-is, without affiliation with or endorsement by OpenCode.
-Prefer OpenCode Go, Console, or a Console API key for supported access.
+OpenCode's free tier is not a supported third-party API. The optional free lane
+impersonates the official OpenCode CLI wire fingerprint to reach those models.
+It may break on any OpenCode release, may be restricted or revoked by OpenCode
+at any time, and using it may not comply with OpenCode's terms. It is provided
+as-is, without affiliation with or endorsement by OpenCode. Prefer OpenCode Go,
+Console, or a Console API key for supported access.
 
-## Maintainer docs
+## License
 
-Contributor notes live in [`maintainer/`](./maintainer/). Start at
-[`maintainer/focus.md`](./maintainer/focus.md).
+MIT — see [LICENSE](https://github.com/zamdevio/ocproxy/blob/main/LICENSE).

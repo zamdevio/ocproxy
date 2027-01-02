@@ -1,0 +1,42 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Remove secrets, tokens, and private hostnames before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Describe the behavior you saw and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run ...
+        2. Open ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Paste the output of `ocproxy version` and `ocproxy doctor check --json` (redact secrets).
+      render: json
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and shell
+      placeholder: Linux, macOS, or Windows; version; shell
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `ocproxy service logs` or the dashboard.
+      render: text

@@ -1,13 +1,13 @@
 # Pairing
 
-`ocproxy pair` starts the service if needed and prints a single-use link that
+`ocproxy pair start` starts the service if needed and prints a single-use link that
 expires after five minutes. Before pairing, it checks that the dashboard files
 are present. If they are missing and a local copy exists, it restores them.
 Otherwise it stops and asks for `ocproxy pair assets --install`.
 `ocproxy pair assets` prints where those files are.
 
 ```bash
-ocproxy pair
+ocproxy pair start
 ocproxy pair rotate
 ocproxy pair url
 ocproxy pair logout

@@ -1,33 +1,31 @@
 # ocproxy
 
-> Local multi-provider proxy for coding agents. Client tokens, policies, OpenCode free models, Tailscale, cloudflared tunnels, provider-first node mesh on `/v1`, and a private dashboard share one service (default `127.0.0.1:7410`).
+> Local multi-provider proxy gateway for coding agents. API tokens, policies, protocol translation, provider-first node mesh on `/v1`, Tailscale, cloudflared tunnels, and a private dashboard share one service (default `127.0.0.1:7410`).
 
 Canonical docs: https://theocproxy.pages.dev/
 
-## Product map
-
-- Install and first commands
-- Pairing (single-use links, tunnel / Tailscale serve)
-- Service lifecycle (start, reboot hooks, upgrades)
-- Nodes and mesh (workers as `/v1` backends, probe/wake, rotate/enroll)
-- Endpoints (data plane + dashboard API)
-- Configuration, CLI, tokens/policies, exposure, dashboard
-
 ## Docs
 
-- [Overview](https://theocproxy.pages.dev/): what ocproxy is and the local request path
-- [Install](https://theocproxy.pages.dev/install): npm, source, and release binaries
-- [CLI](https://theocproxy.pages.dev/cli): commands, human output, JSON envelope
-- [Configuration](https://theocproxy.pages.dev/configuration): paths, port, CORS, sessions
-- [Endpoints](https://theocproxy.pages.dev/endpoints): routes on the unified service port
-- [Dashboard](https://theocproxy.pages.dev/dashboard): local SPA control surface
-- [Pairing](https://theocproxy.pages.dev/guides/pairing): pair links, rotate, logout
-- [Tokens and policies](https://theocproxy.pages.dev/guides/tokens): API tokens and rules
-- [Nodes and mesh](https://theocproxy.pages.dev/guides/nodes): register workers, catalog merge, failover
-- [Exposure](https://theocproxy.pages.dev/guides/exposure): local, tailnet, tunnels
-- [Service](https://theocproxy.pages.dev/guides/service): background process, autostart, upgrade
+- [Install](https://theocproxy.pages.dev/install): ocproxy runs on Linux, macOS, and Windows. Release binaries do not need Bun.
+- [Quick start](https://theocproxy.pages.dev/quick-start): This gets ocproxy running locally, creates a client token, and sends a real
+- [Providers](https://theocproxy.pages.dev/guides/providers): A provider is one upstream service ocproxy can send requests to. Provider
+- [Protocol translation](https://theocproxy.pages.dev/guides/protocol-translation): ocproxy translates between OpenAI Chat Completions, Anthropic Messages, and Gemini
+- [Connect a client](https://theocproxy.pages.dev/guides/clients): Create an API token first (`ocproxy token add NAME --provider NAME`), then use
+- [Tokens and policies](https://theocproxy.pages.dev/guides/tokens): API tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
+- [Pairing](https://theocproxy.pages.dev/guides/pairing): `ocproxy pair start` starts the service if needed and prints a single-use link that
+- [Exposure](https://theocproxy.pages.dev/guides/exposure): The service listens on loopback by default.
+- [Nodes and mesh](https://theocproxy.pages.dev/guides/nodes): A **node** is another machine’s ocproxy service that the **primary** can use as
+- [Playground and auto mesh](https://theocproxy.pages.dev/guides/playground): The dashboard **Playground** talks only to **this machine’s** `/v1` (OpenAI-compatible
+- [Backup and restore](https://theocproxy.pages.dev/guides/backup): `ocproxy backup` writes selected parts of an install to one archive and
+- [Service, reboot, and updates](https://theocproxy.pages.dev/guides/service): `ocproxy service start` runs one detached background process. The dashboard
+- [Session affinity](https://theocproxy.pages.dev/guides/session-affinity): Some clients send `x-opencode-session` themselves; OpenCode **Go** and the
+- [CLI](https://theocproxy.pages.dev/cli): `ocproxy help` lists every command. `ocproxy help <command>` shows one group.
+- [Configuration](https://theocproxy.pages.dev/configuration): Config lives in the platform config directory:
+- [Dashboard](https://theocproxy.pages.dev/dashboard): `ocproxy pair start` prints a single-use link. It checks the dashboard files first.
+- [Endpoints](https://theocproxy.pages.dev/endpoints): One unified server (default `127.0.0.1:7410`, `ocproxy service start` or
+- [ocproxy](https://theocproxy.pages.dev/): A local proxy that lets coding agents use several providers through
 
 ## Optional
 
-- [llms-full.txt](https://theocproxy.pages.dev/llms-full.txt): longer install / pair / service / nodes / endpoints digest
+- [llms-full.txt](https://theocproxy.pages.dev/llms-full.txt): full documentation concatenated from docs/
 - [GitHub](https://github.com/zamdevio/ocproxy): source and releases

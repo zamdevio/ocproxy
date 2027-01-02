@@ -1,7 +1,7 @@
 # ocproxy
 
 A local proxy that lets coding agents use several providers through
-one port. Client tokens, policies, model catalogs, registered **nodes** as
+one port. API tokens, policies, model catalogs, registered **nodes** as
 provider-first mesh backends on `/v1`, Tailscale, cloudflared tunnels, and a
 dashboard share that service. There is no separate gateway listen port.
 
@@ -11,11 +11,15 @@ lists only the free models.
 ## Start here
 
 - [Install](./install.md)
+- [Quick start](./quick-start.md)
 - [Configuration](./configuration.md)
 - [CLI](./cli.md)
 - [Endpoints](./endpoints.md)
 - [Dashboard](./dashboard.md)
 - [Pairing](./guides/pairing.md)
+- [Providers](./guides/providers.md)
+- [Protocol translation](./guides/protocol-translation.md)
+- [Connect a client](./guides/clients.md)
 - [Tokens and policies](./guides/tokens.md)
 - [Session affinity](./guides/session-affinity.md)
 - [Nodes and mesh](./guides/nodes.md)
@@ -44,4 +48,3 @@ caps and usage reset stay separate from mint. See
 - Protocol translation between OpenAI, Anthropic, and Gemini clients and providers
 - Multi-token node sessions; Sessions is one page (dashboard + Node tokens)
 - Playground auto-mesh with optional backend pin
-- `@ocproxy/core` explicit barrels for [expgov](https://github.com/zamdevio/expgov) inventory

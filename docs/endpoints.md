@@ -1,7 +1,7 @@
 # Endpoints
 
 One unified server (default `127.0.0.1:7410`, `ocproxy service start` or
-`ocproxy pair`). Clients hit **`/v1`**. Registered workers are **backends** the
+`ocproxy pair start`). Clients hit **`/v1`**. Registered workers are **backends** the
 primary may hop to under a stored enrollment token (provider-first mesh). There
 is no separate pool path.
 
@@ -106,7 +106,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | PATCH | `/api/nodes/:name` | Change URL, label, soft cap, enabled, or replace/clear token |
 | POST | `/api/nodes/:name/enable`, `/disable`, `/probe`, `/wake`, `/reset` | Enable/disable, health probe/wake, reset **usage** counters + cooldown (not enrollment) |
 | POST | `/api/nodes/probe`, `/wake`, `/reset` | Same actions for every registered node |
-| POST | `/api/nodes/enroll` | Primary: add/refresh a node from enrollment JSON (Scan/paste / `nodes enroll`) |
+| POST | `/api/nodes/enroll` | Primary: add/refresh a node from enrollment JSON (Enroll / scan or paste: `nodes enroll`) |
 | DELETE | `/api/nodes/:name` | Remove a node |
 | GET/POST/DELETE | `/api/node-links` | Worker: node-session credentials (`nodes rotate`). POST mints a show-once token + enrollment JSON (default expiry 30d). URL path is legacy; product vocabulary is rotate / enroll / Node tokens. |
 | POST | `/api/node-links/:name/rotate` | Worker: mint a **new** coexisting node-session token (copies allowlist from `:name`; does not replace older tokens) |
@@ -179,7 +179,7 @@ at the current port.
 
 ## Conventions
 
-- Client tokens: `Authorization: Bearer …`.
+- API tokens: `Authorization: Bearer …`.
 - JSON in, JSON out for the management API; form posts only for login/logout.
 - Secrets are never returned: config output is redacted, tokens are shown once,
   provider views strip credentials. Node enrollment secrets are write-only on

@@ -9,6 +9,8 @@ const here = path.resolve(import.meta.dirname, '..');
 function sync() {
   const result = spawnSync(process.execPath, [path.join(here, 'scripts', 'sync.js')], { stdio: 'inherit' });
   if (result.status !== 0) process.exitCode = result.status ?? 1;
+  const llms = spawnSync(process.execPath, [path.join(here, 'scripts', 'llms.mjs')], { stdio: 'inherit' });
+  if (llms.status !== 0) process.exitCode = llms.status ?? 1;
 }
 
 sync();
