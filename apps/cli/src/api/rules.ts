@@ -42,7 +42,7 @@ function removed(ctx: CliContext, id: string): Promise<Response> {
 
 /**
  * `/api/rules*`, plus the older `POST /api/policies` and `DELETE /api/policies/:id`:
- * the dashboard side of `ocproxy policy rule`, through `rules-control.ts`.
+ * the dashboard side of `ocproxy policy rule`, through `../control/rules.ts`.
  * Returns null for paths it does not own.
  */
 export async function handleRulesApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {

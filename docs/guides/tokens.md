@@ -99,7 +99,6 @@ ocproxy policy rule add --action limit --token 'ci-*' --rpm 30
 Policies page does the same.
 
 `--token` and `--model` take globs (`*` matches anything); leaving one out
-matches every token or model. The first matching rule wins. `policy client`
-and `--client` still work as older names for `policy token` and `--token`.
+matches every token or model. The first matching rule wins. `policy upstream` still works as an older name for `policy provider`.
 
 Failed token checks are throttled per caller after repeated failures.

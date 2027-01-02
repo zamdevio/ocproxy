@@ -5,9 +5,7 @@ import {
   type ConfigLoader,
   type RuntimeAdapters,
   type UpstreamConfig,
-  collectCorsOrigins,
   createConfigLoader,
-  dataPlaneCorsHeaders,
   isExpired,
   parseSince,
   readUsage,
@@ -1893,37 +1891,5 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     }
   };
 
-  // Flexible CORS for browser callers (e.g. the ARTEX web UI). Preflight is
-  // answered without authentication; every other response carries the CORS
-  // headers so browsers can read the result. An empty allow-list (default)
-  // reflects the request origin, i.e. "accept any origin".
-  function corsHeaders(req: Request): Record<string, string> {
-    let cfg: Config | null = null;
-    try {
-      cfg = configLoader.load();
-    } catch {
-      /* fall through to env/default */
-    }
-    return dataPlaneCorsHeaders(req, collectCorsOrigins(cfg, runtime.system.env('OC_PROXY_CORS_ORIGINS')));
-  }
-
-  return async function wrapped(req: Request): Promise<Response> {
-    if (req.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: corsHeaders(req) });
-    }
-    let res: Response;
-    try {
-      res = await handle(req);
-    } catch (e) {
-      res = sendJson(500, { error: 'Internal proxy error' });
-    }
-    const headers = new Headers(res.headers);
-    headers.delete('set-cookie');
-    headers.set('content-security-policy', "sandbox; default-src 'none'");
-    headers.set('x-content-type-options', 'nosniff');
-    for (const [key, value] of Object.entries(corsHeaders(req))) {
-      headers.set(key, value);
-    }
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-  };
+  return handle;
 }

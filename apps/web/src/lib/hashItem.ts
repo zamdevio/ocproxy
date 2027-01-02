@@ -1,5 +1,4 @@
 const VIEW_ALIASES: Record<string, string> = {
-  clients: 'tokens',
   upstreams: 'providers',
 };
 

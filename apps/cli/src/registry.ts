@@ -53,7 +53,6 @@ const TUNNEL_ROTATE = {
 const PAIR_QUICK = { flags: '--quick', summary: 'Force a quick tunnel even when a named one is configured' };
 const RULE_FIELDS = [
   { flags: '--token <glob>', summary: 'Match token names (* for all; default all)' },
-  { flags: '--client <glob>', summary: 'Same as --token (older name)' },
   { flags: '--model <glob>', summary: 'Match model names (* for all; default all)' },
   { flags: '--rpm <n|none>', summary: 'Limit: requests per minute' },
   { flags: '--max-output <n|none>', summary: 'Limit: max output tokens' },
@@ -245,7 +244,6 @@ export function buildRegistry(): CommandSpec {
         'Limits, allowlists, and rules',
         [
           leaf('token', 'Token policy: show or update one API token', undefined, TOKEN_POLICY),
-          { ...leaf('client', 'Same as policy token (older name)', undefined, TOKEN_POLICY), hidden: true },
           leaf('provider', 'Provider policy: show or update one provider', undefined, UPSTREAM_LIMITS),
           {
             ...leaf('upstream', 'Same as policy provider (older name)', undefined, UPSTREAM_LIMITS),

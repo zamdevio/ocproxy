@@ -21,7 +21,6 @@ import { control, json, readBody } from './util';
 
 const OWNED_PATHS = new Set([
   '/api/pair/status',
-  '/api/pair/mint',
   '/api/pair/token',
   '/api/config/validate',
   '/api/config/key',
@@ -54,7 +53,7 @@ async function peekBody(req: Request): Promise<Record<string, unknown>> {
 
 /**
  * `/api/settings`, `/api/cors`, pairing, autostart, local-only login, and raw
- * config-key routes. Every config write goes through `settings-control.ts`.
+ * config-key routes. Every config write goes through `control/settings.ts`.
  * Bodies are read only for routes this module owns; other POSTs stay unread
  * so later handlers still see them.
  */
@@ -142,10 +141,6 @@ export async function handleSettingsApi(
       expose_cloudflared: cfg.ui?.expose_cloudflared !== false,
       pairing_available: true,
     });
-  }
-
-  if (path === '/api/pair/mint' && req.method === 'POST') {
-    return json(405, { error: 'pairing links can only be minted from this machine' });
   }
 
   if (path === '/api/pair/token' && (req.method === 'POST' || req.method === 'DELETE')) {

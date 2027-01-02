@@ -42,14 +42,8 @@ export function tokenPolicySummary(data: {
   return parts.join(' · ');
 }
 
-export function upstreamPolicySummary(cfg: {
-  rate_limit?: { requests_per_minute?: number };
-  concurrency?: number;
-}): string {
-  return [
-    cfg.rate_limit?.requests_per_minute != null ? `${cfg.rate_limit.requests_per_minute} rpm` : 'no rpm',
-    cfg.concurrency != null ? `c${cfg.concurrency}` : null,
-  ]
+export function upstreamPolicySummary(data: { rpm?: number | null; concurrency?: number | null }): string {
+  return [data.rpm != null ? `${data.rpm} rpm` : 'no rpm', data.concurrency != null ? `c${data.concurrency}` : null]
     .filter(Boolean)
     .join(' · ');
 }

@@ -164,13 +164,11 @@ describe('sweep: dashboard route contract through the unified handler', () => {
     expect(body.limit).toBe(1);
   });
 
-  test('legacy /api/clients aliases onto /api/tokens (aliases contract)', async () => {
+  test('retired /api/clients is gone', async () => {
     const { handle } = setup();
     const auth = await signedIn(handle);
     const res = await api(handle, auth, '/api/clients');
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { tokens: unknown[] };
-    expect(Array.isArray(body.tokens)).toBe(true);
+    expect(res.status).toBe(404);
   });
 
   test('GET /api/providers — Providers page reads types/presets/upstreams', async () => {

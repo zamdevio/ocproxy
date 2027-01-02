@@ -112,19 +112,16 @@ async function sendProbe(
   throw lastError instanceof Error ? lastError : new Error('probe fetch failed');
 }
 
-/** Send a real minimal completion in one format and persist the verdict on the upstream. */
-export async function probeUpstreamFormat(
+/** Send one probe request and turn the provider response into a verdict. */
+async function probeOnce(
   ctx: CliContext,
+  cfg: Config,
   name: string,
-  rawFormat: string,
-  modelOverride?: string,
+  format: FormatType,
+  model: string,
 ): Promise<ProbeOutcome> {
-  const format = parseFormat(rawFormat);
-  const store = createConfigStore(ctx.configFile, ctx.runtime);
-  const cfg = store.read();
   const upstream = cfg.upstreams[name];
   if (!upstream) throw new ControlError(`provider '${name}' not found`);
-  const model = probeModel(ctx, cfg, name, format, modelOverride);
   const request = formatProbeRequest(upstream, format, model, cfg);
   let status: number | null = null;
   let body = '';
@@ -141,7 +138,29 @@ export async function probeUpstreamFormat(
   const verdict = failure
     ? { ok: false, status: null, error: failure }
     : formatProbeVerdict(format, status ?? 0, body, contentType);
-  const probe = verdict.ok ? 'passed' : 'failed';
+  return {
+    upstream: name,
+    format,
+    probe: verdict.ok ? 'passed' : 'failed',
+    status: verdict.status,
+    error: verdict.error,
+    model,
+  };
+}
+
+/** Send a real minimal completion in one format and persist the verdict on the upstream. */
+export async function probeUpstreamFormat(
+  ctx: CliContext,
+  name: string,
+  rawFormat: string,
+  modelOverride?: string,
+): Promise<ProbeOutcome> {
+  const format = parseFormat(rawFormat);
+  const store = createConfigStore(ctx.configFile, ctx.runtime);
+  const cfg = store.read();
+  if (!cfg.upstreams[name]) throw new ControlError(`provider '${name}' not found`);
+  const model = probeModel(ctx, cfg, name, format, modelOverride);
+  const outcome = await probeOnce(ctx, cfg, name, format, model);
   const accessor = createUpstreamAccessor(
     {
       read: () => {
@@ -160,8 +179,8 @@ export async function probeUpstreamFormat(
     ctx.runtime,
     'cli',
   );
-  accessor.recordFormatProbe(name, format, probe);
-  return { upstream: name, format, probe, status: verdict.status, error: verdict.error, model };
+  accessor.recordFormatProbe(name, format, outcome.probe);
+  return outcome;
 }
 
 /**
@@ -188,32 +207,7 @@ export async function probeUpstreamsForRefresh(ctx: CliContext): Promise<ProbeOu
   }
   const outcomes: ProbeOutcome[] = [];
   for (const target of targets) {
-    const upstream = cfg.upstreams[target.upstream];
-    if (!upstream) continue;
-    const request = formatProbeRequest(upstream, target.format, target.model, cfg);
-    let status: number | null = null;
-    let body = '';
-    let contentType = '';
-    let failure: string | undefined;
-    try {
-      const res = await sendProbe(ctx, cfg, request);
-      status = res.status;
-      contentType = res.headers.get('content-type') ?? '';
-      body = await res.text();
-    } catch (e) {
-      failure = String((e as Error).message);
-    }
-    const verdict = failure
-      ? { ok: false, status: null, error: failure }
-      : formatProbeVerdict(target.format, status ?? 0, body, contentType);
-    outcomes.push({
-      upstream: target.upstream,
-      format: target.format,
-      probe: verdict.ok ? 'passed' : 'failed',
-      status: verdict.status,
-      error: verdict.error,
-      model: target.model,
-    });
+    outcomes.push(await probeOnce(ctx, cfg, target.upstream, target.format, target.model));
   }
   if (outcomes.length) {
     store.update((draft) => {

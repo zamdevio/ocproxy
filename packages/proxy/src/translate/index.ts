@@ -1,6 +1,6 @@
 import type { FormatType, UpstreamConfig } from '@ocproxy/core';
 import { estimateTokens } from '../context';
-import { anthropicErrorBody, geminiErrorBody } from './errors';
+import { anthropicErrorBody, geminiErrorBody, openaiErrorBody } from './errors';
 import type { StreamEvent } from './events';
 import { type RequestTranslation, decodeRequest, encodeRequest } from './ir';
 import { decode, encode } from './registry';
@@ -59,12 +59,6 @@ export function selectFormat(clientFormat: FormatType, cfg: UpstreamConfig): For
   return { kind: 'convert', from: clientFormat, to: target };
 }
 
-/** Kept for callers that only know the two format names. */
-export function planTranslation(client: ClientProtocol, wire: Wire): TranslationPlan {
-  if (client === wire) return { kind: 'native', format: client };
-  return { kind: 'translate', from: client, to: wire };
-}
-
 /** Convert a client request body to the chosen upstream format through the request IR. */
 export function translateRequest(
   client: ClientProtocol,
@@ -109,10 +103,8 @@ export function translateResponse(
 /** Wrap a local ocproxy error body in the client protocol's shape. */
 export function translateError(to: ClientProtocol, status: number, message: string): unknown {
   if (to === 'anthropic') return anthropicErrorBody(status, message);
-  if (to === 'gemini') {
-    return geminiErrorBody(status, message);
-  }
-  return { error: { message, type: 'invalid_request_error', code: 'invalid_request_error' } };
+  if (to === 'gemini') return geminiErrorBody(status, message);
+  return openaiErrorBody(status, message);
 }
 
 export { decode, encode } from './registry';

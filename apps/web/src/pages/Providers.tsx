@@ -225,7 +225,7 @@ export function ProvidersView() {
       key: 'type',
       header: 'Type',
       cellClass: 'text-[var(--muted)]',
-      render: (u: any) => u.cfg?.type,
+      render: (u: any) => u.type,
     },
     {
       key: 'base_url',
@@ -239,9 +239,9 @@ export function ProvidersView() {
       key: 'formats',
       header: 'Formats',
       render: (u: any) =>
-        formatChips(u.formats ?? u.cfg?.formats).length ? (
+        formatChips(u.formats).length ? (
           <span className="inline-flex flex-wrap gap-1">
-            {formatChips(u.formats ?? u.cfg?.formats).map((entry) => (
+            {formatChips(u.formats).map((entry) => (
               <span
                 key={entry.type}
                 title={`${entry.type}: ${entry.label}`}
@@ -262,7 +262,7 @@ export function ProvidersView() {
       header: 'Status',
       title: (u: any) => results[u.name]?.error ?? '',
       render: (u: any) => {
-        const isEnabled = u.cfg?.enabled !== false;
+        const isEnabled = u.enabled !== false;
         const health = results[u.name];
         return (
           <span className="inline-flex items-center gap-2">
@@ -284,7 +284,13 @@ export function ProvidersView() {
     {
       key: 'policy',
       header: 'Policy',
-      render: (u: any) => <PolicyChip type="providers" name={u.name} summary={upstreamPolicySummary(u.cfg ?? {})} />,
+      render: (u: any) => (
+        <PolicyChip
+          type="providers"
+          name={u.name}
+          summary={upstreamPolicySummary({ rpm: u.rpm, concurrency: u.concurrency })}
+        />
+      ),
     },
     {
       key: 'kind',
@@ -298,7 +304,7 @@ export function ProvidersView() {
       align: 'right',
       cellClass: 'whitespace-nowrap w-10',
       render: (u: any) => {
-        const isEnabled = u.cfg?.enabled !== false;
+        const isEnabled = u.enabled !== false;
         return (
           <RowMenu
             label={`Actions for ${u.name}`}
@@ -735,7 +741,7 @@ function DefaultUpstreamDialog({
               : option(
                   u.name,
                   u.name,
-                  [u.type ?? u.cfg?.type, u.enabled === false ? 'disabled' : null, u.default ? 'current' : null]
+                  [u.type, u.enabled === false ? 'disabled' : null, u.default ? 'current' : null]
                     .filter(Boolean)
                     .join(' · '),
                 ),

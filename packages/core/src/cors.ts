@@ -4,16 +4,12 @@ const EXPOSE_HEADERS = 'retry-after, Retry-After, x-ocproxy-reason';
 
 /** Origins from config plus `OC_PROXY_CORS_ORIGINS`. Empty means any origin. */
 export function collectCorsOrigins(
-  cfg: { cors_origins?: unknown; cors?: { allowed_origins?: unknown } } | null | undefined,
+  cfg: { cors_origins?: unknown } | null | undefined,
   envValue?: string | null,
 ): string[] {
   const out: string[] = [];
   if (Array.isArray(cfg?.cors_origins)) {
     for (const item of cfg.cors_origins) if (typeof item === 'string') out.push(item);
-  }
-  const nested = cfg?.cors?.allowed_origins;
-  if (Array.isArray(nested)) {
-    for (const item of nested) if (typeof item === 'string') out.push(item);
   }
   if (envValue) {
     for (const part of String(envValue).split(',')) {

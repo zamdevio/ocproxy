@@ -32,18 +32,3 @@ export function openaiErrorBody(status: number, message: string): unknown {
 export function geminiErrorBody(status: number, message: string): unknown {
   return { error: { code: status, message, status: errorKindForStatus(status).toUpperCase() } };
 }
-
-export function errorBodyFor(protocol: 'openai' | 'anthropic' | 'google', status: number, message: string): unknown {
-  switch (protocol) {
-    case 'anthropic':
-      return anthropicErrorBody(status, message);
-    case 'openai':
-      return openaiErrorBody(status, message);
-    case 'google':
-      return geminiErrorBody(status, message);
-    default: {
-      const exhaustive: never = protocol;
-      return exhaustive;
-    }
-  }
-}

@@ -167,11 +167,11 @@ describe('upstreams API', () => {
   test('list, create, default clear, and the legacy policy route', async () => {
     const ctx = home();
     const list = (await (await call(ctx, 'GET', '/api/upstreams'))?.json()) as {
-      upstreams: Array<{ name: string; default: boolean; cfg: { type: string } }>;
+      upstreams: Array<{ name: string; default: boolean; type: string }>;
     };
     const paid = list.upstreams.find((u) => u.name === 'paid');
     expect(paid?.default).toBe(true);
-    expect(paid?.cfg.type).toBe('openai'); // schema 7 renamed openai-compatible
+    expect(paid?.type).toBe('openai'); // schema 7 renamed openai-compatible
     expect(JSON.stringify(list)).not.toContain('sk-live');
     expect((await call(ctx, 'POST', '/api/upstreams', { name: 'x', type: 'unlisted' }))?.status).toBe(400);
     const created = await call(ctx, 'POST', '/api/upstreams', {
@@ -218,9 +218,9 @@ describe('upstreams API', () => {
       { type: 'anthropic', probe: 'untested' },
     ]);
     const listed = (await (await call(ctx, 'GET', '/api/upstreams'))?.json()) as {
-      upstreams: Array<{ name: string; cfg: { formats: Array<{ type: string; probe: string }> } }>;
+      upstreams: Array<{ name: string; formats: Array<{ type: string; probe: string }> }>;
     };
-    expect(listed.upstreams.find((u) => u.name === 'Venice2')?.cfg.formats).toEqual([
+    expect(listed.upstreams.find((u) => u.name === 'Venice2')?.formats).toEqual([
       { type: 'openai', probe: 'untested' },
       { type: 'anthropic', probe: 'untested' },
     ]);

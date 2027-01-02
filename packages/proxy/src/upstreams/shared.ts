@@ -27,9 +27,7 @@ export function bearer(key: string | undefined): string {
 /** Strip the client protocol prefix and a duplicate /v1 when the base has one. */
 export function genericPath(ctx: AdapterContext): string {
   let pathPart = ctx.incomingPath;
-  const prefix = ({ openai: '/openai', anthropic: '/anthropic', google: '/google' } as Record<string, string>)[
-    ctx.protocol
-  ];
+  const prefix = ({ openai: '/openai', anthropic: '/anthropic' } as Record<string, string>)[ctx.protocol];
   if (prefix && pathPart.startsWith(`${prefix}/`)) pathPart = pathPart.slice(prefix.length);
   const root = baseUrl(ctx) ?? '';
   const version = root.match(/\/(v\d+(?:beta)?)$/)?.[1];

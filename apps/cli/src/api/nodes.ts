@@ -41,7 +41,7 @@ function capOf(raw: Record<string, unknown>): number | undefined {
 
 /**
  * `/api/nodes*`: the dashboard side of `ocproxy nodes`, through
- * `nodes-control.ts`. Returns null for paths it does not own.
+ * `../control/nodes.ts`. Returns null for paths it does not own.
  */
 export async function handleNodesApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {
   const path = url.pathname;

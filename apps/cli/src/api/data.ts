@@ -13,7 +13,7 @@ import { control, json, readBody } from './util';
  * `/api/service`, `/api/failover`, `/api/inspector*`, `/api/logs`, and
  * `/api/export|import`. Shared with the CLI service/inspector/log/config
  * commands where a control function exists; file-backed data operations live
- * here so `ui-api.ts` does not carry them inline.
+ * here so the API dispatcher does not carry them inline.
  */
 
 export interface DataApiHooks {

@@ -171,35 +171,6 @@ function restrictFree(name: string, type: string, models: ModelInfo[], payload?:
 
 function normalize(name: string, type: string, payload: unknown): ModelInfo[] {
   const data = payload as Record<string, unknown>;
-  if (type === 'openrouter') {
-    const list = (data?.data ?? []) as Array<Record<string, unknown>>;
-    return list
-      .map((m) => {
-        const pricing = (m.pricing ?? {}) as Record<string, unknown>;
-        const arch = (m.architecture ?? {}) as Record<string, unknown>;
-        const caps: string[] = [];
-        const input = (arch.input_modalities ?? []) as string[];
-        const output = (arch.output_modalities ?? []) as string[];
-        if (input.includes('image')) caps.push('vision');
-        if (output.includes('image')) caps.push('image');
-        if (m.supported_parameters) {
-          const params = (m.supported_parameters ?? []) as string[];
-          if (params.includes('tools')) caps.push('tools');
-          if (params.includes('reasoning')) caps.push('reasoning');
-        }
-        return {
-          id: String(m.id ?? ''),
-          name: typeof m.name === 'string' ? m.name : undefined,
-          description: typeof m.description === 'string' ? m.description.slice(0, 400) : undefined,
-          context_length: firstNumber(m.context_length),
-          pricing_in: perMillion(pricing.prompt),
-          pricing_out: perMillion(pricing.completion),
-          capabilities: caps.length ? caps : undefined,
-          created: typeof m.created === 'number' ? new Date((m.created as number) * 1000).toISOString() : undefined,
-        } satisfies ModelInfo;
-      })
-      .filter((m) => m.id);
-  }
   if (type === 'google') {
     const list = (data?.models ?? []) as Array<Record<string, unknown>>;
     return list

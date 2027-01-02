@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { decodeAnthropic, encodeAnthropic, encodeAnthropicJson, encodeAnthropicSse } from './anthropic';
-import { anthropicErrorBody, errorBodyFor, errorKindForStatus } from './errors';
+import { anthropicErrorBody, errorKindForStatus } from './errors';
 import type { StreamEvent } from './events';
 import { decodeGemini, encodeGemini } from './gemini';
 import {
   decode,
   encode,
   estimateRequestTokens,
-  planTranslation,
   selectFormat,
   translateError,
   translateRequest,
@@ -163,10 +162,7 @@ describe('request normalization across translation', () => {
     expect(toolUses.some((block) => block.type === 'text' && block.text === '')).toBe(false);
   });
 
-  test('errorBodyFor and translateError use the Gemini error shape for google', () => {
-    expect(errorBodyFor('google', 429, 'slow down')).toEqual({
-      error: { code: 429, message: 'slow down', status: 'RATE_LIMIT_ERROR' },
-    });
+  test('translateError uses the Gemini error shape for google', () => {
     expect(translateError('gemini', 429, 'slow down')).toEqual({
       error: { code: 429, message: 'slow down', status: 'RATE_LIMIT_ERROR' },
     });
@@ -291,18 +287,12 @@ describe('anthropic-wire', () => {
   });
 });
 
-describe('plan and errors', () => {
-  test('plans native, translate, and mismatch', () => {
-    expect(planTranslation('anthropic', 'anthropic')).toEqual({ kind: 'native', format: 'anthropic' });
-    expect(planTranslation('anthropic', 'openai')).toEqual({ kind: 'translate', from: 'anthropic', to: 'openai' });
-    expect(planTranslation('openai', 'anthropic')).toEqual({ kind: 'translate', from: 'openai', to: 'anthropic' });
-  });
-
+describe('errors', () => {
   test('maps error statuses to Anthropic and OpenAI bodies', () => {
     expect(errorKindForStatus(429)).toBe('rate_limit_error');
     expect(errorKindForStatus(529)).toBe('overloaded_error');
     expect(errorKindForStatus(401)).toBe('authentication_error');
-    expect(errorBodyFor('openai', 429, 'slow down')).toEqual({
+    expect(translateError('openai', 429, 'slow down')).toEqual({
       error: { message: 'slow down', type: 'rate_limit_error', code: 'rate_limit_error' },
     });
     expect(translateError('anthropic', 401, 'bad token')).toEqual({

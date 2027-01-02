@@ -9,24 +9,13 @@ import { type ServiceName, isRunning, readService, rebindSuggested } from '../se
 import { currentTailnetIp, isTailnetAddress, isWildcardHost } from '../tailnet';
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
-import { type ApiHooks, controlErrorResponse } from './hooks';
-import { json } from './util';
-
-async function control(work: () => Response): Promise<Response> {
-  try {
-    return await work();
-  } catch (e) {
-    const mapped = controlErrorResponse(e);
-    if (mapped) return mapped;
-    throw e;
-  }
-}
+import type { ApiHooks } from './hooks';
+import { control, json } from './util';
 
 /**
  * Read-oriented dashboard routes (`/api/status`, `/api/models`,
- * `/api/usage`, `/api/logs` tail, `/api/node-links`) plus the worker node-token
- * writes. Each write goes through `node-rotate.ts`, shared with `nodes rotate`.
- * `/api/config` lives in `data.ts` so the local-only rule is not skipped.
+ * `/api/usage`, `/api/logs` tail). `/api/config` and `/api/node-links` live in
+ * their own modules so the local-only and capability rules are not skipped.
  */
 export async function handleConfigApi(
   ctx: CliContext,

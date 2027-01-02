@@ -1,6 +1,5 @@
 import { loadConfig } from '@ocproxy/core';
 import type { RevokeScope, SessionHook } from '../auth/sessions';
-import { ControlError } from '../control';
 import { launchArgs } from '../launch';
 import { logFile } from '../service/services';
 import type { CliContext } from '../types';
@@ -62,12 +61,4 @@ export function advertisedWorkerUrl(ctx: CliContext, req: Request, override?: st
   if (host) return `${proto}://${host}`.replace(/\/$/, '');
   const port = configuredPort ?? 7410;
   return `http://127.0.0.1:${port}`;
-}
-
-export function controlErrorResponse(e: unknown): Response | null {
-  if (!(e instanceof ControlError)) return null;
-  return new Response(JSON.stringify({ error: e.message }), {
-    status: e.message.endsWith('not found') ? 404 : 400,
-    headers: { 'content-type': 'application/json' },
-  });
 }

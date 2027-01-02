@@ -21,7 +21,7 @@ function rulePatchFromFlags(ctx: CliContext): RulePatch {
   const text = (value: string | boolean | undefined) => (typeof value === 'string' ? value : undefined);
   if (ctx.flags.id !== undefined) patch.id = text(ctx.flags.id) ?? '';
   if (ctx.flags.action !== undefined) patch.action = String(ctx.flags.action);
-  const token = ctx.flags.token ?? ctx.flags.client;
+  const token = ctx.flags.token;
   if (token !== undefined) patch.token = text(token) ?? null;
   if (ctx.flags.model !== undefined) patch.model = text(ctx.flags.model) ?? null;
   const rpm = limitFlag(ctx.flags.rpm);
@@ -35,8 +35,7 @@ export async function policyCommand(ctx: CliContext, args: string[]): Promise<vo
   const store = createConfigStore(ctx.configFile, ctx.runtime);
   let [scope, name, ...rest] = args;
 
-  // `client` is the older name for `token`; `upstream` is the older name for `provider`.
-  if (scope === 'client') scope = 'token';
+  // `upstream` is the older name for `provider`.
   if (scope === 'upstream') scope = 'provider';
   // `set` is the explicit edit verb next to add/rm (same as `nodes set`).
   // `policy token set NAME …` and legacy `policy token NAME …` both update in place.

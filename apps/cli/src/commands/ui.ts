@@ -21,11 +21,11 @@ import {
 } from '@ocproxy/core';
 import { handleApi } from '../api';
 import { requireCapability, surfaceCapability } from '../api/access';
-import { controlErrorResponse } from '../api/hooks';
 import { isLocalControl } from '../api/local';
 import { handleSessionApi } from '../api/session';
 import { handleSettingsApi } from '../api/settings';
 import { isLoopbackPeer, isPublicSurface, remoteSurface, requestHost } from '../api/surface';
+import { controlErrorResponse } from '../api/util';
 import {
   type DashboardSession,
   type RevokeScope,

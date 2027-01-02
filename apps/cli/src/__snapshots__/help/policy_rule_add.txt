@@ -7,7 +7,6 @@ Options:
   --action <a>           allow, deny, or limit (default: deny)
   --id <id>              Rule id (default: generated)
   --token <glob>         Match token names (* for all; default all)
-  --client <glob>        Same as --token (older name)
   --model <glob>         Match model names (* for all; default all)
   --rpm <n|none>         Limit: requests per minute
   --max-output <n|none>  Limit: max output tokens

@@ -115,7 +115,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
       if (typeof body.enabled === 'boolean') cfg.enabled = body.enabled;
       mockAuditPush('upstream.updated', u.name, Object.keys(body).join(' '));
     }
-    return { ok: true, upstream: mockUpstreamInfo(u), ...mockUpstreamInfo(u) } as unknown as T;
+    return { ok: true, upstream: mockUpstreamInfo(u) } as unknown as T;
   }
   if (upstreamItem?.[2] === 'default' && method === 'DELETE') {
     for (const u of mockDb.config.upstreams) u.default = false;

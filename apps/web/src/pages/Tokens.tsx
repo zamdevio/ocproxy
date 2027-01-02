@@ -23,8 +23,8 @@ function providerChoices(payload: any): ProviderChoice[] {
   return list
     .map((item: any) => ({
       name: String(item?.name ?? ''),
-      type: String(item?.type ?? item?.cfg?.type ?? 'upstream'),
-      enabled: item?.enabled !== false && item?.cfg?.enabled !== false,
+      type: String(item?.type ?? 'upstream'),
+      enabled: item?.enabled !== false,
       builtin: Boolean(item?.builtin),
     }))
     .filter((item: ProviderChoice) => item.name.length > 0);

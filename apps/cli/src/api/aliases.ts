@@ -1,7 +1,5 @@
 /** Older dashboard API paths, kept for one release after each rename. */
 const LEGACY_PREFIXES: ReadonlyArray<readonly [string, string]> = [
-  ['/api/policies/clients', '/api/policies/tokens'],
-  ['/api/clients', '/api/tokens'],
   ['/api/policies/upstreams', '/api/policies/providers'],
   ['/api/upstreams', '/api/providers'],
 ];

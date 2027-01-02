@@ -84,24 +84,6 @@ function policyShape(info: UpstreamInfo) {
   };
 }
 
-/** Older list consumers read `cfg.type`, `cfg.base_url`, `cfg.enabled`, and the policy fields. */
-function withCfg(info: UpstreamInfo) {
-  return {
-    ...info,
-    cfg: {
-      type: info.type,
-      base_url: info.base_url ?? undefined,
-      enabled: info.enabled,
-      context_window: info.context_window ?? undefined,
-      rate_limit: info.rpm ? { requests_per_minute: info.rpm } : undefined,
-      formats: info.formats,
-      default_model: info.default_model ?? undefined,
-      concurrency: info.concurrency ?? undefined,
-      headers: info.headers,
-    },
-  };
-}
-
 /** Applies a patch body: field changes through the accessor, then `enabled`. */
 function patch(ctx: CliContext, name: string, raw: Record<string, unknown>): UpstreamInfo {
   const flags = flagsFrom(raw);
@@ -148,7 +130,7 @@ export async function handleUpstreamsApi(ctx: CliContext, req: Request, url: URL
       return json(200, {
         types: UPSTREAM_TYPES,
         presets: presetSummaries(),
-        upstreams: listUpstreams(ctx).map(withCfg),
+        upstreams: listUpstreams(ctx),
       });
     if (req.method === 'POST') {
       const raw = await readBody(req);

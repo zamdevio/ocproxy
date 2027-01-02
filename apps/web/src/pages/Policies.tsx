@@ -28,7 +28,7 @@ function parseDeepLink(): { tab: PolicyTab; name: string } {
   const params = new URLSearchParams(query);
   const type = params.get('type') ?? params.get('tab');
   const name = params.get('name') ?? '';
-  if (type === 'token' || type === 'tokens' || type === 'client' || type === 'clients') return { tab: 'tokens', name };
+  if (type === 'token' || type === 'tokens') return { tab: 'tokens', name };
   if (type === 'provider' || type === 'providers' || type === 'upstream' || type === 'upstreams')
     return { tab: 'providers', name };
   if (type === 'node' || type === 'nodes') return { tab: 'nodes', name };
@@ -52,61 +52,22 @@ function csvList(value: string): string[] {
 }
 
 async function fetchPoliciesBundle() {
-  const [res, modelRes, upstreamRes, nodesRes] = await Promise.all([
-    api.getPolicies(),
-    api.getModels().catch(() => null),
-    api.getUpstreams().catch(() => null),
-    api.getNodes().catch(() => null),
-  ]);
-  // `/api/models` is `{ models: { [upstream]: string[] } }`; older servers sent an array.
-  const raw = modelRes?.models ?? modelRes;
-  const list: unknown[] = Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === 'object'
-      ? Object.values(raw as Record<string, unknown>).flatMap((ids) => (Array.isArray(ids) ? ids : []))
-      : [];
+  const [res, modelRes] = await Promise.all([api.getPolicies(), api.getModels()]);
+  const raw = modelRes?.models ?? {};
   const models = [
     ...new Set(
-      list.map((item: any) => String(item?.id ?? item?.name ?? item ?? '')).filter((id: string) => id.length > 0),
+      Object.values(raw as Record<string, unknown>).flatMap((ids) =>
+        Array.isArray(ids) ? ids.map((item) => String(item)).filter((id) => id.length > 0) : [],
+      ),
     ),
   ].sort();
-
-  // Prefer policy-board payloads; fall back to entity APIs so pickers work on older servers too.
-  let upstreams = Array.isArray(res?.upstreams) ? res.upstreams : [];
-  if (upstreams.length === 0) {
-    const raw = Array.isArray(upstreamRes?.upstreams) ? upstreamRes.upstreams : [];
-    upstreams = raw.map((u: any) => ({
-      name: u.name,
-      type: u.cfg?.type ?? u.type,
-      base_url: u.cfg?.base_url ?? u.baseUrl ?? null,
-      rpm: u.cfg?.rate_limit?.requests_per_minute ?? null,
-      concurrency: u.cfg?.concurrency ?? null,
-      enabled: u.cfg?.enabled !== false && u.enabled !== false,
-      builtin: Boolean(u.builtin),
-      default: Boolean(u.default),
-    }));
-  }
-
-  let nodes = Array.isArray(res?.nodes) ? res.nodes : [];
-  if (nodes.length === 0 && nodesRes && typeof nodesRes === 'object') {
-    const raw = Array.isArray(nodesRes.nodes) ? nodesRes.nodes : Array.isArray(nodesRes) ? nodesRes : [];
-    nodes = raw.map((n: any) => ({
-      name: n.name,
-      softCap: n.softCap ?? 150,
-      enabled: n.enabled !== false,
-      usedToday: n.usedToday ?? 0,
-      label: n.label ?? null,
-      url: n.url,
-    }));
-  }
-
   return {
     policies: {
       ...(res && typeof res === 'object' ? res : {}),
       rules: Array.isArray(res?.rules) ? res.rules : [],
       clients: Array.isArray(res?.clients) ? res.clients : [],
-      upstreams,
-      nodes,
+      upstreams: Array.isArray(res?.upstreams) ? res.upstreams : [],
+      nodes: Array.isArray(res?.nodes) ? res.nodes : [],
     },
     models,
   };
@@ -171,7 +132,7 @@ export function PoliciesView() {
       (data?.clients ?? []).map((c: any) => ({
         value: String(c.name),
         hint: c.rpm ? `${c.rpm} rpm` : 'no rpm',
-        keywords: [c.protocol, ...(c.scopes ?? []), ...(c.upstreams ?? [])].filter(Boolean).map(String),
+        keywords: [...(c.upstreams ?? [])].filter(Boolean).map(String),
       })),
     [data],
   );

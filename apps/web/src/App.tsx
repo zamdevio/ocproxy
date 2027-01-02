@@ -57,9 +57,6 @@ const REFRESH_MS = 30_000;
 
 /** Older hash routes, so saved links keep working. */
 const VIEW_ALIASES: Record<string, string> = {
-  clients: 'tokens',
-  cloudflared: 'tunnel',
-  expose: 'tunnel',
   upstreams: 'providers',
 };
 

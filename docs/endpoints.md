@@ -116,13 +116,13 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
 | POST | `/api/sessions/revoke-all` | Loopback only: revoke every dashboard session. CLI callers send the local control secret; a signed-in local session can do this too |
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
-| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. `/api/clients` is the older path and still works |
+| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. |
 | POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
 | GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log from `state/ocproxy.db`, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
-| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode); `/api/policies/clients/:name` still works |
+| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode) |
 | PATCH | `/api/policies/providers/:name` | Provider policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/providers/:name`. `/api/policies/upstreams/:name` is the older path |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = provider window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
 | GET/POST | `/api/rules` | Ordered rules: list / add (`id`, `action`, `token`, `model`, `rpm`, `max_output_tokens`); a bad or duplicate id is a 400 |

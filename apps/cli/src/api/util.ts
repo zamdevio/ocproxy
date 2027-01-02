@@ -37,12 +37,19 @@ export function nullableNumber(value: unknown): number | null | undefined {
   return Number(value);
 }
 
-/** Runs a control call; `ControlError` becomes 404 ("… not found") or 400. */
+/** Maps a `ControlError` to the API response shape; other errors return null. */
+export function controlErrorResponse(e: unknown): Response | null {
+  if (!(e instanceof ControlError)) return null;
+  return json(e.message.endsWith('not found') ? 404 : 400, { error: e.message });
+}
+
+/** Runs a control call; `ControlError` becomes 404 (not found) or 400. */
 export async function control(work: () => Response | Promise<Response>): Promise<Response> {
   try {
     return await work();
   } catch (e) {
-    if (!(e instanceof ControlError)) throw e;
-    return json(e.message.endsWith('not found') ? 404 : 400, { error: e.message });
+    const mapped = controlErrorResponse(e);
+    if (mapped) return mapped;
+    throw e;
   }
 }

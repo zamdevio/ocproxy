@@ -1,6 +1,5 @@
-import { type AccessCapability, createConfigStore, createUpstreamAccessor, loadConfig } from '@ocproxy/core';
+import { type AccessCapability, loadConfig } from '@ocproxy/core';
 import type { SessionSurface } from '../auth/sessions';
-import { readNodes, updateNode } from '../control/nodes';
 import { stopServiceQuiet } from '../service/services';
 import type { CliContext } from '../types';
 import { requireCapability } from './access';
@@ -10,9 +9,10 @@ import { handleConfigApi } from './config';
 import { handleContextApi } from './context';
 import { handleDataApi } from './data';
 import { handleEgressApi } from './egress';
-import { type ApiHooks, controlErrorResponse, scheduleServiceRestart } from './hooks';
+import { type ApiHooks, scheduleServiceRestart } from './hooks';
 import { handleNodeLinksApi } from './node-links';
 import { handleNodesApi } from './nodes';
+import { handlePolicies } from './policies';
 import { handleProviderIconApi } from './provider-icons';
 import { handleRulesApi } from './rules';
 import { handleStorageApi } from './storage';
@@ -20,6 +20,7 @@ import { handleTailscaleApi } from './tailscale';
 import { handleTokensApi } from './tokens';
 import { handleTunnelApi } from './tunnel';
 import { handleUpstreamsApi } from './upstreams';
+import { control } from './util';
 
 /** Capability required for a mutating dashboard API path, if any. */
 function capabilityForPath(path: string): AccessCapability | null {
@@ -58,16 +59,6 @@ function capabilityForPath(path: string): AccessCapability | null {
     return 'manage-data';
   }
   return null;
-}
-
-async function run(work: () => Response | Promise<Response>): Promise<Response> {
-  try {
-    return await work();
-  } catch (e) {
-    const mapped = controlErrorResponse(e);
-    if (mapped) return mapped;
-    throw e;
-  }
 }
 
 /**
@@ -177,72 +168,5 @@ export async function handleApi(
 
     return handlePolicies(ctx, req, url);
   };
-  return run(dispatch);
-}
-
-/** Legacy aggregate `/api/policies` view and `/api/policies/nodes/:name` patch. */
-async function handlePolicies(ctx: CliContext, req: Request, url: URL): Promise<Response> {
-  const path = url.pathname;
-  if (path === '/api/policies' && req.method === 'GET') {
-    const store = createConfigStore(ctx.configFile, ctx.runtime);
-    const cfg = store.read();
-    const accessor = createUpstreamAccessor(store, ctx.runtime, 'dashboard');
-    const nodes = readNodes(ctx).map((node) => ({
-      name: node.name,
-      softCap: node.softCap,
-      enabled: node.enabled !== false,
-      usedToday: node.usedToday,
-      label: node.label ?? null,
-      url: node.url,
-    }));
-    return jsonResponse(200, {
-      rules: cfg.rules,
-      clients: Object.entries(cfg.clients).map(([name, client]) => ({
-        name,
-        rpm: client.rate_limit?.requests_per_minute ?? null,
-        allowed_models: client.allowed_models ?? [],
-        denied_models: client.denied_models ?? [],
-        max_body_bytes: client.max_body_bytes ?? null,
-        tools_mode: client.tools_mode ?? null,
-        expires_at: client.expires_at ?? 'never',
-        upstreams: client.upstreams ?? (client.upstream ? [client.upstream] : []),
-        scopes: client.scopes ?? ['proxy'],
-        protocol: client.protocol ?? 'openai',
-      })),
-      upstreams: accessor.list().map((view) => ({
-        name: view.name,
-        type: view.type,
-        base_url: view.baseUrl ?? view.cfg.base_url ?? null,
-        rpm: view.cfg.rate_limit?.requests_per_minute ?? null,
-        concurrency: view.cfg.concurrency ?? null,
-        enabled: view.enabled,
-        builtin: view.builtin,
-        default: cfg.defaults?.upstream === view.name,
-      })),
-      nodes,
-      tools_mode: cfg.tools_mode ?? 'merge',
-    });
-  }
-  const nodeMatch = path.match(/^\/api\/policies\/nodes\/([^/]+)$/);
-  if (nodeMatch && req.method === 'PATCH') {
-    const name = decodeURIComponent(nodeMatch[1] as string);
-    const body = (await req.json().catch(() => ({}))) as { softCap?: number; enabled?: boolean };
-    const node = updateNode(ctx, name, { cap: body.softCap, enabled: body.enabled }, 'dashboard');
-    return jsonResponse(200, {
-      ok: true,
-      node: {
-        name: node.name,
-        softCap: node.softCap,
-        enabled: node.enabled !== false,
-        usedToday: node.usedToday,
-        label: node.label ?? null,
-      },
-    });
-  }
-  if (path === '/api/policies' || nodeMatch) return jsonResponse(405, { error: 'method not allowed' });
-  return jsonResponse(404, { error: 'not found' });
-}
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  return control(dispatch);
 }

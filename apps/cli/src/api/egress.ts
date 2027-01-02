@@ -6,7 +6,7 @@ const view = (egress: string[]) => ({ ok: true, egress, mode: egress.length ? 'a
 
 /**
  * `/api/egress*`: the dashboard side of `ocproxy egress`, through
- * `egress-control.ts`. Returns null for paths it does not own.
+ * `../control/egress.ts`. Returns null for paths it does not own.
  */
 export async function handleEgressApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {
   const path = url.pathname;

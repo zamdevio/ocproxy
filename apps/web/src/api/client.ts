@@ -235,7 +235,6 @@ export const api = {
   setAutostart: (enabled: boolean) =>
     apiFetch<any>('/api/service/autostart', { method: 'POST', body: JSON.stringify({ enabled }) }),
   tunnelLogin: () => apiFetch<any>('/api/tunnel/login', { method: 'POST' }),
-  tailscaleLogin: () => apiFetch<any>('/api/tailscale/login', { method: 'POST' }),
   updateUpstream: (name: string, patch: UpstreamPatch) =>
     apiFetch<{ ok: boolean; upstream: UpstreamInfo }>(`/api/providers/${encodeURIComponent(name)}`, {
       method: 'PATCH',
@@ -437,7 +436,6 @@ export const api = {
   saveContextBudget: (data: Partial<Omit<ContextBudget, 'configured' | 'strategies'>>) =>
     apiFetch<ContextBudget>('/api/context', { method: 'POST', body: JSON.stringify(data) }),
   resetContextBudget: () => apiFetch<ContextBudget>('/api/context', { method: 'DELETE' }),
-  getTokenContext: (name: string) => apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`),
   saveTokenContext: (name: string, patch: { [K in keyof ContextOverride]?: ContextOverride[K] | null }) =>
     apiFetch<TokenContext>(`/api/context?token=${encodeURIComponent(name)}`, {
       method: 'POST',

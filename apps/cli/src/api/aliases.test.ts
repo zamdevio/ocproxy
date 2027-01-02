@@ -3,10 +3,9 @@ import { canonicalApiUrl } from './aliases';
 
 const path = (raw: string) => canonicalApiUrl(new URL(raw, 'http://127.0.0.1')).pathname;
 
-test('legacy client paths map to tokens', () => {
-  expect(path('/api/clients')).toBe('/api/tokens');
-  expect(path('/api/clients/a%20b/rotate')).toBe('/api/tokens/a%20b/rotate');
-  expect(path('/api/policies/clients/cursor')).toBe('/api/policies/tokens/cursor');
+test('retired client paths pass through unchanged', () => {
+  expect(path('/api/clients')).toBe('/api/clients');
+  expect(path('/api/policies/clients/cursor')).toBe('/api/policies/clients/cursor');
 });
 
 test('legacy upstream paths map to providers', () => {
@@ -23,5 +22,5 @@ test('other paths pass through', () => {
 });
 
 test('query string survives', () => {
-  expect(canonicalApiUrl(new URL('http://h/api/clients?x=1')).search).toBe('?x=1');
+  expect(canonicalApiUrl(new URL('http://h/api/upstreams?x=1')).search).toBe('?x=1');
 });

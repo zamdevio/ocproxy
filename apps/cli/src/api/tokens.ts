@@ -56,7 +56,7 @@ function policyShape(view: TokenView) {
 
 /**
  * `/api/tokens*`, `/api/policies/tokens/:name`, and `/api/audit`: the dashboard
- * side of `ocproxy token` / `policy token`, through `token-control.ts`.
+ * side of `ocproxy token` / `policy token`, through `../control/token.ts`.
  * Returns null for paths it does not own.
  */
 export async function handleTokensApi(ctx: CliContext, req: Request, url: URL): Promise<Response | null> {
