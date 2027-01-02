@@ -221,7 +221,9 @@ describe('integration: fake upstream', () => {
     try {
       const { configPath, token } = setup({
         storage: { inspector: { enabled: true } },
-        upstreams: { 'opencode-free': { type: 'openai', base_url: `${upstream.base}/v1`, api_key: 'sk-upstream', enabled: true } },
+        upstreams: {
+          'opencode-free': { type: 'openai', base_url: `${upstream.base}/v1`, api_key: 'sk-upstream', enabled: true },
+        },
       });
       const res = await chat(
         createProxyHandler({ configPath, runtime }),

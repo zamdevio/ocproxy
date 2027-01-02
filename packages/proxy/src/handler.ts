@@ -1711,11 +1711,11 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             () => streamTruncated.truncated,
           );
           void capture.done
-        .then((record) => {
-          record.truncated = streamTruncated.truncated || record.truncated;
-          remember(record);
-        })
-        .catch(() => {});
+            .then((record) => {
+              record.truncated = streamTruncated.truncated || record.truncated;
+              remember(record);
+            })
+            .catch(() => {});
           const stream = withRelease(capture.body, release);
           return new Response(stream, {
             status: upstreamRes.status,

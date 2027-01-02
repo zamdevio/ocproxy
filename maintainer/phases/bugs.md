@@ -55,6 +55,10 @@ Next free ID: **BUG-058**
   bytes are committed — transparent retry after partial output is impossible;
   **(c)** optional buffered strict retry at latency cost. Start with (a);
   (b) covers empty-stream `200`s only.
+  Detection (a) landed in `packages/proxy/src/stream-health.ts` and
+  `translate/stream.ts`: missing terminals now emit a synthetic frame, audit
+  `stream ended before a terminal event`, and set `trace.truncated`. Pre-first-byte
+  failover (b) is still open.
 - **Related:** Failover UI note in [`checklist.md`](./checklist.md) (Dashboard).
   Observed 2026-12-31 on `opencode-go` → `glm-5.3-flash` through the named
   tunnel (fast `200`s, turns ended mid-batch).
