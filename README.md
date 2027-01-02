@@ -3,10 +3,11 @@
 
   <h1>ocproxy</h1>
 
-  [![Platform: Linux · macOS · Windows](https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-1f5fd6?style=flat-square&labelColor=0a0c11)](#install)
-  [![Providers: OpenAI · Anthropic · Gemini](https://img.shields.io/badge/providers-OpenAI%20%C2%B7%20Anthropic%20%C2%B7%20Gemini-1f5fd6?style=flat-square&labelColor=0a0c11)](#what-it-does)
-  [![Storage: local-first](https://img.shields.io/badge/storage-local--first-1f5fd6?style=flat-square&labelColor=0a0c11)](#what-it-does)
-  [![License: MIT](https://img.shields.io/badge/license-MIT-1f5fd6?style=flat-square&labelColor=0a0c11)](https://github.com/zamdevio/ocproxy/blob/main/LICENSE)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/zamdevio/ocproxy/blob/main/LICENSE)
+  [![Platform](https://img.shields.io/badge/platform-linux%20%7C%20wsl%20%7C%20mac%20%7C%20windows-blue)](#install)
+  [![Runtime](https://img.shields.io/badge/runtime-bun-f9f1e1?logo=bun)](https://bun.sh)
+  [![Providers](https://img.shields.io/badge/providers-OpenAI%20%7C%20Anthropic%20%7C%20Gemini-6d28d9?logo=openai&logoColor=white)](#what-it-does)
+  [![Local-first](https://img.shields.io/badge/local--first-111827?logo=sqlite&logoColor=white)](#what-it-does)
 
   <p><strong>Local proxy gateway for coding agents: one port, many providers, API tokens, policies, tunnels, and a dashboard.</strong></p>
   <p>
