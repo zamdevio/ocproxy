@@ -5,7 +5,7 @@ You are continuing work on **ocproxy** at `/home/amf/Tools/ocproxy` (Bun monorep
 over `/api/*` routes; user-facing docs in `docs/`, internal plans in `maintainer/`).
 
 **Freshness anchor:** this file was last synced at commit
-**`b8d353b` (2027-01-01 UTC)**. Check `git log --oneline -1` before trusting
+**`13c1fed` (2027-01-02 UTC)**. Check `git log --oneline -1` before trusting
 the "Where the work stands" section — if HEAD has moved well past the anchor
 without this file updating, treat the later commits as newer-than-handoff work
 and re-read them first. (The sync commit itself naturally trails HEAD by one
@@ -33,48 +33,47 @@ session ends by re-syncing this file to the new HEAD.**
 GitHub artifacts published, notes extended in `scripts/release/note.txt` before
 tagging). Everything up to and including the presets work is in it.
 
-Since `v0.5.0` there are **46 local commits on `main` (ahead of `origin/main`,
-not pushed yet)**. The first 31 landed the bind coherence, non-chat passthrough,
-provider identity + presets / console rework, usage timezone bucketing
-(BUG-058), and session affinity. The latest 15:
+Since `v0.5.0` there are **40 local commits on `main` (ahead of `origin/main`,
+not pushed yet)**. Shipped in this batch:
 
-- **Trace cap + inspector/usage tweaks** — `storage.inspector.trace_cap`,
-  `session-affinity` guide + demo seed docs, and the T1–T5 console tweaks:
-  `?section=` deep links (T1), consolidated Inspector capture block with
-  confirmed clear and `trace_cap` exposure (T2, preserving another agent's
-  uncommitted draft), Config `?section=` redirects (T4), Usage settings block
-  and Manage link (T3), exposure-aware bottom-left Pairing mint surface chooser
-  with cached QRs (T5), Settings section quick-nav. Receipt
-  `maintainer/shipped/ui-tweaks.md`; `BUG-054` closed (Avg TTFB labels).
-- **Chat payload normalization** — wire-aware request normalization for OpenAI,
-  Anthropic, Gemini; tool-turn translation fixes; target-wire
-  `formats[].base_url`; mesh failover headers/body (BUG-041); session gate
-  honors static/custom/derived sessions including Gemini hints; inspector replay
-  normalization. Receipt `maintainer/shipped/request-normalization.md`.
+- **Access tiers, onboarding, and BUG-057** — per-surface capability matrix with
+  server-side 403 boundary and dashboard dialogs; first-pair setup wizard;
+  truncated/empty 200 stream detection and first-chunk failover; pairing links
+  honor `ui.expose*`.
+- **Polish** — README rewrite around the new-user path, docs site refresh
+  (quick start, providers, clients, protocol translation, generated llms files,
+  theme, PNG social preview, edit links, CI docs build), release-hosted
+  readable installers with `--version`/`-Version` and `--dry-run`/`-WhatIf`,
+  demo seed + fake provider + 65s `demo.mp4`/poster, package metadata,
+  `CONTRIBUTING.md`, `SECURITY.md`, issue forms. Receipt
+  `maintainer/shipped/polish.md`.
+- **Final code scan fixes (BUG-059–BUG-074)** — full API capability coverage
+  for reads and backup/failover/logs/sessions; onboarding remote bootstrap;
+  concurrency slot release; per-attempt egress flags; first-chunk rejection
+  failover; pairing exposure/QR/port handling; colon model IDs; truncated SSE
+  boundary/memory; DST day stepping; malformed cookie handling; state DB
+  migration race; Node SQLite import fallback. Receipt rows in
+  `maintainer/shipped/README.md`.
 
-Full gate green on `327dd36`: biome, knip, madge, expgov, typecheck, 859 tests
-(364 core/proxy/web isolated + 495 CLI), `pnpm build`, `bun scripts/smoke-artifact.ts`.
-
-CI on `origin/main` is green (ci / architecture / Exports). The unpushed batch
-should go out at the next natural boundary after a local gate pass.
+Gate green on `13c1fed`: biome, knip, madge, expgov, typecheck, 893 tests (380
+core/proxy/web isolated + 513 CLI), `pnpm build`, `bun scripts/smoke-artifact.ts`,
+`pnpm docs:build`. Production service was left running; `tailscale serve` was
+restored to `127.0.0.1:7410` after the isolated demo.
 
 ## Work order from here
 
 Canonical order lives in [`phases/README.md`](phases/README.md) ("Now") — always
 re-check it. Summary:
 
-1. **Push the batch** (46 commits, gate-green) and watch the workflows.
-2. [`phases/polish.md`](phases/polish.md) — **next canonical phase**: public surface,
-   demo recording, README and docs-site refresh; do last after the console and
-   permissions settle.
-3. Remaining low bug: BUG-044 (Gemini inspector details) in
-   [`phases/bugs.md`](phases/bugs.md) (next free ID BUG-058).
-4. Remaining exposure tweak: CLI `pair url/start/rotate` and `printTokenLinks`
-   must honor `ui.expose*` (the Pairing page chooser and `?section=` anchors are
-   shipped).
-
-Also queued in [`phases/tailscale.md`](phases/tailscale.md): bind to the tailnet
-IP only (deprioritized; revisit if asked).
+1. **Push the batch** (40 commits, gate-green) and watch the workflows.
+2. No proposed phase is open; [`phases/bugs.md`](phases/bugs.md) has no open
+   entries (next free ID **BUG-075**).
+3. Optional remaining follow-up in [`phases/tailscale.md`](phases/tailscale.md):
+   bind to the tailnet IP only (deprioritized; tailnet IPs change on re-auth,
+   WSL2 NAT).
+4. Manual GitHub-only item from polish: upload `apps/docs/public/og.png` as the
+   repo social preview if not already set (description/homepage/topics updated
+   via `gh repo edit`).
 
 ## Session-ending ritual (how this file stays fresh)
 
