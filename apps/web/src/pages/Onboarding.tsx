@@ -50,8 +50,10 @@ export function OnboardingView() {
           await api.setConfigKey(change.key, change.value);
         }
       }
-      await api.saveSettings(settings);
+      // Save usage retention while the first-run onboarding allowance is still
+      // open (before flipping ui.onboarded to true).
       if (usageRetention !== null) await api.setConfigKey('storage.retention.usage', usageRetention);
+      await api.saveSettings(settings);
       showToast('Setup complete', 'success');
       window.location.hash = '#/overview';
     } catch (err: any) {

@@ -92,7 +92,7 @@ export interface FormatEntry {
   type: UpstreamFormat;
   probe: FormatProbeState;
   /** Serve this format from a different endpoint than the provider base URL. */
-  base_url?: string;
+  base_url?: string | null;
 }
 
 export interface ProbeOutcome {

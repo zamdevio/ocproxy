@@ -83,10 +83,20 @@ export function OverviewView() {
     if (pendingService) return;
     setPendingService(name);
     try {
-      const res =
-        name === 'cloudflared'
-          ? await api.controlTunnel(action === 'restart' ? 'rotate' : action)
-          : await api.controlService(name, action === 'restart' ? 'restart' : 'stop');
+      let res: any;
+      if (name === 'cloudflared' && action === 'restart') {
+        const tunnelMode = (status?.services ?? []).find((s: any) => s.name === 'cloudflared')?.mode;
+        if (tunnelMode === 'named') {
+          await api.controlTunnel('stop');
+          res = await api.controlTunnel('start');
+        } else {
+          res = await api.controlTunnel('rotate');
+        }
+      } else if (name === 'cloudflared') {
+        res = await api.controlTunnel(action);
+      } else {
+        res = await api.controlService(name, action === 'restart' ? 'restart' : 'stop');
+      }
       if (res.stderr) {
         showToast(res.stderr, 'error');
       } else {

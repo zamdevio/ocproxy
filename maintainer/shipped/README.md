@@ -81,6 +81,8 @@ pairing links/QR surface.
 | [access-tiers](./access-tiers.md) | Per-surface capability matrix (`ui.access.<surface>.<capability>`), server 403 boundary, disabled-with-reason UI, Settings matrix, tailnet/cloudflared opt-in |
 | [onboarding](./onboarding.md) | First-pair setup wizard (`ui.onboarded`, presets, custom exposure/access/retention, rerun entry) |
 | [polish](./polish.md) | README/docs-site refresh, generated llms files, release-hosted installers with version/dry-run, demo seed + video/poster, package metadata and community files, final bug-scan fixes |
+| [tailnet-bind](./tailnet-bind.md) | Direct tailnet access binds the current tailnet IP only (never 0.0.0.0) with a loopback companion listener and stale-IP refresh |
+| [deep-audit](./deep-audit.md) | Second repo-wide audit: proxy/core, CLI/service/exposure, and dashboard fixes |
 
 ## Bugs fixed (closed defects)
 

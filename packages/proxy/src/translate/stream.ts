@@ -57,6 +57,7 @@ export function translateSseStream(
   let buffer = '';
   let ended = false;
   let upstreamTerminal = false;
+  let errorEmitted = false;
 
   return new ReadableStream({
     async pull(controller) {
@@ -65,6 +66,7 @@ export function translateSseStream(
       const emit = (events: StreamEvent[]) => {
         for (const event of events) {
           if (event.type === 'finish' || event.type === 'error') upstreamTerminal = true;
+          if (event.type === 'error') errorEmitted = true;
           const piece = encoder.push(event);
           if (!piece) continue;
           controller.enqueue(out.encode(piece));
@@ -114,7 +116,17 @@ export function translateSseStream(
             controller.close();
             return;
           }
+          if (errorEmitted) {
+            ended = true;
+            controller.close();
+            return;
+          }
           emit(decoder.end());
+          if (errorEmitted) {
+            ended = true;
+            controller.close();
+            return;
+          }
           const tail = encoder.end();
           if (tail) {
             controller.enqueue(out.encode(tail));

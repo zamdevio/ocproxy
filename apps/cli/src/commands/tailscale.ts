@@ -1,4 +1,4 @@
-import { formatCliFailure, tailscaleIp } from '@ocproxy/core';
+import { formatCliFailure, loadConfig, tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { unexposeSessionsRow } from '../control/session';
 import {
@@ -13,9 +13,8 @@ import {
   tailscaleServeUrl,
   tailscaleState,
 } from '../control/tailscale';
-import { narrowHost } from '../control/widen';
 import { fail, print, show } from '../output';
-import { readService, stopService } from '../service/services';
+import { isRunning, readService, startService, stopService } from '../service/services';
 import type { CliContext } from '../types';
 import { serviceStart } from './service';
 
@@ -44,6 +43,7 @@ function flagOn(ctx: CliContext, name: string): boolean {
 
 function bindText(proxy: ProxyBind): string {
   if (!proxy.running) return `stopped (config ${proxy.configured_host})`;
+  if (proxy.tailnet_stale) return `${proxy.host} (stale tailnet IP; config ${proxy.configured_host})`;
   if (proxy.host === proxy.configured_host) return `${proxy.host} (config)`;
   return `${proxy.host} (config ${proxy.configured_host}${proxy.bind_reason ? `, ${proxy.bind_reason}` : ''})`;
 }
@@ -59,6 +59,7 @@ function serveText(state: TailscaleState): string {
 function nextStep(state: TailscaleState): string {
   if (state.state !== 'Running')
     return state.state === 'NeedsLogin' ? 'ocproxy tailscale login' : 'ocproxy tailscale on';
+  if (state.proxy.tailnet_stale) return 'ocproxy pair start --remote tailscale (refresh the tailnet IP)';
   if (state.proxy.rebind_suggested)
     return `ocproxy service restart (back to ${state.proxy.configured_host}; pairing links change)`;
   if (state.serve_matches_port === false) return 'ocproxy tailscale serve';
@@ -70,9 +71,19 @@ async function rebindProxy(ctx: CliContext) {
   const silent = ctx.opts.silent;
   ctx.opts.silent = true;
   try {
-    // narrowHost persists 127.0.0.1 only when config says something else; the
-    // restart applies whatever config.host is — matching the old stop+start.
-    await narrowHost(ctx, { restart: true });
+    const cfg = loadConfig(ctx.configFile, ctx.runtime);
+    const record = readService(ctx, 'proxy');
+    if (!isRunning(ctx, record)) return record;
+    const host = cfg.host ?? '127.0.0.1';
+    await stopService(ctx, 'proxy');
+    await startService(ctx, 'proxy', {
+      entryArgs: ['__serve'],
+      preferredPort: record.port ?? cfg.port ?? 7410,
+      host,
+      bindReason: record.bindReason === 'flag' ? 'flag' : undefined,
+      configFile: ctx.configFile,
+      exactPort: true,
+    });
   } finally {
     ctx.opts.silent = silent;
   }
@@ -140,8 +151,13 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
   if (sub === 'serve') {
     // Serve the *running* proxy (fall back to the config/default port), not a
     // stale default: pairing links and the HTTPS surface must agree.
-    const runningPort = readService(ctx, 'proxy');
-    const localPort = Number(ctx.flags['local-port'] ?? ctx.flags.port ?? runningPort?.port ?? 7410);
+    const record = readService(ctx, 'proxy');
+    const runningPort = isRunning(ctx, record) ? record?.port : undefined;
+    const cfgPort = loadConfig(ctx.configFile, ctx.runtime).port ?? 7410;
+    const localPort = Number(ctx.flags['local-port'] ?? ctx.flags.port ?? runningPort ?? cfgPort);
+    if (!Number.isInteger(localPort) || localPort < 1 || localPort > 65535) {
+      fail('--local-port must be an integer between 1 and 65535', ctx.opts);
+    }
     const target = `http://127.0.0.1:${localPort}`;
     const serveArgs = ['serve', '--bg', ...(ctx.flags.http ? [`--http=${ctx.flags.http}`] : []), target];
     const result = await run.run('tailscale', serveArgs, { timeoutMs: 8000 });
@@ -205,7 +221,7 @@ export async function tailscaleCommand(ctx: CliContext, args: string[]): Promise
     return;
   }
   if (sub === 'on') {
-    const { login_url, state } = await controlOrFail(ctx, () => tailscaleOn(ctx));
+    const { login_url, state } = await controlOrFail(ctx, () => tailscaleOn(ctx, { restart: true }));
     if (login_url) print(`login needed: open ${login_url}`, ctx.opts);
     show(
       'tailscale on',

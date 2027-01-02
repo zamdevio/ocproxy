@@ -4,6 +4,7 @@ import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { playgroundSelection } from '../lib/playgroundLink';
+import { useAccess } from '../useAccess';
 
 export function PlaygroundView() {
   const [token, setToken] = useState('');
@@ -21,6 +22,8 @@ export function PlaygroundView() {
   const [nodeNames, setNodeNames] = useState<string[]>([]);
 
   const { showToast } = useToast();
+  const access = useAccess();
+  const canTokens = access.can('manage-tokens');
 
   useEffect(() => {
     void api
@@ -53,13 +56,14 @@ export function PlaygroundView() {
       const ids = Object.values(map).flat();
       let next = ids[0] ?? '';
       const wanted = playgroundSelection(window.location.hash);
+      const explicit = Boolean(wanted.model || wanted.provider);
       if (wanted.model && ids.includes(wanted.model)) next = wanted.model;
       else if (wanted.provider) {
         const grouped = map[wanted.provider] ?? [];
         if (wanted.model && grouped.includes(wanted.model)) next = wanted.model;
         else if (grouped[0]) next = grouped[0];
       }
-      setSelectedModel((current) => (ids.includes(current) ? current : next));
+      setSelectedModel((current) => (explicit ? next : ids.includes(current) ? current : next));
     } catch (err: any) {
       setModelsMap({});
       setSelectedModel('');
@@ -77,6 +81,7 @@ export function PlaygroundView() {
   }, [token]);
 
   useEffect(() => {
+    if (!canTokens) return;
     void (async () => {
       setPreparingToken(true);
       try {
@@ -88,7 +93,7 @@ export function PlaygroundView() {
         setPreparingToken(false);
       }
     })();
-  }, [showToast]);
+  }, [showToast, canTokens]);
 
   useEffect(() => {
     const onHash = () => {
@@ -150,8 +155,8 @@ export function PlaygroundView() {
         title="Data Plane Playground"
         description={
           <>
-            Hits this machine’s <code className="font-mono-data">/v1</code> with a primary API token. Mesh is automatic
-            — the primary picks local or node backends. Optional pin is debug-only.
+            Hits this machine’s <code className="font-mono-data">/openai/v1/...</code> with a primary API token. Mesh is
+            automatic — the primary picks local or node backends. Optional pin is debug-only.
           </>
         }
       />
@@ -174,7 +179,8 @@ export function PlaygroundView() {
             <button
               type="button"
               className="btn-secondary text-xs shrink-0"
-              disabled={preparingToken}
+              disabled={preparingToken || !canTokens}
+              title={canTokens ? undefined : access.reason('manage-tokens').reason}
               onClick={() => {
                 void (async () => {
                   setPreparingToken(true);

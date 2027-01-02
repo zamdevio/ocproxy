@@ -217,6 +217,14 @@ export const api = {
     }),
   clearInspector: () => apiFetch<any>('/api/inspector', { method: 'DELETE' }),
   clearLogs: (name: string) => apiFetch<any>(`/api/logs?name=${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  putProviderIcon: (name: string, body: ArrayBuffer, contentType: string) =>
+    apiRequest(`/api/providers/${encodeURIComponent(name)}/icon`, {
+      method: 'PUT',
+      headers: { 'content-type': contentType || 'application/octet-stream' },
+      body,
+    }),
+  deleteProviderIcon: (name: string) =>
+    apiRequest(`/api/providers/${encodeURIComponent(name)}/icon`, { method: 'DELETE' }),
   getConfigKey: (key: string) => apiFetch<any>(`/api/config/key?key=${encodeURIComponent(key)}`),
   setConfigKey: (key: string, value: unknown) =>
     apiFetch<any>('/api/config/key', { method: 'POST', body: JSON.stringify({ key, value }) }),
@@ -333,6 +341,12 @@ export const api = {
     apiFetch<{ ok: boolean }>(`/api/node-links/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   getModels: () => apiFetch<any>('/api/models'),
   listModelsForToken: async (token: string) => {
+    if (USE_MOCK) {
+      const { handleMockRequest } = await mockApi();
+      return handleMockRequest<{ data?: Array<{ id: string; owned_by?: string }> }>('/openai/v1/models', {
+        method: 'GET',
+      });
+    }
     const res = await fetch('/openai/v1/models', {
       headers: { Authorization: `Bearer ${token}` },
       credentials: 'omit',

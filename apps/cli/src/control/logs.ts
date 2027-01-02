@@ -13,7 +13,11 @@ export function clearLogs(ctx: CliContext, name: unknown = undefined): ServiceNa
   }
   for (const entry of target) {
     const file = logFile(ctx, entry);
-    if (ctx.runtime.fs.statKind(file) === 'file') ctx.runtime.fs.deleteFile(file);
+    if (ctx.runtime.fs.statKind(file) === 'file') {
+      // Truncate instead of unlinking: the running service holds an append fd,
+      // and deleting would leave it writing to an unlinked inode.
+      ctx.runtime.fs.writeText(file, '');
+    }
   }
   return target;
 }

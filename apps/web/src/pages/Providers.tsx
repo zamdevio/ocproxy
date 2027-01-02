@@ -81,7 +81,15 @@ export function ProvidersView() {
     ? data.upstreams.map((item: { name?: string }) => String(item?.name ?? '')).filter(Boolean)
     : [];
   useHashItem('providers', data !== null, (name) => {
-    if (providerNames.includes(name)) setEditTarget(name);
+    if (providerNames.includes(name)) {
+      setEditTarget(name);
+      return true;
+    }
+    void api
+      .getUpstream(name)
+      .then(() => setEditTarget(name))
+      .catch(() => {});
+    return true;
   });
 
   const presets: PresetSummary[] = Array.isArray(data?.presets) ? data.presets : [];
@@ -496,7 +504,10 @@ export function ProvidersView() {
                       <button
                         key={f}
                         type="button"
-                        onClick={() => setPresetFormat(f)}
+                        onClick={() => {
+                          setPresetFormat(f);
+                          setFormats([{ type: f, probe: 'untested' }]);
+                        }}
                         className={`chip font-mono-data ${presetFormat === f ? 'chip-live' : 'chip-muted'}`}
                       >
                         {f}

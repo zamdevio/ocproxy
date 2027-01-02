@@ -7,7 +7,7 @@ export function mockFormats(raw: unknown, previous: FormatEntry[] = []): FormatE
   if (raw === null) return undefined;
   if (!Array.isArray(raw)) return undefined;
   const seen = new Set<string>();
-  const stored = new Map(previous.map((entry) => [entry.type, entry.probe]));
+  const stored = new Map(previous.map((entry) => [entry.type, entry]));
   const out: FormatEntry[] = [];
   for (const entry of raw) {
     const row = (entry ?? {}) as Record<string, unknown>;
@@ -16,7 +16,13 @@ export function mockFormats(raw: unknown, previous: FormatEntry[] = []): FormatE
       throw new Error(`format must be one of: ${UPSTREAM_FORMATS.join(', ')} (no duplicates)`);
     }
     seen.add(type);
-    out.push({ type: type as UpstreamFormat, probe: stored.get(type as UpstreamFormat) ?? 'untested' });
+    const prior = stored.get(type as UpstreamFormat);
+    const base_url = 'base_url' in row ? (row.base_url ? String(row.base_url) : null) : prior?.base_url;
+    out.push({
+      type: type as UpstreamFormat,
+      probe: prior?.probe ?? 'untested',
+      ...(base_url ? { base_url } : {}),
+    });
   }
   return out;
 }
@@ -371,7 +377,15 @@ export const mockDb: MockDb = {
     serve_port: 7410,
     serve_matches_port: true,
     stale_serve: [],
-    proxy: { running: true, host: '127.0.0.1', port: 7410, configured_host: '127.0.0.1', rebind_suggested: false },
+    proxy: {
+      running: true,
+      host: '127.0.0.1',
+      port: 7410,
+      configured_host: '127.0.0.1',
+      rebind_suggested: false,
+      direct_tailnet: false,
+      tailnet_stale: false,
+    },
   },
   sessions: [
     {

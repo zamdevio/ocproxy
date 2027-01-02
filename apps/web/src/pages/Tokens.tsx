@@ -213,7 +213,15 @@ export function TokensView() {
 
   useHashItem('tokens', tokens !== null, (name) => {
     const found = tokens?.find((token) => token.name === name);
-    if (found) openEdit(found);
+    if (found) {
+      openEdit(found);
+      return true;
+    }
+    void api
+      .getToken(name)
+      .then((view) => openEdit(view))
+      .catch(() => {});
+    return true;
   });
 
   const closeEdit = () => {

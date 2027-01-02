@@ -507,37 +507,32 @@ function encodeAnthropicRequest(ir: CanonicalRequest, dropped: string[]): Record
   return out;
 }
 
-/** Convert canonical messages into Gemini `contents`, preserving rich parts and tool turns. */
-function geminiContents(ir: CanonicalRequest, dropped: string[]): unknown[] {
+/** Convert canonical messages into Gemini `contents` and systemInstruction parts. */
+function geminiContents(ir: CanonicalRequest, dropped: string[]): { contents: unknown[]; systemParts: unknown[] } {
   const contents: unknown[] = [];
   const systemParts: unknown[] = [];
-  let lastSystem = true;
-  const push = (role: 'user' | 'model', parts: unknown[], system = false) => {
+  const push = (role: 'user' | 'model', parts: unknown[]) => {
     if (!parts.length) return;
-    if (system) {
-      if (lastSystem) systemParts.push(...parts);
-      else {
-        contents.push({ role, parts });
-        lastSystem = true;
-      }
-      return;
-    }
     const last = contents[contents.length - 1] as { role: string; parts: unknown[] } | undefined;
     if (last?.role === role) last.parts.push(...parts);
     else contents.push({ role, parts });
-    lastSystem = false;
   };
   const system = ir.system !== undefined ? (Array.isArray(ir.system) ? ir.system : [ir.system]) : [];
   const systemText = system
     .map((item) => (typeof item === 'string' ? item : textOf(item)))
     .filter(Boolean)
     .join('\n');
-  if (systemText) push('user', [{ text: systemText }], true);
+  if (systemText) systemParts.push({ text: systemText });
 
   const pendingResults = new Map<string, string>();
   const callNames = new Map<string, string>();
   for (const raw of ir.messages) {
     const row = asRecord(raw);
+    if (row.role === 'system') {
+      const text = typeof row.content === 'string' ? row.content : textOf(row.content);
+      if (text) systemParts.push({ text });
+      continue;
+    }
     const role: 'user' | 'model' = row.role === 'assistant' ? 'model' : 'user';
     if (row.role === 'tool') {
       const callId = String(row.tool_call_id ?? '');
@@ -615,13 +610,14 @@ function geminiContents(ir: CanonicalRequest, dropped: string[]): unknown[] {
     }
     push(role, parts);
   }
-  return systemParts.length ? [{ role: 'user', parts: systemParts }, ...contents] : contents;
+  return { contents, systemParts };
 }
 
 function encodeGeminiRequest(ir: CanonicalRequest, dropped: string[]): Record<string, unknown> {
-  const contents = geminiContents(ir, dropped);
+  const { contents, systemParts } = geminiContents(ir, dropped);
   if (!contents.length) dropped.push('gemini:no message content in IR');
   const out: Record<string, unknown> = { contents };
+  if (systemParts.length) out.systemInstruction = { parts: systemParts };
   const generationConfig: Record<string, unknown> = {};
   if (ir.maxTokens !== undefined) generationConfig.maxOutputTokens = ir.maxTokens;
   if (ir.temperature !== undefined) generationConfig.temperature = ir.temperature;

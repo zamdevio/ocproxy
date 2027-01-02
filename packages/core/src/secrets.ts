@@ -16,11 +16,12 @@ export interface SecretsRecord {
   ui?: { token?: string };
   identity?: { authorization?: string };
   clients?: Record<string, { token?: string }>;
-  upstreams?: Record<string, { api_key?: string; session?: string }>;
+  upstreams?: Record<string, { api_key?: string; session?: string; headers?: Record<string, string> }>;
 }
 
 const SECRET_UPSTREAM_FIELDS = ['api_key', 'session'] as const;
 const SECRET_CLIENT_FIELDS = ['token'] as const;
+const SECRET_HEADER_RE = /authorization|api-key|token|secret|cookie/i;
 
 export function secretsFileFor(configPath: string, runtime: RuntimeAdapters): string {
   return runtime.path.join(runtime.path.dirname(configPath), 'secrets.json');
@@ -97,6 +98,18 @@ export function splitSecrets<T extends Record<string, unknown>>(cfg: T): { confi
           upstream[field] = undefined;
         }
       }
+      const headers = upstream.headers as Record<string, string> | undefined;
+      if (headers && typeof headers === 'object' && !Array.isArray(headers)) {
+        for (const [header, value] of Object.entries(headers)) {
+          if (!SECRET_HEADER_RE.test(header)) continue;
+          secrets.upstreams ??= {};
+          secrets.upstreams[name] ??= {};
+          secrets.upstreams[name].headers ??= {};
+          secrets.upstreams[name].headers[header] = String(value);
+          delete headers[header];
+        }
+        if (Object.keys(headers).length === 0) upstream.headers = undefined;
+      }
     }
   }
   return { config: out as T, secrets };
@@ -140,6 +153,16 @@ export function applySecrets<T extends Record<string, unknown>>(cfg: T, secrets:
       for (const field of SECRET_UPSTREAM_FIELDS) {
         const secret = fields[field];
         if (secret && (upstream[field] === undefined || upstream[field] === null)) upstream[field] = secret;
+      }
+      if (fields.headers) {
+        const headers =
+          upstream.headers && typeof upstream.headers === 'object' && !Array.isArray(upstream.headers)
+            ? { ...(upstream.headers as Record<string, string>) }
+            : {};
+        for (const [header, value] of Object.entries(fields.headers)) {
+          if (headers[header] === undefined) headers[header] = value;
+        }
+        upstream.headers = headers;
       }
       upstreams[name] = upstream;
     }

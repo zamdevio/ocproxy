@@ -4,6 +4,8 @@
  * surface class (tailnet, cloudflared/tunnel, or other outside host).
  */
 
+import { isTailnetAddress } from '../tailnet';
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const FORWARDING_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip'];
 
@@ -50,16 +52,7 @@ export function isPublicSurface(req: Request): boolean {
   return isLoopbackPeer(req) && !isLocalHost(host) && host.length > 0;
 }
 
-export function isTailscaleAddress(value: string): boolean {
-  const ip = value
-    .replace(/^\[|\]$/g, '')
-    .replace(/^::ffff:/, '')
-    .toLowerCase();
-  if (ip.startsWith('fd7a:115c:a1e0:')) return true;
-  const parts = ip.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) return false;
-  return parts[0] === 100 && (parts[1] ?? 0) >= 64 && (parts[1] ?? 0) <= 127;
-}
+export const isTailscaleAddress = isTailnetAddress;
 
 /** Which remote surface a request arrived on, if it is not the local dashboard. */
 export function remoteSurface(req: Request): RemoteSurface | null {

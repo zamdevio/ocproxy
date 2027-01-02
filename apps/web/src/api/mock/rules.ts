@@ -103,6 +103,10 @@ export function mockRules<T>({ path, method, body }: MockRequest): T {
     else if (typeof body.rpm === 'number') upstream.cfg.rate_limit = { requests_per_minute: body.rpm };
     if (body.concurrency === null || body.concurrency === '') upstream.cfg.concurrency = undefined;
     else if (typeof body.concurrency === 'number') upstream.cfg.concurrency = body.concurrency;
+    if (typeof body.enabled === 'boolean') {
+      upstream.enabled = body.enabled;
+      upstream.cfg.enabled = body.enabled;
+    }
     return { ok: true, upstream: { name } } as unknown as T;
   }
   if (path.startsWith('/api/policies/nodes/') && method === 'PATCH') {

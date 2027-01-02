@@ -14,5 +14,5 @@ test('useAccess reads the session capability map with loopback override', () => 
 test('App renders a capability denied dialog with Settings deep link', () => {
   expect(app).toContain("'ocp:capability-denied'");
   expect(app).toContain('Not allowed on this surface');
-  expect(app).toContain('#/settings?section=general');
+  expect(app).toContain('#/settings?section=public-access');
 });

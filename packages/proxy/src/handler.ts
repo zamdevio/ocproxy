@@ -288,6 +288,16 @@ function stripProviderPrefix(name: string, cfg: UpstreamConfig | undefined, valu
   return byName;
 }
 
+function scopedUpstreamNames(client: ClientConfig): string[] {
+  return client.upstreams
+    ? Array.isArray(client.upstreams)
+      ? client.upstreams
+      : [client.upstreams]
+    : client.upstream
+      ? [client.upstream]
+      : [];
+}
+
 function policyModel(raw: string, names: string[], upstreams: Config['upstreams'] = {}): string {
   let value = raw;
   if (raw.includes(':')) {
@@ -521,7 +531,13 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     config: Config,
     forcedUpstream?: string,
   ): Promise<Response> {
-    const requested = client.upstreams ?? (client.upstream ? [client.upstream] : []);
+    const requested = scopedUpstreamNames(client);
+    if (forcedUpstream && requested.length > 0 && !requested.includes(forcedUpstream)) {
+      return sendJson(403, {
+        error: `Provider '${forcedUpstream}' is not allowed for this client`,
+        upstream: forcedUpstream,
+      });
+    }
     const names = forcedUpstream ? [forcedUpstream] : requested;
     const disabled = names.filter((name) => config.upstreams[name]?.enabled === false);
     const active = names.filter((name) => config.upstreams[name] && config.upstreams[name]?.enabled !== false);
@@ -626,8 +642,17 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       try {
         if (fs.statKind(cacheFile) === 'file') {
           const cached = JSON.parse(fs.readText(cacheFile)) as unknown;
-          if (Array.isArray(cached)) {
-            const ids = cached.filter((id): id is string => typeof id === 'string');
+          const rawIds = Array.isArray(cached)
+            ? cached
+            : cached &&
+                typeof cached === 'object' &&
+                !Array.isArray(cached) &&
+                (cached as { v?: number }).v === MODEL_CACHE_VERSION &&
+                Array.isArray((cached as { ids?: unknown }).ids)
+              ? (cached as { ids: unknown[] }).ids
+              : null;
+          if (rawIds) {
+            const ids = rawIds.filter((id): id is string => typeof id === 'string');
             return cfg.type === 'opencode-free' ? ids.filter((id) => id === 'big-pickle' || id.endsWith('-free')) : ids;
           }
         }
@@ -644,13 +669,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     model: string,
     forcedUpstream?: string,
   ): Promise<ResolvedUpstream | null> {
-    const requested = client.upstreams
-      ? Array.isArray(client.upstreams)
-        ? client.upstreams
-        : [client.upstreams]
-      : client.upstream
-        ? [client.upstream]
-        : [];
+    const requested = scopedUpstreamNames(client);
     const names = forcedUpstream ? [forcedUpstream] : requested;
     if (names.length === 0) return null;
     const known: Record<string, UpstreamConfig | undefined> = {};
@@ -770,6 +789,13 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
     if (!(client.scopes ?? []).includes('proxy')) {
       return sendJson(403, { error: 'token lacks the proxy scope' });
     }
+    const scopedProviders = scopedUpstreamNames(client);
+    if (forcedUpstream && scopedProviders.length > 0 && !scopedProviders.includes(forcedUpstream)) {
+      return sendJson(403, {
+        error: `Provider '${forcedUpstream}' is not allowed for this client`,
+        upstream: forcedUpstream,
+      });
+    }
 
     const clientRate = rateAllowed(`client:${client.name}`, client.rate_limit?.requests_per_minute);
     if (!clientRate.ok) {
@@ -827,13 +853,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         }
       }
 
-      const scopedNames = client.upstreams
-        ? Array.isArray(client.upstreams)
-          ? client.upstreams
-          : [client.upstreams]
-        : client.upstream
-          ? [client.upstream]
-          : [];
+      const scopedNames = scopedUpstreamNames(client);
       const policyNames = forcedUpstream ? [...new Set([forcedUpstream, ...scopedNames])] : scopedNames;
       const bareModel = requestedModel ? policyModel(requestedModel, policyNames, config.upstreams) : '';
       if (bareModel && !modelPermitted(client, bareModel)) {
@@ -841,6 +861,92 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       }
 
       const resolved = await resolveUpstream(client, config, requestedModel, forcedUpstream);
+
+      // Ordered rules: first match wins. Evaluated before any provider or mesh
+      // dispatch so deny/limit rules apply equally to local and node backends.
+      let rulesChangedBody = false;
+      for (const rule of config.rules) {
+        if (rule.match.client && !globMatch(rule.match.client, client.name)) continue;
+        if (rule.match.model && !globMatch(rule.match.model, bareModel)) continue;
+        if (rule.action === 'deny') return sendJson(403, { error: 'Denied by rule', rule: rule.id });
+        if (rule.action === 'limit') {
+          if (rule.limit?.rpm) {
+            const ruleRate = rateAllowed(`rule:${rule.id}`, rule.limit.rpm);
+            if (!ruleRate.ok) return rateLimited(`rule:${rule.id}`, ruleRate.retryAfter);
+          }
+          if (json && rule.limit?.max_output_tokens) {
+            const cap = rule.limit.max_output_tokens;
+            if (route.protocol === 'gemini') {
+              const generation =
+                json.generationConfig && typeof json.generationConfig === 'object'
+                  ? (json.generationConfig as Record<string, unknown>)
+                  : {};
+              const current = Number(generation.maxOutputTokens ?? Number.POSITIVE_INFINITY);
+              json.generationConfig = { ...generation, maxOutputTokens: Math.min(current, cap) };
+            } else if (route.protocol === 'anthropic') {
+              const current = Number(json.max_tokens ?? Number.POSITIVE_INFINITY);
+              json.max_tokens = Math.min(current, cap);
+            } else {
+              const current = Number(json.max_tokens ?? json.max_completion_tokens ?? Number.POSITIVE_INFINITY);
+              const capped = Math.min(current, cap);
+              if (json.max_tokens !== undefined) json.max_tokens = capped;
+              else json.max_completion_tokens = capped;
+            }
+            rulesChangedBody = true;
+          }
+        }
+        break;
+      }
+      if (rulesChangedBody) body = new TextEncoder().encode(JSON.stringify(json));
+
+      // Context budgeting: trim before local or mesh dispatch. A mesh-only
+      // request has no local provider window, so only an explicit max_tokens
+      // budget applies.
+      const contextCfg = {
+        ...(config.context ?? {}),
+        ...(client.context ?? {}),
+      } as {
+        enabled?: boolean;
+        strategy?: ContextStrategy;
+        max_tokens?: number;
+        reserve_output?: number;
+        safety_margin?: number;
+        keep_turns?: number;
+        keep_tail?: number;
+      };
+      const conversation =
+        json && Array.isArray(json.messages)
+          ? json.messages
+          : json && Array.isArray(json.contents)
+            ? json.contents
+            : null;
+      if (chatRoute && contextCfg.enabled !== false && json && conversation) {
+        const window = resolved?.cfg?.context_window;
+        const budget =
+          contextCfg.max_tokens ??
+          (window ? window - (contextCfg.reserve_output ?? 1024) - (contextCfg.safety_margin ?? 256) : undefined);
+        if (budget && budget > 0) {
+          const result = applyContext(conversation, {
+            strategy: contextCfg.strategy ?? 'passthrough',
+            budgetTokens: budget,
+            keepTurns: contextCfg.keep_turns,
+            keepTail: contextCfg.keep_tail,
+          });
+          if (result.trimmed > 0) {
+            if (Array.isArray(json.messages)) json.messages = result.messages;
+            else json.contents = result.messages;
+            body = new TextEncoder().encode(JSON.stringify(json));
+            audit(runtime, {
+              id,
+              event: 'context',
+              client: client.name,
+              upstream: resolved?.name ?? 'mesh',
+              detail: `${result.strategy} ${result.before}->${result.after}`,
+            });
+          }
+        }
+      }
+
       // Provider-first mesh: if no local upstream has the model, try node backends
       // from the last probe cache before failing the request.
       const pinNode = (req.headers.get('x-ocproxy-pin-node') ?? '').trim();
@@ -886,6 +992,17 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
               status: hop.status,
               ms: system.now() - startedAt,
               detail: hopGate ? 'free gate rejected the client tool roster' : `via ${nb.upstreamLabel}`,
+            });
+            recordUsage(runtime, resolvePathSet(runtime), {
+              ts: system.now(),
+              client: client.name,
+              upstream: `node:${nb.node}`,
+              model: bareModel,
+              status: hop.status,
+              ms: system.now() - startedAt,
+              bytesIn: body.length,
+              bytesOut: Number(hop.headers.get('content-length') ?? 0) || 0,
+              ...(hopGate ? { reason: FREE_GATE_REASON } : {}),
             });
             const out = new Headers(hop.headers);
             out.delete('content-length');
@@ -943,89 +1060,6 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       if (json && requestedModel && requestedModel !== resolvedModel) {
         json.model = resolvedModel;
         body = new TextEncoder().encode(JSON.stringify(json));
-      }
-
-      // Ordered rules: first match wins.
-      let rulesChangedBody = false;
-      for (const rule of config.rules) {
-        if (rule.match.client && !globMatch(rule.match.client, client.name)) continue;
-        if (rule.match.model && !globMatch(rule.match.model, bareModel)) continue;
-        if (rule.action === 'deny') return sendJson(403, { error: 'Denied by rule', rule: rule.id });
-        if (rule.action === 'limit') {
-          if (rule.limit?.rpm) {
-            const ruleRate = rateAllowed(`rule:${rule.id}`, rule.limit.rpm);
-            if (!ruleRate.ok) return rateLimited(`rule:${rule.id}`, ruleRate.retryAfter);
-          }
-          if (json && rule.limit?.max_output_tokens) {
-            const cap = rule.limit.max_output_tokens;
-            if (route.protocol === 'gemini') {
-              const generation =
-                json.generationConfig && typeof json.generationConfig === 'object'
-                  ? (json.generationConfig as Record<string, unknown>)
-                  : {};
-              const current = Number(generation.maxOutputTokens ?? Number.POSITIVE_INFINITY);
-              json.generationConfig = { ...generation, maxOutputTokens: Math.min(current, cap) };
-            } else if (route.protocol === 'anthropic') {
-              const current = Number(json.max_tokens ?? Number.POSITIVE_INFINITY);
-              json.max_tokens = Math.min(current, cap);
-            } else {
-              const current = Number(json.max_tokens ?? json.max_completion_tokens ?? Number.POSITIVE_INFINITY);
-              const capped = Math.min(current, cap);
-              if (json.max_tokens !== undefined) json.max_tokens = capped;
-              else json.max_completion_tokens = capped;
-            }
-            rulesChangedBody = true;
-          }
-        }
-        break;
-      }
-      if (rulesChangedBody) body = new TextEncoder().encode(JSON.stringify(json));
-
-      // Context budgeting: trim the conversation before it leaves, so the
-      // upstream never sees an over-budget history.
-      const contextCfg = {
-        ...(config.context ?? {}),
-        ...(client.context ?? {}),
-      } as {
-        enabled?: boolean;
-        strategy?: ContextStrategy;
-        max_tokens?: number;
-        reserve_output?: number;
-        safety_margin?: number;
-        keep_turns?: number;
-        keep_tail?: number;
-      };
-      const conversation =
-        json && Array.isArray(json.messages)
-          ? json.messages
-          : json && Array.isArray(json.contents)
-            ? json.contents
-            : null;
-      if (chatRoute && contextCfg.enabled !== false && json && conversation) {
-        const window = upstreamCfg.context_window;
-        const budget =
-          contextCfg.max_tokens ??
-          (window ? window - (contextCfg.reserve_output ?? 1024) - (contextCfg.safety_margin ?? 256) : undefined);
-        if (budget && budget > 0) {
-          const result = applyContext(conversation, {
-            strategy: contextCfg.strategy ?? 'passthrough',
-            budgetTokens: budget,
-            keepTurns: contextCfg.keep_turns,
-            keepTail: contextCfg.keep_tail,
-          });
-          if (result.trimmed > 0) {
-            if (Array.isArray(json.messages)) json.messages = result.messages;
-            else json.contents = result.messages;
-            body = new TextEncoder().encode(JSON.stringify(json));
-            audit(runtime, {
-              id,
-              event: 'context',
-              client: client.name,
-              upstream: upstreamName,
-              detail: `${result.strategy} ${result.before}->${result.after}`,
-            });
-          }
-        }
       }
 
       let upstreamType = upstreamCfg.type ?? 'openai-compatible';
@@ -1175,6 +1209,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
         timedOut: boolean;
         networkError: boolean;
         gateRejected: boolean;
+        limited?: boolean;
         release: () => void;
       }> => {
         const candAdapter = getUpstreamAdapter(candCfg.type ?? 'openai-compatible', targetFormat, clientStream);
@@ -1188,6 +1223,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
             timedOut: false,
             networkError: false,
             gateRejected: false,
+            limited: true,
             release: releaseNoop,
           };
         }
@@ -1358,6 +1394,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       let timedOut = false;
       let failoverFrom: string | undefined;
       let gateRejected = false;
+      let limited = false;
       let release: () => void = (): void => {};
       // The last real upstream response is kept even when every candidate
       // fails: the client should see the gate's own 429/5xx, not a generic
@@ -1380,6 +1417,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           break;
         }
         if (!upstreamRes) {
+          if (attempt.limited) limited = true;
           release();
           continue;
         }
@@ -1470,6 +1508,18 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       }
 
       if (!upstreamRes) {
+        if (limited) {
+          audit(runtime, {
+            id,
+            level: 'warn',
+            event: 'rate',
+            status: 429,
+            client: client.name,
+            upstream: upstreamName,
+            detail: 'provider concurrency limit',
+          });
+          return rateLimited(`concurrency:${upstreamName}`, 1);
+        }
         audit(runtime, {
           id,
           level: 'error',

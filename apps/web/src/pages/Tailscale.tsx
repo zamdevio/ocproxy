@@ -64,6 +64,9 @@ export function TailscaleView() {
   const exposureCopy = access.reason('manage-exposure');
   const proxy = data?.proxy ?? {};
   const rebindSuggested = Boolean(proxy.rebind_suggested);
+  const directTailnet =
+    Boolean(proxy.direct_tailnet) || proxy.host === '0.0.0.0' || proxy.configured_host === '0.0.0.0';
+  const rebindTarget = proxy.tailnet_stale ? (data?.ip ?? 'the current tailnet IP') : proxy.configured_host;
   const hostname = window.location.hostname;
   const onServeOrigin = hostname.endsWith('.ts.net');
   const onTailnet = onServeOrigin || /^100\./.test(hostname);
@@ -74,7 +77,7 @@ export function TailscaleView() {
       "Removes ocproxy's serve handler",
       keepTailnet ? 'keeps the tailnet connected' : 'disconnects the tailnet',
     ];
-    if (rebindSuggested && rebindOnOff) steps.push(`restarts the proxy on ${proxy.configured_host}`);
+    if (rebindSuggested && rebindOnOff) steps.push(`restarts the proxy on ${rebindTarget}`);
     if (revokeOnOff) steps.push('ends tailnet dashboard sessions');
     const lead = `${steps.join(', ')}.`;
     if (onTailnet && (!keepTailnet || onServeOrigin))
@@ -92,7 +95,7 @@ export function TailscaleView() {
         : "Remove ocproxy's serve handler? Other serve config on this machine stays.";
     if (action === 'reset')
       return 'Wipes ALL tailscale serve config on this machine, not just ocproxy. Prefer Stop serve.';
-    return `Restart the proxy on ${proxy.configured_host}? Pairing links change${onLoopback ? '' : ' and this page disconnects'}.`;
+    return `Restart the proxy on ${rebindTarget}? Pairing links change${onLoopback ? '' : ' and this page disconnects'}.`;
   };
 
   const run = async (action: Action) => {
@@ -101,7 +104,11 @@ export function TailscaleView() {
     try {
       const extra: Record<string, boolean> =
         action === 'off'
-          ? { keep_tailnet: keepTailnet, rebind: rebindSuggested && rebindOnOff, revoke_sessions: revokeOnOff }
+          ? {
+              keep_tailnet: keepTailnet,
+              rebind: rebindSuggested && rebindOnOff,
+              ...(revokeOnOff ? { revoke_sessions: true } : {}),
+            }
           : {};
       const res = await api.controlTailscale(action, extra);
       if (action === 'off') {
@@ -128,7 +135,7 @@ export function TailscaleView() {
     }
   };
 
-  /** Persist an explicit bind choice (0.0.0.0 / 127.0.0.1) via the tailscale API. */
+  /** Persist an explicit bind choice (current tailnet IP / 127.0.0.1) via the tailscale API. */
   const setBind = async (direction: 'widen' | 'narrow') => {
     if (busy) return;
     setBusy(direction as Action);
@@ -203,10 +210,15 @@ export function TailscaleView() {
           </Row>
         )}
         <Row label="Proxy bind">{bindText()}</Row>
-        {rebindSuggested && (
+        {proxy.tailnet_stale && (
+          <p className="text-[var(--warn)]">
+            Tailscale now reports {data?.ip ?? 'a new address'}, but the saved bind is {proxy.configured_host}. Refresh
+            the tailnet bind to restart on the current IP.
+          </p>
+        )}
+        {rebindSuggested && !proxy.tailnet_stale && (
           <p className="text-[var(--muted)]">
-            The proxy listens on all interfaces because pairing opened it for the tailnet. Your config says{' '}
-            {proxy.configured_host}.
+            The proxy bind differs from config ({proxy.configured_host}). Move it back to follow the saved host.
           </p>
         )}
       </div>
@@ -265,21 +277,29 @@ export function TailscaleView() {
         ) : null}
         {rebindSuggested && (
           <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => requestRun('rebind')}>
-            {busy === 'rebind' ? 'Restarting…' : `Move proxy to ${proxy.configured_host}`}
+            {busy === 'rebind'
+              ? 'Restarting…'
+              : proxy.tailnet_stale
+                ? `Refresh tailnet IP (${rebindTarget})`
+                : `Move proxy to ${proxy.configured_host}`}
           </button>
         )}
-        {!rebindSuggested && proxy.host !== '0.0.0.0' && proxy.configured_host !== '0.0.0.0' && (
+        {!rebindSuggested && !directTailnet && (
           <button
             type="button"
             className="btn-secondary"
-            disabled={busy !== null}
+            disabled={busy !== null || !running || !data?.ip}
             onClick={() => void setBind('widen')}
-            title="Writes host: 0.0.0.0 in config and restarts the proxy — the direct tailnet-IP link (http://<ip>:port) starts answering"
+            title={
+              !running || !data?.ip
+                ? 'Tailscale must be connected with an IPv4 address before binding the tailnet IP'
+                : `Writes host: ${data.ip} in config and restarts the proxy — the direct tailnet-IP link answers without exposing LAN interfaces; loopback stays available`
+            }
           >
-            {busy === 'widen' ? 'Widening…' : 'Bind 0.0.0.0 (direct tailnet link)'}
+            {busy === 'widen' ? 'Binding…' : 'Bind tailnet IP (direct tailnet link)'}
           </button>
         )}
-        {!rebindSuggested && (proxy.host === '0.0.0.0' || proxy.configured_host === '0.0.0.0') && (
+        {!rebindSuggested && directTailnet && (
           <button
             type="button"
             className="btn-secondary"
@@ -312,12 +332,8 @@ export function TailscaleView() {
         </div>
         {rebindSuggested && (
           <div className="flex items-center gap-2">
-            <Toggle
-              checked={rebindOnOff}
-              onChange={setRebindOnOff}
-              label={`Move the proxy back to ${proxy.configured_host}`}
-            />
-            Move the proxy back to {proxy.configured_host}
+            <Toggle checked={rebindOnOff} onChange={setRebindOnOff} label={`Move the proxy back to ${rebindTarget}`} />
+            Move the proxy back to {rebindTarget}
           </div>
         )}
         <div className="flex items-center gap-2">

@@ -77,7 +77,12 @@ export function verifyPreviousToken(
 ): boolean {
   if (!stored.previous_token_hash) return false;
   if (!cryptoPort.timingSafeEqual(tokenHash(cryptoPort, presented), stored.previous_token_hash)) return false;
-  return !isExpired(nowMs, stored.grace_expires_at);
+  if (!stored.grace_expires_at) return false;
+  if (stored.grace_expires_at !== 'never') {
+    const grace = Date.parse(stored.grace_expires_at);
+    if (!Number.isFinite(grace) || nowMs >= grace) return false;
+  }
+  return true;
 }
 
 export function isExpired(nowMs: number, expiresAt?: string): boolean {

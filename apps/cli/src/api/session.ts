@@ -8,6 +8,7 @@ import {
   parseRevokeScope,
 } from '../auth/sessions';
 import type { CliContext } from '../types';
+import { isLocalControl } from './local';
 import { json, readBody } from './util';
 
 export interface SessionApiStore {
@@ -93,6 +94,7 @@ export async function handleSessionApi(
   if (path.startsWith('/api/sessions/') && req.method === 'DELETE') {
     const publicId = decodeURIComponent(path.slice('/api/sessions/'.length));
     if (publicId === 'revoke-all') {
+      if (!isLocalControl(req)) return json(403, { error: 'sessions can only be revoked from this machine' });
       store.revokeWhere(() => true);
       store.persist();
       return json(200, { ok: true });

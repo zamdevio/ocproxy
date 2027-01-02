@@ -42,8 +42,9 @@ polish (demo, README/docs site, release-hosted installers, package metadata,
 and final bug-scan fixes). The CLI pairing/token link exposure tweak is done and
 covered by tests.
 
-[`tailscale.md`](./tailscale.md) stays an open follow-up: bind to the tailnet IP only.
-Still not doing (tailnet IPs change on re-auth; WSL2 NAT); revisit if asked.
+Tailscale direct bind to the current tailnet IP only (never `0.0.0.0`) has shipped;
+receipt in [`../shipped/tailnet-bind.md`](../shipped/tailnet-bind.md). No proposed
+phase is open.
 
 ## Gate between pieces of work
 

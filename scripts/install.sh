@@ -250,10 +250,10 @@ default_web_dir() {
     return
   fi
   if [ "$os" = "darwin" ]; then
-    printf '%s/Library/Application Support/ocproxy/web' "$HOME"
+    printf '%s/Library/Application Support/ocproxy/web' "${HOME:-}"
     return
   fi
-  printf '%s/ocproxy/web' "${XDG_DATA_HOME:-$HOME/.local/share}"
+  printf '%s/ocproxy/web' "${XDG_DATA_HOME:-${HOME:-}/.local/share}"
 }
 
 ask_dir() {

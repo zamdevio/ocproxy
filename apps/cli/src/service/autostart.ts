@@ -1,13 +1,29 @@
 import path from 'node:path';
 import type { CliContext } from '../types';
 
-function launch(): { exec: string; args: string[] } {
+function launch(ctx?: CliContext): { exec: string; args: string[] } {
   const script = process.argv[1] ?? '';
   const base = path.basename(script).toLowerCase();
-  if (script.endsWith('.js') || script.endsWith('.ts') || base === 'cli.js') {
-    return { exec: process.execPath, args: [script, 'service', 'start'] };
+  const serviceArgs = ['service', 'start'];
+  if (ctx) {
+    serviceArgs.push('--config', ctx.configFile);
+    try {
+      const recordFile = ctx.runtime.path.join(ctx.paths.runtime, 'proxy.json');
+      if (ctx.runtime.fs.statKind(recordFile) === 'file') {
+        const record = JSON.parse(ctx.runtime.fs.readText(recordFile)) as { host?: unknown; port?: unknown };
+        if (typeof record.host === 'string' && record.host) serviceArgs.push('--host', record.host);
+        if (typeof record.port === 'number' && Number.isInteger(record.port)) {
+          serviceArgs.push('--port', String(record.port));
+        }
+      }
+    } catch {
+      /* fall back to config */
+    }
   }
-  return { exec: process.execPath, args: ['service', 'start'] };
+  if (script.endsWith('.js') || script.endsWith('.ts') || base === 'cli.js') {
+    return { exec: process.execPath, args: [script, ...serviceArgs] };
+  }
+  return { exec: process.execPath, args: serviceArgs };
 }
 
 function quote(value: string): string {
@@ -39,7 +55,7 @@ export function autostartEnabled(ctx: CliContext): boolean {
 }
 
 export async function enableAutostart(ctx: CliContext): Promise<string> {
-  const { exec, args } = launch();
+  const { exec, args } = launch(ctx);
   const platform = ctx.runtime.system.platform;
   const target = autostartPath(ctx);
   ctx.runtime.fs.mkdirp(path.dirname(target));

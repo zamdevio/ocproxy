@@ -2,13 +2,14 @@ import { createConfigStore, loadConfig } from '@ocproxy/core';
 import { tailscaleIp } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import { ensureTailscaleServe, tailscaleServeTargetPort, tailscaleServeUrl } from '../control/tailscale';
-import { widenHost } from '../control/widen';
+import { refreshTailnetBind, widenHost } from '../control/widen';
 import { fail, print } from '../output';
 import { renderQrTerminal } from '../qrterm';
 import { localControlHeaders } from '../service/local-control';
 import { type BindReason, isRunning, liveTunnelUrl, readService, startService, stopService } from '../service/services';
 import { ensureWebAssets, pairAssetsCommand } from '../service/web-assets';
 import { report } from '../style';
+import { hostAllowsDirectTailnet } from '../tailnet';
 import { type TunnelMode, type TunnelStart, ensureTunnel, tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
 import { uiCommand } from './ui';
@@ -119,6 +120,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     if (!served.url) fail(served.detail ?? 'tailscale serve is not ready', ctx.opts);
   }
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
+  const directTailnet = hostAllowsDirectTailnet(record?.host, tailnetIp) ? `http://${tailnetIp}:${port}` : null;
   const tunnelUrl = liveTunnelUrl(ctx);
   const tunnelMode = tunnelState(ctx).mode;
   let serveUrl = await tailscaleServeUrl(ctx.runtime.process);
@@ -134,7 +136,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
     print(
       {
         local: `http://127.0.0.1:${port}`,
-        tailnet: tailnetIp ? `http://${tailnetIp}:${port}` : null,
+        tailnet: directTailnet,
         serve: serveUrl,
         serve_port: servePort,
         serve_stale: serveStale,
@@ -151,7 +153,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
   print(
     report('pair url', [
       ['local', `http://127.0.0.1:${port}`],
-      ['tailnet', tailnetIp ? `http://${tailnetIp}:${port}` : '-'],
+      ['tailnet', directTailnet ?? '-'],
       ['serve', serveUrl ?? '-'],
       ...(serveStale
         ? ([['serve note', `points at port ${servePort}; refresh with ocproxy pair url --serve`]] as Array<
@@ -167,7 +169,7 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
   // QR: serve → tailscale → cloudflared; never loopback-only.
   const remoteLink = remoteQrUrl({
     serve: serveUrl,
-    tailscale: tailnetIp ? `http://${tailnetIp}:${port}` : null,
+    tailscale: directTailnet,
     tunnel: tunnelUrl,
   });
   if (remoteLink && !ctx.opts.quiet) {
@@ -182,8 +184,8 @@ async function pairUrlCommand(ctx: CliContext): Promise<void> {
  * `pair start|rotate`: make sure the unified service is running, then mint a
  * fresh single-use pairing nonce over its loopback control route and print
  * the links (local, tailnet, tunnel) plus a terminal QR for the remote one.
- * Pair restarts the service only when the bind address must widen for
- * Tailscale. That restart keeps the running port unless `--port` is set.
+ * Pair restarts the service only when the bind address or port changes.
+ * That restart keeps the running port unless `--port` is set.
  */
 export async function pairCommand(ctx: CliContext, args: string[] = []): Promise<void> {
   const sub = args[0] ?? 'start';
@@ -211,16 +213,48 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   const tailnetIp = await tailscaleIp(ctx.runtime.process);
   const remote = raw === 'auto' ? (tailnetIp ? 'tailscale' : 'cloudflared') : raw;
   if (remote === 'tailscale' && !tailnetIp) fail('tailscale is not available', ctx.opts);
-  const cfg = loadConfig(ctx.configFile, ctx.runtime);
+
+  const priorSilent = ctx.opts.silent;
+  const silentCall = async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (!ctx.opts.json) return fn();
+    ctx.opts.silent = true;
+    try {
+      return await fn();
+    } finally {
+      ctx.opts.silent = priorSilent;
+    }
+  };
+
+  // If the saved bind is a tailnet IP from before a re-auth, refresh it first
+  // (restarting the running proxy when needed) so the service binds the
+  // current address instead of failing on the old one.
+  await silentCall(() => refreshTailnetBind(ctx, { restart: true }));
+  let cfg = loadConfig(ctx.configFile, ctx.runtime);
+
+  // `--widen` opts into the direct tailnet-IP link; it binds the current
+  // tailnet address only and keeps loopback as a companion listener. Off by
+  // default; declined silently when non-interactive unless --yes is passed.
+  if (flagOn(ctx, 'widen')) {
+    const outcome = await widenHost(ctx, {
+      assumeYes: flagOn(ctx, 'yes'),
+      assumeNo: flagOn(ctx, 'no'),
+      restart: false,
+      reason: 'Pairing with --widen: the direct tailnet-IP link binds that address only; loopback stays reachable.',
+    });
+    if (outcome.declined === 'tailscale-unavailable') {
+      fail('tailscale is not available or has no IPv4 address', ctx.opts);
+    }
+    if (outcome.changed) cfg = loadConfig(ctx.configFile, ctx.runtime);
+  }
 
   // The service is the long-lived thing: start it once, reuse it after that.
-  // A restart only happens when the bind address must change (tailscale needs
-  // all interfaces) — that invalidates links, like any restart.
+  // A restart only happens when the bind address or port must change — that
+  // invalidates links, like any restart.
   const existing = readService(ctx, 'proxy');
   const running = isRunning(ctx, existing) ? existing : null;
   const configHost = cfg.host ?? '127.0.0.1';
   // Bind follows config/explicit flag only. Tailscale reachability comes from
-  // serve (targets 127.0.0.1), so pairing never widens the bind silently.
+  // serve (targets loopback) or an explicit tailnet-IP bind.
   const desiredHost = String(ctx.flags.host ?? configHost);
   const bindReason: BindReason | undefined = desiredHost === configHost ? undefined : 'flag';
   const preferredPort = pairPreferredPort(ctx.flags.port, running?.port, Number(cfg.port ?? 7410));
@@ -233,28 +267,14 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
       configFile: ctx.configFile,
       exactPort: true,
     });
-  // `--widen` offers the confirmed 0.0.0.0 bind for the direct tailnet-IP
-  // link (serve covers HTTPS without it). Off by default; declined silently
-  // when non-interactive.
-  const maybeWiden = async () => {
-    if (!flagOn(ctx, 'widen')) return;
-    await widenHost(ctx, {
-      assumeYes: flagOn(ctx, 'yes'),
-      assumeNo: flagOn(ctx, 'no'),
-      restart: false,
-      reason: 'Pairing with --widen: the direct tailnet-IP link needs all interfaces.',
-    });
-  };
   if (!running) {
-    await maybeWiden();
-    await start();
-  } else if (
-    (running.host !== desiredHost && ctx.flags.host !== undefined) ||
-    (typeof ctx.flags.port === 'string' && running.port !== preferredPort)
-  ) {
-    // Explicit --host or --port differing from the running service: honor it.
-    await stopService(ctx, 'proxy');
-    await start();
+    await silentCall(() => start());
+  } else if (running.host !== desiredHost || (typeof ctx.flags.port === 'string' && running.port !== preferredPort)) {
+    // The configured/explicit bind or port changed: honor it.
+    await silentCall(async () => {
+      await stopService(ctx, 'proxy');
+      await start();
+    });
   }
   const port = readService(ctx, 'proxy')?.port ?? preferredPort;
   let tunnelWaitMs = 0;
@@ -264,10 +284,17 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
     tunnelStart = await pairTunnel(ctx, port, wantTunnel);
     tunnelWaitMs = tunnelStart.elapsed_ms;
   }
-  if (wantServe) {
-    const served = await ensureTailscaleServe(ctx, port);
-    serveWaitMs = served.elapsed_ms;
-    if (!served.url) fail(served.detail ?? 'tailscale serve is not ready', ctx.opts);
+  // `--remote tailscale` (and `--serve`) must actually publish HTTPS; keep an
+  // existing handler that already points at this port.
+  const serveWanted = wantServe || remote === 'tailscale';
+  if (serveWanted) {
+    const currentServe = await tailscaleServeUrl(ctx.runtime.process);
+    const currentServePort = currentServe ? await tailscaleServeTargetPort(ctx.runtime.process) : null;
+    if (wantServe || !currentServe || currentServePort !== port) {
+      const served = await ensureTailscaleServe(ctx, port);
+      serveWaitMs = served.elapsed_ms;
+      if (!served.url) fail(served.detail ?? 'tailscale serve is not ready', ctx.opts);
+    }
   }
 
   let minted: { nonce: string; expires_at: string };
@@ -294,8 +321,11 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   const local = `http://127.0.0.1:${port}/?pair=${pair}`;
   const tailnetExposed = cfg.ui?.expose !== false && cfg.ui?.expose_tailscale !== false;
   const tunnelExposed = cfg.ui?.expose !== false && cfg.ui?.expose_cloudflared !== false;
+  const boundHost = readService(ctx, 'proxy')?.host ?? desiredHost;
   const tailnet =
-    remote === 'tailscale' && tailnetIp && tailnetExposed ? `http://${tailnetIp}:${port}/?pair=${pair}` : null;
+    remote === 'tailscale' && tailnetIp && tailnetExposed && hostAllowsDirectTailnet(boundHost, tailnetIp)
+      ? `http://${tailnetIp}:${port}/?pair=${pair}`
+      : null;
   // The HTTPS serve domain works for every browser session on the tailnet, so
   // a pair link must exist for it too — otherwise `pair rotate` is useless on
   // the surface people actually bookmark.

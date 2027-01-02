@@ -63,7 +63,11 @@ export function FormatEditor({
     setProbing(format);
     try {
       const outcome = await api.probeUpstreamFormat(upstreamName, format, model);
-      onChange([...formats.filter((entry) => entry.type !== format), { type: format, probe: outcome.probe }]);
+      const existing = formats.find((entry) => entry.type === format);
+      onChange([
+        ...formats.filter((entry) => entry.type !== format),
+        { type: format, probe: outcome.probe, ...(existing?.base_url ? { base_url: existing.base_url } : {}) },
+      ]);
       onProbe?.(format, outcome);
     } catch (err: any) {
       onProbeError?.(err.message || `Probe failed for ${format}`);
@@ -121,7 +125,7 @@ export function FormatEditor({
                   const value = e.target.value;
                   onChange(
                     formats.map((item) =>
-                      item.type === entry.type ? { ...item, base_url: value.trim() ? value : undefined } : item,
+                      item.type === entry.type ? { ...item, base_url: value.trim() ? value : null } : item,
                     ),
                   );
                 }}

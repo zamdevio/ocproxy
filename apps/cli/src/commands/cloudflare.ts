@@ -26,31 +26,71 @@ export async function cloudflareCommand(ctx: CliContext, args: string[]): Promis
   }
   if (sub === 'check') {
     const loggedIn = ctx.runtime.fs.statKind(certPath(ctx)) === 'file';
-    show(
-      'cloudflare check',
-      [
-        ['installed', version ? 'yes' : 'no'],
-        ['version', version ?? 'not found'],
-        ['logged in', loggedIn ? 'yes' : 'no'],
-        ['next', !version ? 'install cloudflared' : loggedIn ? 'ocproxy tunnel start' : 'ocproxy cloudflare login'],
-      ],
-      ctx.opts,
-      { installed: Boolean(version), version: version ?? null, logged_in: loggedIn },
-    );
-    if (!version) fail(INSTALL_HINT, ctx.opts);
-    if (!loggedIn && !ctx.opts.json && !ctx.opts.quiet) {
-      print('quick tunnels work without login; named tunnels need it', ctx.opts);
+    const rows: Array<[string, string]> = [
+      ['installed', version ? 'yes' : 'no'],
+      ['version', version ?? 'not found'],
+      ['logged in', loggedIn ? 'yes' : 'no'],
+      ['next', !version ? 'install cloudflared' : loggedIn ? 'ocproxy tunnel start' : 'ocproxy cloudflare login'],
+    ];
+    if (ctx.opts.json) {
+      if (!version) fail(INSTALL_HINT, ctx.opts);
+      if (!loggedIn) fail('not logged in to Cloudflare (quick tunnels still work without login)', ctx.opts);
+      show('cloudflare check', rows, ctx.opts, {
+        installed: Boolean(version),
+        version: version ?? null,
+        logged_in: loggedIn,
+      });
+      return;
     }
+    show('cloudflare check', rows, ctx.opts);
+    if (!version) fail(INSTALL_HINT, ctx.opts);
+    if (!loggedIn) fail('not logged in to Cloudflare (quick tunnels still work without login)', ctx.opts);
     return;
   }
   if (sub === 'login') {
     if (!version) fail(INSTALL_HINT, ctx.opts);
+    const cert = certPath(ctx);
+    let backup: string | null = null;
+    if (ctx.runtime.fs.statKind(cert) === 'file') {
+      backup = `${cert}.bak`;
+      if (ctx.runtime.fs.statKind(backup) === 'file') backup = `${cert}.bak.${Date.now()}`;
+      ctx.runtime.fs.rename(cert, backup);
+    }
     if (!ctx.opts.json) print('starting cloudflared login: pick your zone in the browser (Ctrl-C to abort)…', ctx.opts);
-    const code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
-    if (code !== 0) {
-      const probe = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
-      const explained = formatCliFailure('cloudflared', probe);
-      fail(explained ?? `cloudflared tunnel login exited ${code}`, ctx.opts);
+    let code: number;
+    try {
+      code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
+    } catch (e) {
+      if (backup) {
+        try {
+          ctx.runtime.fs.rename(backup, cert);
+        } catch {
+          /* best effort */
+        }
+      }
+      if (backup) {
+        try {
+          ctx.runtime.fs.rename(backup, cert);
+        } catch {
+          /* best effort */
+        }
+      }
+      fail(String((e as Error).message), ctx.opts);
+    }
+    if (code !== 0 || ctx.runtime.fs.statKind(cert) !== 'file') {
+      if (backup) {
+        try {
+          ctx.runtime.fs.rename(backup, cert);
+        } catch {
+          /* best effort */
+        }
+      }
+      if (code !== 0) {
+        const probe = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
+        const explained = formatCliFailure('cloudflared', probe);
+        fail(explained ?? `cloudflared tunnel login exited ${code}`, ctx.opts);
+      }
+      fail('cloudflared login did not create a new cert.pem', ctx.opts);
     }
     show(
       'cloudflare login',

@@ -145,7 +145,13 @@ export function parseArgs(argv: string[], root?: CommandSpec): ParsedArgs {
       const key = eq >= 0 ? body.slice(0, eq) : body;
       const info = catalog.get(key) ?? { kind: 'boolean' as const, repeat: false };
       if (eq >= 0) {
-        assign(flags, key, body.slice(eq + 1), info.repeat);
+        const value = body.slice(eq + 1);
+        assign(
+          flags,
+          key,
+          info.kind === 'boolean' && (value === 'true' || value === 'false') ? value === 'true' : value,
+          info.repeat,
+        );
         continue;
       }
       const next = argv[i + 1];
@@ -165,7 +171,13 @@ export function parseArgs(argv: string[], root?: CommandSpec): ParsedArgs {
       const eq = raw.indexOf('=');
       const key = raw.slice(1, eq);
       const info = catalog.get(key) ?? { kind: 'boolean' as const, repeat: false };
-      assign(flags, key, raw.slice(eq + 1), info.repeat);
+      const value = raw.slice(eq + 1);
+      assign(
+        flags,
+        key,
+        info.kind === 'boolean' && (value === 'true' || value === 'false') ? value === 'true' : value,
+        info.repeat,
+      );
     } else {
       positional.push(raw);
     }

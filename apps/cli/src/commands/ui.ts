@@ -45,9 +45,9 @@ import { tailscaleServeUrl } from '../control/tailscale';
 import { EventHub, sseStream } from '../events';
 import { fail, ok, print, show } from '../output';
 import { ensureLocalControlSecret, presentedLocalControl } from '../service/local-control';
-import { quickTunnelUrl } from '../service/services';
-import { isRunning, readService, serviceStatus, stopService } from '../service/services';
+import { isRunning, liveTunnelUrl, readService, serviceStatus, stopService } from '../service/services';
 import { findWebDir } from '../service/web-assets';
+import { hostAllowsDirectTailnet } from '../tailnet';
 import type { CliContext } from '../types';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -817,11 +817,13 @@ async function printTokenLinks(ctx: CliContext, token: string): Promise<void> {
     const q = `?token=${encodeURIComponent(token)}`;
     const tailnetIp = await tailscaleIp(ctx.runtime.process);
     const serveUrl = await tailscaleServeUrl(ctx.runtime.process);
-    const tunnel = quickTunnelUrl(ctx);
+    const tunnel = liveTunnelUrl(ctx);
     print('', ctx.opts);
     print('open to sign in:', ctx.opts);
     print(`local   http://127.0.0.1:${port}/${q}`, ctx.opts);
-    if (tailnetIp) print(`tailnet http://${tailnetIp}:${port}/${q}`, ctx.opts);
+    if (hostAllowsDirectTailnet(record.host, tailnetIp) && tailnetIp) {
+      print(`tailnet http://${tailnetIp}:${port}/${q}`, ctx.opts);
+    }
     if (serveUrl) print(`serve   ${serveUrl}/${q}`, ctx.opts);
     if (tunnel) print(`tunnel  ${tunnel}/${q}`, ctx.opts);
   } catch {}
@@ -835,6 +837,8 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
 
   if (remove) {
     clearDashboardToken(ctx);
+    const jsonRevoke = revokeSessions && ctx.opts.json;
+    if (jsonRevoke) ctx.opts.silent = true;
     show(
       'pair token',
       [
@@ -847,6 +851,7 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
       { token: null, prefix: null, removed: true },
     );
     if (revokeSessions) await revokeAllDashboardSessions(ctx, 'pair token');
+    if (jsonRevoke) ctx.opts.silent = false;
     return;
   }
 
@@ -854,7 +859,10 @@ export async function uiTokenCommand(ctx: CliContext, args: string[]): Promise<v
     const minted = await controlOrFail(ctx, () => setDashboardToken(ctx, provided ?? null));
     if (ctx.opts.json) {
       print({ prefix: minted.prefix, token: minted.token, shown_once: minted.shown_once }, ctx.opts);
-      if (revokeSessions) await revokeAllDashboardSessions(ctx, 'pair token');
+      if (revokeSessions) {
+        ctx.opts.silent = true;
+        await revokeAllDashboardSessions(ctx, 'pair token');
+      }
       return;
     }
     show(

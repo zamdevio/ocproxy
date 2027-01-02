@@ -14,6 +14,7 @@ import { createDashboardHandler } from './commands/ui';
 import { applyStorageRetention } from './control/storage';
 import { nodeInfoPayload } from './nodes/info';
 import { healthHeaders } from './service/side';
+import { needsLoopbackCompanion } from './tailnet';
 import type { CliContext } from './types';
 
 /**
@@ -129,6 +130,23 @@ export function listen(ctx: CliContext): { port: number; host: string; stop: () 
   }
   const port = Number(ctx.flags.port ?? cfg.port);
   const host = String(ctx.flags.host ?? cfg.host);
-  const handle = ctx.runtime.server.serve({ port, host, fetch: createUnifiedHandler(ctx) });
-  return { port, host, stop: () => handle.stop() };
+  const fetch = createUnifiedHandler(ctx);
+  const primary = ctx.runtime.server.serve({ port, host, fetch });
+  let loopback: { stop(): void | Promise<void> } | null = null;
+  if (needsLoopbackCompanion(host)) {
+    try {
+      loopback = ctx.runtime.server.serve({ port, host: '127.0.0.1', fetch });
+    } catch (e) {
+      void primary.stop();
+      throw e;
+    }
+  }
+  return {
+    port,
+    host,
+    stop: async () => {
+      await loopback?.stop();
+      await primary.stop();
+    },
+  };
 }

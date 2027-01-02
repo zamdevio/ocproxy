@@ -96,8 +96,8 @@ describe('Bug A — encode(gemini) builds a full generateContent body', () => {
     const { body, dropped } = encodeRequest('gemini', ir);
     expect(body.model).toBeUndefined();
     expect(Array.isArray(body.contents)).toBe(true);
+    expect(body.systemInstruction).toEqual({ parts: [{ text: 'be brief' }] });
     expect(body.contents).toEqual([
-      { role: 'user', parts: [{ text: 'be brief' }] },
       { role: 'user', parts: [{ text: 'hello' }] },
       { role: 'model', parts: [{ text: 'hi' }] },
       { role: 'user', parts: [{ text: 'again' }] },
@@ -115,10 +115,8 @@ describe('Bug A — encode(gemini) builds a full generateContent body', () => {
     });
     const { body } = encodeRequest('gemini', ir);
     expect(body.model).toBeUndefined();
-    expect(body.contents).toEqual([
-      { role: 'user', parts: [{ text: 'sys' }] },
-      { role: 'user', parts: [{ text: 'ping' }] },
-    ]);
+    expect(body.systemInstruction).toEqual({ parts: [{ text: 'sys' }] });
+    expect(body.contents).toEqual([{ role: 'user', parts: [{ text: 'ping' }] }]);
     expect(body.generationConfig).toEqual({ maxOutputTokens: 16 });
   });
 });

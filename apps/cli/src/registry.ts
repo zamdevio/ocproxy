@@ -120,6 +120,11 @@ const NO_ONBOARDING = {
   flags: '--no-onboarding',
   summary: 'Do not reset first-run onboarding for this pairing link',
 };
+const WIDEN = {
+  flags: '--widen',
+  summary: 'Bind the proxy to the current tailnet IP for the direct tailnet link (loopback stays available)',
+};
+const PAIR_NO = { flags: '--no', summary: 'Decline the --widen bind prompt' };
 
 export function buildRegistry(): CommandSpec {
   const root: CommandSpec = {
@@ -138,7 +143,7 @@ export function buildRegistry(): CommandSpec {
           leaf('disable', 'Stop starting the service at login'),
           leaf('logs', 'Read service logs (proxy, cloudflared)', undefined, [
             { flags: '--follow, -f', summary: 'Keep streaming new lines' },
-            { flags: '--lines <n>', summary: 'How many lines to tail', default: '50' },
+            { flags: '--lines <n>, -n <n>', summary: 'How many lines to tail', default: '50' },
             { flags: '--clear', summary: 'Delete the log files' },
           ]),
         ],
@@ -557,6 +562,8 @@ export function buildRegistry(): CommandSpec {
             TUNNEL_ROTATE,
             PAIR_QUICK,
             SERVE_START,
+            WIDEN,
+            PAIR_NO,
             NO_ONBOARDING,
             YES,
           ]),
@@ -570,6 +577,8 @@ export function buildRegistry(): CommandSpec {
             TUNNEL_ROTATE,
             PAIR_QUICK,
             SERVE_START,
+            WIDEN,
+            PAIR_NO,
             NO_ONBOARDING,
             YES,
           ]),
@@ -580,6 +589,8 @@ export function buildRegistry(): CommandSpec {
             TUNNEL_ROTATE,
             PAIR_QUICK,
             SERVE_START,
+            WIDEN,
+            PAIR_NO,
             NO_ONBOARDING,
             YES,
           ]),

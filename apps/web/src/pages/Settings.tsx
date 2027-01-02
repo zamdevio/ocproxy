@@ -197,7 +197,7 @@ export function SettingsView() {
       setSettings(s);
       setAutostart(Boolean(auto?.enabled));
       setStatus(st);
-      setHarnessPrompt(harness?.value !== false);
+      setHarnessPrompt(harness?.value === true);
       if (s && !(soft && dirty)) {
         applySettings(s);
       }
@@ -361,8 +361,10 @@ export function SettingsView() {
             />
             <p className="text-[11px] text-[var(--muted)] mt-1">
               {host === '0.0.0.0'
-                ? 'Bound to all interfaces: the tailnet IP link answers directly, besides tailscale serve.'
-                : 'Loopback: local dashboard, cloudflared, and tailscale serve reach it. Widening to 0.0.0.0 additionally exposes the direct tailnet-IP link.'}
+                ? 'Bound to all interfaces (legacy): the tailnet IP and LAN interfaces answer directly.'
+                : /^100\./.test(host)
+                  ? 'Bound to the tailnet IP only (loopback stays available): the direct tailnet link works without exposing LAN interfaces.'
+                  : 'Loopback: local dashboard, cloudflared, and tailscale serve reach it. Bind the tailnet IP from Tailscale to expose only the direct tailnet link.'}
             </p>
           </div>
         </div>
@@ -525,7 +527,8 @@ export function SettingsView() {
           </div>
           <Toggle
             checked={harnessPrompt}
-            disabled={pendingSwitch !== null}
+            disabled={!local || pendingSwitch !== null}
+            title={local ? undefined : LOCAL_ONLY_REASON}
             label="Free-lane harness prompt"
             onChange={(next) =>
               saveSwitch('harness_prompt', next, setHarnessPrompt, () =>
@@ -683,7 +686,10 @@ export function SettingsView() {
                       'manage-settings',
                     ] as const
                   ).map((capability) => {
-                    const checked = accessSettings?.[surface]?.[capability] === true;
+                    const checked =
+                      capability === 'view'
+                        ? accessSettings?.[surface]?.view !== false
+                        : accessSettings?.[surface]?.[capability] === true;
                     const key = `${surface}:${capability}`;
                     return (
                       <td key={capability} className="py-2 px-1 text-center">
@@ -730,12 +736,16 @@ export function SettingsView() {
               className="btn-secondary text-xs"
               onClick={() => {
                 void fetch('/health', { method: 'OPTIONS' })
-                  .then((res) =>
+                  .then((res) => {
+                    const allowed = res.headers.get('access-control-allow-origin');
+                    const ok = res.ok && (allowed === '*' || allowed === window.location.origin);
                     showToast(
-                      res.ok ? 'Browser preflight succeeded' : `Preflight returned ${res.status}`,
-                      res.ok ? 'success' : 'error',
-                    ),
-                  )
+                      ok
+                        ? 'Browser preflight succeeded'
+                        : `Preflight returned ${res.status}${allowed ? '' : ' without allowing this origin'}`,
+                      ok ? 'success' : 'error',
+                    );
+                  })
                   .catch(() => showToast('Browser preflight failed', 'error'));
               }}
             >
@@ -818,8 +828,8 @@ export function SettingsView() {
             <div className="flex items-center gap-2 text-xs text-[var(--ink)]">
               <Toggle
                 checked={storage.inspector_enabled === true}
-                disabled={!canData || savingCapture}
-                title={canData ? undefined : dataCopy.reason}
+                disabled={!local || !canData || savingCapture}
+                title={!local ? LOCAL_ONLY_REASON : canData ? undefined : dataCopy.reason}
                 label="Record inspector traces"
                 onChange={(enabled) => {
                   setSavingCapture(true);
@@ -857,8 +867,8 @@ export function SettingsView() {
                   min={1}
                   placeholder="200"
                   value={storage.inspector_trace_cap == null ? '' : storage.inspector_trace_cap}
-                  disabled={!canData || savingTraceCap}
-                  title={canData ? undefined : dataCopy.reason}
+                  disabled={!local || !canData || savingTraceCap}
+                  title={!local ? LOCAL_ONLY_REASON : canData ? undefined : dataCopy.reason}
                   onChange={(e) => {
                     const raw = e.target.value.trim();
                     const next = raw === '' ? null : Number(raw);

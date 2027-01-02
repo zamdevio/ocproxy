@@ -40,7 +40,7 @@ export const ONBOARDING_PRESETS: OnboardingPreset[] = [
   {
     id: 'custom',
     label: 'Custom',
-    blurb: 'Choose exposure, access tiers, and retention yourself. Nothing is saved until you confirm.',
+    blurb: 'Choose exposure and retention yourself. Nothing is saved until you confirm.',
     changes: [],
   },
 ];

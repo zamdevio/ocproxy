@@ -638,7 +638,7 @@ export function NodesView() {
       >
         <div className="space-y-4">
           <p className="text-xs text-[var(--muted)]">
-            Paste the enrollment JSON from the worker (Sessions → Nodes mint, or{' '}
+            Paste the enrollment JSON from the worker (Sessions → Node tokens mint, or{' '}
             <code className="font-mono-data">ocproxy nodes rotate</code>). Camera decode is not required — paste works.
             Adds a new node or refreshes token/URL when the name already exists.
           </p>

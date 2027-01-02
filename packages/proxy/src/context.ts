@@ -63,6 +63,7 @@ export function applyContext(messages: unknown[], options: ContextOptions): Cont
   let out = [...messages];
   const keepTail = options.keepTail ?? 8;
   const keepTurns = options.keepTurns ?? 3;
+  let contentTrimmed = false;
   const size = () => estimateTokens(out);
 
   const dropOldest = (predicate: (message: unknown) => boolean, minIndex: number) => {
@@ -81,8 +82,10 @@ export function applyContext(messages: unknown[], options: ContextOptions): Cont
   } else if (options.strategy === 'truncate-middle') {
     const pinned = out.filter(isPinned);
     const rest = out.filter((message) => !isPinned(message));
-    const head = rest.slice(0, 1);
-    const tail = rest.slice(-Math.max(keepTail, keepTurns));
+    const tailCount = Math.max(keepTail, keepTurns);
+    const tailStart = Math.max(0, rest.length - tailCount);
+    const head = rest.slice(0, Math.min(1, tailStart));
+    const tail = rest.slice(tailStart);
     out = [...pinned, ...head, ...tail];
     while (size() > budget && tail.length > 1) {
       tail.shift();
@@ -113,6 +116,7 @@ export function applyContext(messages: unknown[], options: ContextOptions): Cont
     out[bestIndex] = Array.isArray(current.parts)
       ? { ...current, parts: [{ text: truncated }] }
       : { ...current, content: truncated };
+    contentTrimmed = true;
   }
 
   return {
@@ -120,6 +124,6 @@ export function applyContext(messages: unknown[], options: ContextOptions): Cont
     before,
     after: size(),
     strategy: options.strategy,
-    trimmed: messages.length - out.length,
+    trimmed: messages.length - out.length + (contentTrimmed ? 1 : 0),
   };
 }

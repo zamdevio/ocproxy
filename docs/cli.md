@@ -74,7 +74,8 @@ Reachability is chosen by `pair start --remote auto|tailscale|cloudflared|local`
 plus `--tunnel` and `--serve`.
 
 `pair start --tunnel`, `pair rotate --tunnel`, `pair restart --tunnel`, and
-`pair url --tunnel` issue a new quick-tunnel URL. Human mode prints progress.
+`pair url --tunnel` use the configured tunnel (a named tunnel is kept or
+started; quick tunnels issue a new URL; `--quick` forces a quick tunnel). Human mode prints progress.
 After the URL appears, DNS and health checks wait at most 15 seconds, then
 the command prints its result. The URL may already answer before that check
 finishes.
@@ -85,9 +86,13 @@ Tailscale serve at the current port. The serve hostname stays the same.
 The service listens on one port. The default is `7410`, unless `port` is set
 in the config or `--port` is passed. `--host` and `host` choose the bind
 address. The default is `127.0.0.1`, and the service follows the config:
-pairing never widens it silently. Tailscale reachability comes from
-`tailscale serve`, which targets loopback; widening to `0.0.0.0` (for the
-direct tailnet-IP link) is an explicit, confirmed choice that sets `host`.
+pairing never changes it silently. Tailscale reachability comes from
+`tailscale serve`, which targets loopback. For the direct tailnet-IP link,
+`pair start --widen` (or Tailscale → **Bind tailnet IP**) sets `host` to the
+current tailnet IP only, never `0.0.0.0`; loopback stays available as a
+companion listener so local control and cloudflared keep working. If a
+tailnet re-auth changes the IP, `pair start --remote tailscale` or
+`tailscale on` refreshes the saved bind and restarts on the new address.
 cloudflared connects to the loopback address of that port.
 `service start` and `service status` always print the local URL
 `http://{host}:{port}`.

@@ -1,7 +1,15 @@
-import { loadConfig, rotateIfNeeded, serviceLogFile, serviceStateFile, tailscaleIp } from '@ocproxy/core';
+import {
+  createConfigStore,
+  loadConfig,
+  rotateIfNeeded,
+  serviceLogFile,
+  serviceStateFile,
+  tailscaleIp,
+} from '@ocproxy/core';
 import { launchArgs } from '../launch';
 import { fail, print, show, warn } from '../output';
 import { formatUptime, report, stateLabel, style } from '../style';
+import { currentTailnetIp, isTailnetAddress, isWildcardHost, needsLoopbackCompanion } from '../tailnet';
 import type { CliContext } from '../types';
 import { autostartEnabled } from './autostart';
 import { findPortOwners, stopInstructions } from './port';
@@ -21,9 +29,9 @@ export interface ServiceRecord {
   mode?: 'quick' | 'named';
   /**
    * Why the bind differs from `config.host`: `flag` (explicit --host or a
-   * confirmed widen) or `tailscale-direct` — legacy, written by pre-v0.6.0
-   * pair runs that widened for the tailnet IP. Absent on a config-host bind
-   * and on records written by older builds.
+   * confirmed bind) or `tailscale-direct` — written when a tailnet-IP bind
+   * falls back to loopback while Tailscale is down (and kept for legacy
+   * pre-v0.6.0 records). Absent on a config-host bind.
    */
   bindReason?: BindReason;
 }
@@ -187,6 +195,8 @@ export async function startService(
     configFile?: string;
     command?: { exec: string; args: string[] };
     exactPort?: boolean;
+    /** Record this port without binding/allocating it (child processes like cloudflared). */
+    skipPortClaim?: boolean;
     mode?: 'quick' | 'named';
     bindReason?: BindReason;
   },
@@ -220,9 +230,40 @@ export async function startService(
   }
   clearService(ctx, name);
 
-  const port = options.exactPort
-    ? await claimPort(ctx, options.preferredPort, options.host)
-    : await pickPort(ctx, options.preferredPort, options.host);
+  // A persisted tailnet-IP bind is dynamic: re-auth can change the address.
+  // Resolve the current tailnet IP before binding, and fall back to loopback
+  // (with a legacy-style reason) when the tailnet is down so the local
+  // dashboard and CLI control routes stay available.
+  let bindHost = options.host;
+  let bindReason = options.bindReason;
+  if (isTailnetAddress(bindHost) && bindReason !== 'flag') {
+    const current = await currentTailnetIp(ctx.runtime.process);
+    if (current) {
+      if (current !== bindHost) {
+        try {
+          const store = createConfigStore(ctx.configFile, ctx.runtime);
+          if (store.get('host') === bindHost) store.set('host', current);
+        } catch {
+          /* config may be read-only or broken; bind the discovered address anyway */
+        }
+        bindHost = current;
+      }
+    } else {
+      bindHost = '127.0.0.1';
+      bindReason = 'tailscale-direct';
+    }
+  }
+
+  const port = options.skipPortClaim
+    ? options.preferredPort
+    : options.exactPort
+      ? await claimPort(ctx, options.preferredPort, bindHost)
+      : await pickPort(ctx, options.preferredPort, bindHost);
+  if (!options.skipPortClaim && needsLoopbackCompanion(bindHost)) {
+    if (!(await ctx.runtime.server.isPortAvailable(port, '127.0.0.1'))) {
+      await claimPort(ctx, port, '127.0.0.1');
+    }
+  }
   const entry = ctx.runtime.system.argv[1] ?? 'ocproxy';
 
   if (options.foreground) {
@@ -230,13 +271,13 @@ export async function startService(
       name,
       pid: ctx.runtime.system.pid,
       port,
-      host: options.host,
+      host: bindHost,
       startedAt: ctx.runtime.system.now(),
       entry,
       configFile: options.configFile,
       logFile: logFile(ctx, name),
       mode: options.mode,
-      bindReason: options.bindReason,
+      bindReason: bindReason,
     };
     writeService(ctx, record);
     const shutdown = () => clearService(ctx, name);
@@ -247,9 +288,9 @@ export async function startService(
       [
         ['state', 'foreground'],
         ['pid', String(ctx.runtime.system.pid)],
-        ['host', options.host],
+        ['host', bindHost],
         ['port', String(port)],
-        ['url', `http://${options.host}:${port}`],
+        ['url', `http://${bindHost}:${port}`],
         ['log', record.logFile],
       ],
       ctx.opts,
@@ -257,9 +298,9 @@ export async function startService(
         name,
         state: 'foreground',
         pid: ctx.runtime.system.pid,
-        host: options.host,
+        host: bindHost,
         port,
-        url: `http://${options.host}:${port}`,
+        url: `http://${bindHost}:${port}`,
         log: record.logFile,
       },
     );
@@ -280,7 +321,7 @@ export async function startService(
     '--port',
     String(port),
     '--host',
-    options.host,
+    bindHost,
   ];
   const pid = ctx.runtime.process.spawnDetached(exec, commandArgs, {
     cwd: ctx.runtime.system.cwd(),
@@ -292,13 +333,13 @@ export async function startService(
     name,
     pid,
     port,
-    host: options.host,
+    host: bindHost,
     startedAt: ctx.runtime.system.now(),
     entry,
     configFile: options.configFile,
     logFile: logFile(ctx, name),
     mode: options.mode,
-    bindReason: options.bindReason,
+    bindReason: bindReason,
   };
   writeService(ctx, record);
 
@@ -312,9 +353,9 @@ export async function startService(
     [
       ['state', 'running'],
       ['pid', String(pid)],
-      ['host', options.host],
+      ['host', bindHost],
       ['port', String(port)],
-      ['url', `http://${options.host}:${port}`],
+      ['url', `http://${bindHost}:${port}`],
       ['log', record.logFile],
       ['next', 'ocproxy service logs --follow'],
     ],
@@ -324,9 +365,9 @@ export async function startService(
       state: 'running',
       already_running: false,
       pid,
-      host: options.host,
+      host: bindHost,
       port,
-      url: `http://${options.host}:${port}`,
+      url: `http://${bindHost}:${port}`,
       log: record.logFile,
     },
   );
@@ -391,8 +432,9 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
   let health: string | null = null;
   if (running) {
     try {
-      const probeHost =
-        record.host === '0.0.0.0' || record.host === '::' || record.host === '[::]' ? '127.0.0.1' : record.host;
+      // Loopback is always available as a companion listener for specific
+      // non-loopback binds, and wildcard binds cover loopback too.
+      const probeHost = isWildcardHost(record.host) || needsLoopbackCompanion(record.host) ? '127.0.0.1' : record.host;
       const hostPart = probeHost.includes(':') && !probeHost.startsWith('[') ? `[${probeHost}]` : probeHost;
       const res = await ctx.runtime.network.fetch(new URL('/health', `http://${hostPart}:${record.port}`), {
         signal: AbortSignal.timeout(2000),
@@ -431,6 +473,13 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
   const host = running && record ? record.host : configuredHost;
   const port = running && record ? record.port : configuredPort;
   const localUrl = `http://${host}:${port}`;
+  const tailnetStale =
+    name === 'proxy' && isTailnetAddress(configuredHost) && tailscale !== null && tailscale !== configuredHost;
+  const directTailnet =
+    name === 'proxy' &&
+    (isTailnetAddress(configuredHost) ||
+      isWildcardHost(configuredHost) ||
+      (running && record ? isTailnetAddress(record.host) || isWildcardHost(record.host) : false));
   const payload = {
     name,
     running,
@@ -445,7 +494,9 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     configured_host: configuredHost,
     configured_port: configuredPort,
     bind_reason: running && record ? (record.bindReason ?? null) : null,
-    rebind_suggested: rebindSuggested(record, configuredHost, running),
+    rebind_suggested: rebindSuggested(record, configuredHost, running) || tailnetStale,
+    direct_tailnet: directTailnet,
+    tailnet_stale: tailnetStale,
     autostart: name === 'proxy' ? autostartEnabled(ctx) : null,
     tailscale,
     tunnel: name === 'proxy' ? { running: tunnelRunning, mode: tunnelMode, url: tunnelUrl } : null,
@@ -477,7 +528,9 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
       payload.bind_reason === 'flag'
         ? 'explicit --host'
         : payload.bind_reason === 'tailscale-direct'
-          ? 'opened for the tailnet by pair'
+          ? isTailnetAddress(configuredHost)
+            ? 'tailnet IP unavailable; local loopback kept'
+            : 'opened for the tailnet by pair'
           : 'reason not recorded';
     rows.push([
       'bind',
@@ -487,6 +540,12 @@ export async function serviceStatus(ctx: CliContext, name: ServiceName): Promise
     ]);
   }
   if (name === 'proxy') {
+    if (payload.tailnet_stale && tailscale) {
+      rows.push([
+        'tailnet bind',
+        `config ${configuredHost}, current tailnet IP ${tailscale}; run ocproxy pair start --remote tailscale`,
+      ]);
+    }
     rows.push(
       ['autostart', payload.autostart ? 'on' : 'off'],
       ['tailscale', payload.tailscale ?? 'unavailable'],
@@ -523,6 +582,7 @@ export async function logsService(
   let offset = ctx.runtime.fs.readText(file).length;
   setInterval(() => {
     const current = ctx.runtime.fs.readText(file);
+    if (current.length < offset) offset = 0; // truncated or rotated: restart from the top
     if (current.length <= offset) return;
     process.stdout.write(current.slice(offset));
     offset = current.length;

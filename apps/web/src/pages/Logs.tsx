@@ -16,7 +16,9 @@ export function LogsView() {
   const { showToast } = useToast();
 
   const { data, isLoading, invalidate } = usePageQuery('logs', () => api.getLogs(serviceName, linesCount));
-  const logs: string[] = liveLogs.length > 0 ? liveLogs : (data?.lines ?? []);
+  const fetched = data?.lines ?? [];
+  const logs: string[] =
+    liveLogs.length > 0 ? [...fetched, ...liveLogs.filter((line) => !fetched.includes(line))] : fetched;
   const loading = isLoading && !data;
 
   // Refetch when the log selector changes. Cache still serves the last batch

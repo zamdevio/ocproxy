@@ -1,4 +1,4 @@
-import { openSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import type { RuntimeProcessPort } from '../contracts';
 
 export const bunProcessRuntime: RuntimeProcessPort = {
@@ -43,6 +43,13 @@ export const bunProcessRuntime: RuntimeProcessPort = {
       windowsHide: options.windowsHide !== false,
     });
     proc.unref();
+    if (typeof logFd === 'number') {
+      try {
+        closeSync(logFd);
+      } catch {
+        /* parent copy already closed */
+      }
+    }
     return proc.pid;
   },
   kill(pid, signal = 'SIGTERM') {

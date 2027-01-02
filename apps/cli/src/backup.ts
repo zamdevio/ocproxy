@@ -183,9 +183,12 @@ export function isSealed(bytes: Uint8Array): boolean {
 
 function unseal(bytes: Uint8Array, password: string): Uint8Array {
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (buf.length < MAGIC.length + 4 + 16) throw new ControlError('damaged backup (truncated header)');
   const length = buf.readUInt32BE(MAGIC.length);
   const headerEnd = MAGIC.length + 4 + length;
-  if (headerEnd + 16 > buf.length) throw new ControlError('damaged backup (truncated header)');
+  if (length > buf.length || headerEnd + 16 > buf.length) {
+    throw new ControlError('damaged backup (truncated header)');
+  }
   let header: { kdf?: string; cipher?: string; N?: number; r?: number; p?: number; salt?: string; iv?: string };
   try {
     header = JSON.parse(buf.toString('utf8', MAGIC.length + 4, headerEnd));
@@ -196,22 +199,41 @@ function unseal(bytes: Uint8Array, password: string): Uint8Array {
   if (
     header.kdf !== 'scrypt' ||
     header.cipher !== 'aes-256-gcm' ||
+    !Number.isInteger(N) ||
+    !Number.isInteger(r) ||
+    !Number.isInteger(p) ||
     !N ||
     !r ||
     !p ||
     N > MAX_KDF_N ||
+    (N & (N - 1)) !== 0 ||
     r > 32 ||
     p > 16 ||
+    N * r > 4_194_304 ||
     !header.salt ||
     !header.iv
   ) {
     throw new ControlError('unsupported backup encryption parameters');
   }
-  const key = kdfKey(password, Buffer.from(header.salt, 'base64'), { N, r, p });
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(header.iv, 'base64'));
-  decipher.setAAD(buf.subarray(0, headerEnd));
-  decipher.setAuthTag(buf.subarray(buf.length - 16));
+  let salt: Buffer;
+  let iv: Buffer;
   try {
+    salt = Buffer.from(header.salt, 'base64');
+    iv = Buffer.from(header.iv, 'base64');
+  } catch {
+    throw new ControlError('damaged backup (invalid encryption parameters)');
+  }
+  if (salt.length !== 16 || iv.length !== 12) throw new ControlError('damaged backup (invalid encryption parameters)');
+  let key: Buffer;
+  try {
+    key = kdfKey(password, salt, { N, r, p });
+  } catch {
+    throw new ControlError('unsupported backup encryption parameters');
+  }
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAAD(buf.subarray(0, headerEnd));
+    decipher.setAuthTag(buf.subarray(buf.length - 16));
     return new Uint8Array(Buffer.concat([decipher.update(buf.subarray(headerEnd, buf.length - 16)), decipher.final()]));
   } catch {
     throw new ControlError('wrong password, or the backup is damaged');
@@ -350,6 +372,14 @@ export function applyRestore(ctx: CliContext, backup: OpenedBackup, plan: Restor
   const previous = changes
     .filter((item) => item.action === 'overwrite')
     .map((item) => ({ item, data: fs.readBinary(item.target) }));
+  const stateDb = stateDbFile(ctx.runtime, ctx.paths);
+  const stateFiles = [stateDb, `${stateDb}-wal`, `${stateDb}-shm`];
+  const stateSnapshot = new Map<string, Uint8Array | null>();
+  if (changes.some((item) => item.bundle === 'state')) {
+    for (const file of stateFiles) {
+      stateSnapshot.set(file, fs.statKind(file) === 'file' ? fs.readBinary(file) : null);
+    }
+  }
 
   let safety: string | null = null;
   if (previous.length) {
@@ -372,6 +402,10 @@ export function applyRestore(ctx: CliContext, backup: OpenedBackup, plan: Restor
   const rollback = () => {
     for (const { item, data } of previous) write(item.target, data);
     for (const item of changes) if (item.action === 'create' && fs.exists(item.target)) fs.deleteFile(item.target);
+    for (const [file, data] of stateSnapshot) {
+      if (data !== null) write(file, data);
+      else if (fs.exists(file)) fs.deleteFile(file);
+    }
   };
 
   try {

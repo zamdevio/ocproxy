@@ -9,6 +9,7 @@ import {
   tailscaleState,
 } from '../control/tailscale';
 import { isRunning, readService } from '../service/services';
+import { currentTailnetIp, isTailnetAddress } from '../tailnet';
 import type { CliContext } from '../types';
 import { type ApiHooks, scheduleServiceRestart, unexposeSessions } from './hooks';
 import { json, readBody } from './util';
@@ -55,8 +56,16 @@ export async function handleTailscaleApi(
             return json(200, { ok: true, ...result });
           }
           case 'on': {
-            const { login_url, state } = await tailscaleOn(ctx);
-            return json(200, { ok: true, login_url, serve: state.serve_url });
+            const { login_url, state, refresh } = await tailscaleOn(ctx, { restart: false });
+            const rebind = state.proxy.rebind_suggested && refresh.changed;
+            if (rebind) scheduleServiceRestart(ctx);
+            return json(200, {
+              ok: true,
+              login_url,
+              serve: state.serve_url,
+              refreshed_host: refresh.changed ? refresh.to : null,
+              rebind: rebind ? 'scheduled' : 'none',
+            });
           }
           case 'off': {
             const result = await tailscaleOff(ctx, { keepTailnet: body.keep_tailnet === true });
@@ -66,16 +75,35 @@ export async function handleTailscaleApi(
             return json(200, { ok: true, ...result, rebind: rebind ? 'scheduled' : 'none', sessions });
           }
           case 'rebind': {
-            const proxy = proxyBind(ctx);
-            if (!proxy.rebind_suggested) return json(400, { error: `proxy is already on ${proxy.configured_host}` });
+            const proxy = (await tailscaleState(ctx)).proxy;
+            if (!proxy.rebind_suggested && !proxy.tailnet_stale) {
+              return json(400, { error: `proxy is already on ${proxy.configured_host}` });
+            }
+            if (isTailnetAddress(proxy.configured_host)) {
+              const current = await currentTailnetIp(ctx.runtime.process);
+              if (!current) return json(400, { error: 'tailnet is not connected; cannot refresh the tailnet IP' });
+              if (current !== proxy.configured_host) {
+                createConfigStore(ctx.configFile, ctx.runtime).set('host', current);
+              }
+              scheduleServiceRestart(ctx);
+              return json(200, { ok: true, rebind: 'scheduled', host: current });
+            }
             scheduleServiceRestart(ctx);
             return json(200, { ok: true, rebind: 'scheduled', host: proxy.configured_host });
           }
           case 'widen':
           case 'narrow': {
             // Persist an explicit bind choice in config, then let the service
-            // pick it up on restart (widen → 0.0.0.0, narrow → 127.0.0.1).
-            const target: string = action === 'widen' ? '0.0.0.0' : '127.0.0.1';
+            // pick it up on restart. "widen" binds the current tailnet IP only
+            // (loopback stays available as a companion listener); never 0.0.0.0.
+            let target: string;
+            if (action === 'widen') {
+              const ip = await currentTailnetIp(ctx.runtime.process);
+              if (!ip) return json(400, { error: 'tailscale is not available or has no IPv4 address' });
+              target = ip;
+            } else {
+              target = '127.0.0.1';
+            }
             const store = createConfigStore(ctx.configFile, ctx.runtime);
             const previous = store.get('host');
             const record = readService(ctx, 'proxy');

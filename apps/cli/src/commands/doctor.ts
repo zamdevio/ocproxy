@@ -130,7 +130,12 @@ export async function doctorCommand(ctx: CliContext, args: string[] = []): Promi
     }
   }
 
-  const configuredPort = loadConfig(ctx.configFile, runtime).port;
+  let configuredPort = 7410;
+  try {
+    configuredPort = loadConfig(ctx.configFile, runtime).port;
+  } catch {
+    /* config check above already reported the failure */
+  }
   for (const [name, port] of [['proxy port', configuredPort]] as Array<[string, number]>) {
     const free = await runtime.server.isPortAvailable(port, '127.0.0.1');
     const self = detectOcproxySide({ platform: runtime.system.platform, env: process.env });

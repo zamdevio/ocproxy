@@ -139,7 +139,11 @@ export function PairingView() {
       setConfirmClear(false);
       setRevokeSessions(false);
       showToast(revokeSessions ? 'Dashboard token cleared and sessions ended' : 'Dashboard token cleared', 'success');
-      if (!revokeSessions) await load(true);
+      if (revokeSessions) {
+        window.location.href = '/login';
+        return;
+      }
+      await load(true);
     } catch (err: any) {
       showToast(err.message || 'Could not clear the dashboard token', 'error');
     } finally {
@@ -156,7 +160,11 @@ export function PairingView() {
       setConfirmToken(false);
       setShownToken(res?.shown_once ? res.token : null);
       showToast(res?.shown_once ? 'Dashboard token minted — shown once' : 'Dashboard token saved', 'success');
-      if (!revokeSessions) await load(true);
+      if (revokeSessions) {
+        window.location.href = '/login';
+        return;
+      }
+      await load(true);
     } catch (err: any) {
       showToast(err.message || 'Could not set the dashboard token', 'error');
     } finally {
@@ -182,7 +190,7 @@ export function PairingView() {
     <div className="space-y-6 max-w-3xl">
       <PageHeader
         title="Pairing"
-        description="Sign in on another device or set a dashboard token. Minting a link or a token is local-only — it cannot be done through a tunnel or tailnet session."
+        description="Sign in on another device or set a dashboard token. Minting a pairing link is local-only; token controls require manage-tokens."
         actions={
           <button
             type="button"
@@ -213,8 +221,7 @@ export function PairingView() {
         </div>
         {!data?.local && (
           <p className="text-xs text-[var(--warn)] bg-[var(--warn)]/10 rounded px-3 py-2">
-            You are signed in on a remote surface. Open the dashboard on this machine (127.0.0.1) to mint pairing links
-            or dashboard tokens.
+            You are signed in on a remote surface. Open the dashboard on this machine (127.0.0.1) to mint pairing links.
           </p>
         )}
         <div className="grid gap-2 text-xs font-mono-data">

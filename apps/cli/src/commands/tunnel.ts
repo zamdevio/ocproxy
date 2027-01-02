@@ -147,8 +147,10 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
       ctx.runtime.fs.rename(cert, backup);
     }
     if (!ctx.opts.json) print('starting cloudflared login: pick your zone in the browser (Ctrl-C to abort)…', ctx.opts);
-    const code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
-    if (code !== 0) {
+    let code: number;
+    try {
+      code = await ctx.runtime.process.runInherit('cloudflared', ['tunnel', 'login']);
+    } catch (e) {
       if (backup) {
         try {
           ctx.runtime.fs.rename(backup, cert);
@@ -156,8 +158,21 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
           /* best effort */
         }
       }
-      const probe = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
-      fail(formatCliFailure('cloudflared', probe) ?? `cloudflared tunnel login exited ${code}`, ctx.opts);
+      fail(String((e as Error).message), ctx.opts);
+    }
+    if (code !== 0 || ctx.runtime.fs.statKind(cert) !== 'file') {
+      if (backup) {
+        try {
+          ctx.runtime.fs.rename(backup, cert);
+        } catch {
+          /* best effort */
+        }
+      }
+      if (code !== 0) {
+        const probe = await ctx.runtime.process.run('cloudflared', ['tunnel', 'list'], { timeoutMs: 8000 });
+        fail(formatCliFailure('cloudflared', probe) ?? `cloudflared tunnel login exited ${code}`, ctx.opts);
+      }
+      fail('cloudflared login did not create a new cert.pem', ctx.opts);
     }
     show(
       'tunnel login',
@@ -188,17 +203,22 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
   if (sub === 'check') {
     const loggedIn = ctx.runtime.fs.statKind(certPath(ctx)) === 'file';
     const cfg = tunnelConfig(ctx);
-    show(
-      'tunnel check',
-      [
-        ['logged in', loggedIn ? 'yes' : 'no'],
-        ['configured', cfg.tunnel ?? '(quick)'],
-        ['hostname', cfg.hostname ?? '-'],
-        ['next', loggedIn ? 'ocproxy tunnel list' : 'ocproxy tunnel login'],
-      ],
-      ctx.opts,
-      { logged_in: loggedIn, tunnel: cfg.tunnel ?? null, hostname: cfg.hostname ?? null },
-    );
+    const rows: Array<[string, string]> = [
+      ['logged in', loggedIn ? 'yes' : 'no'],
+      ['configured', cfg.tunnel ?? '(quick)'],
+      ['hostname', cfg.hostname ?? '-'],
+      ['next', loggedIn ? 'ocproxy tunnel list' : 'ocproxy tunnel login'],
+    ];
+    if (ctx.opts.json) {
+      if (!loggedIn) fail('not logged in to Cloudflare', ctx.opts);
+      show('tunnel check', rows, ctx.opts, {
+        logged_in: loggedIn,
+        tunnel: cfg.tunnel ?? null,
+        hostname: cfg.hostname ?? null,
+      });
+      return;
+    }
+    show('tunnel check', rows, ctx.opts);
     if (!loggedIn) fail('not logged in to Cloudflare', ctx.opts);
     return;
   }
@@ -292,6 +312,7 @@ export async function tunnelCommand(ctx: CliContext, args: string[]): Promise<vo
         preferredPort: port,
         host: '127.0.0.1',
         foreground: true,
+        skipPortClaim: true,
         mode,
         command: { exec: 'cloudflared', args: commandArgs },
         foregroundRun: async () => {

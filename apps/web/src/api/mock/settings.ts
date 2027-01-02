@@ -17,9 +17,9 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
       url: 'http://127.0.0.1:7410',
       tailscale: null,
       tunnel: null,
-      expose: (mockDb.config as any).expose !== false,
-      expose_tailscale: mockDb.config.expose_tailscale !== false,
-      expose_cloudflared: mockDb.config.expose_cloudflared !== false,
+      expose: (mockDb.config as any).ui?.expose !== false,
+      expose_tailscale: (mockDb.config as any).ui?.expose_tailscale !== false,
+      expose_cloudflared: (mockDb.config as any).ui?.expose_cloudflared !== false,
       pairing_available: true,
     } as unknown as T;
   }
@@ -66,31 +66,56 @@ export function mockSettings<T>({ path, method, body }: MockRequest): T {
   if (path === '/api/service/autostart' && method === 'POST') {
     return { ok: true, enabled: Boolean(body.enabled) } as unknown as T;
   }
-  if (path === '/api/settings' && method === 'GET') {
-    return {
-      port: mockDb.config.port,
-      host: mockDb.config.host,
-      metrics: mockDb.config.metrics,
-      session_ttl_ms: mockDb.config.session_ttl_ms ?? null,
-      session_ttl_default_ms: 43_200_000,
-      session_ttl_remote_ms: (mockDb.config as any).session_ttl_remote_ms ?? null,
-      session_max_age_ms: (mockDb.config as any).session_max_age_ms ?? null,
-      session_max: (mockDb.config as any).session_max ?? null,
-      revoke_on_unexpose: (mockDb.config as any).revoke_on_unexpose === true,
-      cors_origins: (mockDb.config as any).cors_origins ?? [],
-      tools_mode: (mockDb.config as any).tools_mode ?? 'merge',
-      catalog_url: (mockDb.config as any).catalog_url ?? null,
-      timezone: (mockDb.config as any).timezone ?? null,
-      expose: (mockDb.config as any).expose !== false,
-      expose_tailscale: (mockDb.config as any).expose_tailscale !== false,
-      expose_cloudflared: (mockDb.config as any).expose_cloudflared !== false,
-      access: (mockDb.config as any).ui?.access ?? {},
-      onboarded: (mockDb.config as any).ui?.onboarded !== false,
-    } as unknown as T;
-  }
-  if (path === '/api/settings' && method === 'POST') {
-    Object.assign(mockDb.config, body);
-    return { ok: true } as unknown as T;
+  if (path === '/api/settings') {
+    const config = mockDb.config as any;
+    if (!config.ui) config.ui = {};
+    const ui = config.ui;
+    if (method === 'GET') {
+      return {
+        port: mockDb.config.port,
+        host: mockDb.config.host,
+        metrics: mockDb.config.metrics,
+        session_ttl_ms: mockDb.config.session_ttl_ms ?? null,
+        session_ttl_default_ms: 43_200_000,
+        session_ttl_remote_ms: ui.session_ttl_remote_ms ?? null,
+        session_max_age_ms: ui.session_max_age_ms ?? null,
+        session_max: ui.session_max ?? null,
+        revoke_on_unexpose: ui.revoke_on_unexpose === true,
+        cors_origins: ui.cors_origins ?? [],
+        tools_mode: ui.tools_mode ?? 'merge',
+        catalog_url: ui.catalog_url ?? null,
+        timezone: ui.timezone ?? null,
+        expose: ui.expose !== false,
+        expose_tailscale: ui.expose_tailscale !== false,
+        expose_cloudflared: ui.expose_cloudflared !== false,
+        access: ui.access ?? {},
+        onboarded: ui.onboarded !== false,
+      } as unknown as T;
+    }
+    if (method === 'POST') {
+      const bodyKeys = Object.keys(body ?? {});
+      for (const key of bodyKeys) {
+        if (['port', 'host', 'metrics', 'cors_origins', 'tools_mode', 'session_ttl_ms'].includes(key)) {
+          (mockDb.config as any)[key] = body[key];
+        } else if (
+          key !== 'expose' &&
+          key !== 'expose_tailscale' &&
+          key !== 'expose_cloudflared' &&
+          key !== 'access' &&
+          key !== 'onboarded' &&
+          key !== 'revoke_on_unexpose' &&
+          key !== 'session_max' &&
+          key !== 'session_ttl_remote_ms' &&
+          key !== 'session_max_age_ms' &&
+          key !== 'timezone'
+        ) {
+          ui[key] = body[key];
+        } else {
+          ui[key] = body[key];
+        }
+      }
+      return mockSettings<T>({ path, method: 'GET', body: null });
+    }
   }
   if (path === '/api/storage' && method === 'GET') {
     return {

@@ -9,15 +9,27 @@ import type { CliContext } from '../types';
 export async function revokeAllDashboardSessions(ctx: CliContext, title: string): Promise<void> {
   const record = readService(ctx, 'proxy');
   if (!isRunning(ctx, record)) {
+    let revoked = 0;
+    const file = ctx.runtime.path.join(ctx.paths.state, 'sessions.json');
+    if (ctx.runtime.fs.statKind(file) === 'file') {
+      try {
+        const parsed = JSON.parse(ctx.runtime.fs.readText(file)) as { sessions?: unknown[] };
+        revoked = Array.isArray(parsed.sessions) ? parsed.sessions.length : 0;
+        ctx.runtime.fs.writeText(file, `${JSON.stringify({ ...parsed, sessions: [] })}\n`);
+        ctx.runtime.fs.chmod(file, 0o600);
+      } catch {
+        /* leave a corrupt file for the next start to ignore */
+      }
+    }
     show(
       title,
       [
-        ['revoked', '0'],
+        ['revoked', String(revoked)],
         ['service', 'stopped'],
         ['next', 'ocproxy service start'],
       ],
       ctx.opts,
-      { revoked: 0, service: 'stopped', port: null },
+      { revoked, service: 'stopped', port: null },
     );
     return;
   }

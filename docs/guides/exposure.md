@@ -3,7 +3,9 @@
 The service listens on loopback by default.
 
 - `pair start --remote local` keeps it local.
-- `pair start --remote tailscale` keeps the configured bind; the tailnet reaches the proxy over `tailscale serve` (HTTPS, targeting loopback). Widening the bind to `0.0.0.0` is a separate, confirmed choice.
+- `pair start --remote tailscale` keeps the configured bind and publishes `tailscale serve` (HTTPS, targeting loopback) at the current port.
+- `pair start --widen` (or Tailscale → **Bind tailnet IP**) binds the current tailnet IP only for the direct `http://<tailnet-ip>:<port>` link. Loopback stays available as a companion listener, so local control, cloudflared, and serve keep working while LAN interfaces stay closed. It never binds `0.0.0.0`.
+- If Tailscale re-auth assigns a new tailnet IP, the saved bind is refreshed on `pair start --remote tailscale` and `tailscale on`; status flags a stale tailnet bind until refreshed.
 - `pair start --remote cloudflared` uses the configured tunnel: the named tunnel when one is
   set up, otherwise a quick tunnel. It prints the public URL.
 - `pair start --remote auto` prefers Tailscale when it is available, otherwise a quick tunnel.
@@ -67,10 +69,10 @@ or two to remove it. `--keep-tailnet` removes serve and stays connected.
 On versions before 0.6.0, `pair start --remote tailscale` could move the proxy to all
 interfaces; `off` restarts it on the configured `host` when a record like that
 is still around. `--keep-bind` skips that. A bind chosen with an explicit
-`--host` (or a confirmed widen) is left alone.
+`--host` (or a confirmed tailnet-IP bind) is left alone.
 
-`tailscale on` connects the tailnet only. It does not publish serve; run
-`tailscale serve` for that. `tailscale serve-stop` removes only ocproxy's
+`tailscale on` connects the tailnet and refreshes a saved tailnet-IP bind
+after re-auth. It does not publish serve; run `tailscale serve` for that. `tailscale serve-stop` removes only ocproxy's
 handlers. `tailscale reset` removes every serve handler on the machine.
 `tailscale status` reads state without changing it, including handlers that
 point at the wrong port or an old device name.

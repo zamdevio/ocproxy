@@ -9,7 +9,31 @@ export interface MockRequest {
 }
 
 export function mockInspector<T>({ path, method, body }: MockRequest): T {
-  if (path === '/api/models' && method === 'GET') {
+  if (path.startsWith('/api/models') && method === 'GET') {
+    if (path.includes('rich=1')) {
+      return {
+        upstreams: Object.entries(mockDb.config.models ?? {}).map(([name, ids]) => ({
+          name,
+          models: ((ids as string[]) ?? []).map((id) => ({ id })),
+        })),
+      } as unknown as T;
+    }
+    if (path.includes('mesh=1')) {
+      const entries = Object.entries(mockDb.config.models ?? {}).flatMap(([upstream, ids]) =>
+        ((ids as string[]) ?? []).map((modelId) => ({
+          providerType: upstream,
+          modelId,
+          backends: [{ kind: 'local', upstream }],
+        })),
+      );
+      return {
+        at: Date.now(),
+        stale: false,
+        entries,
+        nodes: [],
+        upstreams: [],
+      } as unknown as T;
+    }
     return { models: mockDb.config.models } as unknown as T;
   }
   if (path === '/api/usage' && method === 'GET') {

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { openSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import type { RuntimeProcessPort } from '../contracts';
 
 export const nodeProcessRuntime: RuntimeProcessPort = {
@@ -52,6 +52,13 @@ export const nodeProcessRuntime: RuntimeProcessPort = {
       windowsHide: options.windowsHide !== false,
     });
     child.unref();
+    if (typeof logFd === 'number') {
+      try {
+        closeSync(logFd);
+      } catch {
+        /* parent copy already closed */
+      }
+    }
     return child.pid ?? 0;
   },
   kill(pid, signal = 'SIGTERM') {

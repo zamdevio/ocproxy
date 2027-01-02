@@ -27,9 +27,11 @@ import type { CliContext } from '../types';
 /** `service --fg`: run the server in the foreground (the service record is written so status works). */
 export async function serveCommand(ctx: CliContext): Promise<void> {
   const server = listen(ctx);
-  process.stdout.write(
-    `[ocproxy] listening on http://${server.host}:${server.port} — dashboard at /, data plane at /v1 (pid ${ctx.runtime.system.pid})\n`,
-  );
+  if (!ctx.opts.json) {
+    process.stdout.write(
+      `[ocproxy] listening on http://${server.host}:${server.port} — dashboard at /, data plane at /v1 (pid ${ctx.runtime.system.pid})\n`,
+    );
+  }
   const stopSupervisor = startTunnelSupervisor(ctx);
   const shutdown = () => {
     stopSupervisor();

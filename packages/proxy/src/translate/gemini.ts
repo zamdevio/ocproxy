@@ -103,7 +103,11 @@ export function decodeGeminiObject(raw: Record<string, unknown>, startEmitted = 
   const textParts: string[] = [];
   for (const rawPart of parts) {
     const part = asRecord(rawPart);
-    if (typeof part.text === 'string') {
+    if (part.thought === true || part.thoughtSignature !== undefined) {
+      // Gemini thought parts carry the reasoning summary; expose them as reasoning events.
+      if (typeof part.text === 'string' && part.text) out.push({ type: 'reasoning', delta: part.text });
+      else out.push({ type: 'reasoning', delta: '' });
+    } else if (typeof part.text === 'string') {
       textParts.push(part.text);
     } else if (part.functionCall !== undefined) {
       const call = asRecord(part.functionCall);
@@ -111,10 +115,6 @@ export function decodeGeminiObject(raw: Record<string, unknown>, startEmitted = 
       const id = typeof call.id === 'string' && call.id ? call.id : `call_${String(call.name ?? 'tool')}_${idx}`;
       out.push({ type: 'tool_start', index: idx, id, name: String(call.name ?? '') });
       out.push({ type: 'tool_args', index: idx, delta: JSON.stringify(call.args ?? {}) });
-    } else if (part.thought === true || part.thoughtSignature !== undefined) {
-      // Gemini thought parts carry the reasoning summary; expose them as reasoning events.
-      if (typeof part.text === 'string' && part.text) out.push({ type: 'reasoning', delta: part.text });
-      else out.push({ type: 'reasoning', delta: '' });
     } else if (part.executableCode !== undefined || part.codeExecutionResult !== undefined) {
       // No neutral event type for code execution; recorded via dropped accounting in higher layers.
     }

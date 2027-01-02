@@ -9,6 +9,7 @@ import { useToast } from '../components/Toasts';
 import { Toggle } from '../components/Toggle';
 import { recallPage, rememberPage } from '../lib/cache';
 import { useAccess } from '../useAccess';
+import { LOCAL_ONLY_REASON, useLocalControl } from '../useLocalControl';
 import { usePageRefresh } from '../usePageRefresh';
 
 interface RoutePreview {
@@ -36,9 +37,11 @@ export function TunnelView() {
   const [pending, setPending] = useState<{ action: string; extra: Record<string, string | boolean> } | null>(null);
   const { showToast } = useToast();
   const access = useAccess();
+  const local = useLocalControl();
   const canExposure = access.can('manage-exposure');
   const exposureCopy = access.reason('manage-exposure');
   const hostDisabled = busy !== null || !canExposure;
+  const loginDisabled = busy !== null || !canExposure || !local;
 
   const load = async () => {
     try {
@@ -69,11 +72,14 @@ export function TunnelView() {
   };
 
   const replacesNamed = (action: string, extra: Record<string, string | boolean>) =>
-    action === 'start' && extra.quick === true && data?.running && data?.mode === 'named';
+    action === 'start' &&
+    Boolean(data?.running) &&
+    ((extra.quick === true && data?.mode === 'named') ||
+      (extra.quick !== true && data?.mode === 'quick' && data?.configured_mode === 'named'));
 
   // Selecting another tunnel or hostname ends the sessions on the previous one.
   const switchesTunnel = (action: string, extra: Record<string, string | boolean>) =>
-    (action === 'use' || action === 'set') &&
+    (action === 'use' || action === 'set' || (action === 'create' && extra.use === true)) &&
     Boolean(data?.tunnel) &&
     (extra.name !== data?.tunnel || (Boolean(extra.hostname) && extra.hostname !== data?.hostname));
 
@@ -271,8 +277,8 @@ export function TunnelView() {
             <button
               type="button"
               className="btn-secondary"
-              disabled={hostDisabled}
-              title={canExposure ? undefined : exposureCopy.reason}
+              disabled={loginDisabled}
+              title={!local ? LOCAL_ONLY_REASON : canExposure ? undefined : exposureCopy.reason}
               onClick={() => {
                 setBusy('login');
                 void api

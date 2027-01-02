@@ -157,6 +157,8 @@ export function Pager({ page, pageSize, total, onPage, onPageSize }: PagerProps)
 
 /** Slice a client-side list for the pager (small fixed lists only). */
 export function pageSlice<T>(rows: T[], page: number, pageSize: number): T[] {
-  const start = (Math.max(1, page) - 1) * pageSize;
+  const pages = Math.max(1, Math.ceil(rows.length / Math.max(1, pageSize)));
+  const clamped = Math.min(Math.max(1, page), pages);
+  const start = (clamped - 1) * pageSize;
   return rows.slice(start, start + pageSize);
 }

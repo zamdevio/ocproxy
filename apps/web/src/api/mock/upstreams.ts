@@ -11,7 +11,48 @@ export interface MockRequest {
 
 export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
   if (path === '/api/upstreams' && method === 'GET') {
-    return { types: UPSTREAM_TYPES, upstreams: mockDb.config.upstreams.map(mockUpstreamInfo) } as unknown as T;
+    return {
+      types: UPSTREAM_TYPES,
+      presets: [
+        {
+          id: 'openai',
+          label: 'OpenAI',
+          upstream_type: 'openai',
+          base_url: 'https://api.openai.com/v1',
+          formats: ['openai'],
+          requires_session: false,
+          requires_key: true,
+        },
+        {
+          id: 'anthropic',
+          label: 'Anthropic',
+          upstream_type: 'anthropic',
+          base_url: 'https://api.anthropic.com',
+          formats: ['anthropic'],
+          requires_session: false,
+          requires_key: true,
+        },
+        {
+          id: 'gemini',
+          label: 'Gemini',
+          upstream_type: 'google',
+          base_url: 'https://generativelanguage.googleapis.com',
+          formats: ['gemini'],
+          requires_session: false,
+          requires_key: true,
+        },
+        {
+          id: 'opencode-go',
+          label: 'OpenCode Go',
+          upstream_type: 'opencode-go',
+          base_url: 'https://opencode.ai/zen/go/v1',
+          formats: ['openai', 'anthropic'],
+          requires_session: false,
+          requires_key: true,
+        },
+      ],
+      upstreams: mockDb.config.upstreams.map(mockUpstreamInfo),
+    } as unknown as T;
   }
 
   const upstreamItem = path.match(/^\/api\/upstreams\/([^/]+)(?:\/(default|test|probe))?$/);

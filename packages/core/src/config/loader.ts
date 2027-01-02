@@ -1,5 +1,7 @@
 import { type Config, loadConfig } from '../config';
+import { failoverFile } from '../paths';
 import type { RuntimeAdapters } from '../runtime/contracts';
+import { secretsFileFor } from '../secrets';
 
 /**
  * Hot-reloading config loader with a last-good fallback.
@@ -24,8 +26,13 @@ export function createConfigLoader(filePath: string, runtime: RuntimeAdapters): 
   return {
     load(): Config {
       const text = runtime.fs.exists(filePath) ? runtime.fs.readText(filePath) : '';
-      if (lastGood && text === lastText && lastError === null) return lastGood;
-      lastText = text;
+      const secretsFile = secretsFileFor(filePath, runtime);
+      const secretsText = runtime.fs.exists(secretsFile) ? runtime.fs.readText(secretsFile) : '';
+      const legacyFailover = failoverFile(runtime);
+      const failoverText = runtime.fs.exists(legacyFailover) ? runtime.fs.readText(legacyFailover) : '';
+      const cacheKey = `${text}\0${secretsText}\0${failoverText}`;
+      if (lastGood && cacheKey === lastText && lastError === null) return lastGood;
+      lastText = cacheKey;
       try {
         const config = loadConfig(filePath, runtime);
         lastGood = config;

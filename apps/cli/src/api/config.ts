@@ -6,6 +6,7 @@ import { fetchMeshCatalog } from '../models/mesh';
 import { fetchRichCatalog } from '../models/rich';
 import { detectHostOs } from '../service/hostOs';
 import { type ServiceName, isRunning, readService, rebindSuggested } from '../service/services';
+import { currentTailnetIp, isTailnetAddress, isWildcardHost } from '../tailnet';
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
 import { type ApiHooks, controlErrorResponse } from './hooks';
@@ -54,6 +55,19 @@ export async function handleConfigApi(
     }
     const requestPort = Number(url.port) || configuredPort;
     const servingPid = ctx.runtime.system.pid;
+    let tailnetIp: string | null = null;
+    if (proxyRunning || isTailnetAddress(configuredHost)) {
+      try {
+        tailnetIp = await currentTailnetIp(ctx.runtime.process);
+      } catch {
+        tailnetIp = null;
+      }
+    }
+    const tailnetStale = isTailnetAddress(configuredHost) && tailnetIp !== null && tailnetIp !== configuredHost;
+    const directTailnet =
+      isTailnetAddress(configuredHost) ||
+      isWildcardHost(configuredHost) ||
+      (proxyRunning ? isTailnetAddress(proxy.host) || isWildcardHost(proxy.host) : false);
     const services = [
       {
         name: 'proxy' as const,
@@ -63,7 +77,9 @@ export async function handleConfigApi(
         host: proxyRunning ? proxy.host : configuredHost,
         configured_host: configuredHost,
         bind_reason: proxyRunning ? (proxy.bindReason ?? null) : null,
-        rebind_suggested: rebindSuggested(proxy, configuredHost, proxyRunning),
+        rebind_suggested: rebindSuggested(proxy, configuredHost, proxyRunning) || tailnetStale,
+        direct_tailnet: directTailnet,
+        tailnet_stale: tailnetStale,
       },
       {
         name: 'cloudflared' as const,

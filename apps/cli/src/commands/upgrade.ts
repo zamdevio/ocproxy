@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { VERSION } from '@ocproxy/core';
+import { VERSION, loadConfig } from '@ocproxy/core';
 import { fail, ok, print, warn } from '../output';
 import { refreshAutostart } from '../service/autostart';
 import { findPortOwners, looksLikeOcproxy } from '../service/port';
 import { isRunning, readService, startService, stopOwner, stopServiceQuiet } from '../service/services';
 import { style } from '../style';
+import { ensureTunnel } from '../tunnel/control';
 import type { CliContext } from '../types';
 
 const RELEASES = 'https://api.github.com/repos/zamdevio/ocproxy/releases/latest';
@@ -24,13 +25,35 @@ interface ReleaseInfo {
   assets?: ReleaseAsset[];
 }
 
-function newer(latest: string, current: string): boolean {
-  const a = latest.split('.').map((part) => Number(part) || 0);
-  const b = current.split('.').map((part) => Number(part) || 0);
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const left = a[i] ?? 0;
-    const right = b[i] ?? 0;
+function parseSemver(version: string): { core: number[]; prerelease: string[] } {
+  const [corePart, ...rest] = version.trim().replace(/^v/, '').split(/[+-]/);
+  const core = (corePart ?? '').split('.').map((part) => Number(part) || 0);
+  const prerelease = rest.length && rest[0] ? rest[0].split('.') : [];
+  return { core, prerelease };
+}
+
+export function newer(latest: string, current: string): boolean {
+  const a = parseSemver(latest);
+  const b = parseSemver(current);
+  for (let i = 0; i < Math.max(a.core.length, b.core.length); i++) {
+    const left = a.core[i] ?? 0;
+    const right = b.core[i] ?? 0;
     if (left !== right) return left > right;
+  }
+  // Same core: absence of a prerelease is newer than any prerelease.
+  if (a.prerelease.length === 0 && b.prerelease.length === 0) return false;
+  if (a.prerelease.length === 0) return true;
+  if (b.prerelease.length === 0) return false;
+  for (let i = 0; i < Math.max(a.prerelease.length, b.prerelease.length); i++) {
+    const left = a.prerelease[i];
+    const right = b.prerelease[i];
+    if (left === undefined) return false;
+    if (right === undefined) return true;
+    if (left === right) continue;
+    const ln = Number(left);
+    const rn = Number(right);
+    if (Number.isInteger(ln) && Number.isInteger(rn)) return ln > rn;
+    return left > right;
   }
   return false;
 }
@@ -293,6 +316,8 @@ export type UpgradeServicePlan = {
   tunnel: boolean;
   host: string;
   port: number;
+  bindReason?: 'tailscale-direct' | 'flag';
+  tunnelMode?: 'quick' | 'named' | null;
 };
 
 /** One clean status line for upgrade service stop/start (no subcommand dump). */
@@ -334,11 +359,19 @@ export async function reapOrphanRunners(ctx: CliContext, plan: UpgradeServicePla
 function snapshotServicePlan(ctx: CliContext): UpgradeServicePlan {
   const record = readService(ctx, 'proxy');
   const tunnel = readService(ctx, 'cloudflared');
+  let configPort = 7410;
+  try {
+    configPort = Number(loadConfig(ctx.configFile, ctx.runtime).port ?? 7410);
+  } catch {
+    /* keep default in the plan */
+  }
   return {
     proxy: isRunning(ctx, record),
     tunnel: isRunning(ctx, tunnel),
     host: record?.host ?? '127.0.0.1',
-    port: record?.port ?? 7410,
+    port: isRunning(ctx, record) ? (record?.port ?? configPort) : configPort,
+    bindReason: record?.bindReason,
+    tunnelMode: isRunning(ctx, tunnel) ? (tunnel?.mode ?? null) : null,
   };
 }
 
@@ -379,7 +412,7 @@ function runningBinaryPath(): string {
 export async function startServicesForUpgrade(
   ctx: CliContext,
   plan: UpgradeServicePlan,
-  onFatal?: () => void,
+  onFatal?: () => void | Promise<void>,
 ): Promise<void> {
   if (!plan.proxy && !plan.tunnel) return;
   try {
@@ -392,6 +425,7 @@ export async function startServicesForUpgrade(
             entryArgs: ['__serve'],
             preferredPort: plan.port,
             host: plan.host,
+            bindReason: plan.bindReason,
             configFile: ctx.configFile,
             exactPort: true,
           });
@@ -401,25 +435,25 @@ export async function startServicesForUpgrade(
             entryArgs: ['__serve'],
             preferredPort: plan.port,
             host: plan.host,
+            bindReason: plan.bindReason,
             configFile: ctx.configFile,
             exactPort: true,
           });
         }
       }
       if (plan.tunnel) {
-        await startService(ctx, 'cloudflared', {
-          entryArgs: [],
-          preferredPort: plan.port,
-          host: '127.0.0.1',
-          command: { exec: 'cloudflared', args: ['tunnel', '--url', `http://127.0.0.1:${plan.port}`] },
+        await ensureTunnel(ctx, {
+          port: plan.port,
+          forceQuick: plan.tunnelMode === 'quick',
+          rotate: plan.tunnelMode === 'quick',
         });
       }
-      await refreshAutostart(ctx);
+      if (plan.proxy) await refreshAutostart(ctx);
     });
     ok(formatUpgradeServiceStep('starting', true), ctx.opts);
   } catch (e) {
     ok(formatUpgradeServiceStep('starting', false), ctx.opts);
-    if (onFatal) onFatal();
+    if (onFatal) await onFatal();
     fail(`could not start the service: ${String((e as Error).message)}`, ctx.opts);
   }
 }
@@ -631,6 +665,12 @@ async function applyBinary(
   const staged = `${target}.new`;
   fs.copyFileSync(extracted, staged);
   if (platform !== 'win32') fs.chmodSync(staged, 0o755);
+  // Stop only after download, checksum, extraction, and staging succeeded:
+  // a network or checksum failure leaves the running services untouched.
+  if (servicePlan && (servicePlan.proxy || servicePlan.tunnel)) {
+    await reapOrphanRunners(ctx, servicePlan);
+    await stopServicesForUpgrade(ctx, servicePlan);
+  }
   if (platform === 'win32') {
     installWeb(ctx, path.join(dir, 'web'), destDir);
     const helper = path.join(os.tmpdir(), `ocproxy-finish-${process.pid}.cmd`);
@@ -654,14 +694,18 @@ async function applyBinary(
   }
   const backup = `${target}.old`;
   try {
-    fs.renameSync(staged, target);
-  } catch {
-    try {
+    if (fs.existsSync(target)) {
+      fs.rmSync(backup, { force: true });
       fs.renameSync(target, backup);
+    }
+    try {
       fs.renameSync(staged, target);
     } catch (e) {
-      fail(`could not replace the installed binary: ${String((e as Error).message)}`, ctx.opts);
+      if (fs.existsSync(backup) && !fs.existsSync(target)) fs.renameSync(backup, target);
+      throw e;
     }
+  } catch (e) {
+    fail(`could not replace the installed binary: ${String((e as Error).message)}`, ctx.opts);
   }
   installWeb(ctx, path.join(dir, 'web'), destDir);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -697,18 +741,24 @@ export function restoreBinaryBackup(targetPath: string): BinaryRollback {
  * Roll a failed post-swap service start back onto the previous binary.
  * Keeps the new binary in place when no backup exists (report-only path).
  */
-export function rollbackFailedUpgrade(ctx: CliContext, targetPath: string, newVersion: string): never {
+export async function rollbackFailedUpgrade(
+  ctx: CliContext,
+  targetPath: string,
+  newVersion: string,
+  plan?: UpgradeServicePlan,
+): Promise<never> {
   const restore = restoreBinaryBackup(targetPath);
   if (restore.restored) {
     // Best-effort restart of the service on the restored binary.
     const record = readService(ctx, 'proxy');
-    const port = record?.port ?? 7410;
-    const host = record?.host ?? '127.0.0.1';
-    void withSilentCli(ctx, async () => {
+    const port = plan?.port ?? record?.port ?? 7410;
+    const host = plan?.host ?? record?.host ?? '127.0.0.1';
+    await withSilentCli(ctx, async () => {
       await startService(ctx, 'proxy', {
         entryArgs: ['__serve'],
         preferredPort: port,
         host,
+        bindReason: plan?.bindReason,
         configFile: ctx.configFile,
         exactPort: true,
       }).catch(() => {});
@@ -799,8 +849,6 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
   }
   // Stop first so Win32 can unlock the binary; start after swap (or via hidden finish helper).
   const plan = snapshotServicePlan(ctx);
-  if (plan.proxy || plan.tunnel) await reapOrphanRunners(ctx, plan);
-  await stopServicesForUpgrade(ctx, plan);
   const applyResult = await applyBinary(ctx, release.assets ?? [], plan);
   if (applyResult === 'win32-deferred') {
     // Finish helper replaces the .exe after this process exits (cannot overwrite while locked).
@@ -811,9 +859,9 @@ export async function upgradeCommand(ctx: CliContext): Promise<void> {
     // Exit ASAP so the helper can unlock and replace the running image.
     process.exit(0);
   }
-  await startServicesForUpgrade(ctx, plan, () => {
+  await startServicesForUpgrade(ctx, plan, async () => {
     // The new binary is in place but will not boot — roll back (binary installs only).
-    if (kind === 'binary' && plan.proxy) rollbackFailedUpgrade(ctx, runningBinaryPath(), tag);
+    if (kind === 'binary' && plan.proxy) await rollbackFailedUpgrade(ctx, runningBinaryPath(), tag, plan);
   });
   ok(`updated to ${tag}`, ctx.opts);
 }

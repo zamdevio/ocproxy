@@ -11,11 +11,15 @@ export type MeshNodeRecord = {
   cooldownUntil?: number;
 };
 
-function meshNodeBearer(node: MeshNodeRecord): string | undefined {
+function meshNodeBearer(node: MeshNodeRecord, now: number): string | undefined {
   if (Array.isArray(node.tokens)) {
     for (const row of node.tokens) {
-      if (row?.token) return row.token;
+      if (!row?.token) continue;
+      if (!row.expires_at || row.expires_at === 'never') return row.token;
+      const expires = Date.parse(row.expires_at);
+      if (Number.isFinite(expires) && expires > now) return row.token;
     }
+    return undefined;
   }
   return node.token;
 }
@@ -82,7 +86,7 @@ export function listNodeBackendsForModel(
 ): MeshNodeBackend[] {
   const out: MeshNodeBackend[] = [];
   for (const node of readMeshNodes(runtime, nodesPath)) {
-    const bearer = meshNodeBearer(node);
+    const bearer = meshNodeBearer(node, now);
     if (!node.enabled || !bearer || !node.url) continue;
     if (typeof node.cooldownUntil === 'number' && node.cooldownUntil > now) continue;
     const cache = readNodeModelCache(runtime, cacheDir, node.name);

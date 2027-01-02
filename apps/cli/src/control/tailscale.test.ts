@@ -189,6 +189,18 @@ describe('tailscaleOn', () => {
 });
 
 describe('tailscaleState', () => {
+  test('flags a stale tailnet-IP bind after re-auth changes the address', async () => {
+    const fake = setup();
+    fs.writeFileSync(fake.ctx.configFile, JSON.stringify({ port: 7410, host: '100.64.0.2' }), { mode: 0o600 });
+    runProxy(fake, '100.64.0.2', 7410);
+    const state = await tailscaleState(fake.ctx);
+    expect(state.ip).toBe('100.64.0.1');
+    expect(state.proxy.configured_host).toBe('100.64.0.2');
+    expect(state.proxy.direct_tailnet).toBe(true);
+    expect(state.proxy.tailnet_stale).toBe(true);
+    expect(state.proxy.rebind_suggested).toBe(true);
+  });
+
   test('reports serve URL, stale names, and a serve/proxy port mismatch', async () => {
     const fake = setup();
     runProxy(fake, '127.0.0.1', 7411);

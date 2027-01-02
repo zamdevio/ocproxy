@@ -149,7 +149,9 @@ describe('upstreams API', () => {
     });
     expect(res?.status).toBe(200);
     const raw = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8')).upstreams.paid;
-    expect(raw.headers).toEqual({ 'X-Org': 'acme2', Authorization: 'Bearer zzz' });
+    expect(raw.headers).toEqual({ 'X-Org': 'acme2' });
+    const secrets = JSON.parse(fs.readFileSync(path.join(path.dirname(ctx.configFile), 'secrets.json'), 'utf8'));
+    expect(secrets.upstreams.paid.headers).toEqual({ Authorization: 'Bearer zzz' });
     const after = getUpstream(ctx, 'paid');
     expect(after.has_api_key).toBe(true);
     expect(after.rpm).toBe(40);

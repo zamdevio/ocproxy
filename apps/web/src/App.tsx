@@ -237,7 +237,7 @@ export default function App() {
                   className="btn-secondary text-xs"
                   onClick={() => {
                     setCapabilityDenied(null);
-                    window.location.hash = '#/settings?section=general';
+                    window.location.hash = '#/settings?section=public-access';
                   }}
                 >
                   Open Settings

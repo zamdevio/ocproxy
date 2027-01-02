@@ -91,13 +91,18 @@ export class EventHub {
 }
 
 /** Initial snapshot for a fresh subscriber: recent log lines + traces. */
-export function snapshotEvents(runtime: RuntimeAdapters, paths: PathSet): { logs: string[]; traces: TraceRecord[] } {
-  const logs: string[] = [];
+export function snapshotEvents(
+  runtime: RuntimeAdapters,
+  paths: PathSet,
+): { logs: Array<{ name: string; line: string }>; traces: TraceRecord[] } {
+  const logs: Array<{ name: string; line: string }> = [];
   for (const name of SERVICES) {
     try {
       const file = serviceLogFile(runtime, paths, name);
       if (runtime.fs.statKind(file) === 'file') {
-        for (const line of runtime.fs.readText(file).split('\n').slice(-50)) if (line.trim()) logs.push(line);
+        for (const line of runtime.fs.readText(file).split('\n').slice(-50)) {
+          if (line.trim()) logs.push({ name, line });
+        }
       }
     } catch {}
   }
@@ -120,7 +125,7 @@ export function sseStream(hub: EventHub, runtime: RuntimeAdapters, paths: PathSe
           /* stream closed */
         }
       };
-      for (const line of snapshot.logs) send({ type: 'log', name: 'proxy', line });
+      for (const entry of snapshot.logs) send({ type: 'log', name: entry.name, line: entry.line });
       for (const trace of snapshot.traces) send({ type: 'request', trace });
       unsubscribe = hub.subscribe(send);
       heartbeat = setInterval(() => {

@@ -94,7 +94,8 @@ export function mediaRoot(runtime: RuntimeAdapters, paths?: PathSet): string {
 export function sweepOrphanMedia(runtime: RuntimeAdapters): string[] {
   const root = mediaRoot(runtime);
   if (runtime.fs.statKind(root) !== 'directory') return [];
-  const live = new Set(readTraces(runtime, traceCap(runtime) ?? 0).map((row) => row.id));
+  const cap = traceCap(runtime);
+  const live = new Set(readTraces(runtime, cap ?? 10_000_000).map((row) => row.id));
   const removed: string[] = [];
   for (const entry of runtime.fs.listDir(root)) {
     if (entry.kind !== 'directory') continue;

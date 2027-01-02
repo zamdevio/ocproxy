@@ -545,7 +545,7 @@ export function ModelsView() {
                     type="button"
                     onClick={() =>
                       copy(
-                        `curl http://127.0.0.1:7410/openai/v1/chat/completions -H "Authorization: Bearer ocp_YOUR_TOKEN" -H "Content-Type: application/json" -d '{"model":"${selected.model.id}","messages":[{"role":"user","content":"Hello!"}]}'`,
+                        `curl ${typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:7410'}/openai/v1/chat/completions -H "Authorization: Bearer ocp_YOUR_TOKEN" -H "Content-Type: application/json" -d '{"model":"${selected.model.id}","messages":[{"role":"user","content":"Hello!"}]}'`,
                       )
                     }
                     className="text-[10px] font-mono-data text-[var(--muted)] hover:text-[var(--ink)] px-1.5 py-0.5 rounded border border-[var(--rule)]"
@@ -554,7 +554,7 @@ export function ModelsView() {
                   </button>
                 </div>
                 <pre className="p-3 bg-[var(--surface-2)] border border-[var(--rule)] rounded-md text-[11px] font-mono-data overflow-x-auto text-[var(--muted)]">
-                  {`curl http://127.0.0.1:7410/openai/v1/chat/completions \\
+                  {`curl ${typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:7410'}/openai/v1/chat/completions \\
   -H "Authorization: Bearer ocp_YOUR_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{"model":"${selected.model.id}","messages":[{"role":"user","content":"Hello!"}]}'`}

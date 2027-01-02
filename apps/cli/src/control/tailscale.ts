@@ -1,7 +1,9 @@
 import { formatCliFailure, loadConfig, tailscaleStatus } from '@ocproxy/core';
 import { ControlError } from '.';
 import { type BindReason, isRunning, progress, readService, rebindSuggested } from '../service/services';
+import { isTailnetAddress, isWildcardHost } from '../tailnet';
 import type { CliContext } from '../types';
+import { type TailnetRefreshOutcome, refreshTailnetBind } from './widen';
 
 /**
  * Tailscale lifecycle shared by `ocproxy tailscale` and the dashboard API.
@@ -46,6 +48,10 @@ export interface ProxyBind {
   bind_reason: BindReason | null;
   /** Bound somewhere other than config.host for a reason exposure created. */
   rebind_suggested: boolean;
+  /** Configured/active bind is a direct tailnet address (or legacy wildcard). */
+  direct_tailnet: boolean;
+  /** Tailscale assigned a different IP than the configured tailnet bind. */
+  tailnet_stale: boolean;
 }
 
 export interface TailscaleState {
@@ -161,6 +167,11 @@ export function proxyBind(ctx: CliContext): ProxyBind {
     configured_host: configuredHost,
     bind_reason: running ? (record?.bindReason ?? null) : null,
     rebind_suggested: rebindSuggested(record, configuredHost, running),
+    direct_tailnet:
+      isTailnetAddress(configuredHost) ||
+      isWildcardHost(configuredHost) ||
+      (running && record ? isTailnetAddress(record.host) || isWildcardHost(record.host) : false),
+    tailnet_stale: false,
   };
 }
 
@@ -177,12 +188,17 @@ export async function tailscaleState(ctx: CliContext): Promise<TailscaleState> {
   const proxy = proxyBind(ctx);
   const servePort = live[0]?.port ?? null;
   const ips = status?.Self?.TailscaleIPs ?? [];
+  const ip = ips.find((item) => item.includes('.')) ?? ips[0] ?? null;
+  if (isTailnetAddress(proxy.configured_host) && ip !== null && ip !== proxy.configured_host) {
+    proxy.tailnet_stale = true;
+    proxy.rebind_suggested = true;
+  }
   return {
     installed,
     state: status?.BackendState ?? null,
     device: status?.Self?.HostName ?? null,
     dns,
-    ip: ips.find((ip) => ip.includes('.')) ?? ips[0] ?? null,
+    ip,
     ips,
     tailnet: status?.CurrentTailnet?.MagicDNSName ?? status?.CurrentTailnet?.Name ?? null,
     peers: Object.keys(status?.Peer ?? {}).length,
@@ -282,13 +298,19 @@ export async function tailscaleOff(ctx: CliContext, options: { keepTailnet?: boo
 }
 
 /** `tailscale up` only: turning the tailnet on never re-publishes serve. */
-export async function tailscaleOn(ctx: CliContext): Promise<{ login_url: string | null; state: TailscaleState }> {
+export async function tailscaleOn(
+  ctx: CliContext,
+  options: { restart?: boolean } = {},
+): Promise<{ login_url: string | null; state: TailscaleState; refresh: TailnetRefreshOutcome }> {
   const run = ctx.runtime.process;
   if (!(await tailscaleInstalled(run))) throw new ControlError('tailscale is not installed');
   const up = await runTs(run, ['up'], 20_000);
   const loginUrl = `${up.stdout}\n${up.stderr}`.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0] ?? null;
   if (up.exitCode !== 0 && !loginUrl) throw new ControlError(failureText(up, 'tailscale up failed'));
-  return { login_url: loginUrl, state: await tailscaleState(ctx) };
+  // The API must not kill the process serving its own request; it schedules
+  // a detached restart instead. The CLI can restart inline safely.
+  const refresh = await refreshTailnetBind(ctx, { restart: options.restart === true });
+  return { login_url: loginUrl, state: await tailscaleState(ctx), refresh };
 }
 
 /**

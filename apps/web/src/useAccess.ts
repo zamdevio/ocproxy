@@ -29,7 +29,7 @@ export function accessCopy(capability: AccessCapability, surface = 'this surface
   const label = CAPABILITY_LABELS[capability];
   return {
     reason: `This ${surface} surface does not have the "${label}" capability.`,
-    remedy: `Public surfaces start read-only. Allow "${label}" for ${surface} in Settings → General → Public surface access, or from the host machine.`,
+    remedy: `Public surfaces start read-only. Allow "${label}" for ${surface} in Settings → Public surface access, or from the host machine.`,
     command: `ocproxy config set ui.access.${surface}.${capability} true`,
   };
 }

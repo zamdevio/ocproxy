@@ -1,3 +1,5 @@
+import { mockDb } from './state';
+
 /** Mock handler context shared by every mock domain module. */
 export interface MockRequest {
   path: string;
@@ -8,6 +10,14 @@ export interface MockRequest {
 export function mockPlayground<T>({ path, method, body }: MockRequest): T {
   if (path === '/api/playground/token' && method === 'POST') {
     return { token: 'ocp_mock_playground_token', rotated: false } as unknown as T;
+  }
+  if (path === '/openai/v1/models' && method === 'GET') {
+    return {
+      object: 'list',
+      data: Object.entries(mockDb.config.models ?? {}).flatMap(([provider, ids]) =>
+        ((ids as string[]) ?? []).map((id) => ({ id, object: 'model', owned_by: provider })),
+      ),
+    } as unknown as T;
   }
   if (path === '/openai/v1/chat/completions' && method === 'POST') {
     const model = body.model || 'claude-3-5-sonnet-20241022';

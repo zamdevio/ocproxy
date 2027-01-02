@@ -458,16 +458,7 @@ function IconUploadRow({
   const upload = async (file: File) => {
     setBusy(true);
     try {
-      const res = await fetch(providerCustomIconUrl(info.name), {
-        method: 'PUT',
-        headers: { 'content-type': file.type || 'application/octet-stream' },
-        body: await file.arrayBuffer(),
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        onError(body.error ?? `Upload failed (HTTP ${res.status})`);
-        return;
-      }
+      await api.putProviderIcon(info.name, await file.arrayBuffer(), file.type);
       setExists(true);
       setCacheBust((value) => value + 1);
       onChanged();
@@ -481,7 +472,7 @@ function IconUploadRow({
   const remove = async () => {
     setBusy(true);
     try {
-      await fetch(providerCustomIconUrl(info.name), { method: 'DELETE' });
+      await api.deleteProviderIcon(info.name);
       setExists(false);
       setCacheBust((value) => value + 1);
       onChanged();

@@ -12,7 +12,7 @@ import {
 } from '../control/settings';
 import { tailscaleOn, tailscaleServeUrl } from '../control/tailscale';
 import { autostartEnabled, disableAutostart, enableAutostart } from '../service/autostart';
-import { quickTunnelUrl, readService } from '../service/services';
+import { isRunning, liveTunnelUrl, readService } from '../service/services';
 import { tunnelState } from '../tunnel/control';
 import type { CliContext } from '../types';
 import { capabilityDeniedResponse, requireCapability, surfaceCapability } from './access';
@@ -126,16 +126,17 @@ export async function handleSettingsApi(
 
   if (path === '/api/pair/status' && req.method === 'GET') {
     const proxy = readService(ctx, 'proxy');
-    const port = proxy?.port ?? 7410;
     const cfg = createConfigStore(ctx.configFile, ctx.runtime).read();
+    const port = isRunning(ctx, proxy) ? proxy.port : (cfg.port ?? 7410);
     const tunnel = tunnelState(ctx);
+    const tunnelUrl = tunnel.running ? tunnel.url : liveTunnelUrl(ctx);
     return json(200, {
       configured: hasAdminToken(cfg),
       prefix: cfg.ui?.token_prefix ?? null,
       local: isLocalControl(req),
       url: `http://127.0.0.1:${port}`,
       tailscale: await tailscaleServeUrl(ctx.runtime.process),
-      tunnel: tunnel.running ? tunnel.url : quickTunnelUrl(ctx),
+      tunnel: tunnelUrl,
       expose: cfg.ui?.expose !== false,
       expose_tailscale: cfg.ui?.expose_tailscale !== false,
       expose_cloudflared: cfg.ui?.expose_cloudflared !== false,

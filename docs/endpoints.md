@@ -132,12 +132,12 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | DELETE | `/api/policies/:id` | Remove a rule (older path; `DELETE /api/rules/:id` is the current one) |
 | GET/POST | `/api/tunnel` | Tunnel state and actions: `start`, `stop`, `rotate`, plus named-tunnel `create`, `use`, `set`, `clear`, `preview`, `dns`, and `route`. `create` with `use` or `hostname` selects the new tunnel. `use`/`set` return the zone check; `use`/`set`/`clear` return `sessions: {revoked, host}` for the previous tunnel's host; `preview` returns the zone, existing records, and the action without changing DNS. `url` is returned only while the tunnel is running |
 | POST | `/api/tunnel/install` | Local-only cloudflared presence check. Missing binary returns the install hint |
-| GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off` |
+| GET/POST | `/api/tailscale` | Tailscale status and actions: `serve`, `serve-start`, `serve-stop`, `reset`, `on`, `off`, `rebind`, `widen` (current tailnet IP), `narrow` |
 | GET/POST | `/api/cors` | CORS origins: list, add, remove, set, and reset |
 | GET/POST | `/api/settings` | Port, host, metrics, all `ui.*` session/expose keys, `timezone`, `tools_mode`. Global `catalog_url` is ignored; set it per provider |
 | GET | `/api/storage` | Byte counts for config, usage, inspector traces, media, logs, audit, and `state/ocproxy.db`, plus `inspector_enabled` and `retention` |
-| POST | `/api/storage/sweep` | Local-only. Removes inspector media folders whose traces are gone |
-| POST | `/api/storage/clear` | Local-only. `{ store, older_than }` or `{ store, all: true }` |
+| POST | `/api/storage/sweep` | Requires `manage-data`. Removes inspector media folders whose traces are gone |
+| POST | `/api/storage/clear` | Requires `manage-data`. `{ store, older_than }` or `{ store, all: true }` |
 | GET | `/api/backup` | Backup bundles with availability; `local` is false over a tunnel or tailnet |
 | POST | `/api/backup/export` | `{ bundles, password? }` → archive download. Secrets and nodes need a password and the local surface (403 otherwise) |
 | POST | `/api/backup/import` | `{ data (base64), password?, only?, apply }`. Returns the plan, or writes it when `apply` is true |
@@ -151,14 +151,14 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/egress/probe` | Probe allowlist targets (or `{ url }` / direct when empty); same check as `ocproxy egress probe` |
 | GET | `/api/tokens` | Paged token list (`limit`/`offset`, `total`); node-link tokens are excluded and counted separately. Each view carries inherited `formats` and `last_used` |
 | GET/POST | `/api/failover` | Failover config (`enabled`, `max_retries`) in `config.json` — the data plane reads it live |
-| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) and `enabled` for capture. `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (local-only) |
+| GET/DELETE | `/api/inspector` | Recent request traces (timing, headers, body previews, media refs) and `enabled` for capture. `ttfb_ms` is time to first provider byte; `latency_ms` is total time until the body ends. `DELETE` clears traces and media (requires `manage-data`) |
 | POST | `/api/inspector/replay` | `{ id }` — local-only; re-sends the captured body to the recorded provider with its own auth; returns the provider's real response. JSON request bodies up to 256 KB are stored whole; larger captures cannot be replayed and the error says so |
 | GET | `/api/inspector/media/:id/:name` | Streams a captured image/video/audio/PDF blob (inline) |
 | GET | `/api/export` | Redacted config as JSON |
-| GET/POST/DELETE | `/api/config/key?key=a.b` | Local-only raw config key get/set/unset. GET redacts secrets unless `reveal=1` |
+| GET/POST/DELETE | `/api/config/key?key=a.b` | Raw config key get/set/unset. Local-only except `storage.retention.*` writes, which require `manage-data`. GET redacts secrets unless `reveal=1` |
 | GET | `/api/config/validate` | Validate `config.json` |
 | GET | `/api/pair/status` | Dashboard URLs, admin token prefix, local-control flag |
-| POST/DELETE | `/api/pair/token` | Local-only mint/set of the dashboard admin token (shown once). Custom tokens need 16 characters and store no prefix. Pass `revoke_sessions: true` to end existing dashboard sessions. DELETE clears the token |
+| POST/DELETE | `/api/pair/token` | Requires `manage-tokens`. Mint/set the dashboard admin token (shown once). Custom tokens need 16 characters and store no prefix. Pass `revoke_sessions: true` to end existing dashboard sessions. DELETE clears the token |
 | GET/POST | `/api/service/autostart` | Local-only autostart toggle |
 | GET/POST | `/api/logs?name=` | Log tail; `DELETE` clears the named log |
 | POST | `/api/sessions/revoke-surface` | `{ surface: "remote"\|"cloudflared"\|"tailscale"\|"outside" }` — revoke sessions by surface |

@@ -23,7 +23,13 @@ export function checkUpstreamUrl(raw: string | URL, selfOrigin?: string): Upstre
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return { ok: false, kind: 'protocol', message: `unsupported provider protocol '${url.protocol}'` };
   }
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  let host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const mapped = host.match(/^(?:0*:)*?:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mapped) {
+    const high = Number.parseInt(mapped[1] as string, 16);
+    const low = Number.parseInt(mapped[2] as string, 16);
+    host = `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+  }
   if (METADATA_HOSTS.has(host)) {
     return { ok: false, kind: 'metadata', message: 'provider points at a cloud metadata endpoint' };
   }

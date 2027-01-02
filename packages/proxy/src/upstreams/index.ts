@@ -61,9 +61,15 @@ export function getUpstreamAdapter(type: string, nativeFormat?: Wire, stream = f
         const root = (wireBaseUrl(ctx, base.defaultBaseUrl) ?? '') as string;
         const trimmed = root.replace(/\/+$/, '');
         const hasVersion = /\/(v\d+(?:beta)?)$/.test(trimmed);
-        const model = (ctx.incomingPath.match(/\/models\/([^/:]+)/)?.[1] ??
-          (ctx.cfg as { default_model?: string }).default_model ??
-          '') as string;
+        const rawModel = ctx.incomingPath.match(/\/models\/([^/:]+)/)?.[1];
+        let model = rawModel !== undefined ? rawModel : ((ctx.cfg as { default_model?: string }).default_model ?? '');
+        if (rawModel !== undefined) {
+          try {
+            model = decodeURIComponent(rawModel);
+          } catch {
+            model = rawModel;
+          }
+        }
         const path = FORMAT_PATHS.gemini(model, hasVersion, true);
         return new URL(trimmed + path);
       },

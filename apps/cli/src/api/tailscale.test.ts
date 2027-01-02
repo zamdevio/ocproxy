@@ -38,6 +38,9 @@ function setup() {
           if (args[0] === 'status' && args[1] === '--json') {
             return { exitCode: 0, stdout: JSON.stringify({ BackendState: 'Running' }), stderr: '' };
           }
+          if (args[0] === 'ip' && args[1] === '-4') {
+            return { exitCode: 0, stdout: '100.64.0.1\n', stderr: '' };
+          }
           return { exitCode: 0, stdout: '{}', stderr: '' };
         },
       },
@@ -101,6 +104,33 @@ describe('tailscale API', () => {
     );
     expect(failed?.status).toBe(400);
     expect(((await failed?.json()) as { error: string }).error).toBe('tailnet down');
+  });
+
+  test('widen binds the current tailnet IP, not 0.0.0.0', async () => {
+    const { ctx } = setup();
+    const res = await handleTailscaleApi(
+      ctx,
+      req('/api/tailscale', 'POST', { action: 'widen' }),
+      new URL('http://127.0.0.1/api/tailscale'),
+      {},
+    );
+    expect(res?.status).toBe(200);
+    expect(await res?.json()).toMatchObject({ ok: true, action: 'widen', host: '100.64.0.1' });
+    const cfg = JSON.parse(fs.readFileSync(ctx.configFile, 'utf8')) as { host?: string };
+    expect(cfg.host).toBe('100.64.0.1');
+  });
+
+  test('widen refuses when Tailscale has no IPv4 address', async () => {
+    const { ctx } = setup();
+    ctx.runtime.process.run = async () => ({ exitCode: 1, stdout: '', stderr: 'tailscale is stopped' });
+    const res = await handleTailscaleApi(
+      ctx,
+      req('/api/tailscale', 'POST', { action: 'widen' }),
+      new URL('http://127.0.0.1/api/tailscale'),
+      {},
+    );
+    expect(res?.status).toBe(400);
+    expect(((await res?.json()) as { error: string }).error).toContain('no IPv4 address');
   });
 
   test('unrelated paths return null', async () => {

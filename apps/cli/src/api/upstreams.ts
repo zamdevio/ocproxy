@@ -48,7 +48,15 @@ function flagsFrom(raw: Record<string, unknown>): UpstreamFlags {
       const probe = ['untested', 'passed', 'failed'].includes(String(row.probe))
         ? (row.probe as 'untested' | 'passed' | 'failed')
         : 'untested';
-      return { type: parseFormat(String(row.type)), probe };
+      const format: {
+        type: ReturnType<typeof parseFormat>;
+        probe: 'untested' | 'passed' | 'failed';
+        base_url?: string | null;
+      } = { type: parseFormat(String(row.type)), probe };
+      if ('base_url' in row) {
+        format.base_url = row.base_url === null || row.base_url === '' ? null : String(row.base_url);
+      }
+      return format;
     });
   }
   if (raw.headers === null) flags.headers = null;
