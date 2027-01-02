@@ -6,6 +6,7 @@ import {
   addNode,
   enrollNode,
   fingerprintHost,
+  nodeCapabilities,
   probeAllNodes,
   probeNodeHealth,
   readNodes,
@@ -176,6 +177,27 @@ export async function nodesCommand(ctx: CliContext, args: string[]): Promise<voi
         ctx.opts,
         { nodes: probed },
       );
+      return;
+    }
+    case 'capabilities': {
+      const name = args[1];
+      if (!name) fail('usage: ocproxy nodes capabilities NAME [--refresh]', ctx.opts);
+      const caps = await controlOrFail(ctx, () => nodeCapabilities(ctx, name, ctx.flags.refresh !== undefined));
+      showTable(
+        'node capabilities',
+        ['provider', 'type', 'models'],
+        caps.providers.map((provider) => [
+          provider.upstream,
+          provider.providerType,
+          provider.models.length
+            ? `${provider.models.length} (${provider.models.slice(0, 3).join(', ')}${provider.models.length > 3 ? ', …' : ''})`
+            : '0',
+        ]),
+        ctx.opts,
+        caps,
+        `node '${name}' advertises no models`,
+      );
+      if (!caps.ok && caps.error && !ctx.opts.json) fail(`${name}: ${caps.error}`, ctx.opts);
       return;
     }
     case 'reset': {

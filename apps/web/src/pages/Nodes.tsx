@@ -42,6 +42,8 @@ type NodeRow = {
   cooldownUntil?: number;
   lastProbe?: { at: number; ok: boolean; detail: string };
   lastError?: string;
+  display_label?: string | null;
+  auto_label?: string | null;
   fingerprint?: { os?: string; arch?: string; hostname?: string; user?: string; host_id?: string };
 };
 
@@ -49,9 +51,9 @@ type EditDraft = {
   name: string;
   url: string;
   label: string;
+  autoLabel: string;
   cap: string;
   token: string;
-  clearToken: boolean;
   enabled: boolean;
 };
 
@@ -113,6 +115,19 @@ export function NodesView() {
   const [resetChoice, setResetChoice] = useState('');
 
   const [mintedLinks, setMintedLinks] = useState<MintedLink[]>([]);
+  const [mintedPage, setMintedPage] = useState(1);
+  const [mintedPageSize, setMintedPageSize] = useState(10);
+  const [nodeCaps, setNodeCaps] = useState<{
+    name: string;
+    ok: boolean;
+    error: string | null;
+    at: number;
+    stale: boolean;
+    model_count: number;
+    providers: Array<{ upstream: string; providerType: string; models: string[] }>;
+  } | null>(null);
+  const [capsLoading, setCapsLoading] = useState(false);
+  const [capsError, setCapsError] = useState<string | null>(null);
   const [mintName, setMintName] = useState('');
   const [mintUrl, setMintUrl] = useState('');
   const [mintUpstreams, setMintUpstreams] = useState<string[]>([]);
@@ -413,16 +428,34 @@ export function NodesView() {
     }
   };
 
+  const loadNodeCaps = async (name: string, refresh = false) => {
+    setCapsLoading(true);
+    setCapsError(null);
+    try {
+      const res = await api.getNodeCapabilities(name, refresh);
+      setNodeCaps(res);
+      if (!res.ok && res.error) setCapsError(res.error);
+    } catch (err: any) {
+      setCapsError(err.message || 'Failed to load node capabilities');
+      setNodeCaps(null);
+    } finally {
+      setCapsLoading(false);
+    }
+  };
+
   const openEdit = (node: NodeRow) => {
     setEditDraft({
       name: node.name,
       url: node.url,
       label: node.label ?? '',
+      autoLabel: node.auto_label ?? '',
       cap: String(node.softCap ?? 150),
       token: '',
-      clearToken: false,
       enabled: node.enabled,
     });
+    setNodeCaps(null);
+    setCapsError(null);
+    void loadNodeCaps(node.name);
   };
 
   const handleEdit = async (e: FormEvent) => {
@@ -440,8 +473,7 @@ export function NodesView() {
       cap: Number.parseInt(editDraft.cap, 10) || 150,
       enabled: editDraft.enabled,
     };
-    if (editDraft.clearToken) patch.token = null;
-    else if (editDraft.token.trim()) patch.token = editDraft.token.trim();
+    if (editDraft.token.trim()) patch.token = editDraft.token.trim();
     try {
       setBusy(true);
       const res = await api.updateNode(editDraft.name, patch);
@@ -704,7 +736,33 @@ export function NodesView() {
         </div>
         {mintedLinks.length > 0 ? (
           <div className="border border-[var(--rule)] rounded-md overflow-hidden">
-            <DataTable columns={mintedColumns} rows={mintedLinks} rowKey={(row: any) => row.name} />
+            <div className="px-3 py-2 border-b border-[var(--rule)] flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold text-[var(--ink)]">Minted node tokens</div>
+                <div className="text-[11px] text-[var(--muted)]">
+                  {mintedLinks.length} credential{mintedLinks.length === 1 ? '' : 's'} on this worker
+                </div>
+              </div>
+            </div>
+            <DataTable
+              columns={mintedColumns}
+              rows={pageSlice(
+                mintedLinks,
+                Math.min(mintedPage, Math.max(1, Math.ceil(mintedLinks.length / mintedPageSize))),
+                mintedPageSize,
+              )}
+              rowKey={(row: any) => row.name}
+            />
+            <Pager
+              page={Math.min(mintedPage, Math.max(1, Math.ceil(mintedLinks.length / mintedPageSize)))}
+              pageSize={mintedPageSize}
+              total={mintedLinks.length}
+              onPage={setMintedPage}
+              onPageSize={(size) => {
+                setMintedPageSize(size);
+                setMintedPage(1);
+              }}
+            />
           </div>
         ) : null}
       </div>
@@ -771,11 +829,11 @@ export function NodesView() {
                       {n.name}
                     </div>
                     <div className="text-[11px] text-[var(--muted)] truncate">
-                      {n.fingerprint?.hostname ||
+                      {[n.label ?? n.display_label ?? n.auto_label, n.fingerprint?.hostname, n.fingerprint?.user]
+                        .filter(Boolean)
+                        .join(' · ') ||
                         [n.fingerprint?.os, n.fingerprint?.arch].filter(Boolean).join('/') ||
-                        n.label ||
                         '—'}
-                      {n.fingerprint?.user ? ` · ${n.fingerprint.user}` : ''}
                     </div>
                   </div>
                   <StatusChip tone={chipTone}>
@@ -1019,11 +1077,14 @@ export function NodesView() {
             <input
               id="Nodes-field-label"
               type="text"
-              placeholder="short display label"
+              placeholder="auto from machine name and user"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               className="w-full font-mono-data"
             />
+            <p className="text-[11px] text-[var(--muted)] mt-1">
+              Blank uses the probed machine hostname and user automatically.
+            </p>
           </div>
           <div>
             <label htmlFor="Nodes-field-token" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -1085,15 +1146,23 @@ export function NodesView() {
             </div>
             <div>
               <label htmlFor="Nodes-edit-label" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
-                Label
+                Label (optional)
               </label>
               <input
                 id="Nodes-edit-label"
                 type="text"
                 value={editDraft.label}
+                placeholder={editDraft.autoLabel || 'auto from machine name and user'}
                 onChange={(e) => setEditDraft({ ...editDraft, label: e.target.value })}
                 className="w-full font-mono-data"
               />
+              <p className="text-[11px] text-[var(--muted)] mt-1">
+                {editDraft.label.trim()
+                  ? 'Shown on the node card.'
+                  : editDraft.autoLabel
+                    ? `Blank uses “${editDraft.autoLabel}” from the last probe.`
+                    : 'Blank uses the probe hostname and user when available.'}
+              </p>
             </div>
             <div>
               <label htmlFor="Nodes-edit-cap" className="block text-[12px] font-medium text-[var(--muted)] mb-1">
@@ -1116,25 +1185,65 @@ export function NodesView() {
                 id="Nodes-edit-token"
                 type="password"
                 autoComplete="off"
-                disabled={editDraft.clearToken}
                 value={editDraft.token}
                 onChange={(e) => setEditDraft({ ...editDraft, token: e.target.value })}
                 className="w-full font-mono-data"
               />
-              <div className="mt-2 flex items-center gap-2 text-[12px] text-[var(--muted)]">
-                <Toggle
-                  checked={editDraft.clearToken}
-                  onChange={(next) =>
-                    setEditDraft({
-                      ...editDraft,
-                      clearToken: next,
-                      token: next ? '' : editDraft.token,
-                    })
-                  }
-                  label="Clear stored token"
-                />
-                Clear stored token
+            </div>
+            <div className="border-t border-[var(--rule)] pt-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-[12px] font-medium text-[var(--muted)]">Supported providers &amp; models</div>
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Advertised by this node through its enrolled token; cached briefly.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary text-[11px] py-1 px-2"
+                  disabled={capsLoading}
+                  onClick={() => void loadNodeCaps(editDraft.name, true)}
+                >
+                  {capsLoading ? 'Refreshing…' : 'Refresh'}
+                </button>
               </div>
+              {capsLoading && !nodeCaps ? (
+                <p className="text-[11px] text-[var(--muted)] animate-pulse">Loading node capabilities…</p>
+              ) : null}
+              {capsError ? <p className="text-[11px] text-[var(--danger)]">{capsError}</p> : null}
+              {nodeCaps ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="chip chip-muted font-mono-data">
+                      {nodeCaps.providers.length} provider{nodeCaps.providers.length === 1 ? '' : 's'}
+                    </span>
+                    <span className="chip chip-muted font-mono-data">
+                      {nodeCaps.model_count} model{nodeCaps.model_count === 1 ? '' : 's'}
+                    </span>
+                    {nodeCaps.stale ? <span className="chip chip-warn">cached</span> : null}
+                  </div>
+                  {nodeCaps.providers.length === 0 ? (
+                    <p className="text-[11px] text-[var(--muted)]">This node advertises no models.</p>
+                  ) : (
+                    <div className="max-h-48 overflow-y-auto border border-[var(--rule)] rounded-md divide-y divide-[var(--rule)]">
+                      {nodeCaps.providers.map((provider) => (
+                        <div key={`${provider.upstream}:${provider.providerType}`} className="px-3 py-2">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-medium text-[var(--ink)]">{provider.upstream}</span>
+                            <span className="text-[var(--muted)]">
+                              {provider.providerType} · {provider.models.length} model
+                              {provider.models.length === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                          <div className="font-mono-data text-[11px] text-[var(--muted)] break-words mt-1">
+                            {provider.models.join(', ')}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : null}
             </div>
             <div className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
               <Toggle

@@ -10,6 +10,7 @@ import type { CliContext } from '../types';
 import {
   addNode,
   enrollNode,
+  nodeCapabilities,
   nodeCounts,
   probeNodeHealth,
   publicNode,
@@ -112,6 +113,45 @@ describe('nodes control', () => {
     expect(readNodes(ctx)[0]?.usedToday).toBe(0);
     expect(removeNode(ctx, 'n1', 'cli')).toEqual({ remaining: 0 });
     expect(() => removeNode(ctx, 'n1', 'cli')).toThrow('not found');
+  });
+
+  test('auto label falls back to the fingerprint hostname and user', () => {
+    const node = {
+      name: 'n1',
+      url: 'http://127.0.0.1:7410',
+      enabled: true,
+      softCap: 150,
+      usedToday: 0,
+      cooldownUntil: 0,
+      fingerprint: { os: 'linux', arch: 'x64', hostname: 'box', user: 'me', host_id: 'h1' },
+    };
+    expect(publicNode(node).auto_label).toBe('box · me');
+    expect(publicNode(node).display_label).toBe('box · me');
+    expect(publicNode({ ...node, label: 'ME' }).display_label).toBe('ME');
+  });
+
+  test('node capabilities groups advertised providers/models and serves the shared API', async () => {
+    const ctx = home();
+    await addNode(ctx, { name: 'caps', url: 'http://127.0.0.1:7410', token: 'tok-caps' }, 'cli');
+    ctx.runtime.network.fetch = async () =>
+      Response.json({
+        data: [
+          { id: 'gpt-4o', provider: 'openai', owned_by: 'main' },
+          { id: 'demo-fast', provider: 'openai', owned_by: 'main' },
+          { id: 'claude', provider: 'anthropic', owned_by: 'main' },
+        ],
+      });
+    const caps = await nodeCapabilities(ctx, 'caps');
+    expect(caps.ok).toBe(true);
+    expect(caps.model_count).toBe(3);
+    expect(caps.providers).toEqual([
+      { upstream: 'main', providerType: 'anthropic', models: ['claude'] },
+      { upstream: 'main', providerType: 'openai', models: ['demo-fast', 'gpt-4o'] },
+    ]);
+    const viaApi = await api(ctx, 'GET', '/api/nodes/caps/capabilities');
+    expect(viaApi.status).toBe(200);
+    expect(viaApi.body.model_count).toBe(3);
+    expect((await api(ctx, 'GET', '/api/nodes/missing/capabilities')).status).toBe(404);
   });
 
   test('single probe persists lastProbe and cooldown for the node card', async () => {

@@ -55,7 +55,7 @@ Soft cap is a policy knob. Credential mint never clears `usedToday`.
 |------|------|---------|
 | **Worker** | **Sessions → Node tokens** | List every node-session token: provider/model allowlist, last used, expiry, mint new / edit allowlist / revoke |
 | **Primary** | **Nodes → Enroll** | Enroll a token under one node (`host_id` dedupe; multiple tokens per node); never shown again (`has_token` / `token_count`) |
-| **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage |
+| **Either** | **Nodes** inventory | Probe/wake, enable/disable, soft caps, Reset usage; edit dialog shows supported providers/models from the node's `/v1/models` |
 | **Primary** | **Models** | Merged catalog with `via local:…` / `via node:…` |
 
 The primary never sees the worker’s full token list—only the secrets it enrolled
@@ -126,6 +126,7 @@ Matches `ocproxy nodes` / `ocproxy help nodes`:
 | `rm` / `remove` | Delete a node |
 | `enable` / `disable` | Toggle |
 | `probe` / `wake` | Reachability + warm; refreshes mesh model cache |
+| `capabilities` | Show a node's supported providers and models (`--refresh` refreshes the cache) |
 
 ```bash
 ocproxy nodes set worker --url https://worker.example.com:7410 --token TOKEN --label vps --cap 150

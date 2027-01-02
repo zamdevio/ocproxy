@@ -5,6 +5,7 @@ import {
   type NodePatch,
   addNode,
   enrollNode,
+  nodeCapabilities,
   probeAllNodes,
   probeNodeHealth,
   publicNode,
@@ -134,6 +135,13 @@ export async function handleNodesApi(ctx: CliContext, req: Request, url: URL): P
         ),
       });
     });
+  }
+
+  const capabilities = path.match(/^\/api\/nodes\/([^/]+)\/capabilities$/);
+  if (capabilities) {
+    if (req.method !== 'GET') return json(405, { error: 'method not allowed' });
+    const name = decodeURIComponent(capabilities[1] as string);
+    return control(async () => json(200, await nodeCapabilities(ctx, name, url.searchParams.has('refresh'))));
   }
 
   const item = path.match(/^\/api\/nodes\/([^/]+)$/);

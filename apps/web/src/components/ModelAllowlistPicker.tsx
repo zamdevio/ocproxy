@@ -12,6 +12,15 @@ export function modelsForProviders(modelsByProvider: Record<string, string[]>, p
   return [...out].sort((a, b) => a.localeCompare(b));
 }
 
+/** Toggle one model in an allowlist; empty allowlist means every available model is allowed. */
+export function toggleAllowedModel(selected: string[], available: string[], model: string): string[] {
+  const allAllowed = selected.length === 0;
+  const current = allAllowed ? available : selected;
+  const next = current.includes(model) ? current.filter((item) => item !== model) : [...current, model];
+  const coversAll = available.length > 0 && available.every((item) => next.includes(item));
+  return coversAll ? [] : next;
+}
+
 /** Pick models allowed for a node token from its selected providers. */
 export function ModelAllowlistPicker({
   providers,
@@ -36,24 +45,25 @@ export function ModelAllowlistPicker({
     const q = query.trim().toLowerCase();
     return !q || model.toLowerCase().includes(q);
   });
+  const allAllowed = selected.length === 0;
   const selectedSet = new Set(selected);
-  const toggle = (model: string) => {
-    if (selectedSet.has(model)) onChange(selected.filter((item) => item !== model));
-    else onChange([...selected, model]);
-  };
+  const checkedSet = allAllowed ? new Set(available) : selectedSet;
+  const toggle = (model: string) => onChange(toggleAllowedModel(selected, available, model));
 
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <span className="text-[12px] font-medium text-[var(--muted)]">Allowed models</span>
-        <button
-          type="button"
-          className="btn-secondary text-[11px] py-1 px-2"
-          onClick={() => onChange([])}
-          disabled={selected.length === 0}
-        >
-          Allow all
-        </button>
+        <span className="flex items-center gap-2 text-[11px] text-[var(--muted)]">
+          <Toggle checked={allAllowed} onChange={(next) => onChange(next ? [] : available)} label="Allow all models" />
+          <button
+            type="button"
+            className={allAllowed ? 'text-[var(--ink)]' : 'hover:text-[var(--ink)]'}
+            onClick={() => onChange([])}
+          >
+            Allow all models
+          </button>
+        </span>
       </div>
       {providers.length === 0 ? (
         <p className="text-[11px] text-[var(--muted)]">Pick providers first to choose from their models.</p>
@@ -81,7 +91,7 @@ export function ModelAllowlistPicker({
             ) : (
               visible.map((model) => (
                 <div key={model} className="flex items-center gap-2 px-3 py-1.5">
-                  <Toggle checked={selectedSet.has(model)} onChange={() => toggle(model)} label={model} />
+                  <Toggle checked={checkedSet.has(model)} onChange={() => toggle(model)} label={model} />
                   <button
                     type="button"
                     onClick={() => toggle(model)}
@@ -95,15 +105,24 @@ export function ModelAllowlistPicker({
           </div>
         </>
       )}
-      {selected.length > 0 ? (
+      {allAllowed ? (
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="chip chip-live font-mono-data">
-            {selected.length} model{selected.length === 1 ? '' : 's'} allowed
+            {available.length > 0 ? `All ${available.length} models allowed` : 'All models allowed'}
           </span>
-          {available.length > 0 ? <span className="text-[var(--muted)]">of {available.length} available</span> : null}
+          <span className="text-[var(--muted)]">Toggle any model off to restrict the list.</span>
         </div>
       ) : (
-        <p className="text-[11px] text-[var(--muted)]">{emptyNote}</p>
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="chip chip-muted font-mono-data">
+            {selected.length} model{selected.length === 1 ? '' : 's'} allowed
+          </span>
+          {available.length > 0 ? (
+            <span className="text-[var(--muted)]">of {available.length} available</span>
+          ) : (
+            <span className="text-[var(--muted)]">{emptyNote}</span>
+          )}
+        </div>
       )}
     </div>
   );

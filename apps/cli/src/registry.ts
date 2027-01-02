@@ -519,6 +519,9 @@ export function buildRegistry(): CommandSpec {
           leaf('disable', 'Disable a node'),
           leaf('probe', 'Probe reachability'),
           leaf('wake', 'Probe and warm a node'),
+          leaf('capabilities', 'Show supported providers and models', undefined, [
+            { flags: '--refresh', summary: 'Refresh the node model cache' },
+          ]),
           leaf('status', 'Show ready/cooling/capped'),
           leaf('reset', 'Reset soft-cap usage counters and cooldown'),
           leaf('set', 'Update node fields', undefined, [

@@ -1,4 +1,5 @@
 import { ControlError } from '.';
+import { groupNodeModels, probeNodeModels } from '../models/mesh';
 import { type NodeFingerprint, parseNodeFingerprint } from '../nodes/info';
 import { type NodeEnrolledToken, type NodeRecord, addEnrolledToken, nodeBearerTokens } from '../nodes/record';
 import type { CliContext } from '../types';
@@ -40,6 +41,16 @@ export interface NodeEnrollment {
   expires_at?: string;
 }
 
+export function autoNodeLabel(node: NodeRecord): string | undefined {
+  const fp = node.fingerprint;
+  if (!fp) return undefined;
+  return [fp.hostname, fp.user].filter(Boolean).join(' · ') || undefined;
+}
+
+export function displayNodeLabel(node: NodeRecord): string | undefined {
+  return node.label?.trim() || autoNodeLabel(node);
+}
+
 export function fingerprintHost(node: NodeRecord): string {
   const fp = node.fingerprint;
   if (!fp) return '-';
@@ -74,6 +85,8 @@ export function publicNode(node: NodeRecord) {
   const bearers = nodeBearerTokens(node);
   return {
     ...rest,
+    display_label: displayNodeLabel(node) ?? null,
+    auto_label: autoNodeLabel(node) ?? null,
     has_token: bearers.length > 0,
     token_count: bearers.length,
     tokens: tokens?.map((item: NodeEnrolledToken) => ({
@@ -329,6 +342,23 @@ export function resetNodes(ctx: CliContext, name?: string, actor: 'cli' | 'dashb
   }
   writeNodes(ctx, nodes);
   return { reset: targets.length };
+}
+
+/** Providers and models a node advertises to the primary (shared by CLI/dashboard/mesh). */
+export async function nodeCapabilities(ctx: CliContext, name: string, refresh = false) {
+  const nodes = readNodes(ctx);
+  const node = find(nodes, name);
+  const probed = await probeNodeModels(ctx, node, refresh);
+  return {
+    name: node.name,
+    ok: probed.ok,
+    error: probed.error ?? null,
+    at: probed.at,
+    stale: probed.stale,
+    model_count: probed.models.length,
+    providers: groupNodeModels(probed.models),
+    models: probed.models,
+  };
 }
 
 /** Health probe for one node, persisted to nodes.json. */

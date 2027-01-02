@@ -31,11 +31,46 @@ export type MeshCatalog = {
   }>;
 };
 
+export type NodeModelRow = {
+  providerType: string;
+  modelId: string;
+  upstream: string;
+  info?: ModelInfo;
+};
+
+export interface NodeCapabilityProvider {
+  upstream: string;
+  providerType: string;
+  models: string[];
+}
+
 type NodeModelsCache = {
   v: 1;
   at: number;
-  models: Array<{ providerType: string; modelId: string; upstream: string; info?: ModelInfo }>;
+  models: NodeModelRow[];
 };
+
+/** Group a node model probe into provider/upstream buckets with sorted model ids. */
+export function groupNodeModels(models: NodeModelRow[]): NodeCapabilityProvider[] {
+  const groups = new Map<string, { upstream: string; providerType: string; models: Set<string> }>();
+  for (const model of models) {
+    if (!model.modelId) continue;
+    const key = `${model.upstream}\0${model.providerType}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { upstream: model.upstream, providerType: model.providerType, models: new Set() };
+      groups.set(key, group);
+    }
+    group.models.add(model.modelId);
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      upstream: group.upstream,
+      providerType: group.providerType,
+      models: [...group.models].sort((a, b) => a.localeCompare(b)),
+    }))
+    .sort((a, b) => a.upstream.localeCompare(b.upstream) || a.providerType.localeCompare(b.providerType));
+}
 
 function nodeCacheFile(ctx: CliContext, nodeName: string): string {
   return ctx.runtime.path.join(ctx.paths.cache, 'models', `node-${nodeName.replace(/[^a-zA-Z0-9._-]/g, '_')}.json`);

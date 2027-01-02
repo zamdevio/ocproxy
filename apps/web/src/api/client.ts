@@ -281,6 +281,17 @@ export const api = {
   deleteNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   enableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/enable`, { method: 'POST' }),
   disableNode: (name: string) => apiFetch<any>(`/api/nodes/${encodeURIComponent(name)}/disable`, { method: 'POST' }),
+  getNodeCapabilities: (name: string, refresh = false) =>
+    apiFetch<{
+      name: string;
+      ok: boolean;
+      error: string | null;
+      at: number;
+      stale: boolean;
+      model_count: number;
+      providers: Array<{ upstream: string; providerType: string; models: string[] }>;
+      models: Array<{ providerType: string; modelId: string; upstream: string }>;
+    }>(`/api/nodes/${encodeURIComponent(name)}/capabilities${refresh ? '?refresh=1' : ''}`),
   probeNode: (name?: string) =>
     apiFetch<any>(name ? `/api/nodes/${encodeURIComponent(name)}/probe` : '/api/nodes/probe', { method: 'POST' }),
   wakeNode: (name?: string) =>

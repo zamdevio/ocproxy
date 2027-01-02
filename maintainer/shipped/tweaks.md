@@ -23,6 +23,11 @@ are both complete and were removed from `temp/` before v0.6.0.
   from each action response. Inputs use stronger contrast; credential name/URL
   fields explain optional/blank behavior; allowlist cells show counts with full
   lists on hover; single-node probe results now persist `lastProbe`/cooldown.
+  The node edit dialog shows supported providers/models from the shared node
+  capability probe (same control function and cache used by CLI
+  `nodes capabilities`), drops the redundant clear-token toggle, and labels
+  fall back to the probed hostname/user. The worker minted-token table has its
+  own title and pagination.
 
 ## Manual checkout (isolated sandbox, 2027-01-02)
 

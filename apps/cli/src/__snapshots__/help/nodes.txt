@@ -4,18 +4,19 @@ Usage:
 Proxy nodes (shared quota pool)
 
 Commands:
-  list     List nodes
-  add      Add a node
-  rotate   Mint a new worker node-session token (coexists; show-once + QR). Optional FROM copies allowlist
-  enroll   Add a token to a node from enrollment JSON (same host_id merges)
-  rm       Remove a node
-  enable   Enable a node
-  disable  Disable a node
-  probe    Probe reachability
-  wake     Probe and warm a node
-  status   Show ready/cooling/capped
-  reset    Reset soft-cap usage counters and cooldown
-  set      Update node fields
+  list          List nodes
+  add           Add a node
+  rotate        Mint a new worker node-session token (coexists; show-once + QR). Optional FROM copies allowlist
+  enroll        Add a token to a node from enrollment JSON (same host_id merges)
+  rm            Remove a node
+  enable        Enable a node
+  disable       Disable a node
+  probe         Probe reachability
+  wake          Probe and warm a node
+  capabilities  Show supported providers and models
+  status        Show ready/cooling/capped
+  reset         Reset soft-cap usage counters and cooldown
+  set           Update node fields
 
 Options:
   -j, --json     Machine-readable output

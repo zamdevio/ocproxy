@@ -287,6 +287,10 @@ const HELP_EXTRAS: Record<string, { examples: string[]; related: string[] }> = {
     examples: ['ocproxy nodes wake', 'ocproxy nodes wake worker'],
     related: ['nodes probe', 'nodes status'],
   },
+  'nodes capabilities': {
+    examples: ['ocproxy nodes capabilities worker', 'ocproxy nodes capabilities worker --refresh --json'],
+    related: ['nodes wake', 'models'],
+  },
   egress: {
     examples: ['ocproxy egress list', 'ocproxy egress add socks5://127.0.0.1:1080', 'ocproxy egress remove URL'],
     related: ['egress probe', 'service status'],
