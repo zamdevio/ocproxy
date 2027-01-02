@@ -88,15 +88,21 @@ is still present, `ocproxy pair assets --install` copies a local dashboard
 build when one exists, or downloads the matching release archive and restores
 `web/`. If the binary itself is missing, run the installer again.
 
-## First run
+## Quick start
 
 ```bash
 ocproxy provider add go --type opencode-go --api-key oc_sk_...
-ocproxy token add cursor my-cursor-secret --provider go --protocol openai
+ocproxy provider probe go --format openai
+ocproxy token add cursor --provider go
 ocproxy service start
 ocproxy completions auto
 ocproxy doctor check
 ```
+
+Point your app at `http://127.0.0.1:7410/v1` and use the printed API token as the
+API key. With no secret, `ocproxy token add` mints one and shows it once.
+Protocol translation is automatic: OpenAI, Anthropic, and Gemini clients can use
+any provider that has a passed format probe.
 
 Point your app at `http://127.0.0.1:7410/v1` and use the API token as the
 API key.
