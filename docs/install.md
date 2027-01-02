@@ -22,34 +22,38 @@ ocproxy doctor check
 
 ## Release binary
 
+Download the installer first, read it, then run it.
+
 Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
+curl -fsSLO https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh
+less install.sh
+bash install.sh
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --yes
+bash install.sh --yes
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
+bash install.sh --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
 ```
 
 Windows PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
+Invoke-WebRequest https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 -OutFile install.ps1
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 ```powershell
-$install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
-& ([scriptblock]::Create($install)) -Yes
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes
 ```
 
 ```powershell
-$install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
-& ([scriptblock]::Create($install)) -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
 ```
 
 The installer checks for the tools it needs, reports whether cloudflared and

@@ -287,11 +287,10 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
   }
 
   const local = `http://127.0.0.1:${port}/?pair=${pair}`;
-  const tailnetExposed = (cfg.ui?.expose !== false) && (cfg.ui?.expose_tailscale !== false);
-  const tunnelExposed = (cfg.ui?.expose !== false) && (cfg.ui?.expose_cloudflared !== false);
-  const tailnet = remote === 'tailscale' && tailnetIp && tailnetExposed
-    ? `http://${tailnetIp}:${port}/?pair=${pair}`
-    : null;
+  const tailnetExposed = cfg.ui?.expose !== false && cfg.ui?.expose_tailscale !== false;
+  const tunnelExposed = cfg.ui?.expose !== false && cfg.ui?.expose_cloudflared !== false;
+  const tailnet =
+    remote === 'tailscale' && tailnetIp && tailnetExposed ? `http://${tailnetIp}:${port}/?pair=${pair}` : null;
   // The HTTPS serve domain works for every browser session on the tailnet, so
   // a pair link must exist for it too — otherwise `pair rotate` is useless on
   // the surface people actually bookmark.
@@ -340,14 +339,17 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
       ['remote', remote],
       ['port', String(port)],
       ['local', local],
-      ['tailnet', tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : (tailnetExposed ? (tailnet ?? '-') : 'blocked')],
+      [
+        'tailnet',
+        tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : tailnetExposed ? (tailnet ?? '-') : 'blocked',
+      ],
       ['serve', tailnetServe ?? (tailnetExposed ? '-' : 'blocked')],
       ...(serveStale
         ? ([['serve note', `points at port ${servePort}; refresh with ocproxy pair rotate --serve`]] as Array<
             [string, string]
           >)
         : []),
-      ['tunnel', tunnel ? `${tunnel}  (${modeNote(tunnelMode)})` : (tunnelExposed ? '-' : 'blocked')],
+      ['tunnel', tunnel ? `${tunnel}  (${modeNote(tunnelMode)})` : tunnelExposed ? '-' : 'blocked'],
       ...(tunnelWaitMs
         ? ([['tunnel ready', `${Math.max(1, Math.round(tunnelWaitMs / 1000))}s`]] as Array<[string, string]>)
         : []),
@@ -364,7 +366,9 @@ export async function pairCommand(ctx: CliContext, args: string[] = []): Promise
       ? null
       : remoteQrUrl({
           serve: tailnetExposed ? tailnetServe : null,
-          tailscale: tailnetExposed ? (tailnet ?? (tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null)) : null,
+          tailscale: tailnetExposed
+            ? (tailnet ?? (tailnetIp ? `http://${tailnetIp}:${port}/?pair=${pair}` : null))
+            : null,
           tunnel: tunnelExposed ? tunnel : null,
         });
   if (remoteLink) {

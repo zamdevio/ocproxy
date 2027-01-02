@@ -1,4 +1,7 @@
 # Install the latest ocproxy release binary on Windows.
+# Downloads: GitHub release archive + SHA256SUMS for Windows x64.
+# Writes: ocproxy.exe and dashboard web files into the chosen dirs.
+# PATH: adds the binary directory to the user PATH when needed.
 param(
   [string]$BinDir = "",
   [string]$WebDir = "",

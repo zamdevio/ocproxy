@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Install the latest ocproxy release binary for this machine.
+# Downloads: GitHub release archive + SHA256SUMS for this OS/arch.
+# Writes: the ocproxy binary and dashboard web files into the chosen dirs.
+# PATH: adds the binary directory for later terminals when needed.
 set -euo pipefail
 
 REPO="zamdevio/ocproxy"
