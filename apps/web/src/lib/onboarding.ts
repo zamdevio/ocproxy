@@ -29,8 +29,7 @@ export const ONBOARDING_PRESETS: OnboardingPreset[] = [
   {
     id: 'public',
     label: 'Public tunnel',
-    blurb:
-      'Expose the dashboard through the tunnel (`ui.expose` + `ui.expose_cloudflared`). Shows the lockout warning inline.',
+    blurb: 'Expose the dashboard through the tunnel (`ui.expose` + `ui.expose_cloudflared`).',
     changes: [
       { key: 'ui.expose', value: true },
       { key: 'ui.expose_tailscale', value: false },
