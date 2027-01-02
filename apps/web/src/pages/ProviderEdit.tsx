@@ -30,7 +30,7 @@ interface EditForm {
   clearApiKey: boolean;
   session: string;
   clearSession: boolean;
-  requiresSession: boolean;
+  sessionMode: 'auto' | 'static' | 'off';
   contextWindow: string;
   rpm: string;
   concurrency: string;
@@ -55,7 +55,7 @@ function formFor(info: UpstreamInfo): EditForm {
     clearApiKey: false,
     session: '',
     clearSession: false,
-    requiresSession: info.requires_session,
+    sessionMode: info.session_mode,
     contextWindow: text(info.context_window),
     rpm: text(info.rpm),
     concurrency: text(info.concurrency),
@@ -90,7 +90,7 @@ function patchFor(info: UpstreamInfo, form: EditForm): UpstreamPatch {
   else if (form.apiKey) patch.api_key = form.apiKey;
   if (form.clearSession) patch.session = null;
   else if (form.session) patch.session = form.session;
-  if (form.requiresSession !== before.requiresSession) patch.requires_session = form.requiresSession;
+  if (form.sessionMode !== before.sessionMode) patch.session_mode = form.sessionMode;
   if (form.contextWindow.trim() !== before.contextWindow) patch.context_window = optionalNumber(form.contextWindow);
   if (form.rpm.trim() !== before.rpm) patch.rpm = optionalNumber(form.rpm);
   if (form.concurrency.trim() !== before.concurrency) patch.concurrency = optionalNumber(form.concurrency);
@@ -339,12 +339,19 @@ export function ProviderEditDialog({
               Enabled (requests get 403 while disabled)
             </div>
             <div className="flex items-center gap-2">
-              <Toggle
-                checked={form.requiresSession}
-                onChange={(next) => setField('requiresSession', next)}
-                label="Requires a session"
-              />
-              Requires a session
+              <label htmlFor="Providers-edit-session-mode" className="text-[12px] text-[var(--muted)]">
+                Session mode
+              </label>
+              <select
+                id="Providers-edit-session-mode"
+                value={form.sessionMode}
+                onChange={(e) => setField('sessionMode', e.target.value as EditForm['sessionMode'])}
+                className="font-mono-data cursor-pointer"
+              >
+                <option value="auto">auto (hint, static override, or derived)</option>
+                <option value="static">static (require hint or configured session)</option>
+                <option value="off">off</option>
+              </select>
             </div>
           </div>
           <div className="space-y-2">

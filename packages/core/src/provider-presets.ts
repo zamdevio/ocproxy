@@ -42,7 +42,7 @@ export interface ProviderPreset {
    * `x-opencode-session`. Per-conversation derivation is Tier 3
    * (session-affinity), deliberately out of preset scope.
    */
-  requiresSession?: boolean;
+  sessionMode?: 'auto' | 'static' | 'off';
 }
 
 /** Probing defaults: how the connection check reaches each preset. */
@@ -136,7 +136,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     auth: 'bearer',
     modelsPath: '/v1/models',
     upstreamType: 'opencode-go',
-    requiresSession: true,
+    sessionMode: 'auto',
     summary: 'OpenCode Go lane; requires a session id for routing and caching.',
   },
 ];
@@ -153,7 +153,7 @@ export interface PresetSummary {
   auth: PresetAuthShape;
   base_url: string;
   upstream_type: ProviderPreset['upstreamType'];
-  requires_session: boolean;
+  session_mode: 'auto' | 'static' | 'off';
   summary: string;
   docs_url?: string;
   /** Provider name the web brand-icon lookup keys on (defaults to `id`). */
@@ -162,14 +162,15 @@ export interface PresetSummary {
 
 export function presetSummaries(): PresetSummary[] {
   return PROVIDER_PRESETS.map(
-    ({ id, display, formats, auth, baseUrl, upstreamType, requiresSession, summary, docsUrl }) => ({
+    ({ id, display, formats, auth, baseUrl, upstreamType, sessionMode, summary, docsUrl }) => ({
       id,
       display,
       formats,
       auth,
       base_url: baseUrl,
       upstream_type: upstreamType,
-      requires_session: requiresSession === true,
+      session_mode:
+        sessionMode ?? (upstreamType === 'opencode-go' || upstreamType === 'opencode-console' ? 'auto' : 'off'),
       summary,
       // The web brand-icon lookup keys on the market name ('googlegemini',
       // 'deepseek', …); presets whose id differs carry it via icon_name.

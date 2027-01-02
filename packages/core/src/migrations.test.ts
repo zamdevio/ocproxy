@@ -74,6 +74,22 @@ describe('config migrations', () => {
     expect(clients.clean).toEqual({ token_hash: 'h2' });
   });
 
+  test('v9 replaces requires_session with session_mode', () => {
+    const result = migrateConfigRaw({
+      schema_version: 8,
+      upstreams: {
+        go: { type: 'opencode-go', requires_session: true },
+        mirror: { type: 'openai', requires_session: true },
+        free: { type: 'openai', requires_session: false },
+      },
+    });
+    const upstreams = result.config.upstreams as Record<string, Record<string, unknown>>;
+    expect(upstreams.go?.session_mode).toBe('auto');
+    expect(upstreams.mirror?.session_mode).toBe('static');
+    expect(upstreams.free?.session_mode).toBeUndefined();
+    for (const cfg of Object.values(upstreams)) expect(cfg.requires_session).toBeUndefined();
+  });
+
   test('a config from a newer CLI refuses with a clear error', () => {
     expect(() => migrateConfigRaw({ schema_version: CONFIG_SCHEMA_VERSION + 1 })).toThrow(/newer than this CLI/);
   });

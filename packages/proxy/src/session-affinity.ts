@@ -15,12 +15,14 @@
  *    TTL map (evict oldest, expire idle entries). Cursor resends the full history
  *    each turn, so the first user turn stays stable within a conversation.
  *
- * Scope: mandatory on opencode-go, optional cache optimization on opencode-console.
+ * Scope: enabled by default for opencode-go and opencode-console (derived IDs are
+ * a cache optimization on Console), and off for other types unless configured.
+ * `session_mode` overrides the default: auto, static (hint/static only), or off.
  * Non-Go/Console upstreams are untouched.
  */
 
 import { createHash } from 'node:crypto';
-import type { UpstreamConfig } from '@ocproxy/core';
+import type { SessionMode, UpstreamConfig } from '@ocproxy/core';
 
 const SESSION_PREFIX = 'ses_';
 
@@ -44,6 +46,15 @@ function pruneSessionTable(now: number): void {
     sessionTable.clear();
     for (const [id, ts] of entries.slice(0, MAX_ENTRIES)) sessionTable.set(id, ts);
   }
+}
+
+export function defaultSessionMode(type: string | undefined): SessionMode {
+  return type === 'opencode-go' || type === 'opencode-console' ? 'auto' : 'off';
+}
+
+/** Effective session mode: explicit config wins, else the provider type default. */
+export function sessionModeOf(cfg: Pick<UpstreamConfig, 'type' | 'session_mode'>): SessionMode {
+  return cfg.session_mode ?? defaultSessionMode(cfg.type);
 }
 
 /**

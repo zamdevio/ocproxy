@@ -450,7 +450,7 @@ export function ProvidersView() {
                   auth: 'bearer',
                   base_url: '',
                   upstream_type: 'openai',
-                  requires_session: false,
+                  session_mode: 'off',
                   summary: 'Bring your own endpoint',
                 })
               }

@@ -4,23 +4,23 @@ Usage:
 Update a provider; none clears a value
 
 Options:
-  --id <id>                        Model-prefix id (lowercase letters/digits; derived from name by default)
-  --base-url <url|none>            Base URL; none uses the adapter default
-  --api-key <key|none>             API key (stored in secrets.json); none clears it
-  --header <pair|none>             Custom header as "Name: value"; repeat for more; none drops all
-  --catalog-url <url|none>         Model catalog URL for this provider; none uses base_url/models
-  --default-model <id|none>        Default model id for probes and routing; none clears it
-  --session <value|none>           Session credential; none clears it
-  --requires-session <true|false>  Refuse requests until a session is set (bare = true)
-  --context-window <n|none>        Context window in tokens; none clears it
-  --rpm <n|none>                   Requests per minute; none clears it
-  --concurrency <n|none>           Requests in flight at once; none clears it
-  --formats <list>                 Declared wire formats as type:probe (openai|anthropic|gemini:untested|passed|failed; comma-separated; none clears)
-  --type <type>                    Provider type (gemini maps to google; format is separate from type)
-  -j, --json                       Machine-readable output
-  -v, --verbose                    Extra detail on stderr
-  -q, --quiet                      Suppress success lines
-  -h, --help                       Show help
+  --id <id>                  Model-prefix id (lowercase letters/digits; derived from name by default)
+  --base-url <url|none>      Base URL; none uses the adapter default
+  --api-key <key|none>       API key (stored in secrets.json); none clears it
+  --header <pair|none>       Custom header as "Name: value"; repeat for more; none drops all
+  --catalog-url <url|none>   Model catalog URL for this provider; none uses base_url/models
+  --default-model <id|none>  Default model id for probes and routing; none clears it
+  --session <value|none>     Session credential; none clears it
+  --session-mode <mode>      Session handling: auto, static, or off
+  --context-window <n|none>  Context window in tokens; none clears it
+  --rpm <n|none>             Requests per minute; none clears it
+  --concurrency <n|none>     Requests in flight at once; none clears it
+  --formats <list>           Declared wire formats as type:probe (openai|anthropic|gemini:untested|passed|failed; comma-separated; none clears)
+  --type <type>              Provider type (gemini maps to google; format is separate from type)
+  -j, --json                 Machine-readable output
+  -v, --verbose              Extra detail on stderr
+  -q, --quiet                Suppress success lines
+  -h, --help                 Show help
 
 Examples:
   ocproxy provider set

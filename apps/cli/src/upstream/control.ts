@@ -34,7 +34,7 @@ export interface UpstreamInfo {
   builtin: boolean;
   default: boolean;
   context_window: number | null;
-  requires_session: boolean;
+  session_mode: 'auto' | 'static' | 'off';
   has_api_key: boolean;
   has_session: boolean;
   /** Header names with values; secret-looking values read `***`. */
@@ -77,7 +77,7 @@ function infoOf(view: UpstreamView, defaultUpstream: string | null): UpstreamInf
     builtin: view.builtin,
     default: defaultUpstream === view.name,
     context_window: view.contextWindow,
-    requires_session: cfg.requires_session === true,
+    session_mode: cfg.session_mode ?? (cfg.type === 'opencode-go' || cfg.type === 'opencode-console' ? 'auto' : 'off'),
     has_api_key: Boolean(cfg.api_key),
     has_session: Boolean(cfg.session),
     headers: masked.upstreams.x.headers,

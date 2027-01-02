@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
 import type { UpstreamConfig } from '@ocproxy/core';
-import { resolveSession } from './session-affinity';
+import { resolveSession, sessionModeOf } from './session-affinity';
 
 function cfg(overrides: Partial<UpstreamConfig> = {}): UpstreamConfig {
-  return { type: 'opencode-go' as const, requires_session: true, ...overrides } as UpstreamConfig;
+  return { type: 'opencode-go' as const, session_mode: 'auto', ...overrides } as UpstreamConfig;
 }
 
 function makeRequest(headers: Record<string, string> = {}): Request {
@@ -37,4 +37,11 @@ test('derives a stable ses_ id from system prompt + first user message', () => {
 
 test('returns null without a hint or fingerprint data', () => {
   expect(resolveSession(cfg(), makeRequest())).toBeNull();
+});
+
+test('defaults to auto for Go/Console and off for other provider types', () => {
+  expect(sessionModeOf({ type: 'opencode-go' })).toBe('auto');
+  expect(sessionModeOf({ type: 'opencode-console' })).toBe('auto');
+  expect(sessionModeOf({ type: 'openai' })).toBe('off');
+  expect(sessionModeOf({ type: 'opencode-console', session_mode: 'off' })).toBe('off');
 });

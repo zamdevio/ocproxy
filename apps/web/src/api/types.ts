@@ -108,7 +108,7 @@ export interface PresetSummary {
   auth: 'bearer' | 'x-api-key' | 'x-goog-api-key';
   base_url: string;
   upstream_type: string;
-  requires_session: boolean;
+  session_mode: 'auto' | 'static' | 'off';
   summary: string;
   docs_url?: string;
   /** Provider name the brand-icon lookup keys on (defaults to `id`). */
@@ -125,7 +125,7 @@ export interface UpstreamInfo {
   builtin: boolean;
   default: boolean;
   context_window: number | null;
-  requires_session: boolean;
+  session_mode: 'auto' | 'static' | 'off';
   has_api_key: boolean;
   has_session: boolean;
   /** Secret-looking values read `***`; sending `***` back keeps the stored value. */
@@ -154,7 +154,7 @@ export interface UpstreamPatch {
   base_url?: string | null;
   api_key?: string | null;
   session?: string | null;
-  requires_session?: boolean;
+  session_mode?: 'auto' | 'static' | 'off';
   context_window?: number | null;
   rpm?: number | null;
   concurrency?: number | null;

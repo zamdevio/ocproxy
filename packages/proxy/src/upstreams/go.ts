@@ -13,7 +13,6 @@ export const opencodeGoAdapter: UpstreamAdapter = {
   },
   applyAuth(ctx, headers) {
     if (ctx.cfg.api_key) headers.set('authorization', bearer(ctx.cfg.api_key));
-    if (ctx.cfg.requires_session && ctx.cfg.session) headers.set('x-opencode-session', ctx.cfg.session);
   },
   modelsUrl(ctx) {
     const root = baseUrl(ctx, DEFAULT) as string;

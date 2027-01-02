@@ -53,7 +53,7 @@ import {
 import { normalizeChatRequest } from './normalize';
 import { forwardHeaders } from './probe/forward-headers';
 import { isChatEndpoint } from './routing';
-import { resolveSession } from './session-affinity';
+import { resolveSession, sessionModeOf } from './session-affinity';
 import { peekFirstSseChunk, wrapTruncatedSse } from './stream-health';
 import {
   type FormatSelection,
@@ -135,15 +135,11 @@ function extractConversationHints(json: Record<string, unknown> | null): {
   return { systemPrompt, firstUserMsg };
 }
 
-function missingRequiredSession(cfg: UpstreamConfig, req: Request, json?: Record<string, unknown> | null): boolean {
-  if (cfg.requires_session !== true) return false;
+function missingRequiredSession(cfg: UpstreamConfig, req: Request): boolean {
+  if (sessionModeOf(cfg) !== 'static') return false;
   if (cfg.session) return false;
   if (req.headers.get('x-opencode-session')) return false;
   if (Object.keys(cfg.headers ?? {}).some((key) => key.toLowerCase() === 'x-opencode-session')) return false;
-  if (cfg.type === 'opencode-go' || cfg.type === 'opencode-console') {
-    const hints = extractConversationHints(json ?? null);
-    if (hints.systemPrompt !== undefined || hints.firstUserMsg !== undefined) return false;
-  }
   return true;
 }
 
@@ -1044,7 +1040,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           hint: `Enable it with: ocproxy provider enable ${resolved.name}`,
         });
       }
-      if (missingRequiredSession(resolved.cfg, req, json)) {
+      if (missingRequiredSession(resolved.cfg, req)) {
         return sendJson(403, {
           error: `Provider '${resolved.name}' requires a session`,
           upstream: resolved.name,
@@ -1277,14 +1273,16 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
           candHeaders.delete('x-ocproxy-hop');
           candHeaders.delete('x-ocproxy-peer');
         }
-        // Session affinity: derive a stable x-opencode-session for Go/Console
-        // clients that cannot send headers (per-conversation cache affinity).
-        if (candCfg.type === 'opencode-go' || candCfg.type === 'opencode-console') {
-          const { systemPrompt, firstUserMsg } = extractConversationHints(json);
-          const session = resolveSession(candCfg, req, systemPrompt, firstUserMsg);
-          if (session && !candHeaders.has('x-opencode-session')) {
-            candHeaders.set('x-opencode-session', session);
-          }
+        // Session handling: auto resolves hint -> static -> fingerprint for
+        // Go/Console; static only uses a hint or configured session (gated above);
+        // off leaves the client header untouched.
+        const sessionMode = sessionModeOf(candCfg);
+        if (sessionMode !== 'off' && !candHeaders.has('x-opencode-session')) {
+          const goLike = candCfg.type === 'opencode-go' || candCfg.type === 'opencode-console';
+          const hints: { systemPrompt?: string; firstUserMsg?: string } =
+            sessionMode === 'auto' && goLike ? extractConversationHints(json) : {};
+          const session = resolveSession(candCfg, req, hints.systemPrompt, hints.firstUserMsg);
+          if (session) candHeaders.set('x-opencode-session', session);
         }
         const candInit = {
           method: req.method,
@@ -1377,7 +1375,7 @@ export function createProxyHandler({ configPath, runtime, configLoader: shared, 
       const usableCandidates = candidates.filter((name) => {
         const cfg = config.upstreams[name];
         if (!cfg || cfg.enabled === false) return false;
-        if (missingRequiredSession(cfg, req, json)) return false;
+        if (missingRequiredSession(cfg, req)) return false;
         const key = cfg.api_key ?? (upstreamType === 'opencode-free' ? config.identity?.authorization : undefined);
         return Boolean(key) || upstreamType === 'opencode-free';
       });

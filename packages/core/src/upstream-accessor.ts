@@ -3,6 +3,7 @@ import {
   FORMAT_TYPES,
   type FormatType,
   type ProbeState,
+  type SessionMode,
   UPSTREAM_ID_RE,
   type UpstreamConfig,
   UpstreamSchema,
@@ -48,7 +49,7 @@ export interface UpstreamFlags {
   baseUrl?: string | null;
   apiKey?: string | null;
   session?: string | null;
-  requiresSession?: boolean;
+  sessionMode?: SessionMode;
   contextWindow?: number | null;
   requestsPerMinute?: number | null;
   concurrency?: number | null;
@@ -146,6 +147,9 @@ function checkFlags(flags: UpstreamFlags): void {
   if (flags.id !== undefined && !UPSTREAM_ID_RE.test(flags.id)) {
     throw new UpstreamError('provider id must be lowercase letters and digits only');
   }
+  if (flags.sessionMode !== undefined && !['auto', 'static', 'off'].includes(flags.sessionMode)) {
+    throw new UpstreamError('session_mode must be one of: auto, static, off');
+  }
   checkWhole('context window', flags.contextWindow);
   checkWhole('rpm', flags.requestsPerMinute);
   checkWhole('concurrency', flags.concurrency);
@@ -164,7 +168,7 @@ function changeDetail(flags: UpstreamFlags): string {
   if (flags.baseUrl !== undefined) parts.push(`base_url=${flags.baseUrl === null ? 'default' : flags.baseUrl}`);
   if (flags.apiKey !== undefined) parts.push(`api_key=${secret(flags.apiKey)}`);
   if (flags.session !== undefined) parts.push(`session=${secret(flags.session)}`);
-  if (flags.requiresSession !== undefined) parts.push(`requires_session=${flags.requiresSession}`);
+  if (flags.sessionMode !== undefined) parts.push(`session_mode=${flags.sessionMode}`);
   if (flags.contextWindow !== undefined) parts.push(`context_window=${plain(flags.contextWindow)}`);
   if (flags.requestsPerMinute !== undefined) parts.push(`rpm=${plain(flags.requestsPerMinute)}`);
   if (flags.concurrency !== undefined) parts.push(`concurrency=${plain(flags.concurrency)}`);
@@ -212,7 +216,7 @@ export function createUpstreamAccessor(
     if (flags.baseUrl !== undefined) target.base_url = normalizeBaseUrl(flags.baseUrl ?? undefined) ?? undefined;
     if (flags.apiKey !== undefined) target.api_key = flags.apiKey || undefined;
     if (flags.session !== undefined) target.session = flags.session || undefined;
-    if (flags.requiresSession !== undefined) target.requires_session = flags.requiresSession;
+    if (flags.sessionMode !== undefined) target.session_mode = flags.sessionMode;
     if (flags.contextWindow !== undefined) target.context_window = flags.contextWindow ?? undefined;
     if (flags.requestsPerMinute !== undefined) {
       const rest = { ...target.rate_limit, requests_per_minute: flags.requestsPerMinute ?? undefined };

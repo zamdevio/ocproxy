@@ -85,7 +85,7 @@ describe('disabled built-in upstream', () => {
   });
 });
 
-describe('requires_session', () => {
+describe('session_mode', () => {
   function sessionSetup(cfg: Record<string, unknown>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ocproxy-session-'));
     dirs.push(dir);
@@ -111,7 +111,7 @@ describe('requires_session', () => {
   }
 
   test('refuses requests until a session is set', async () => {
-    const { configPath, token } = sessionSetup({ requires_session: true });
+    const { configPath, token } = sessionSetup({ session_mode: 'static' });
     const handler = createProxyHandler({ configPath, runtime });
     const res = await handler(
       request('http://127.0.0.1:7410/openai/v1/chat/completions', token, {
@@ -126,7 +126,7 @@ describe('requires_session', () => {
   });
 
   test('a configured session or a client session header passes the gate', async () => {
-    const withSession = sessionSetup({ requires_session: true, session: 'ses_static' });
+    const withSession = sessionSetup({ session_mode: 'static', session: 'ses_static' });
     const handler = createProxyHandler({ configPath: withSession.configPath, runtime });
     const configured = await handler(
       request('http://127.0.0.1:7410/openai/v1/chat/completions', withSession.token, {
@@ -136,7 +136,7 @@ describe('requires_session', () => {
     );
     expect(configured.status).not.toBe(403);
 
-    const missing = sessionSetup({ requires_session: true });
+    const missing = sessionSetup({ session_mode: 'static' });
     const clientHandler = createProxyHandler({ configPath: missing.configPath, runtime });
     const headed = await clientHandler(
       new Request('http://127.0.0.1:7410/openai/v1/chat/completions', {
@@ -153,7 +153,7 @@ describe('requires_session', () => {
   });
 
   test('opencode-go derives a session from the conversation and honors a static header', async () => {
-    const derived = sessionSetup({ type: 'opencode-go', requires_session: true, base_url: 'http://127.0.0.1:1/v1' });
+    const derived = sessionSetup({ type: 'opencode-go', session_mode: 'auto', base_url: 'http://127.0.0.1:1/v1' });
     const derivedRes = await createProxyHandler({ configPath: derived.configPath, runtime })(
       request('http://127.0.0.1:7410/openai/v1/chat/completions', derived.token, {
         model: 'gated:test-model',
@@ -163,7 +163,7 @@ describe('requires_session', () => {
     expect(derivedRes.status).not.toBe(403);
 
     const staticHeader = sessionSetup({
-      requires_session: true,
+      session_mode: 'auto',
       base_url: 'http://127.0.0.1:1/v1',
       headers: { 'X-Opencode-Session': 'ses_static' },
     });
@@ -174,6 +174,32 @@ describe('requires_session', () => {
       }),
     );
     expect(headerRes.status).not.toBe(403);
+  });
+
+  test('opencode-console derives a session by default; session_mode off disables handling', async () => {
+    const consoleCfg = sessionSetup({
+      type: 'opencode-console',
+      base_url: 'http://127.0.0.1:1/v1',
+    });
+    const consoleRes = await createProxyHandler({ configPath: consoleCfg.configPath, runtime })(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', consoleCfg.token, {
+        model: 'gated:test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    expect(consoleRes.status).not.toBe(403);
+
+    const offCfg = sessionSetup({
+      session_mode: 'off',
+      base_url: 'http://127.0.0.1:1/v1',
+    });
+    const offRes = await createProxyHandler({ configPath: offCfg.configPath, runtime })(
+      request('http://127.0.0.1:7410/openai/v1/chat/completions', offCfg.token, {
+        model: 'gated:test-model',
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    );
+    expect(offRes.status).not.toBe(403);
   });
 });
 

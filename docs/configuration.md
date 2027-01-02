@@ -45,7 +45,7 @@ Useful keys:
 - `upstreams.<name>.id` — lowercase alphanumeric model-prefix ID auto-derived from the provider name on load (e.g. `My OpenAI` → `myopenai`), unique across providers. Send `id:model` in the model field to target that provider when several expose the same model name. Auto-filled for legacy configs without requiring re-entry.
 - `upstreams.<name>.headers` — custom headers sent with that provider's requests and model fetches. Secret-looking values are redacted in output.
 - `upstreams.<name>.default_model` — model id used by format probes when `--model` is omitted.
-- `upstreams.<name>.requires_session` — when true, chat requests get 403 until `session` is set or the client sends `x-opencode-session`.
+- `upstreams.<name>.session_mode` — `auto` (hint, static override, or derived ID; default for OpenCode Go/Console), `static` (require a configured session or client `x-opencode-session`; 403 otherwise), or `off`.
 - `provider presets` — curated provider starting points (`openai`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `venice`, `opencode-console`, `opencode-go`). `ocproxy provider add NAME --preset ID` bakes in the preset's base URL and auth shape; the dashboard Providers page offers the same gallery. Every creation still runs the live format probe — a preset is convenience, never trust. Config schema 7 renamed the `openai-compatible` upstream type to `openai` (existing base URLs preserved; the old spelling keeps working).
 - `clients`, `upstreams`, `rules`, `context` — API tokens, providers, policies, and context budgets. The config keys keep the historical `upstreams` and `clients` names.
 

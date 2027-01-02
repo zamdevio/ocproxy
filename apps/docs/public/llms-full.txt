@@ -437,7 +437,7 @@ API tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
 only. The plaintext is shown once; stored credentials are hashes.
 
 ```bash
-ocproxy token add cursor --provider go --protocol openai
+ocproxy token add cursor --provider go
 ocproxy token add ci --providers go,console
 ocproxy token list
 ocproxy token list --json
@@ -452,7 +452,7 @@ every enabled one when no default is set (leaving out `opencode-free` when
 others exist). The dashboard's Create Token follows the same rule and says
 which providers it picked.
 
-`token update` changes any of providers, expiry, protocol, rpm, allow/deny
+`token update` changes any of providers, expiry, rpm, allow/deny
 lists, body cap, and tools mode in one call; `--rpm none` and `--max-body none`
 clear a limit, `--tools-mode default` clears the mode, and a bare `--allow` or
 `--deny` clears that list. `token audit [name]` shows who changed what and
@@ -530,8 +530,7 @@ ocproxy policy rule add --action limit --token 'ci-*' --rpm 30
 Policies page does the same.
 
 `--token` and `--model` take globs (`*` matches anything); leaving one out
-matches every token or model. The first matching rule wins. `policy client`
-and `--client` still work as older names for `policy token` and `--token`.
+matches every token or model. The first matching rule wins. `policy upstream` still works as an older name for `policy provider`.
 
 Failed token checks are throttled per caller after repeated failures.
 
@@ -1125,13 +1124,27 @@ one ID per request in this order:
 ## Configuration
 
 No configuration is required. Providers created with `--type opencode-go` or
-`--type opencode-console` get affinity automatically. To pin a whole provider
-to one session (the pre-affinity behavior), set the provider's `session`
-override:
+`--type opencode-console` get affinity automatically, including derived IDs
+for OpenCode Console. To pin a whole provider to one session (the
+pre-affinity behavior), set the provider's `session` override:
 
 ```bash
 ocproxy provider add go --type opencode-go --api-key oc_sk_... \
   --session ses_my_static_override
+```
+
+`session_mode` overrides the default (`auto` for Go/Console, `off` for other
+types):
+
+- `auto` — client hint, static override, then conversation fingerprint.
+- `static` — client hint or static override only; requests get 403 when
+  neither is set.
+- `off` — no affinity header is derived or injected; the client's own
+  `x-opencode-session` header still passes through.
+
+```bash
+ocproxy provider set go --session-mode static --session ses_my_static_override
+ocproxy provider set console --session-mode off
 ```
 
 # CLI
@@ -1185,10 +1198,10 @@ A newly minted token is shown once, including in `data.token`.
 | `service enable\|disable` | Start the service at login, or stop doing that |
 | `token add\|list\|get\|update\|rename\|rotate\|remove\|audit` | API tokens, optionally limited with `--providers` |
 | `provider presets` | List curated provider presets (base URL + auth baked in) |
-| `provider add\|set\|get\|presets\|list\|enable\|disable\|default\|probe\|test\|remove` | Providers. `upstream` is the older name. `--header "Name: value"` can be repeated (`set` replaces the set); `none` clears a value (`--rpm none`, `--api-key none`, `--base-url none` for the adapter default, `--default-model none`); `default --clear` drops the default; `--id <id>` sets a lowercase alphanumeric model-prefix ID (derived from the name when omitted). `probe NAME` uses `--format openai` when omitted; `probe --all` re-probes stale formats. `--requires-session` refuses requests until a session is set or the client sends `x-opencode-session`. `add --preset <id>` bakes the preset's base URL and type (`provider presets` for the list); explicit `--base-url`/`--format` override it, and the live probe still decides the format verdict |
+| `provider add\|set\|get\|presets\|list\|enable\|disable\|default\|probe\|test\|remove` | Providers. `upstream` is the older name. `--header "Name: value"` can be repeated (`set` replaces the set); `none` clears a value (`--rpm none`, `--api-key none`, `--base-url none` for the adapter default, `--default-model none`); `default --clear` drops the default; `--id <id>` sets a lowercase alphanumeric model-prefix ID (derived from the name when omitted). `probe NAME` uses `--format openai` when omitted; `probe --all` re-probes stale formats. `--session-mode auto|static|off` controls session affinity: `auto` uses a client hint, static override, or derived ID (default for OpenCode Go/Console); `static` refuses requests until a session is set or the client sends `x-opencode-session`; `off` disables it. `add --preset <id>` bakes the preset's base URL and type (`provider presets` for the list); explicit `--base-url`/`--format` override it, and the live probe still decides the format verdict |
 | `context show\|set\|reset` | Context budget and trimming. `--token NAME` on any subcommand works on that token's own settings instead of the global ones; a field set to `inherit` drops the token's value, and `reset --token` drops all of them |
 | `models` | Model catalogs. `--refresh` fetches them again and keeps the last list on failure |
-| `policy token\|provider\|rule` | Limits and rules. `policy token set` / `policy provider set` edit in place (`policy client` and `policy upstream` are older names). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
+| `policy token\|provider\|rule` | Limits and rules. `policy token set` / `policy provider set` edit in place (`policy upstream` is an older name). Rules: `policy rule add\|set\|move\|rm` (`set` edits in place and can rename with `--id`; `--rpm none` clears a limit; `move ID --to N`, 0 = checked first) |
 | `settings show\|set` | Port, host, metrics, dashboard exposure, session settings, and timezone (`/api/settings`) |
 | `storage status\|sweep\|clear` | Byte counts for config, usage, inspector, media, logs, audit, and `state/ocproxy.db`. `sweep` removes inspector media folders whose traces are gone. `clear <store> --older-than 30d` drops records older than that window; `--all` empties the store |
 | `config set storage.inspector.enabled true\|false` | Turn inspector capture on or off. Default is off. Local-only, like other raw config writes |
@@ -1311,7 +1324,7 @@ Useful keys:
 - `upstreams.<name>.id` — lowercase alphanumeric model-prefix ID auto-derived from the provider name on load (e.g. `My OpenAI` → `myopenai`), unique across providers. Send `id:model` in the model field to target that provider when several expose the same model name. Auto-filled for legacy configs without requiring re-entry.
 - `upstreams.<name>.headers` — custom headers sent with that provider's requests and model fetches. Secret-looking values are redacted in output.
 - `upstreams.<name>.default_model` — model id used by format probes when `--model` is omitted.
-- `upstreams.<name>.requires_session` — when true, chat requests get 403 until `session` is set or the client sends `x-opencode-session`.
+- `upstreams.<name>.session_mode` — `auto` (hint, static override, or derived ID; default for OpenCode Go/Console), `static` (require a configured session or client `x-opencode-session`; 403 otherwise), or `off`.
 - `provider presets` — curated provider starting points (`openai`, `anthropic`, `gemini`, `deepseek`, `openrouter`, `venice`, `opencode-console`, `opencode-go`). `ocproxy provider add NAME --preset ID` bakes in the preset's base URL and auth shape; the dashboard Providers page offers the same gallery. Every creation still runs the live format probe — a preset is convenience, never trust. Config schema 7 renamed the `openai-compatible` upstream type to `openai` (existing base URLs preserved; the old spelling keeps working).
 - `clients`, `upstreams`, `rules`, `context` — API tokens, providers, policies, and context budgets. The config keys keep the historical `upstreams` and `clients` names.
 
@@ -1350,9 +1363,9 @@ cookie. Later visits use that cookie until the session expires or is revoked.
 | Config | Raw `config.json` keys, validation, and an import dry-run. Local-only. Secret values stay hidden; blank or `***` secret writes are refused. Keys that have their own page are read-only. Edit opens that page: tokens and providers use `#/tokens?item=` or `#/providers?item=`, and tunnel, settings, pairing, policies, context, failover, and egress keys open those pages with a `?section=` deep link when a dedicated section owns the key. A missing token or provider name is skipped and the query is cleared. Clicking a key opens a dialog editor with Set and confirmed Unset. Import dry-run renders a git-style diff (hunks, +/-, gap markers) and lists unknown keys the schema will drop. |
 | Models | **Merged** catalog: local providers plus probed node backends, keyed by `(providerType, modelId)`. Cards show `via local:…` / `via node:…`. Refresh re-probes; stale node lists are kept when a probe fails. |
 | Playground | Talks only to this machine’s `/v1` with a **primary** API token (`proxy` scope). Mesh is automatic: the primary picks local or node backends; you do not paste a worker token here. Optional **Backend pin** (debug) forces local-only or a named node via `x-ocproxy-pin-node`. Model list comes from that token’s `/v1/models` view. The page prepares a hidden playground token. Try in Playground opens `#/playground?playground=true&provider=&model=`. That token is omitted from `ocproxy token list` and the API Tokens page. See [Playground and auto mesh](https://theocproxy.pages.dev/guides/playground). |
-| API Tokens | Create, edit (rename, protocol, providers, expiry, limits, tools mode), rotate, and remove API tokens (`ocproxy token`). The name cell shows the token prefix and wire-format glyphs; the providers cell stacks up to three provider icons with a `+N` chip whose dialog deep-links to each provider's edit dialog. Rows show last used and expiry ("No expiry" when unbounded). Status was removed — expiry and the grace note live in the edit dialog. History shows one token's changes; Audit log shows all of them. Create with no providers picked uses the default, like the CLI. Rotate asks for confirmation. Old `#/clients` links still open it. Create and edit dialogs stay inside the screen and scroll; on a narrow screen they sit above the bottom bar so Save and Generate stay reachable. |
+| API Tokens | Create, edit (rename, providers, expiry, limits, tools mode), rotate, and remove API tokens (`ocproxy token`). The name cell shows the token prefix and wire-format glyphs; the providers cell stacks up to three provider icons with a `+N` chip whose dialog deep-links to each provider's edit dialog. Rows show last used and expiry ("No expiry" when unbounded). Status was removed — expiry and the grace note live in the edit dialog. History shows one token's changes; Audit log shows all of them. Create with no providers picked uses the default, like the CLI. Rotate asks for confirmation. Create and edit dialogs stay inside the screen and scroll; on a narrow screen they sit above the bottom bar so Save and Generate stay reachable. |
 | Providers | Add, edit (base URL, per-format endpoint overrides, API key replace or remove, session, context window, rpm, concurrency, enabled, custom headers, custom icon upload), test, and remove providers; the Default button next to Add Provider picks the default provider or none (`ocproxy provider`). Presets bake in brand icons; custom providers fall back to a two-letter monogram until an icon is uploaded. Built-ins (`opencode-free`) cannot be created, only toggled. Old `#/upstreams` links still open it. Stored keys and secret headers never come back to the browser. Add and edit dialogs use the same screen fit and scroll as the token dialogs. |
-| Tunnel | `ocproxy tunnel` in the browser (old `#/cloudflared` links still open it). Start the configured tunnel, start a quick one instead, stop, and rotate quick tunnels, plus named-tunnel actions including create-and-use and a local-only cloudflared install check. A stopped tunnel hides its previous URL. Stopping asks for confirmation, warns when this browser is using that tunnel, and can end tunnel sessions. Preview route shows the zone, the existing record, and what Route DNS would do. Switching to another tunnel or hostname asks first, because sessions on the old hostname are signed out. |
+| Tunnel | `ocproxy tunnel` in the browser. Start the configured tunnel, start a quick one instead, stop, and rotate quick tunnels, plus named-tunnel actions including create-and-use and a local-only cloudflared install check. A stopped tunnel hides its previous URL. Stopping asks for confirmation, warns when this browser is using that tunnel, and can end tunnel sessions. Preview route shows the zone, the existing record, and what Route DNS would do. Switching to another tunnel or hostname asks first, because sessions on the old hostname are signed out. |
 | Tailscale | Tailnet state, serve URL and target, dormant or stale handlers, and the proxy bind. Start or stop serve, turn the tailnet on or off (off removes serve first), move the proxy back to the configured host, switch the bind between loopback and the current tailnet IP (each writes `host` in config and restarts the proxy; loopback stays a companion listener, so LAN interfaces are not exposed), and reset all serve. A changed tailnet IP is flagged for refresh. Stopping asks for confirmation and warns when this browser is using the serve address. |
 | Sessions | **Dashboard** tab: browser sessions with the surface each was created on (limit presets 3/5/10/20 or custom 1–50), revoke one, others, all remote, or all (local-only). | **Node tokens** tab (worker): node-session tokens — allowlist, last used, expiry, mint new / revoke. Distinct from sidebar **Nodes** inventory. |
 | Settings | Port, host, metrics, dashboard exposure (`ui.expose`, tailscale, cloudflared), session limits, timezone, CORS origins, disk usage, retention with local-only controls, and a Public surface access matrix (`ui.access.<surface>.<capability>`) for tailnet, cloudflared, and outside surfaces. Section quick-nav and `?section=` deep links jump to Network & Session, Inspector capture, Usage, Retention, and Public surface access. Boolean switches and timezone save on change and stay disabled until the server answers. Port, host, and session limits keep Save Settings. Global tools mode carries an OpenCode free-lane badge and defaults to `client`; `free_lane.harness_prompt` (off by default) adds the OpenCode harness system prompt; off, the free lane behaves like a clean model. **Inspector capture** consolidates the capture switch, `storage.inspector.trace_cap` (blank disables the count cap), inspector retention, and a confirmed Clear traces action. **Usage** holds `storage.retention.usage` and a confirmed Clear usage action; general Retention covers logs and audit with one Clear data dialog (store and window) and per-store dropdowns. Sweep orphans removes inspector media folders whose traces are gone. |
@@ -1452,7 +1465,7 @@ providers offering the same model name when a token can access both. Legacy
 configs get IDs automatically on load; `ocproxy provider add|set --id <id>`
 overrides the derived value and `provider list|get` shows it.
 
-`POST /api/tokens` accepts `{ name, upstreams?, expires?, protocol? }`. With
+`POST /api/tokens` accepts `{ name, upstreams?, expires? }`. With
 no providers the token gets the default provider, else every enabled one
 (leaving out `opencode-free` when others exist), the same rule as `token add`;
 the response says so with `upstreams_defaulted: true`. Names are
@@ -1491,7 +1504,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | GET | `/api/status` | version, hostname, platform, `os` (`family`, `distro`, `label`), paths, port, services, and `reload_error` when the live config failed to reload. The proxy service is running whenever this route answers. `os.family` is `windows`, `macos`, `linux`, `android`, `ios`, or null. Linux `distro` is a known id such as `ubuntu`, otherwise null |
 | GET | `/api/config` | Local-only redacted config; on a broken edit, the last good config plus `_reload_error` |
 | GET | `/api/providers` | Provider views (`/api/upstreams` is the older path): `has_api_key` / `has_session` instead of credentials, secret-looking header values as `***`, `default` marked |
-| POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `requires_session`, `default_model`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
+| POST | `/api/providers` | Create (`name`, `type`, `base_url`, `api_key`, `session`, `session_mode`, `default_model`, `context_window`, `rpm`, `concurrency`, `headers`); a bad value or a built-in name is a `400` |
 | GET/PATCH/DELETE | `/api/providers/:name` | One provider, same rules as `ocproxy provider get\|set\|remove`. PATCH: `null` clears a field (`base_url: null` = adapter default); `api_key` and `session` are write-only (a string replaces, `null` clears, blank keeps); `headers` replaces the set and a `***` value keeps the stored one; `catalog_url` is that provider's model list; `formats` keeps a stored probe verdict for formats that stay declared; `enabled` toggles. Built-ins refuse DELETE |
 | POST/DELETE | `/api/providers/:name/default` | Set the default provider / clear it (DELETE refuses when `:name` is not the default) |
 | POST | `/api/providers/:name/test` | Probe the models endpoint with the provider's own credentials, custom headers, and configured egress, like `provider test`: `{ ok, status, ms, error? }` |
@@ -1510,13 +1523,13 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | DELETE | `/api/sessions/:id` | Revoke one dashboard session |
 | POST | `/api/sessions/revoke-all` | Loopback only: revoke every dashboard session. CLI callers send the local control secret; a signed-in local session can do this too |
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
-| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. `/api/clients` is the older path and still works |
+| GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. |
 | POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
-| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
+| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log from `state/ocproxy.db`, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |
-| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode); `/api/policies/clients/:name` still works |
+| PATCH | `/api/policies/tokens/:name` | Token policy (rpm, allow/deny, body cap, expiry, providers, tools mode) |
 | PATCH | `/api/policies/providers/:name` | Provider policy (`rpm`, `concurrency`; blank or `null` clears; `enabled`), through the same path as `PATCH /api/providers/:name`. `/api/policies/upstreams/:name` is the older path |
 | GET/POST/DELETE | `/api/context` | Context settings, same as `ocproxy context`: GET returns the settings plus `configured`, `strategies`, and `overrides` (tokens with their own settings); POST patches (`max_tokens: null` = provider window; bad values are a 400); DELETE resets. `?token=NAME` reads, patches, or resets that token's override (`null` on a field makes it inherit; a missing token is a 404) |
 | GET/POST | `/api/rules` | Ordered rules: list / add (`id`, `action`, `token`, `model`, `rpm`, `max_output_tokens`); a bad or duplicate id is a 400 |

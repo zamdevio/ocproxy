@@ -418,7 +418,7 @@ export function mockUpstreamInfo(u: any) {
     builtin: Boolean(u.builtin),
     default: Boolean(u.default),
     context_window: cfg.context_window ?? null,
-    requires_session: cfg.requires_session === true,
+    session_mode: cfg.session_mode ?? (cfg.type === 'opencode-go' || cfg.type === 'opencode-console' ? 'auto' : 'off'),
     has_api_key: Boolean(cfg.api_key),
     has_session: Boolean(cfg.session),
     headers,

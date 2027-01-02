@@ -20,7 +20,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
           upstream_type: 'openai',
           base_url: 'https://api.openai.com/v1',
           formats: ['openai'],
-          requires_session: false,
+          session_mode: 'off',
           requires_key: true,
         },
         {
@@ -29,7 +29,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
           upstream_type: 'anthropic',
           base_url: 'https://api.anthropic.com',
           formats: ['anthropic'],
-          requires_session: false,
+          session_mode: 'off',
           requires_key: true,
         },
         {
@@ -38,7 +38,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
           upstream_type: 'google',
           base_url: 'https://generativelanguage.googleapis.com',
           formats: ['gemini'],
-          requires_session: false,
+          session_mode: 'off',
           requires_key: true,
         },
         {
@@ -47,7 +47,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
           upstream_type: 'opencode-go',
           base_url: 'https://opencode.ai/zen/go/v1',
           formats: ['openai', 'anthropic'],
-          requires_session: false,
+          session_mode: 'auto',
           requires_key: true,
         },
       ],
@@ -97,7 +97,7 @@ export function mockUpstreams<T>({ path, method, body }: MockRequest): T {
       if (body.base_url !== undefined) cfg.base_url = body.base_url ?? '';
       if (body.api_key !== undefined) cfg.api_key = body.api_key ?? undefined;
       if (body.session !== undefined) cfg.session = body.session ?? undefined;
-      if (typeof body.requires_session === 'boolean') cfg.requires_session = body.requires_session;
+      if (typeof body.session_mode === 'string') cfg.session_mode = body.session_mode;
       if (body.context_window !== undefined) cfg.context_window = body.context_window ?? undefined;
       if (body.rpm !== undefined) cfg.rate_limit = body.rpm ? { requests_per_minute: body.rpm } : undefined;
       if (body.concurrency !== undefined) cfg.concurrency = body.concurrency ?? undefined;

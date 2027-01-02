@@ -67,6 +67,8 @@ export const UPSTREAM_ID_RE = /^[a-z0-9]+$/;
 /** Wire formats an upstream can speak and their probe verdict. */
 export const FORMAT_TYPES = ['openai', 'anthropic', 'gemini'] as const;
 export const PROBE_STATES = ['untested', 'passed', 'failed'] as const;
+export const SESSION_MODES = ['auto', 'static', 'off'] as const;
+export type SessionMode = (typeof SESSION_MODES)[number];
 export const FormatSchema = z.object({
   type: z.enum(FORMAT_TYPES),
   probe: z.enum(PROBE_STATES).default('untested'),
@@ -92,7 +94,8 @@ export const UpstreamSchema = z.object({
   base_url: z.string().optional(),
   api_key: z.string().optional(),
   session: z.string().optional(),
-  requires_session: z.boolean().optional(),
+  /** Session affinity: auto derives/hints, static requires a session, off disables it. */
+  session_mode: z.enum(SESSION_MODES).optional(),
   rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
   concurrency: z.number().optional(),
   context_window: z.number().optional(),

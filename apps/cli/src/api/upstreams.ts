@@ -31,7 +31,11 @@ function flagsFrom(raw: Record<string, unknown>): UpstreamFlags {
     flags.baseUrl = typeof raw.base_url === 'string' && raw.base_url ? raw.base_url : null;
   flags.apiKey = secret(raw.api_key);
   flags.session = secret(raw.session);
-  if (typeof raw.requires_session === 'boolean') flags.requiresSession = raw.requires_session;
+  if (raw.session_mode !== undefined) {
+    if (!['auto', 'static', 'off'].includes(String(raw.session_mode)))
+      throw new ControlError('session_mode must be one of: auto, static, off');
+    flags.sessionMode = String(raw.session_mode) as 'auto' | 'static' | 'off';
+  }
   flags.contextWindow = nullableNumber(raw.context_window);
   flags.requestsPerMinute = nullableNumber(raw.rpm);
   flags.concurrency = nullableNumber(raw.concurrency);

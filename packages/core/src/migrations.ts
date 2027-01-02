@@ -4,7 +4,7 @@
  * writes the result back (with a backup).
  */
 
-export const CONFIG_SCHEMA_VERSION = 8;
+export const CONFIG_SCHEMA_VERSION = 9;
 
 export interface ConfigMigration {
   from: number;
@@ -134,6 +134,25 @@ export const CONFIG_MIGRATIONS: ConfigMigration[] = [
       if (isRecord(clients)) {
         for (const client of Object.values(clients)) {
           if (isRecord(client)) Reflect.deleteProperty(client, 'protocol');
+        }
+      }
+      return out;
+    },
+  },
+  {
+    from: 8,
+    to: 9,
+    summary: 'replace requires_session with session_mode (auto|static|off)',
+    migrate(raw) {
+      const out = structuredClone(raw);
+      const upstreams = out.upstreams;
+      if (isRecord(upstreams)) {
+        for (const cfg of Object.values(upstreams)) {
+          if (!isRecord(cfg)) continue;
+          if (cfg.requires_session === true && cfg.session_mode === undefined) {
+            cfg.session_mode = cfg.type === 'opencode-go' || cfg.type === 'opencode-console' ? 'auto' : 'static';
+          }
+          Reflect.deleteProperty(cfg, 'requires_session');
         }
       }
       return out;

@@ -89,7 +89,7 @@ const UPSTREAM_FIELDS = [
   { flags: '--catalog-url <url|none>', summary: 'Model catalog URL for this provider; none uses base_url/models' },
   { flags: '--default-model <id|none>', summary: 'Default model id for probes and routing; none clears it' },
   { flags: '--session <value|none>', summary: 'Session credential; none clears it' },
-  { flags: '--requires-session <true|false>', summary: 'Refuse requests until a session is set (bare = true)' },
+  { flags: '--session-mode <mode>', summary: 'Session handling: auto, static, or off' },
   { flags: '--context-window <n|none>', summary: 'Context window in tokens; none clears it' },
   ...UPSTREAM_LIMITS,
   UPSTREAM_FORMATS,

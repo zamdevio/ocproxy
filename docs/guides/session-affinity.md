@@ -49,11 +49,25 @@ one ID per request in this order:
 ## Configuration
 
 No configuration is required. Providers created with `--type opencode-go` or
-`--type opencode-console` get affinity automatically. To pin a whole provider
-to one session (the pre-affinity behavior), set the provider's `session`
-override:
+`--type opencode-console` get affinity automatically, including derived IDs
+for OpenCode Console. To pin a whole provider to one session (the
+pre-affinity behavior), set the provider's `session` override:
 
 ```bash
 ocproxy provider add go --type opencode-go --api-key oc_sk_... \
   --session ses_my_static_override
+```
+
+`session_mode` overrides the default (`auto` for Go/Console, `off` for other
+types):
+
+- `auto` — client hint, static override, then conversation fingerprint.
+- `static` — client hint or static override only; requests get 403 when
+  neither is set.
+- `off` — no affinity header is derived or injected; the client's own
+  `x-opencode-session` header still passes through.
+
+```bash
+ocproxy provider set go --session-mode static --session ses_my_static_override
+ocproxy provider set console --session-mode off
 ```

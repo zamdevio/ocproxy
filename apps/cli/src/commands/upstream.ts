@@ -1,4 +1,4 @@
-import type { FormatType, UpstreamFlags } from '@ocproxy/core';
+import { type FormatType, SESSION_MODES, type SessionMode, type UpstreamFlags } from '@ocproxy/core';
 import { controlOrFail } from '../control';
 import {
   FORMATS,
@@ -51,8 +51,12 @@ export function upstreamFlagsFrom(ctx: CliContext): UpstreamFlags {
   if (raw['base-url'] !== undefined) flags.baseUrl = textFlag(raw['base-url']);
   if (raw['api-key'] !== undefined) flags.apiKey = textFlag(raw['api-key']);
   if (raw.session !== undefined) flags.session = textFlag(raw.session);
-  if (raw['requires-session'] !== undefined)
-    flags.requiresSession = raw['requires-session'] === true || raw['requires-session'] === 'true';
+  if (raw['session-mode'] !== undefined) {
+    const mode = String(raw['session-mode']);
+    if (!(SESSION_MODES as readonly string[]).includes(mode))
+      fail(`--session-mode must be one of: ${SESSION_MODES.join(', ')}`, ctx.opts);
+    flags.sessionMode = mode as SessionMode;
+  }
   if (raw['context-window'] !== undefined) flags.contextWindow = numberFlag(raw['context-window']);
   if (raw.rpm !== undefined) flags.requestsPerMinute = numberFlag(raw.rpm);
   if (raw.concurrency !== undefined) flags.concurrency = numberFlag(raw.concurrency);
@@ -102,7 +106,7 @@ function infoRows(info: UpstreamInfo): Array<[string, string]> {
     ['default', info.default ? 'yes' : 'no'],
     ['builtin', info.builtin ? 'yes' : 'no'],
     ['api key', info.has_api_key ? 'set' : '-'],
-    ['session', info.has_session ? 'set' : info.requires_session ? 'required, missing' : '-'],
+    ['session', info.has_session ? 'set' : info.session_mode === 'static' ? 'required, missing' : info.session_mode],
     ['context', info.context_window ? String(info.context_window) : '-'],
     ['rpm', info.rpm ? String(info.rpm) : '-'],
     ['concurrency', info.concurrency ? String(info.concurrency) : '-'],
@@ -181,7 +185,7 @@ export async function upstreamCommand(ctx: CliContext, args: string[]): Promise<
       const presetFlags = upstreamFlagsFrom(ctx);
       presetFlags.type = resolved.preset.upstreamType;
       presetFlags.baseUrl = resolved.baseUrl;
-      if (resolved.preset.requiresSession) presetFlags.requiresSession = true;
+      if (resolved.preset.sessionMode) presetFlags.sessionMode = resolved.preset.sessionMode;
       const info = await controlOrFail(ctx, () => addUpstream(ctx, name, presetFlags, 'cli'));
       show(
         'provider add (preset)',

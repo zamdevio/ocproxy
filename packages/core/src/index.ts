@@ -33,6 +33,7 @@ export {
   FormatSchema,
   PROBE_STATES,
   RuleSchema,
+  SESSION_MODES,
   UPSTREAM_ID_RE,
   UpstreamSchema,
   builtinDefaults,
@@ -53,6 +54,7 @@ export type {
   FormatType,
   ProbeState,
   RuleConfig,
+  SessionMode,
   UpstreamConfig,
 } from './config';
 
