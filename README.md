@@ -85,33 +85,38 @@ Dashboard files go in the platform data directory.
 `--bin-dir` and `--web-dir` choose those directories, and `--yes` keeps the
 defaults. A missing release or a network failure prints the reason:
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash
-```
+Download the installer first, read it, then run it.
+
+Linux and macOS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --yes
+curl -fsSLO https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh
+less install.sh
+bash install.sh
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.sh | bash -s -- --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
+bash install.sh --yes
 ```
 
-Windows PowerShell. `-BinDir` and `-WebDir` choose the directories, and `-Yes`
-keeps the defaults:
+```bash
+bash install.sh --bin-dir ~/.local/bin --web-dir ~/.local/share/ocproxy/web
+```
+
+Windows PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 | iex
+Invoke-WebRequest https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1 -OutFile install.ps1
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 ```powershell
-$install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
-& ([scriptblock]::Create($install)) -Yes
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes
 ```
 
 ```powershell
-$install = irm https://raw.githubusercontent.com/zamdevio/ocproxy/main/scripts/install.ps1
-& ([scriptblock]::Create($install)) -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -BinDir "$env:LOCALAPPDATA\ocproxy" -WebDir "$env:LOCALAPPDATA\ocproxy\web"
 ```
 
 If the dashboard files are missing, `ocproxy pair assets` reports that, and
