@@ -48,8 +48,6 @@ export interface RulePatch {
   max_output_tokens?: number | null;
 }
 
-export const TOKEN_PROTOCOLS = ['openai', 'anthropic', 'google'] as const;
-
 /** `/api/tokens`: one API token as `ocproxy token get` sees it. */
 export interface TokenView {
   name: string;
@@ -57,7 +55,6 @@ export interface TokenView {
   /** Epoch ms of the last proxied request with this token; null = never used. */
   last_used: number | null;
   scopes: string[];
-  protocol: string;
   formats: string[];
   upstreams: string[];
   expires_at: string;
@@ -75,7 +72,6 @@ export interface TokenView {
 export interface TokenPatch {
   upstreams?: string[];
   expires?: string;
-  protocol?: string;
   rpm?: number | null;
   allowed_models?: string[];
   denied_models?: string[];

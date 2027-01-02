@@ -108,7 +108,6 @@ export function mintNodeToken(ctx: CliContext, input: MintNodeTokenInput): MintN
       token_hash: minted.token_hash,
       token_prefix: minted.token_prefix,
       scopes: ['proxy'],
-      protocol: 'openai',
       upstreams: resolved,
       upstream: resolved?.[0],
       allowed_models: template?.allowed_models,

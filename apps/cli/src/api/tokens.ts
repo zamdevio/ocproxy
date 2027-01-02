@@ -29,7 +29,6 @@ function patchFrom(raw: Record<string, unknown>): TokenPatch {
   if (upstreams) patch.upstreams = upstreams;
   const expires = raw.expires ?? raw.expires_at;
   if (typeof expires === 'string') patch.expires = expires;
-  if (typeof raw.protocol === 'string') patch.protocol = raw.protocol;
   if (raw.rpm !== undefined) patch.rpm = nullableNumber(raw.rpm);
   const allow = list(raw.allowed_models);
   if (allow) patch.allowed_models = allow;

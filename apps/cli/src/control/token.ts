@@ -25,11 +25,9 @@ export const DEFAULT_GRACE_HOURS = 24;
 export const PLAYGROUND_TOKEN_NAME = 'playground';
 const PLAYGROUND_ROTATE_MS = 7 * 24 * 3_600_000;
 const playgroundIssued = new Map<string, { token: string; prefix: string; at: number }>();
-export const TOKEN_PROTOCOLS = ['openai', 'anthropic', 'google'] as const;
 export const TOOLS_MODES = ['merge', 'template', 'client'] as const;
 
 type Actor = 'cli' | 'dashboard';
-type Protocol = (typeof TOKEN_PROTOCOLS)[number];
 type ToolsMode = (typeof TOOLS_MODES)[number];
 
 export interface TokenView {
@@ -38,7 +36,6 @@ export interface TokenView {
   /** Epoch ms of the last proxied request with this token; null = never used. */
   last_used: number | null;
   scopes: string[];
-  protocol: Protocol;
   /** Formats inherited from the token's scoped upstreams' passed probes. */
   formats: string[];
   upstreams: string[];
@@ -58,7 +55,6 @@ export interface TokenPatch {
   upstreams?: string[];
   expires?: string;
   scopes?: string[];
-  protocol?: string;
   rpm?: number | null;
   allowed_models?: string[];
   denied_models?: string[];
@@ -103,7 +99,6 @@ export function tokenView(
     prefix: client.token_prefix ?? (client.token ? 'legacy' : null),
     last_used: lastUsed,
     scopes: client.scopes ?? ['proxy'],
-    protocol: client.protocol ?? 'openai',
     formats: clientFormats(cfg, name),
     upstreams: upstreamsOf(client),
     expires_at: client.expires_at ?? 'never',
@@ -184,13 +179,6 @@ function applyPatch(cfg: Config, client: ClientConfig, patch: TokenPatch, nowMs:
     }
     client.scopes = [...new Set(scopes)] as Array<'proxy' | 'usage'>;
   }
-  if (patch.protocol !== undefined) {
-    if (!(TOKEN_PROTOCOLS as readonly string[]).includes(patch.protocol)) {
-      throw new ControlError(`protocol must be one of: ${TOKEN_PROTOCOLS.join(', ')}`);
-    }
-    client.protocol = patch.protocol as Protocol;
-    changed.push(`protocol=${patch.protocol}`);
-  }
   if (patch.rpm !== undefined) {
     const rpm = limit('rpm', patch.rpm);
     client.rate_limit = rpm === undefined ? undefined : { ...client.rate_limit, requests_per_minute: rpm };
@@ -266,7 +254,6 @@ export function addToken(
       token_hash: ctx.runtime.crypto.sha256(secret),
       token_prefix: secret.slice(0, 12),
       scopes: ['proxy'],
-      protocol: 'openai',
       expires_at: 'never',
       issued_at: new Date(now).toISOString(),
     };

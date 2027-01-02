@@ -141,7 +141,6 @@ describe('token control', () => {
     expect(() => addToken(ctx, 'x', { upstreams: ['pad'] }, 'cli')).toThrow("did you mean 'paid'");
     expect(() => addToken(ctx, 'x', { expires: 'soon' }, 'cli')).toThrow(ControlError);
     expect(() => addToken(ctx, 'x', { rpm: 0 }, 'cli')).toThrow(ControlError);
-    expect(() => addToken(ctx, 'x', { protocol: 'grpc' }, 'cli')).toThrow(ControlError);
     expect(fs.readFileSync(ctx.configFile, 'utf8')).toBe(before);
   });
 
@@ -276,9 +275,8 @@ describe('tokens API', () => {
     const patched = await call(ctx, 'PATCH', '/api/tokens/alice', {
       rpm: '',
       max_body_bytes: 2048,
-      protocol: 'anthropic',
     });
-    expect(((await patched?.json()) as { token: { protocol: string } }).token.protocol).toBe('anthropic');
+    expect(((await patched?.json()) as { token: { max_body_bytes: number } }).token.max_body_bytes).toBe(2048);
     expect((await call(ctx, 'PATCH', '/api/tokens/alice', { rpm: -1 }))?.status).toBe(400);
     expect((await call(ctx, 'PATCH', '/api/tokens/nobody', { rpm: 5 }))?.status).toBe(404);
     expect((await call(ctx, 'POST', '/api/tokens', { name: 'x', upstreams: ['nope'] }))?.status).toBe(400);

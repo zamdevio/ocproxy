@@ -10,7 +10,6 @@ Options:
   --provider <name>        Single provider name
   --upstreams <list>       Same as --providers (older name)
   --upstream <name>        Same as --provider (older name)
-  --protocol <p>           openai, anthropic, or google (default: openai)
   --rpm <n|none>           Requests per minute; none clears it
   --allow <list>           Allowed model globs (comma-separated); bare --allow clears
   --deny <list>            Denied model globs (comma-separated); bare --deny clears

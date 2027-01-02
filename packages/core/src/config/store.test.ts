@@ -43,7 +43,7 @@ test('unsets array keys and addresses names that contain dots', () => {
   store.unset('cors_origins.0');
   expect(store.get('cors_origins')).toEqual(['https://b.example']);
   store.update((cfg) => {
-    cfg.clients['my.token'] = { protocol: 'openai', token_hash: 'dotted', scopes: ['proxy'] };
+    cfg.clients['my.token'] = { token_hash: 'dotted', scopes: ['proxy'] };
   });
   expect(store.get('clients.my.token.token_hash')).toBe('dotted');
 });

@@ -58,7 +58,7 @@ providers offering the same model name when a token can access both. Legacy
 configs get IDs automatically on load; `ocproxy provider add|set --id <id>`
 overrides the derived value and `provider list|get` shows it.
 
-`POST /api/tokens` accepts `{ name, upstreams?, expires?, protocol? }`. With
+`POST /api/tokens` accepts `{ name, upstreams?, expires? }`. With
 no providers the token gets the default provider, else every enabled one
 (leaving out `opencode-free` when others exist), the same rule as `token add`;
 the response says so with `upstreams_defaulted: true`. Names are
@@ -118,7 +118,7 @@ HttpOnly cookie; mutations need `x-ocproxy-csrf`.
 | POST | `/api/sessions/revoke-host` | `{ host }`: revoke sessions created on a hostname or `*.suffix`. CLI callers on loopback send the local control secret; a paired session also works |
 | GET/POST/DELETE | `/api/tokens` | API tokens. Each view includes `formats` inherited from the token's providers. The reserved playground token is omitted. |
 | POST | `/api/playground/token` | Dashboard session: create or rotate the hidden playground token and return its secret once to the page |
-| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `protocol`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
+| GET/PATCH/DELETE | `/api/tokens/:name` | One API token. Views carry `last_used` (epoch ms, throttled ≥60s writes) instead of the removed `status` field. PATCH takes any of `upstreams`, `expires`, `scopes`, `rpm`, `allowed_models`, `denied_models`, `max_body_bytes`, `tools_mode` (`null` clears rpm, body cap, and tools mode); only changed fields are audited |
 | POST | `/api/tokens/:name/rename` | `{ to }` — rename an API token; the secret stays the same |
 | GET | `/api/audit` | `?name=&lines=` (max 500) — token and provider change log from `state/ocproxy.db`, newest last; with `name`, follows the token through renames |
 | POST | `/api/tokens/:name/rotate` | `{ grace_hours? }` (default 24, 0 = none) — rotate an API token; returns `{ token, prefix, grace_expires_at }` |

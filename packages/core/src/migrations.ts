@@ -4,7 +4,7 @@
  * writes the result back (with a backup).
  */
 
-export const CONFIG_SCHEMA_VERSION = 7;
+export const CONFIG_SCHEMA_VERSION = 8;
 
 export interface ConfigMigration {
   from: number;
@@ -119,6 +119,21 @@ export const CONFIG_MIGRATIONS: ConfigMigration[] = [
       if (isRecord(upstreams)) {
         for (const cfg of Object.values(upstreams)) {
           if (isRecord(cfg) && cfg.type === 'openai-compatible') cfg.type = 'openai';
+        }
+      }
+      return out;
+    },
+  },
+  {
+    from: 7,
+    to: 8,
+    summary: 'drop the unused per-token protocol field (routing is by URL path)',
+    migrate(raw) {
+      const out = structuredClone(raw);
+      const clients = out.clients;
+      if (isRecord(clients)) {
+        for (const client of Object.values(clients)) {
+          if (isRecord(client)) Reflect.deleteProperty(client, 'protocol');
         }
       }
       return out;

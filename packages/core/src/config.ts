@@ -128,7 +128,6 @@ export const ClientSchema = z
         z.array(z.enum(['proxy', 'usage'])),
       )
       .default(['proxy']),
-    protocol: z.enum(['openai', 'anthropic', 'google']).default('openai'),
     rate_limit: z.object({ requests_per_minute: z.number().optional() }).optional(),
     allowed_models: z.array(z.string()).optional(),
     denied_models: z.array(z.string()).optional(),

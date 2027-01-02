@@ -5,7 +5,6 @@ Update token settings
 
 Options:
   --scopes <list>          proxy,usage
-  --protocol <p>           openai, anthropic, or google
   --providers <list>       Comma-separated provider names
   --upstreams <list>       Same as --providers (older name)
   --expires <when>         never, an ISO date, or 30d/12h/30m

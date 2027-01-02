@@ -63,6 +63,17 @@ describe('config migrations', () => {
     expect(upstreams.keep?.type).toBe('anthropic');
   });
 
+  test('v8 drops the unused per-token protocol field', () => {
+    const result = migrateConfigRaw({
+      schema_version: 7,
+      clients: { cursor: { token_hash: 'h', protocol: 'anthropic' }, clean: { token_hash: 'h2' } },
+    });
+    const clients = result.config.clients as Record<string, Record<string, unknown>>;
+    expect(clients.cursor?.protocol).toBeUndefined();
+    expect(clients.cursor?.token_hash).toBe('h');
+    expect(clients.clean).toEqual({ token_hash: 'h2' });
+  });
+
   test('a config from a newer CLI refuses with a clear error', () => {
     expect(() => migrateConfigRaw({ schema_version: CONFIG_SCHEMA_VERSION + 1 })).toThrow(/newer than this CLI/);
   });

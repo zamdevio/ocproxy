@@ -30,7 +30,6 @@ export async function handlePolicies(ctx: CliContext, req: Request, url: URL): P
         expires_at: client.expires_at ?? 'never',
         upstreams: client.upstreams ?? (client.upstream ? [client.upstream] : []),
         scopes: client.scopes ?? ['proxy'],
-        protocol: client.protocol ?? 'openai',
       })),
       upstreams: accessor.list().map((view) => ({
         name: view.name,

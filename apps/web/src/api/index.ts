@@ -4,7 +4,6 @@ export { api } from './client';
 export { subscribeEvents } from './events';
 export {
   RULE_ACTIONS,
-  TOKEN_PROTOCOLS,
   UPSTREAM_FORMATS,
   type AuditRow,
   type ContextBudget,

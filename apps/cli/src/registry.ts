@@ -113,7 +113,6 @@ const TOKEN_POLICY = [
   TOKEN_EXPIRES,
   ...TOKEN_LIMITS,
 ];
-const TOKEN_PROTOCOL = { flags: '--protocol <p>', summary: 'openai, anthropic, or google', default: 'openai' };
 const SERVE_START = { flags: '--serve', summary: 'Point tailscale serve at this port and use the HTTPS URL' };
 const NO_ONBOARDING = {
   flags: '--no-onboarding',
@@ -165,7 +164,6 @@ export function buildRegistry(): CommandSpec {
               summary: 'Same as --providers (older name)',
             },
             { flags: '--upstream <name>', summary: 'Same as --provider (older name)' },
-            TOKEN_PROTOCOL,
             ...TOKEN_LIMITS,
           ]),
           leaf('list', 'List tokens'),
@@ -174,7 +172,6 @@ export function buildRegistry(): CommandSpec {
           leaf('rename', 'Rename a token'),
           leaf('update', 'Update token settings', undefined, [
             { flags: '--scopes <list>', summary: 'proxy,usage' },
-            { flags: '--protocol <p>', summary: 'openai, anthropic, or google' },
             ...TOKEN_POLICY,
           ]),
           leaf('rotate', 'Rotate a token (old one keeps a grace window)', undefined, [

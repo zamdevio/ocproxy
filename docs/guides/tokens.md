@@ -6,7 +6,7 @@ API tokens authenticate the data plane on **`/v1`**. Scope is **`proxy`**
 only. The plaintext is shown once; stored credentials are hashes.
 
 ```bash
-ocproxy token add cursor --provider go --protocol openai
+ocproxy token add cursor --provider go
 ocproxy token add ci --providers go,console
 ocproxy token list
 ocproxy token list --json
@@ -21,7 +21,7 @@ every enabled one when no default is set (leaving out `opencode-free` when
 others exist). The dashboard's Create Token follows the same rule and says
 which providers it picked.
 
-`token update` changes any of providers, expiry, protocol, rpm, allow/deny
+`token update` changes any of providers, expiry, rpm, allow/deny
 lists, body cap, and tools mode in one call; `--rpm none` and `--max-body none`
 clear a limit, `--tools-mode default` clears the mode, and a bare `--allow` or
 `--deny` clears that list. `token audit [name]` shows who changed what and

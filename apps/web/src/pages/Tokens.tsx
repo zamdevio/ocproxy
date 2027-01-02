@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { type AuditRow, TOKEN_PROTOCOLS, type TokenPatch, type TokenView, api } from '../api';
+import { type AuditRow, type TokenPatch, type TokenView, api } from '../api';
 import { type Column, DataTable, Pager } from '../components/DataTable';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { DisabledReason } from '../components/DisabledReason';
@@ -59,7 +59,6 @@ function optionalNumber(value: string): number | null {
 
 interface EditForm {
   name: string;
-  protocol: string;
   upstreams: string[];
   expires: string;
   rpm: string;
@@ -72,7 +71,6 @@ interface EditForm {
 function formFor(view: TokenView): EditForm {
   return {
     name: view.name,
-    protocol: view.protocol,
     upstreams: view.upstreams,
     expires: view.expires_at,
     rpm: view.rpm === null ? '' : String(view.rpm),
@@ -87,7 +85,6 @@ function formFor(view: TokenView): EditForm {
 function patchFor(view: TokenView, form: EditForm): TokenPatch {
   const before = formFor(view);
   const patch: TokenPatch = {};
-  if (form.protocol !== before.protocol) patch.protocol = form.protocol;
   if (form.upstreams.join(',') !== before.upstreams.join(',')) patch.upstreams = form.upstreams;
   if (form.expires.trim() !== before.expires) patch.expires = form.expires.trim() || 'never';
   if (form.rpm.trim() !== before.rpm) patch.rpm = optionalNumber(form.rpm);
@@ -492,37 +489,18 @@ export function TokensView() {
               {editTarget.grace_expires_at ? ` · old token works until ${when(editTarget.grace_expires_at)}` : ''}
               {editTarget.issued_at ? ` · issued ${when(editTarget.issued_at)}` : ''}
             </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="Tokens-edit-name" className={FIELD_LABEL}>
-                  Name
-                </label>
-                <input
-                  id="Tokens-edit-name"
-                  type="text"
-                  required
-                  value={editForm.name}
-                  onChange={(e) => setField('name', e.target.value)}
-                  className="w-full font-mono-data"
-                />
-              </div>
-              <div>
-                <label htmlFor="Tokens-edit-protocol" className={FIELD_LABEL}>
-                  Protocol
-                </label>
-                <select
-                  id="Tokens-edit-protocol"
-                  value={editForm.protocol}
-                  onChange={(e) => setField('protocol', e.target.value)}
-                  className="w-full font-mono-data"
-                >
-                  {TOKEN_PROTOCOLS.map((protocol) => (
-                    <option key={protocol} value={protocol}>
-                      {protocol}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label htmlFor="Tokens-edit-name" className={FIELD_LABEL}>
+                Name
+              </label>
+              <input
+                id="Tokens-edit-name"
+                type="text"
+                required
+                value={editForm.name}
+                onChange={(e) => setField('name', e.target.value)}
+                className="w-full font-mono-data"
+              />
             </div>
             <ProviderPicker
               options={upstreamOptions}

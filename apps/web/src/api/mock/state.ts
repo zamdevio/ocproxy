@@ -45,7 +45,6 @@ export interface ClientConfig {
   scopes: string[];
   upstreams: string[];
   upstream: string;
-  protocol: string;
   expires_at: string;
   rate_limit?: number;
   max_body_bytes?: number;
@@ -178,7 +177,6 @@ export const mockDb: MockDb = {
         scopes: ['proxy'],
         upstreams: ['anthropic', 'openai'],
         upstream: 'anthropic',
-        protocol: 'openai',
         expires_at: '2026-12-31T23:59:59Z',
         rate_limit: 60,
         max_body_bytes: 10485760,
@@ -189,7 +187,6 @@ export const mockDb: MockDb = {
         scopes: ['proxy'],
         upstreams: ['gemini'],
         upstream: 'gemini',
-        protocol: 'openai',
         expires_at: '2026-06-30T00:00:00Z',
         rate_limit: 30,
         max_body_bytes: 5242880,
@@ -481,7 +478,6 @@ export function mockTokenView(name: string, client: any): TokenView {
     prefix: client.token_prefix ?? null,
     last_used: null,
     scopes: client.scopes ?? ['proxy'],
-    protocol: client.protocol ?? 'openai',
     formats: mockTokenFormats(client),
     upstreams: client.upstreams ?? [],
     expires_at: client.expires_at ?? 'never',

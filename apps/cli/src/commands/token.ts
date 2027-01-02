@@ -45,7 +45,6 @@ export function tokenPatchFromFlags(ctx: CliContext): TokenPatch {
     ...(upstreams ? { upstreams } : {}),
     ...(ctx.flags.expires !== undefined ? { expires: String(ctx.flags.expires) } : {}),
     ...(csv(ctx.flags.scopes) ? { scopes: csv(ctx.flags.scopes) } : {}),
-    ...(ctx.flags.protocol !== undefined ? { protocol: String(ctx.flags.protocol) } : {}),
     ...(ctx.flags.rpm !== undefined ? { rpm: limitFlag(ctx, 'rpm') } : {}),
     ...(ctx.flags.allow !== undefined ? { allowed_models: csv(ctx.flags.allow) ?? [] } : {}),
     ...(ctx.flags.deny !== undefined ? { denied_models: csv(ctx.flags.deny) ?? [] } : {}),
@@ -59,7 +58,6 @@ function viewRows(view: TokenView): Array<[string, string]> {
     ['name', view.name],
     ['prefix', view.prefix ?? '-'],
     ['last used', view.last_used ? new Date(view.last_used).toISOString() : '-'],
-    ['protocol', view.protocol],
     ['providers', view.upstreams.join(', ') || '-'],
     ['formats', view.formats.join(', ') || '-'],
     ['expires', view.expires_at],
@@ -106,8 +104,7 @@ export async function tokenCommand(ctx: CliContext, args: string[]): Promise<voi
 
   if (sub === 'add') {
     const name = args[1];
-    if (!name)
-      fail('usage: ocproxy token add NAME [VALUE] [--scopes proxy] [--providers a,b] [--expires never|30d]', ctx.opts);
+    if (!name) fail('usage: ocproxy token add NAME [VALUE] [--providers a,b] [--expires never|30d]', ctx.opts);
     if (createConfigStore(ctx.configFile, ctx.runtime).read().clients[name])
       fail(`token '${name}' already exists`, ctx.opts);
     const provided = args[2];
